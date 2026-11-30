@@ -83,7 +83,7 @@ end
 -- Initialize Luraph globals if they do not exist.
 loadstring("getfenv().LPH_NO_VIRTUALIZE = function(...) return ... end")()
 
-local AA = { VERSION = "v299", connections = {}, errors = {}, segmentRefreshers = {}, toggleRefreshers = {} }
+local AA = { VERSION = "v300", connections = {}, errors = {}, segmentRefreshers = {}, toggleRefreshers = {} }
 -- The Visuals tab can change the numbers a placed unit shows. The script's own decisions keep
 -- reading the real ones through this.
 -- (The real number is kept on the object itself as an attribute. A weak table keyed by the
@@ -6302,9 +6302,8 @@ do
 					if run.e < #first then
 						table.insert(anchors, { at = high, step = -1, low = low, high = high, what = "before the roads split" })
 					end
-					if run.s > 1 then
-						table.insert(anchors, { at = low + SPIKE, step = 1, low = low, high = high, what = "after the roads join" })
-					end
+					-- USER (v300): "place the bamboo barricade+spike combo at the front only. like
+					-- right before the path diverges/splits." The pair after the join is gone.
 				end
 				-- USER (v297): "you don't have to place them all at once? just put a barricade at
 				-- the start and spike trap. after it breaks replace it with another". One pair a
@@ -23534,7 +23533,7 @@ do
 				-- USER (v299): "defenses only work in misty village. so it should only be shown there."
 				-- Placing, equipping, repairing and selling defences: Misty Village only. (The
 				-- Village Shop rows stay for the tower, whose floors end with that shop.)
-				toggle(page, "Place my defences", "VillagePlace", "Places the defences you have equipped, free of charge, once your first units are down.\n\nBamboo Barricade: on the stretch of road every enemy walks, where your units reach the ground just before it.\nSpike Trap: right before a barricade.\nWhetstone, War Drum, Watchtower, Sun Lamp, Ore Cart: where their circle holds the most of your units.\nWisteria Incense: beside the road before a barricade.\n\nBroken ones are skipped. Needs Place units on.")
+				toggle(page, "Place my defences", "VillagePlace", "Places the defences you have equipped, free of charge, once your first units are down.\n\nBamboo Barricade: one at a time, right before the roads split, where every enemy still walks the same road. The others are kept back and take its place when it breaks.\nSpike Trap: one, just before that barricade, so enemies are knocked back onto it.\nWhetstone, War Drum, Watchtower, Sun Lamp, Ore Cart: where their circle holds the most of your units.\nWisteria Incense: beside the road before a barricade.\n\nBroken ones are skipped. Needs Place units on.")
 				only({ "Misty Village" })
 				toggle(page, "Place shrines too", "VillageShrines", "Night stages only. A shrine makes the enemies in its circle tougher (more health, speed or healing) and pays Dawn Coins for each one killed there. Off: your shrines stay in the bag.")
 				only({ "Misty Village" })
