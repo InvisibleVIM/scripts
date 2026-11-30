@@ -83,7 +83,7 @@ end
 -- Initialize Luraph globals if they do not exist.
 loadstring("getfenv().LPH_NO_VIRTUALIZE = function(...) return ... end")()
 
-local AA = { VERSION = "v300", connections = {}, errors = {}, segmentRefreshers = {}, toggleRefreshers = {} }
+local AA = { VERSION = "v301", connections = {}, errors = {}, segmentRefreshers = {}, toggleRefreshers = {} }
 -- The Visuals tab can change the numbers a placed unit shows. The script's own decisions keep
 -- reading the real ones through this.
 -- (The real number is kept on the object itself as an attribute. A weak table keyed by the
@@ -266,7 +266,7 @@ local Config = {
 	P_UOffOnDeath = false, UFlySpeed = 1, UFlyKeyHold = false, USpeed = 50, UJump = 100, UGravity = 60,
 	USpinSpeed = 10, UEspRange = 2000, UEspObjRange = 500, UCrosshairSize = 8, UFov = 90, UZoom = 2000,
 	UFreecamSpeed = 60, USens = 1, USelfAlpha = 1, UAnimSpeed = 1, URoll = 0, UDeleteKey = "LeftAlt",
-	UFpsCap = 240, UWaypoints = "{}", UPanicKey = "End", MenuSet = "Game", UBinds = "{}", UBindsRev = 1,
+	UFpsCap = 240, UWaypoints = "{}", UPanicKey = "End", MenuSet = "Game", UBinds = "{}", UBindsRev = 1, UMoveRev = 1,
 	HideOnExecute = false,
 	MuteNotifications = false,
 	MyMusicOn = false,
@@ -16471,7 +16471,7 @@ PotentUniversal.DEFAULTS = {
 	USpeed = 50, UJump = 100, UGravity = 60, USpinSpeed = 10, UEspRange = 2000, UEspObjRange = 500,
 	UCrosshairSize = 8, UFov = 90, UZoom = 2000, UFreecamSpeed = 60, USens = 1, USelfAlpha = 1,
 	UAnimSpeed = 1, URoll = 0, UDeleteKey = "LeftAlt", UFpsCap = 240, UWaypoints = "{}", UPanicKey = "End",
-	MenuSet = "Game", UBinds = "{}", UBindsRev = 1,
+	MenuSet = "Game", UBinds = "{}", UBindsRev = 1, UMoveRev = 1,
 }
 -- The keys a game starts with until you set your own there.
 PotentUniversal.BINDS = {  }
@@ -16972,9 +16972,46 @@ function PotentUniversal.install(host)
 	end
 
 	-- Walk speed, jump, gravity, bunny hop, air walk, float, spin ---------------------------------
+	-- USER (universal-4): "make it so that the default values are game specific. right now when
+	-- i reset movement values they go to 50 and that's not normal jumppower/walkspeed for this
+	-- game." The game's own walk speed, jump power and gravity: what the character has while
+	-- nothing here holds them (the value put aside while a switch is on counts as the game's).
+	local function gameOwn()
+		local human = humanoid()
+		local starter = game:GetService("StarterPlayer")
+		local held = U.saved.jump
+		local speed = U.saved.speed or (human and human.WalkSpeed) or starter.CharacterWalkSpeed
+		local usePower = starter.CharacterUseJumpPower
+		if human then
+			usePower = human.UseJumpPower
+		end
+		local power = held and held.power or (human and human.JumpPower) or starter.CharacterJumpPower
+		local height = held and held.height or (human and human.JumpHeight) or starter.CharacterJumpHeight
+		local jump = usePower and power or math.sqrt(2 * 196.2 * math.max(height, 0))
+		return math.floor(speed + 0.5), math.floor(jump + 0.5), math.floor((U.saved.gravity or workspace.Gravity) + 0.5)
+	end
 	local function bodyStep()
 		local human, part = humanoid(), root()
 		if human then
+			if Config.UMoveRev ~= 2 then
+				-- Once a game: the three values start from the game's own, not from 50 / 100 /
+				-- 60. A value whose switch is on is in use and is left alone; a game that has
+				-- you at 0 right now (frozen at spawn) is asked again on the next step.
+				local speed, jump, gravity = gameOwn()
+				if speed > 0 and jump > 0 then
+					if not Config.USpeedOn then
+						Config.USpeed = speed
+					end
+					if not Config.UJumpOn then
+						Config.UJump = jump
+					end
+					if not Config.UGravityOn then
+						Config.UGravity = gravity
+					end
+					Config.UMoveRev = 2
+					pcall(UI.refreshAll)
+				end
+			end
 			if Config.USpeedOn then
 				if U.saved.speed == nil then
 					U.saved.speed = human.WalkSpeed
@@ -18068,11 +18105,11 @@ function PotentUniversal.install(host)
 		switch(page, "Float", "UFloat", "Holds your height; you can still move sideways.")
 		UI.heading(page, "Walk and jump", "right")
 		switch(page, "Set walk speed", "USpeedOn", "On: your walk speed is held at the value below. Off: the game's own speed comes back.")
-		slide(page, "Walk speed", "USpeed", 16, 300, 1, whole)
+		slide(page, "Walk speed", "USpeed", 0, 300, 1, whole, "Starts at this game's own walk speed; Reset movement values puts it back there.")
 		switch(page, "Set jump power", "UJumpOn", "On: your jump is held at the value below. Off: the game's own jump comes back.")
-		slide(page, "Jump power", "UJump", 50, 500, 5, whole, "Games that use jump height get the matching height.")
+		slide(page, "Jump power", "UJump", 0, 500, 1, whole, "Starts at this game's own jump. Games that use jump height get the matching height.")
 		switch(page, "Set gravity", "UGravityOn", "On: gravity is held at the value below, for you only. Off: the game's own gravity comes back.")
-		slide(page, "Gravity", "UGravity", 5, 196, 1, whole, "The game's normal is 196.")
+		slide(page, "Gravity", "UGravity", 5, 400, 1, whole, "Starts at this game's own gravity (Roblox's normal is 196).")
 		switch(page, "Direction indicator", "UDirection", "A small dial at the bottom of the screen: which way you are moving compared with where you look, and how fast.")
 		switch(page, "Spin", "USpin", "Turns your character round on the spot.")
 		slide(page, "Spin speed", "USpinSpeed", 1, 60, 1, whole)
@@ -18080,7 +18117,8 @@ function PotentUniversal.install(host)
 			for _, key in ipairs({ "USpeedOn", "UJumpOn", "UGravityOn", "USpin", "UFloat", "UAirWalk", "UBhop", "UInfJump", "UFly" }) do
 				Config[key] = false
 			end
-			Config.USpeed, Config.UJump, Config.UGravity, Config.UFlySpeed, Config.USpinSpeed = 50, 100, 60, 1, 10
+			Config.USpeed, Config.UJump, Config.UGravity = gameOwn()
+			Config.UFlySpeed, Config.USpinSpeed = 1, 10
 			pcall(UI.refreshAll)
 			return "Back to the game's own values"
 		end)

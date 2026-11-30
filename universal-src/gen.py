@@ -16,7 +16,7 @@ TOGGLES = [
 VALUES = {
  "UFlySpeed":1,"UFlyKeyHold":False,"ClickTeleportKey":"LeftControl","USpeed":50,"UJump":100,"UGravity":60,"USpinSpeed":10,
  "UEspRange":2000,"UEspObjRange":500,"UCrosshairSize":8,"UFov":90,"UZoom":2000,"UFreecamSpeed":60,"USens":1,"USelfAlpha":1,"UAnimSpeed":1,"URoll":0,
- "UDeleteKey":"LeftAlt","UFpsCap":240,"UWaypoints":"{}","UPanicKey":"End","MenuSet":"Game","UBinds":"{}","UBindsRev":1,
+ "UDeleteKey":"LeftAlt","UFpsCap":240,"UWaypoints":"{}","UPanicKey":"End","MenuSet":"Game","UBinds":"{}","UBindsRev":1,"UMoveRev":1,
 }
 DEFAULT_BINDS = {}
 SESSION_OFF = ["UFly","UFreecam","UFollow","UAirWalk","UFloat","USpin","UClickDelete","UHideGui"]
