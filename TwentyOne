@@ -15,7 +15,7 @@ if not shared then
 end
 loadstring("getfenv().LPH_NO_VIRTUALIZE = function(...) return ... end")()
 
-local BeyRivals = { connections = {}, toggleRefreshers = {}, segmentRefreshers = {}, VERSION = "t21-12", alive = true }
+local BeyRivals = { connections = {}, toggleRefreshers = {}, segmentRefreshers = {}, VERSION = "t21-13", alive = true }
 if shared.TwentyOne then
 	pcall(shared.TwentyOne.detach)
 end
@@ -7217,6 +7217,16 @@ return Engine
 		if old then
 			old:Destroy()
 		end
+		local http = game:GetService("HttpService")
+		local PANEL_FILE = "TwentyOne/panel.json"
+		local PANEL_LAYOUT = 2
+		local GOLD, TEXT, MUTED, WIN, LOSS, LINE = "#F2B33D", "#E9EEF0", "#8DA2AE", "#46C47E", "#E5484D", Color3.fromRGB(47, 71, 87)
+		local function hex(colour)
+			return Color3.fromHex(colour)
+		end
+		local function tint(colour, text)
+			return ('<font color="%s">%s</font>'):format(colour, text)
+		end
 		local screen = Instance.new("ScreenGui")
 		screen.Name = "TwentyOnePanel"
 		screen.ResetOnSpawn = false
@@ -7226,51 +7236,186 @@ return Engine
 		table.insert(T.connections, { Disconnect = function()
 			screen:Destroy()
 		end })
+		-- Anchored at its bottom right corner, so it grows upward and stays on screen. The
+		-- place it was dragged to is kept in a file; a new layout starts in the corner again.
 		local frame = Instance.new("Frame")
-		frame.AnchorPoint = Vector2.new(1, 0)
-		frame.Position = UDim2.new(1, -16, 0, 70)
-		frame.Size = UDim2.fromOffset(430, 120)
+		frame.AnchorPoint = Vector2.new(1, 1)
+		frame.Position = UDim2.new(1, -16, 1, -16)
+		do
+			local ok, saved = pcall(function()
+				return isfile(PANEL_FILE) and http:JSONDecode(readfile(PANEL_FILE)) or nil
+			end)
+			if ok and type(saved) == "table" and saved.layout == PANEL_LAYOUT and tonumber(saved.x) and tonumber(saved.y) then
+				local camera = workspace.CurrentCamera
+				local view = camera and camera.ViewportSize or Vector2.new(1920, 1080)
+				frame.Position = UDim2.new(1, math.clamp(saved.x, 80 - view.X, 0), 1, math.clamp(saved.y, 80 - view.Y, 0))
+			end
+		end
+		local function savePosition()
+			pcall(function()
+				if not isfolder("TwentyOne") then
+					makefolder("TwentyOne")
+				end
+				writefile(PANEL_FILE, http:JSONEncode({ layout = PANEL_LAYOUT, x = frame.Position.X.Offset, y = frame.Position.Y.Offset }))
+			end)
+		end
+		frame.Size = UDim2.fromOffset(372, 0)
 		frame.AutomaticSize = Enum.AutomaticSize.Y
 		frame.BackgroundColor3 = Color3.fromRGB(16, 21, 28)
-		frame.BackgroundTransparency = 0.12
+		frame.BackgroundTransparency = 0.04
 		frame.BorderSizePixel = 0
 		frame.Active = true
 		frame.Parent = screen
 		local corner = Instance.new("UICorner")
-		corner.CornerRadius = UDim.new(0, 8)
+		corner.CornerRadius = UDim.new(0, 10)
 		corner.Parent = frame
 		local stroke = Instance.new("UIStroke")
-		stroke.Color = Color3.fromRGB(47, 71, 87)
+		stroke.Color = LINE
 		stroke.Parent = frame
 		local padding = Instance.new("UIPadding")
-		padding.PaddingTop, padding.PaddingBottom = UDim.new(0, 10), UDim.new(0, 10)
-		padding.PaddingLeft, padding.PaddingRight = UDim.new(0, 12), UDim.new(0, 12)
+		padding.PaddingTop, padding.PaddingBottom = UDim.new(0, 12), UDim.new(0, 12)
+		padding.PaddingLeft, padding.PaddingRight = UDim.new(0, 14), UDim.new(0, 14)
 		padding.Parent = frame
 		local layout = Instance.new("UIListLayout")
-		layout.Padding = UDim.new(0, 6)
+		layout.Padding = UDim.new(0, 8)
 		layout.SortOrder = Enum.SortOrder.LayoutOrder
 		layout.Parent = frame
-		local function label(order, size, colour, bold)
+		local order = 0
+		local function nextOrder()
+			order += 1
+			return order
+		end
+		local function label(size, colour, bold, into)
 			local item = Instance.new("TextLabel")
-			item.LayoutOrder = order
+			item.LayoutOrder = nextOrder()
 			item.BackgroundTransparency = 1
 			item.Size = UDim2.new(1, 0, 0, 0)
 			item.AutomaticSize = Enum.AutomaticSize.Y
 			item.TextWrapped = true
+			item.RichText = true
+			item.LineHeight = 1.15
 			item.TextXAlignment = Enum.TextXAlignment.Left
 			item.TextYAlignment = Enum.TextYAlignment.Top
-			item.Font = bold and Enum.Font.GothamBold or Enum.Font.Gotham
+			item.Font = bold and Enum.Font.GothamBold or Enum.Font.GothamMedium
 			item.TextSize = size
-			item.TextColor3 = colour
+			item.TextColor3 = hex(colour)
 			item.Text = ""
-			item.Parent = frame
+			item.Parent = into or frame
 			return item
 		end
-		local title = label(1, 13, Color3.fromRGB(242, 179, 61), true)
-		local move = label(2, 20, Color3.fromRGB(233, 238, 240), true)
-		local why = label(3, 13, Color3.fromRGB(141, 162, 174))
-		local tableText = label(4, 13, Color3.fromRGB(233, 238, 240))
-		local history = label(5, 12, Color3.fromRGB(141, 162, 174))
+		local function divider()
+			local line = Instance.new("Frame")
+			line.LayoutOrder = nextOrder()
+			line.Size = UDim2.new(1, 0, 0, 1)
+			line.BackgroundColor3 = LINE
+			line.BorderSizePixel = 0
+			line.Parent = frame
+			return line
+		end
+		---One hand: who, the cards, the total on the right, bet and lives underneath.
+		local function handRow()
+			local row = Instance.new("Frame")
+			row.LayoutOrder = nextOrder()
+			row.Size = UDim2.new(1, 0, 0, 40)
+			row.BackgroundColor3 = Color3.fromRGB(26, 39, 49)
+			row.BorderSizePixel = 0
+			row.Parent = frame
+			local rowCorner = Instance.new("UICorner")
+			rowCorner.CornerRadius = UDim.new(0, 6)
+			rowCorner.Parent = row
+			local function part(position, size, textSize, colour, bold, align)
+				local item = Instance.new("TextLabel")
+				item.BackgroundTransparency = 1
+				item.Position, item.Size = position, size
+				item.Font = bold and Enum.Font.GothamBold or Enum.Font.GothamMedium
+				item.TextSize = textSize
+				item.TextColor3 = hex(colour)
+				item.TextXAlignment = align or Enum.TextXAlignment.Left
+				item.TextTruncate = Enum.TextTruncate.AtEnd
+				item.RichText = true
+				item.Text = ""
+				item.Parent = row
+				return item
+			end
+			return {
+				row = row,
+				who = part(UDim2.fromOffset(10, 5), UDim2.new(0, 150, 0, 12), 10, MUTED, true),
+				cards = part(UDim2.fromOffset(10, 18), UDim2.new(1, -90, 0, 18), 16, TEXT, true),
+				total = part(UDim2.new(1, -80, 0, 2), UDim2.fromOffset(70, 24), 22, TEXT, true, Enum.TextXAlignment.Right),
+				stake = part(UDim2.new(1, -150, 0, 25), UDim2.fromOffset(140, 12), 10, MUTED, false, Enum.TextXAlignment.Right),
+			}
+		end
+		local title = label(11, MUTED, true)
+		local move = label(24, TEXT, true)
+		local odds = label(15, TEXT, true)
+		local why = label(12, MUTED)
+		local topLine = divider()
+		local mine, theirs = handRow(), handRow()
+		local facts = label(12, TEXT)
+		local bottomLine = divider()
+		local history = label(11, MUTED)
+		history.LineHeight = 1.25
+		local function oddsText(rated)
+			if not rated then
+				return ""
+			end
+			return tint(WIN, "WIN " .. percent(rated.win)) .. tint(MUTED, "     TIE " .. percent(rated.draw)) .. tint(LOSS, "     LOSE " .. percent(rated.lose))
+		end
+		local function plainOdds(rated)
+			if not rated then
+				return "not possible"
+			end
+			return ("win %s · tie %s · lose %s"):format(percent(rated.win), percent(rated.draw), percent(rated.lose))
+		end
+		local function caption(text)
+			return tint(MUTED, "<b>" .. text .. "</b>   ")
+		end
+		---The facts under the hands: what the face-down card could be, the deck, the trumps.
+		local function factLines()
+			local lines = {}
+			local t = snapshot()
+			local _, mineTotal = handText(S.me)
+			if t and not S.shown then
+				if t.hidden == 1 then
+					local list = Engine.hiddenOdds(t)
+					table.sort(list, function(a, b)
+						return a.chance > b.chance
+					end)
+					local parts = {}
+					for index = 1, math.min(#list, 5) do
+						local entry = list[index]
+						local text = ("%d %s"):format(entry.card, tint(MUTED, ("(%s)"):format(percent(entry.chance))))
+						table.insert(parts, entry.total > t.target and tint(LOSS, tostring(entry.card)) .. " " .. tint(MUTED, ("(%s)"):format(percent(entry.chance))) or text)
+					end
+					table.insert(lines, caption("FACE-DOWN") .. table.concat(parts, "   ") .. (#list > 5 and tint(MUTED, "   …") or ""))
+				end
+				local left = Engine.candidates(t)
+				local parts, safe = {}, 0
+				for _, card in ipairs(left) do
+					local fits = mineTotal + card <= t.target
+					safe += fits and 1 or 0
+					table.insert(parts, fits and tostring(card) or tint(LOSS, tostring(card)))
+				end
+				table.insert(lines, caption("DECK LEFT") .. table.concat(parts, "  ") .. tint(MUTED, ("     %d of %d safe"):format(safe, #left)))
+			end
+			if #S.trumps > 0 then
+				table.insert(lines, caption("YOUR TRUMPS") .. table.concat(S.trumps, tint(MUTED, " · ")))
+			end
+			local theirLine = {}
+			if S.theirTrumps then
+				table.insert(theirLine, ("%d in hand"):format(S.theirTrumps))
+			end
+			if #S.onTable[S.them] > 0 then
+				table.insert(theirLine, "played " .. table.concat(S.onTable[S.them], ", "))
+			end
+			if #theirLine > 0 then
+				table.insert(lines, caption("THEIR TRUMPS") .. table.concat(theirLine, tint(MUTED, " · ")))
+			end
+			if #S.onTable[S.me] > 0 then
+				table.insert(lines, caption("YOU PLAYED") .. table.concat(S.onTable[S.me], ", "))
+			end
+			return table.concat(lines, "\n")
+		end
 		-- Dragging.
 		do
 			local userInput = game:GetService("UserInputService")
@@ -7287,8 +7432,9 @@ return Engine
 				end
 			end))
 			table.insert(T.connections, userInput.InputEnded:Connect(function(input)
-				if input.UserInputType == Enum.UserInputType.MouseButton1 then
+				if input.UserInputType == Enum.UserInputType.MouseButton1 and dragging then
 					dragging = false
+					savePosition()
 				end
 			end))
 		end
@@ -7296,36 +7442,60 @@ return Engine
 			while T.alive do
 				screen.Enabled = Config.T21Panel and (S.inGame or not Config.T21PanelOnlyInGame)
 				if screen.Enabled then
-					title.Text = "TWENTY ONE   " .. (Config.T21Auto and "auto is on" or "you play, it advises")
+					local playing = S.inGame and S.me ~= nil
+					title.Text = tint(GOLD, "TWENTY ONE") .. (playing and ("     ROUND %d     TARGET %d"):format(math.max(S.round, 1), S.target) or "") .. "     " .. (Config.T21Auto and "AUTO" or "ADVICE")
 					local plan = T.advice
+					odds.Text, why.Text = "", ""
+					move.TextColor3 = hex(TEXT)
 					if not S.inGame then
 						move.Text = "No game yet"
-						why.Text = ""
 					elseif T.myTurn and plan then
 						local base = plan.base
+						local note = caveat(base):gsub("^%s+", "")
 						if plan.kind == "trump" then
 							move.Text = (Config.T21Auto and "Playing " or "Play ") .. plan.name
-							why.Text = plan.rated[1].why:sub(1, 1):upper() .. plan.rated[1].why:sub(2) .. (".\nWithout it: %s (%s)."):format(base.move, chances(base.best)) .. caveat(base)
+							odds.Text = tint(TEXT, plan.rated[1].why:sub(1, 1):upper() .. plan.rated[1].why:sub(2))
+							why.Text = ("Without it: %s (%s)"):format(base.move, plainOdds(base.best)) .. (note ~= "" and "\n" .. note or "")
 						else
-							move.Text = (Config.T21Auto and "" or "Your move: ") .. (base.move == "draw" and "DRAW" or "PASS")
+							move.Text = base.move == "draw" and "DRAW" or "PASS"
+							odds.Text = oddsText(base.best)
 							local other = base.move == "draw" and base.pass or base.draw
-							why.Text = ("%s: %s.\n%s: %s."):format(base.move == "draw" and "Draw" or "Pass", chances(base.best), base.move == "draw" and "Pass" or "Draw", chances(other)) .. caveat(base)
+							local lines = { ("%s instead: %s"):format(base.move == "draw" and "Pass" or "Draw", plainOdds(other)) }
+							if base.drawFirst then
+								table.insert(lines, 1, tint(GOLD, "Draw first, then pick the target with your Go for card."))
+							end
+							if note ~= "" then
+								table.insert(lines, note)
+							end
+							why.Text = table.concat(lines, "\n")
 						end
-						move.TextColor3 = Color3.fromRGB(70, 196, 126)
+						move.TextColor3 = hex(WIN)
 					elseif T.myTurn then
-						move.Text = "Thinking"
-						why.Text = ""
+						move.Text = "Thinking…"
 					else
 						move.Text = S.shown and "Showdown" or (S.opponent .. " to move")
-						move.TextColor3 = Color3.fromRGB(233, 238, 240)
-						why.Text = ""
 					end
-					tableText.Text = describe()
+					odds.Visible, why.Visible = odds.Text ~= "", why.Text ~= ""
+					mine.row.Visible, theirs.row.Visible, topLine.Visible, facts.Visible = playing, playing, playing, playing
+					if playing then
+						local mineText, mineTotal = handText(S.me)
+						local theirText, theirTotal, theirHidden = handText(S.them)
+						mine.who.Text, theirs.who.Text = "YOU", tostring(S.opponent or "THEM"):upper()
+						mine.cards.Text, theirs.cards.Text = mineText, theirText
+						mine.total.Text = mineTotal > S.target and tint(LOSS, tostring(mineTotal)) or tostring(mineTotal)
+						theirs.total.Text = tostring(theirTotal) .. (theirHidden > 0 and tint(MUTED, " + ?") or "")
+						mine.stake.Text = ("bet %d · lives %d"):format(S.bets[S.me], S.distances[S.me])
+						theirs.stake.Text = ("bet %d · lives %d"):format(S.bets[S.them], S.distances[S.them])
+						facts.Text = factLines()
+						facts.Visible = facts.Text ~= ""
+					end
 					local lines = {}
-					for index = math.max(1, #T.log - 6), #T.log do
-						table.insert(lines, (T.log[index]:sub(10)))
+					for index = math.max(1, #T.log - 3), #T.log do
+						local line = T.log[index]:sub(10):gsub("&", "&amp;"):gsub("<", "&lt;"):gsub(">", "&gt;")
+						table.insert(lines, #line > 110 and line:sub(1, 107) .. "…" or line)
 					end
 					history.Text = table.concat(lines, "\n")
+					bottomLine.Visible = #lines > 0
 				end
 				task.wait(0.2)
 			end
