@@ -215,8 +215,10 @@ local function hiddenWeight(t, card, fullMask)
 	local hisView = fullMask - bit(card) + (t.mine[1] and bit(t.mine[1]) or 0)
 	if t.moves and #t.moves > 0 then
 		for _, move in ipairs(t.moves) do
-			local chance = Engine.opponentDraws(move.visible + card, move.target, hisView, t.cards)
-			weight *= 0.08 + 0.92 * (move.action == "pass" and (1 - chance) or chance)
+			if (move.hidden or 1) == 1 then
+				local chance = Engine.opponentDraws(move.visible + card, move.target, hisView, t.cards)
+				weight *= 0.08 + 0.92 * (move.action == "pass" and (1 - chance) or chance)
+			end
 		end
 	elseif t.theirPassed ~= nil then
 		local chance = Engine.opponentDraws(shown + card, t.target, hisView, t.cards)
@@ -226,6 +228,31 @@ local function hiddenWeight(t, card, fullMask)
 		weight *= t.soft[card]
 	end
 	return weight
+end
+
+---The same for two face-down cards (he played a Hush). Until t21-9 every pair counted alike,
+---so a player who passed twice on a shown 10 with two cards down was still given every weak
+---pair: my 16 was called a 57% winner against what was 18, and it cost 5. Moves made after the
+---Hush are set against both cards; earlier ones against either of them.
+local function pairWeight(t, a, b, fullMask)
+	if not t.moves or #t.moves == 0 then
+		return 1
+	end
+	local hisView = fullMask - bit(a) - bit(b) + (t.mine[1] and bit(t.mine[1]) or 0)
+	local late, earlyA, earlyB = 1, 1, 1
+	for _, move in ipairs(t.moves) do
+		local function fits(total)
+			local chance = Engine.opponentDraws(total, move.target, hisView, t.cards)
+			return 0.08 + 0.92 * (move.action == "pass" and (1 - chance) or chance)
+		end
+		if (move.hidden or 1) >= 2 then
+			late *= fits(move.visible + a + b)
+		else
+			earlyA *= fits(move.visible + a)
+			earlyB *= fits(move.visible + b)
+		end
+	end
+	return late * (earlyA + earlyB) / 2
 end
 
 ---The chances for one of my moves ("pass" or "draw"), averaged over what the hidden card may be.
@@ -277,7 +304,7 @@ function Engine.rate(t, move)
 		-- Two face-down cards (a Hush): every pair.
 		for i = 1, #unknown do
 			for j = i + 1, #unknown do
-				consider(unknown[i] + unknown[j], fullMask - bit(unknown[i]) - bit(unknown[j]), 1)
+				consider(unknown[i] + unknown[j], fullMask - bit(unknown[i]) - bit(unknown[j]), pairWeight(t, unknown[i], unknown[j], fullMask))
 			end
 		end
 	end
@@ -429,6 +456,15 @@ function Engine.rateTrumps(t)
 	end
 	local seen, rated = {}, {}
 	local passing = base.move == "pass"
+	-- What a card must gain before it is spent. The margins used to follow the bets alone;
+	-- with a win worth three times over (it ends the game) a 5% better chance cleared them,
+	-- and a Return was spent on that the turn before his Disservice put me over with nothing
+	-- left to answer it. Now also never less than 8% of what the round is worth.
+	local worth = Engine.utility(t)
+	local stake = math.max(worth.win, -worth.lose)
+	local function keep(share)
+		return math.max(share * scale, 0.08 * stake)
+	end
 	-- (t21-6 held bet cards back until he had passed, on the belief that my pass would then
 	-- end the round. It does not: the card itself gives him another turn, so the wait bought
 	-- nothing and cost the showdown. The worth of each card now carries that extra turn.)
@@ -441,7 +477,7 @@ function Engine.rateTrumps(t)
 			if number then
 				local inDeck = table.find(unknown, number) and (1 - (hiddenChance[number] or 0)) or 0
 				if inDeck > 0 and mine + number <= t.target then
-					gain = inDeck * (value(with(t, { mine = appended(t.mine, number) })) - baseValue) - 0.2 * scale
+					gain = inDeck * (value(with(t, { mine = appended(t.mine, number) })) - baseValue) - keep(0.2)
 					why = ("takes the %d for %d"):format(number, mine + number)
 				end
 			elseif name == "Perfect Draw" then
@@ -464,23 +500,23 @@ function Engine.rateTrumps(t)
 					weightSum += chance
 				end
 				if pick and weightSum > 0 then
-					gain = total / weightSum - baseValue - 0.25 * scale
+					gain = total / weightSum - baseValue - keep(0.25)
 					why = ("best card left, most likely the %d for %d"):format(pick, mine + pick)
 				end
 			elseif name == "Return" then
 				if #t.mine >= 2 then
-					gain = value(with(t, { mine = withoutLast(t.mine) })) - baseValue - 0.2 * scale
+					gain = value(with(t, { mine = withoutLast(t.mine) })) - baseValue - keep(0.3)
 					why = ("puts my %d back"):format(t.mine[#t.mine])
 				end
 			elseif name == "Remove" then
 				if #t.theirs >= 1 then
-					gain = value(with(t, { theirs = withoutLast(t.theirs) })) - baseValue - 0.2 * scale
+					gain = value(with(t, { theirs = withoutLast(t.theirs) })) - baseValue - keep(0.3)
 					why = ("takes their %d away"):format(t.theirs[#t.theirs])
 				end
 			elseif name == "Exchange" then
 				if #t.mine >= 2 and #t.theirs >= 1 then
 					local a, b = t.mine[#t.mine], t.theirs[#t.theirs]
-					gain = value(with(t, { mine = appended(withoutLast(t.mine), b), theirs = appended(withoutLast(t.theirs), a) })) - baseValue - 0.2 * scale
+					gain = value(with(t, { mine = appended(withoutLast(t.mine), b), theirs = appended(withoutLast(t.theirs), a) })) - baseValue - keep(0.3)
 					why = ("swaps my %d for their %d"):format(a, b)
 				end
 			elseif GO_FOR[name] then
@@ -488,7 +524,7 @@ function Engine.rateTrumps(t)
 					-- A rescue card: worth more kept than spent early, when he can still answer
 					-- it with one of his own (his Go for 17 turned my early 27 into a loss).
 					local late = mine > t.target
-					gain = value(with(t, { target = GO_FOR[name] })) - baseValue - (late and 0.2 or 0.35) * scale
+					gain = value(with(t, { target = GO_FOR[name] })) - baseValue - keep(late and 0.2 or 0.35)
 					why = ("changes the target to %d"):format(GO_FOR[name])
 				end
 			elseif name == "Destroy" or name == "Reincarnation" then
@@ -506,7 +542,7 @@ function Engine.rateTrumps(t)
 						changed = with(t, { blessed = false })
 					end
 					if changed then
-						gain = value(changed) - baseValue - (name == "Destroy" and 0.2 or 0.05) * scale
+						gain = value(changed) - baseValue - (name == "Destroy" and keep(0.2) or 0.05 * scale)
 						why = ("removes their %s"):format(last)
 					end
 				end
@@ -533,7 +569,7 @@ function Engine.rateTrumps(t)
 					why = "a draw they cannot see"
 				end
 			elseif name == "Disservice" then
-				gain = afterCard("theirs") - baseValue - 0.25 * scale
+				gain = afterCard("theirs") - baseValue - keep(0.25)
 				why = "makes them draw a card"
 			elseif name == "Refresh" then
 				if base.best.win < 0.3 and #t.mine >= 2 then
@@ -548,7 +584,7 @@ function Engine.rateTrumps(t)
 						end
 					end
 					if count > 0 then
-						gain = total / count - baseValue - 0.3 * scale
+						gain = total / count - baseValue - keep(0.3)
 						why = "my hand is poor; two new cards"
 					end
 				end

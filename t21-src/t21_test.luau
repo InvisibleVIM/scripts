@@ -76,3 +76,14 @@ local open = table.clone(ahead); open.theirPassed = false; open.moves = { {actio
 trumps("me 20, he has not passed", open)
 local after = table.clone(ahead); after.reopened = true; after.trumps = {}
 show("after my trump, he had passed: pass is not the showdown", after)
+print("---- t21-9")
+local hush = { cards = cards, target = 21, baseTarget = 21, mine = {9,7}, theirs = {2,8}, hidden = 2, theirPassed = true, myBet = 3, theirBet = 3, myDistance = 6, theirDistance = 7, trumps = {"One-up","Exchange","Shield+"}, tableTheirs = {} }
+show("16 vs ?+10+? after his Hush and pass, no moves", hush)
+local hush2 = table.clone(hush); hush2.moves = { {action="draw", visible=2, target=21, hidden=1}, {action="pass", visible=10, target=21, hidden=2} }
+show("the same with his moves", hush2)
+trumps("the same, trumps", hush2)
+local ret = { cards = cards, target = 21, baseTarget = 21, mine = {11,6}, theirs = {2}, hidden = 1, myBet = 3, theirBet = 4, myDistance = 5, theirDistance = 4, trumps = {"Return","Remove"}, tableTheirs = {}, reopened = true }
+trumps("17 vs ?+2, a win ends the game: is Return spent?", ret)
+local hush3 = table.clone(hush); hush3.moves = { {action="draw", visible=2, target=21, hidden=1}, {action="draw", visible=10, target=21, hidden=1, trump=true}, {action="pass", visible=10, target=21, hidden=2}, {action="pass", visible=10, target=21, hidden=2} }
+show("with the Hush counted as a draw, two passes", hush3)
+trumps("  trumps", hush3)

@@ -390,7 +390,7 @@
 			end
 			t.impossible = impossible
 		end
-		if hidden == 1 then
+		if hidden >= 1 then
 			t.moves, t.soft = S.theirMoves, S.soft
 		end
 		t.reopened = S.reopened == true
@@ -610,8 +610,8 @@
 		end
 		S.theirLast = action
 		local _, visible, hidden = handText(S.them)
-		if hidden == 1 then
-			table.insert(S.theirMoves, { action = action, visible = visible, target = S.target })
+		if hidden >= 1 then
+			table.insert(S.theirMoves, { action = action, visible = visible, target = S.target, hidden = hidden })
 		end
 	end)
 	on("AddingTrumpVisual", function(who)
@@ -645,9 +645,17 @@
 		log(("Showdown, target %d. You: %s = %d. %s: %s = %d.%s"):format(S.target, mineText, mineTotal, S.opponent, theirText, theirTotal, note))
 		if type(hiddenCard) == "number" and #S.theirMoves > 0 then
 			local counts = Learned[opponentKind()]
+			-- (Moves made with two cards face down are set against both of them.)
+			local bothDown = 0
+			for _, card in ipairs(S.cards[S.them]) do
+				if card[2] and type(card[1]) == "number" then
+					bothDown += card[1]
+				end
+			end
 			for _, move in ipairs(S.theirMoves) do
-				local margin = math.clamp(move.target - (move.visible + hiddenCard), 0, 21)
-				if move.visible + hiddenCard <= move.target then
+				local held = (move.hidden or 1) >= 2 and bothDown or hiddenCard
+				local margin = math.clamp(move.target - (move.visible + held), 0, 21)
+				if move.visible + held <= move.target and not move.trump then
 					counts[move.action][margin] = (counts[move.action][margin] or 0) + 1
 				end
 			end
@@ -759,7 +767,11 @@
 				-- A new face-down card: nothing worked out about the old one holds.
 				S.rules, S.perfect, S.theirMoves, S.soft = {}, nil, {}, {}
 			elseif args[1] == "Hush" then
-				S.theirMoves = {}
+				-- A Hush is a draw he chose to make on what he held then.
+				local _, visible, hidden = handText(S.them)
+				if hidden >= 1 then
+					table.insert(S.theirMoves, { action = "draw", visible = visible, target = S.target, hidden = hidden, trump = true })
+				end
 			elseif args[1] == "Return" then
 				S.theirReturn = os.clock()
 			else
