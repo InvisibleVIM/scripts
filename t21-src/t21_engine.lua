@@ -433,13 +433,15 @@ function Engine.rateTrumps(t)
 		hiddenChance[entry.card] = (t.hidden or 1) >= 1 and entry.chance or 0
 	end
 	local mine = sum(t.mine)
+	local lastResult
 	local function value(changed)
 		if t.yield then
 			t.yield()
 		end
 		-- Any trump card of mine gives him another turn.
 		changed.reopened = true
-		return Engine.advise(changed).best.value
+		lastResult = Engine.advise(changed).best
+		return lastResult.value
 	end
 	---The average value over one more card from the deck going to me or to them.
 	local function afterCard(side)
@@ -472,12 +474,13 @@ function Engine.rateTrumps(t)
 		if not seen[name] then
 			seen[name] = true
 			local gain, why
+			lastResult = nil
 			local number = tonumber(name:match("^(%d)%-Card$"))
 			if number then
 				local inDeck = table.find(unknown, number) and (1 - (hiddenChance[number] or 0)) or 0
 				if inDeck > 0 and mine + number <= t.target then
 					gain = inDeck * (value(with(t, { mine = appended(t.mine, number) })) - baseValue) - keep(0.2)
-					why = ("takes the %d for %d"):format(number, mine + number)
+					why = ("takes the %d: your total becomes %d of %d"):format(number, mine + number, t.target)
 				end
 			elseif name == "Perfect Draw" then
 				-- The best card still in the deck: the biggest that fits.
@@ -500,7 +503,7 @@ function Engine.rateTrumps(t)
 				end
 				if pick and weightSum > 0 then
 					gain = total / weightSum - baseValue - keep(0.25)
-					why = ("best card left, most likely the %d for %d"):format(pick, mine + pick)
+					why = ("best card left, most likely the %d: your total becomes %d of %d"):format(pick, mine + pick, t.target)
 				end
 			elseif name == "Return" then
 				if #t.mine >= 2 then
@@ -594,67 +597,55 @@ function Engine.rateTrumps(t)
 				end
 			end
 			if gain then
-				table.insert(rated, { name = name, gain = gain, why = why })
+				table.insert(rated, { name = name, gain = gain, why = why, result = lastResult })
 			end
 		end
 	end
-	-- Draw first, pick the target after. A "Go for" card is worth most once my next card is
-	-- known: he gets the same turns either way, and I choose with the card in hand. (Holding
-	-- Go for 24 and Go for 27 on 14, the advice was to play Go for 27 at once; the user drew
-	-- instead, got a 10 for 24, played Go for 24 and won.)
-	if Engine.DRAW_FIRST ~= false and base.draw and mine <= t.target then
-		local targets, bestNow = {}, nil
-		for _, entry in ipairs(rated) do
-			if GO_FOR[entry.name] then
-				table.insert(targets, GO_FOR[entry.name])
-				bestNow = math.max(bestNow or -math.huge, entry.gain)
+	-- Draw first, play the card after. A card that fixes or finishes a hand is worth most once
+	-- my next card is known: he gets the same turns either way, and I choose with the card in
+	-- hand. (Holding Go for 24 and Go for 27 on 14, the advice was to play Go for 27 at once;
+	-- the user drew, got a 10, played Go for 24 and won. On 9 it said Perfect Draw for 20; a
+	-- plain draw first and then Perfect Draw makes 21.)
+	if Engine.DRAW_FIRST ~= false and not t.noDrawFirst and base.draw and mine <= t.target and #rated > 0 then
+		table.sort(rated, function(a, b)
+			return a.gain > b.gain
+		end)
+		local topGain = math.max(rated[1].gain, 0)
+		local win, tie, lose, total, count = 0, 0, 0, 0, 0
+		local kept = {}
+		for _, card in ipairs(unknown) do
+			local weight = 1 - (hiddenChance[card] or 0)
+			if weight > 0 then
+				local after = with(t, { mine = appended(t.mine, card), reopened = true, noDrawFirst = true })
+				local laterRated, laterBase = Engine.rateTrumps(after)
+				local best, worth = laterBase.best, laterBase.best.value
+				local top = laterRated[1]
+				if top and top.gain > 0 then
+					worth += top.gain
+					best = top.result or best
+					kept[top.name] = (kept[top.name] or 0) + weight
+				end
+				win += weight * best.win
+				tie += weight * best.draw
+				lose += weight * best.lose
+				total += weight * worth
+				count += weight
 			end
 		end
-		if #targets > 0 then
-			local win, tie, lose, total, count = 0, 0, 0, 0, 0
-			for _, card in ipairs(unknown) do
-				local weight = 1 - (hiddenChance[card] or 0)
-				if weight > 0 then
-					local drawn = appended(t.mine, card)
-					if t.yield then
-						t.yield()
-					end
-					local best = Engine.advise(with(t, { mine = drawn, reopened = true })).best
-					for _, target in ipairs(targets) do
-						if t.yield then
-							t.yield()
-						end
-						local other = Engine.advise(with(t, { mine = drawn, target = target, reopened = true })).best
-						if other.value > best.value then
-							best = other
-						end
-					end
-					win += weight * best.win
-					tie += weight * best.draw
-					lose += weight * best.lose
-					total += weight * best.value
-					count += weight
-				end
+		if count > 0 and next(kept) and total / count > baseValue + topGain then
+			local first = { win = win / count, draw = tie / count, lose = lose / count, value = total / count }
+			local names = {}
+			for name in pairs(kept) do
+				table.insert(names, name)
 			end
-			if count > 0 then
-				local first = { win = win / count, draw = tie / count, lose = lose / count, value = total / count }
-				local topGain = rated[1] and math.max(rated[1].gain, 0) or 0
-				for _, entry in ipairs(rated) do
-					topGain = math.max(topGain, entry.gain)
-				end
-				if first.value > baseValue + topGain then
-					for index = #rated, 1, -1 do
-						if GO_FOR[rated[index].name] then
-							table.remove(rated, index)
-						end
-					end
-					-- Every other card was rated against not drawing.
-					for _, entry in ipairs(rated) do
-						entry.gain -= first.value - baseValue
-					end
-					base = { move = "draw", pass = base.pass, draw = first, best = first, final = base.final, drawFirst = true }
-				end
+			table.sort(names, function(a, b)
+				return kept[a] > kept[b]
+			end)
+			-- Every card was rated against not drawing.
+			for _, entry in ipairs(rated) do
+				entry.gain -= first.value - baseValue
 			end
+			base = { move = "draw", pass = base.pass, draw = first, best = first, final = base.final, drawFirst = names }
 		end
 	end
 	table.sort(rated, function(a, b)

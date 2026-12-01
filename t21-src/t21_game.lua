@@ -830,7 +830,7 @@
 			result.kind = base.move
 			result.text = (base.move == "draw" and "DRAW" or "PASS") .. (" (%s)"):format(chances(base.best)) .. caveat(base)
 			if base.drawFirst then
-				result.text ..= " Draw first, then pick the target with your Go for card."
+				result.text ..= (" Draw first; keep %s for after."):format(table.concat(base.drawFirst, " / "))
 			end
 		end
 		return result
@@ -1399,7 +1399,7 @@
 							local other = base.move == "draw" and base.pass or base.draw
 							local lines = { ("%s instead: %s"):format(base.move == "draw" and "Pass" or "Draw", plainOdds(other)) }
 							if base.drawFirst then
-								table.insert(lines, 1, tint(GOLD, "Draw first, then pick the target with your Go for card."))
+								table.insert(lines, 1, tint(GOLD, ("Draw first; keep %s for after."):format(table.concat(base.drawFirst, " / "))))
 							end
 							if note ~= "" then
 								table.insert(lines, note)
