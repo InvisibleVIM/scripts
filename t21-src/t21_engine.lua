@@ -598,6 +598,65 @@ function Engine.rateTrumps(t)
 			end
 		end
 	end
+	-- Draw first, pick the target after. A "Go for" card is worth most once my next card is
+	-- known: he gets the same turns either way, and I choose with the card in hand. (Holding
+	-- Go for 24 and Go for 27 on 14, the advice was to play Go for 27 at once; the user drew
+	-- instead, got a 10 for 24, played Go for 24 and won.)
+	if Engine.DRAW_FIRST ~= false and base.draw and mine <= t.target then
+		local targets, bestNow = {}, nil
+		for _, entry in ipairs(rated) do
+			if GO_FOR[entry.name] then
+				table.insert(targets, GO_FOR[entry.name])
+				bestNow = math.max(bestNow or -math.huge, entry.gain)
+			end
+		end
+		if #targets > 0 then
+			local win, tie, lose, total, count = 0, 0, 0, 0, 0
+			for _, card in ipairs(unknown) do
+				local weight = 1 - (hiddenChance[card] or 0)
+				if weight > 0 then
+					local drawn = appended(t.mine, card)
+					if t.yield then
+						t.yield()
+					end
+					local best = Engine.advise(with(t, { mine = drawn, reopened = true })).best
+					for _, target in ipairs(targets) do
+						if t.yield then
+							t.yield()
+						end
+						local other = Engine.advise(with(t, { mine = drawn, target = target, reopened = true })).best
+						if other.value > best.value then
+							best = other
+						end
+					end
+					win += weight * best.win
+					tie += weight * best.draw
+					lose += weight * best.lose
+					total += weight * best.value
+					count += weight
+				end
+			end
+			if count > 0 then
+				local first = { win = win / count, draw = tie / count, lose = lose / count, value = total / count }
+				local topGain = rated[1] and math.max(rated[1].gain, 0) or 0
+				for _, entry in ipairs(rated) do
+					topGain = math.max(topGain, entry.gain)
+				end
+				if first.value > baseValue + topGain then
+					for index = #rated, 1, -1 do
+						if GO_FOR[rated[index].name] then
+							table.remove(rated, index)
+						end
+					end
+					-- Every other card was rated against not drawing.
+					for _, entry in ipairs(rated) do
+						entry.gain -= first.value - baseValue
+					end
+					base = { move = "draw", pass = base.pass, draw = first, best = first, final = base.final, drawFirst = true }
+				end
+			end
+		end
+	end
 	table.sort(rated, function(a, b)
 		return a.gain > b.gain
 	end)

@@ -15,7 +15,7 @@ if not shared then
 end
 loadstring("getfenv().LPH_NO_VIRTUALIZE = function(...) return ... end")()
 
-local BeyRivals = { connections = {}, toggleRefreshers = {}, segmentRefreshers = {}, VERSION = "t21-11", alive = true }
+local BeyRivals = { connections = {}, toggleRefreshers = {}, segmentRefreshers = {}, VERSION = "t21-12", alive = true }
 if shared.TwentyOne then
 	pcall(shared.TwentyOne.detach)
 end
@@ -6014,6 +6014,65 @@ function Engine.rateTrumps(t)
 			end
 		end
 	end
+	-- Draw first, pick the target after. A "Go for" card is worth most once my next card is
+	-- known: he gets the same turns either way, and I choose with the card in hand. (Holding
+	-- Go for 24 and Go for 27 on 14, the advice was to play Go for 27 at once; the user drew
+	-- instead, got a 10 for 24, played Go for 24 and won.)
+	if Engine.DRAW_FIRST ~= false and base.draw and mine <= t.target then
+		local targets, bestNow = {}, nil
+		for _, entry in ipairs(rated) do
+			if GO_FOR[entry.name] then
+				table.insert(targets, GO_FOR[entry.name])
+				bestNow = math.max(bestNow or -math.huge, entry.gain)
+			end
+		end
+		if #targets > 0 then
+			local win, tie, lose, total, count = 0, 0, 0, 0, 0
+			for _, card in ipairs(unknown) do
+				local weight = 1 - (hiddenChance[card] or 0)
+				if weight > 0 then
+					local drawn = appended(t.mine, card)
+					if t.yield then
+						t.yield()
+					end
+					local best = Engine.advise(with(t, { mine = drawn, reopened = true })).best
+					for _, target in ipairs(targets) do
+						if t.yield then
+							t.yield()
+						end
+						local other = Engine.advise(with(t, { mine = drawn, target = target, reopened = true })).best
+						if other.value > best.value then
+							best = other
+						end
+					end
+					win += weight * best.win
+					tie += weight * best.draw
+					lose += weight * best.lose
+					total += weight * best.value
+					count += weight
+				end
+			end
+			if count > 0 then
+				local first = { win = win / count, draw = tie / count, lose = lose / count, value = total / count }
+				local topGain = rated[1] and math.max(rated[1].gain, 0) or 0
+				for _, entry in ipairs(rated) do
+					topGain = math.max(topGain, entry.gain)
+				end
+				if first.value > baseValue + topGain then
+					for index = #rated, 1, -1 do
+						if GO_FOR[rated[index].name] then
+							table.remove(rated, index)
+						end
+					end
+					-- Every other card was rated against not drawing.
+					for _, entry in ipairs(rated) do
+						entry.gain -= first.value - baseValue
+					end
+					base = { move = "draw", pass = base.pass, draw = first, best = first, final = base.final, drawFirst = true }
+				end
+			end
+		end
+	end
 	table.sort(rated, function(a, b)
 		return a.gain > b.gain
 	end)
@@ -6833,6 +6892,9 @@ return Engine
 		else
 			result.kind = base.move
 			result.text = (base.move == "draw" and "DRAW" or "PASS") .. (" (%s)"):format(chances(base.best)) .. caveat(base)
+			if base.drawFirst then
+				result.text ..= " Draw first, then pick the target with your Go for card."
+			end
 		end
 		return result
 	end
@@ -7243,7 +7305,7 @@ return Engine
 						local base = plan.base
 						if plan.kind == "trump" then
 							move.Text = (Config.T21Auto and "Playing " or "Play ") .. plan.name
-							why.Text = plan.rated[1].why:sub(1, 1):upper() .. plan.rated[1].why:sub(2) .. (".\nAfter that or without it: %s (%s)."):format(base.move, chances(base.best)) .. caveat(base)
+							why.Text = plan.rated[1].why:sub(1, 1):upper() .. plan.rated[1].why:sub(2) .. (".\nWithout it: %s (%s)."):format(base.move, chances(base.best)) .. caveat(base)
 						else
 							move.Text = (Config.T21Auto and "" or "Your move: ") .. (base.move == "draw" and "DRAW" or "PASS")
 							local other = base.move == "draw" and base.pass or base.draw

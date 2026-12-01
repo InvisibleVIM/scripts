@@ -829,6 +829,9 @@
 		else
 			result.kind = base.move
 			result.text = (base.move == "draw" and "DRAW" or "PASS") .. (" (%s)"):format(chances(base.best)) .. caveat(base)
+			if base.drawFirst then
+				result.text ..= " Draw first, then pick the target with your Go for card."
+			end
 		end
 		return result
 	end
@@ -1239,7 +1242,7 @@
 						local base = plan.base
 						if plan.kind == "trump" then
 							move.Text = (Config.T21Auto and "Playing " or "Play ") .. plan.name
-							why.Text = plan.rated[1].why:sub(1, 1):upper() .. plan.rated[1].why:sub(2) .. (".\nAfter that or without it: %s (%s)."):format(base.move, chances(base.best)) .. caveat(base)
+							why.Text = plan.rated[1].why:sub(1, 1):upper() .. plan.rated[1].why:sub(2) .. (".\nWithout it: %s (%s)."):format(base.move, chances(base.best)) .. caveat(base)
 						else
 							move.Text = (Config.T21Auto and "" or "Your move: ") .. (base.move == "draw" and "DRAW" or "PASS")
 							local other = base.move == "draw" and base.pass or base.draw
