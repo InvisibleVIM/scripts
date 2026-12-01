@@ -1339,11 +1339,17 @@
 			local t = snapshot()
 			local _, mineTotal = handText(S.me)
 			if t and not S.shown then
+				-- A face-down card that is known is not in the deck. (The panel listed the 5
+				-- under "deck left" while saying their face-down card was the 5 for certain.)
+				local known
 				if t.hidden == 1 then
 					local list = Engine.hiddenOdds(t)
 					table.sort(list, function(a, b)
 						return a.chance > b.chance
 					end)
+					if list[1] and list[1].chance >= 0.995 then
+						known = list[1].card
+					end
 					local parts = {}
 					for index = 1, math.min(#list, 5) do
 						local entry = list[index]
@@ -1352,7 +1358,12 @@
 					end
 					table.insert(lines, caption("FACE-DOWN") .. table.concat(parts, "   ") .. (#list > 5 and tint(MUTED, "   …") or ""))
 				end
-				local left = Engine.candidates(t)
+				local left = {}
+				for _, card in ipairs(Engine.candidates(t)) do
+					if card ~= known then
+						table.insert(left, card)
+					end
+				end
 				local parts, safe = {}, 0
 				for _, card in ipairs(left) do
 					local fits = mineTotal + card <= t.target
