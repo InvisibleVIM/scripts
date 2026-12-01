@@ -57,10 +57,18 @@ function Engine.opponentDraws(total, target, mask, cards)
 		return 0
 	end
 	local share = safe / count
-	if share >= 0.999 then
-		return 1
+	local guess = share >= 0.999 and 1 or math.clamp((share - 0.3) / 0.35, 0, 1)
+	-- What this kind of opponent has actually done when he stood this far from the target
+	-- (Engine.learned, filled from the showdowns): it outweighs the guess as the count grows.
+	local learned = Engine.learned
+	if learned then
+		local margin = math.clamp(target - total, 0, 21)
+		local drew, passed = learned.draw[margin] or 0, learned.pass[margin] or 0
+		if drew + passed > 0 then
+			return (drew + 4 * guess) / (drew + passed + 4)
+		end
 	end
-	return math.clamp((share - 0.3) / 0.35, 0, 1)
+	return guess
 end
 
 ---The round played out from here: the chances that I win, draw and lose, with me choosing
@@ -200,7 +208,8 @@ end
 ---Returns { win, draw, lose, value } or nil when the move is not possible.
 function Engine.rate(t, move)
 	local unknown = Engine.candidates(t)
-	local mine, shown = sum(t.mine), sum(t.theirs)
+	-- (Capped: a timed-out player is handed a 999, which would not fit the table key.)
+	local mine, shown = math.min(sum(t.mine), 100), math.min(sum(t.theirs), 100)
 	local utility = Engine.utility(t)
 	local hiddenCount = t.hidden or 1
 	local total, w, d, l = 0, 0, 0, 0
@@ -265,6 +274,29 @@ function Engine.advise(t)
 		best = "draw"
 	end
 	return { move = best, pass = pass, draw = draw, best = best == "draw" and draw or pass }
+end
+
+---How likely the opponent is to pass on his next turn if I pass now (1 when he already has:
+---my pass is then the showdown).
+function Engine.theyPassNext(t)
+	if t.theirPassed == true then
+		return 1
+	end
+	if (t.hidden or 1) ~= 1 then
+		return 0.5
+	end
+	local unknown = Engine.candidates(t)
+	local shown = math.min(sum(t.theirs), 100)
+	local fullMask = 0
+	for _, card in ipairs(unknown) do
+		fullMask += bit(card)
+	end
+	local total = 0
+	for _, entry in ipairs(Engine.hiddenOdds(t)) do
+		local hisView = fullMask - bit(entry.card) + (t.mine[1] and bit(t.mine[1]) or 0)
+		total += entry.chance * (1 - Engine.opponentDraws(shown + entry.card, t.target, hisView, t.cards))
+	end
+	return total
 end
 
 ---The hidden card's candidates with their chances and the total each would give the opponent.
@@ -354,6 +386,14 @@ function Engine.rateTrumps(t)
 	end
 	local seen, rated = {}, {}
 	local passing = base.move == "pass"
+	-- Bet cards and Bless count at the showdown, and anything put down while he can still
+	-- move can be answered (the logs: a Shield+ met by Destroy, a Two-up and One-up at 92%
+	-- met by Return and Perfect Draw for a tie). So they wait for the moment my pass ends the
+	-- round, unless he is likely to pass next himself and there would be no later turn. With
+	-- my life on this round the saving cards go down much sooner.
+	local settles = Engine.theyPassNext(t)
+	local lethal = (t.myDistance or 99) - (t.myBet or 1) <= 0 and not t.blessed
+	local betsNow, savesNow = settles >= 0.5, settles >= (lethal and 0.15 or 0.5)
 	for _, name in ipairs(t.trumps or {}) do
 		if not seen[name] then
 			seen[name] = true
@@ -430,18 +470,18 @@ function Engine.rateTrumps(t)
 				end
 			elseif BET_DOWN[name] then
 				-- Only once my hand is final: the bet matters at the showdown.
-				if passing and (t.myBet or 1) > 0 then
+				if passing and savesNow and (t.myBet or 1) > 0 then
 					local cut = math.min(BET_DOWN[name], t.myBet or 1)
 					gain = value(with(t, { myBet = (t.myBet or 1) - cut })) - baseValue - 0.45 * cut
 					why = ("I lose this %d%% of the time; my bet drops by %d"):format(base.best.lose * 100 + 0.5, cut)
 				end
 			elseif BET_UP[name] then
-				if passing then
+				if passing and betsNow then
 					gain = value(with(t, { theirBet = (t.theirBet or 1) + BET_UP[name] })) - baseValue - 0.6 * BET_UP[name] + (name == "Bloodshed" and 0.1 or 0)
 					why = ("I win this %d%% of the time; their bet goes up by %d"):format(base.best.win * 100 + 0.5, BET_UP[name])
 				end
 			elseif name == "Bless" then
-				if passing and not t.blessed and (t.myDistance or 99) - (t.myBet or 1) <= 0 then
+				if passing and savesNow and not t.blessed and (t.myDistance or 99) - (t.myBet or 1) <= 0 then
 					gain = value(with(t, { blessed = true })) - baseValue - 0.5 * scale
 					why = "a loss here would end the game for me"
 				end

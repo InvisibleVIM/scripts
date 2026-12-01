@@ -62,6 +62,9 @@
 		trumps = {}, target = 21, baseTarget = 21, deck = {}, turn = nil, theirPassed = nil,
 		theirCountAtTurn = 0, version = 0, opponent = "?", timer = 30,
 		rules = {},
+		-- t21-6: his last move by its sound, his moves this round (for the showdown to
+		-- learn from), trump plays waiting to be read, and how many trumps he holds.
+		theirLast = nil, theirMoves = {}, pending = {}, theirTrumps = nil,
 	}
 	T.state = S
 	for value = 1, 11 do
@@ -165,6 +168,171 @@
 		return list, hidden
 	end
 
+	-- ── What opponents have done (t21-6) ───────────────────────────────────────────────────
+	-- Every draw and pass of his, set against the total he turned out to hold: how far from
+	-- the target this kind of opponent still draws. Kept apart for the BOT and for people, in
+	-- TwentyOne/opponents.json; the engine leans on it more as the counts grow.
+	local LEARN_FILE = FOLDER .. "/opponents.json"
+	local Learned = { bot = { draw = {}, pass = {} }, human = { draw = {}, pass = {} } }
+	pcall(function()
+		if isfile(LEARN_FILE) then
+			local saved = game:GetService("HttpService"):JSONDecode(readfile(LEARN_FILE))
+			for kind, tables in pairs(Learned) do
+				for action, counts in pairs(tables) do
+					for margin, count in pairs(type(saved[kind]) == "table" and type(saved[kind][action]) == "table" and saved[kind][action] or {}) do
+						if tonumber(margin) and tonumber(count) then
+							counts[tonumber(margin)] = tonumber(count)
+						end
+					end
+				end
+			end
+		end
+	end)
+	T.learned = Learned
+	local function opponentKind()
+		return S.opponent == "BOT" and "bot" or "human"
+	end
+	local function saveLearned()
+		pcall(function()
+			local out = {}
+			for kind, tables in pairs(Learned) do
+				out[kind] = {}
+				for action, counts in pairs(tables) do
+					out[kind][action] = {}
+					for margin, count in pairs(counts) do
+						out[kind][action][tostring(margin)] = count
+					end
+				end
+			end
+			writefile(LEARN_FILE, game:GetService("HttpService"):JSONEncode(out))
+		end)
+	end
+	local function learnedCount(kind)
+		local total = 0
+		for _, counts in pairs(Learned[kind]) do
+			for _, count in pairs(counts) do
+				total += count
+			end
+		end
+		return total
+	end
+	T.learnedCount = learnedCount
+
+	---The cards neither on show nor in my hand right now.
+	local function unseenNow()
+		local seen = {}
+		for index = 1, 2 do
+			for _, card in ipairs(S.cards[index] or {}) do
+				if type(card[1]) == "number" then
+					seen[card[1]] = true
+				end
+			end
+		end
+		local list = {}
+		for _, card in ipairs(S.deck) do
+			if not seen[card] then
+				table.insert(list, card)
+			end
+		end
+		return list
+	end
+	local function holds(index, value)
+		for _, card in ipairs(S.cards[index] or {}) do
+			if card[1] == value then
+				return true
+			end
+		end
+		return false
+	end
+	---A number card that brought nothing: that number is on the table already, and the only
+	---card on the table I cannot see is his face-down one. (2-Card played into his hidden 2:
+	---the showdown still called it "one of 5".)
+	local function numberCardMissed(number, mine)
+		if holds(S.me, number) or holds(S.them, number) or not table.find(S.deck, number) then
+			return
+		end
+		table.insert(S.rules, function(hiddenCard)
+			return hiddenCard == number
+		end)
+		S.version += 1
+		log(("· %s %d-Card found nothing: the %d is their face-down card."):format(mine and "Your" or "Their", number, number))
+	end
+	---A trump of mine or his has just been played: what to look for once the table has answered.
+	local function notePlay(index, name)
+		local number = tonumber(tostring(name):match("^(%d+)%-Card$"))
+		for _, entry in ipairs(S.pending) do
+			if entry.index == index and entry.name == name and os.clock() - entry.at < 3 then
+				return
+			end
+		end
+		if number then
+			table.insert(S.pending, { index = index, name = name, number = number, at = os.clock(), round = S.round })
+		elseif name == "Perfect Draw" and index == S.me then
+			local _, total = nil, 0
+			for _, card in ipairs(S.cards[S.me] or {}) do
+				total += type(card[1]) == "number" and card[1] or 0
+			end
+			table.insert(S.pending, { index = index, name = name, perfect = true, total = total, unseen = unseenNow(), target = S.target, count = #S.cards[S.me], at = os.clock(), round = S.round })
+		end
+	end
+	T.notePlay = notePlay
+	---Reads the plays that have had their answer.
+	local function settlePlays(force)
+		for position = #S.pending, 1, -1 do
+			local entry = S.pending[position]
+			local age = os.clock() - entry.at
+			local done = false
+			if entry.round ~= S.round or age > 8 then
+				done = true
+			elseif entry.number then
+				if holds(entry.index, entry.number) then
+					done = true
+				elseif age >= 2.5 or (force and age >= 1) then
+					done = true
+					numberCardMissed(entry.number, entry.index == S.me)
+				end
+			elseif entry.perfect then
+				local hand = S.cards[S.me] or {}
+				if #hand > entry.count then
+					done = true
+					local drawn = hand[#hand][1]
+					if type(drawn) == "number" and entry.total + drawn <= entry.target then
+						-- I was given the biggest card in the deck that fits. A bigger one that
+						-- fits and is nowhere to be seen is therefore not in the deck: he holds it.
+						local total, target, unseen = entry.total, entry.target, entry.unseen
+						local rule = function(hiddenCard)
+							for _, other in ipairs(unseen) do
+								if other ~= hiddenCard and other ~= drawn and other > drawn and total + other <= target then
+									return false
+								end
+							end
+							return true
+						end
+						local narrowed = false
+						for _, other in ipairs(unseen) do
+							if other ~= drawn and not rule(other) then
+								narrowed = true
+							end
+						end
+						if narrowed then
+							table.insert(S.rules, rule)
+							S.version += 1
+							local t = T.snapshot and T.snapshot()
+							if t and t.impossible then
+								log(("· My Perfect Draw brought the %d, so the bigger cards that fit are not in the deck: their face-down card can only be %s."):format(drawn, table.concat(Engine.possible(t), " or ")))
+							end
+						end
+					end
+				end
+			else
+				done = true
+			end
+			if done then
+				table.remove(S.pending, position)
+			end
+		end
+	end
+
 	---The table in the shape the engine wants.
 	local function snapshot()
 		if not (S.inGame and S.me) then
@@ -175,6 +343,7 @@
 		if #mine == 0 then
 			return nil
 		end
+		Engine.learned = Config.T21Learn and Learned[opponentKind()] or nil
 		local t = {
 			cards = S.deck, target = S.target, baseTarget = S.baseTarget,
 			mine = mine, theirs = theirs, hidden = hidden, theirPassed = S.theirPassed,
@@ -243,6 +412,7 @@
 		S.cards, S.bets, S.onTable, S.trumps = { {}, {} }, { 1, 1 }, { {}, {} }, {}
 		S.round, S.theirPassed, S.turn = 0, nil, nil
 		S.rules, S.perfect = {}, nil
+		S.theirLast, S.theirMoves, S.pending, S.theirTrumps = nil, {}, {}, 0
 		if applySettings(settings) then
 			S.inGame = true
 			T.gone = -300
@@ -257,6 +427,7 @@
 		S.target = S.baseTarget
 		S.onTable = { {}, {} }
 		S.rules, S.perfect = {}, nil
+		S.theirLast, S.theirMoves, S.pending = nil, {}, {}
 		S.shown = false
 		S.version += 1
 	end)
@@ -322,6 +493,7 @@
 					if index == S.me then
 						S.round += 1
 						S.rules, S.perfect, S.shown = {}, nil, false
+						S.theirLast, S.theirMoves, S.pending = nil, {}, {}
 						log(("Round %d. Your face-down card is %s. Bets: you %d, %s %d. Lives: you %d, %s %d."):format(math.max(S.round, 1), tostring(card[1]), S.bets[S.me], S.opponent, S.bets[S.them], S.distances[S.me], S.opponent, S.distances[S.them]))
 					end
 				else
@@ -351,7 +523,13 @@
 		local myCount = #S.cards[S.me or 1]
 		if who == localPlayer then
 			if previous and previous ~= localPlayer then
-				S.theirPassed = theirCount <= S.theirCountAtTurn
+				-- His move by its sound when it was heard (a number card and then a pass used
+				-- to count as a draw, because his hand had grown); the card count otherwise.
+				if S.theirLast then
+					S.theirPassed = S.theirLast == "pass"
+				else
+					S.theirPassed = theirCount <= S.theirCountAtTurn
+				end
 				if S.theirPassed then
 					log(S.opponent .. " passes.")
 				end
@@ -362,8 +540,32 @@
 				log("You pass.")
 			end
 			S.theirCountAtTurn = theirCount
+			S.theirLast = nil
 		end
 		S.version += 1
+	end)
+	-- Draws and passes are announced by a sound: PlaySound(player, "Draw6" / "Pass4").
+	on("PlaySound", function(who, sound)
+		-- (The sound comes as the Sound object itself, named Pass4, Draw6 and so on.)
+		sound = nameOf(sound)
+		if not S.me or nameOf(who) ~= S.opponent or S.shown then
+			return
+		end
+		local action = sound:match("^Pass") and "pass" or sound:match("^Draw") and "draw" or nil
+		if not action then
+			return
+		end
+		S.theirLast = action
+		local _, visible, hidden = handText(S.them)
+		if hidden == 1 then
+			table.insert(S.theirMoves, { action = action, visible = visible, target = S.target })
+		end
+	end)
+	on("AddingTrumpVisual", function(who)
+		if S.me and S.theirTrumps and nameOf(who) == S.opponent then
+			S.theirTrumps += 1
+			S.version += 1
+		end
 	end)
 	on("ShowHiddenCards", function(all)
 		if type(all) ~= "table" or not S.me then
@@ -388,6 +590,17 @@
 			end
 		end
 		log(("Showdown, target %d. You: %s = %d. %s: %s = %d.%s"):format(S.target, mineText, mineTotal, S.opponent, theirText, theirTotal, note))
+		if type(hiddenCard) == "number" and #S.theirMoves > 0 then
+			local counts = Learned[opponentKind()]
+			for _, move in ipairs(S.theirMoves) do
+				local margin = math.clamp(move.target - (move.visible + hiddenCard), 0, 21)
+				if move.visible + hiddenCard <= move.target then
+					counts[move.action][margin] = (counts[move.action][margin] or 0) + 1
+				end
+			end
+			S.theirMoves = {}
+			saveLearned()
+		end
 		S.version += 1
 	end)
 	on("WinOrLoseEffect", function(winner)
@@ -431,6 +644,18 @@
 	end)
 	on("UpdatePlayerTrumps", function(list)
 		if type(list) == "table" then
+			-- A card that has left my hand was played (also when you play it yourself).
+			if #list == #S.trumps - 1 then
+				local left = table.clone(list)
+				for _, name in ipairs(S.trumps) do
+					local at = table.find(left, name)
+					if at then
+						table.remove(left, at)
+					else
+						notePlay(S.me, name)
+					end
+				end
+			end
 			S.trumps = table.clone(list)
 			S.version += 1
 		end
@@ -457,11 +682,33 @@
 		if formatted:find("trump") then
 			log("· " .. formatted:sub(1, 1):upper() .. formatted:sub(2) .. ".")
 		end
+		-- USER: "i just used the three card trump card. it didn't work and said the card isn't
+		-- in the deck. that means the other person has the card ... make sure the script knows
+		-- that". The game's own notice reads the play at once; without it the missing card
+		-- is noticed a moment later.
+		if formatted:lower():find("deck") and not text:find("opponent") then
+			log("· " .. formatted:sub(1, 1):upper() .. formatted:sub(2) .. ".")
+			for position = #S.pending, 1, -1 do
+				local entry = S.pending[position]
+				if entry.index == S.me and entry.number and entry.round == S.round and not holds(S.me, entry.number) then
+					table.remove(S.pending, position)
+					numberCardMissed(entry.number, true)
+				end
+			end
+		end
 		if text:find("opponent used") and type(args) == "table" then
+			if S.theirTrumps then
+				S.theirTrumps = math.max(0, S.theirTrumps - 1)
+			end
 			if args[1] == "Perfect Draw" then
 				S.perfect = true
 			elseif args[1] == "Refresh" then
-				S.rules, S.perfect = {}, nil
+				-- A new face-down card: nothing worked out about the old one holds.
+				S.rules, S.perfect, S.theirMoves = {}, nil, {}
+			elseif args[1] == "Hush" then
+				S.theirMoves = {}
+			else
+				notePlay(S.them, args[1])
 			end
 		end
 	end)
@@ -539,6 +786,9 @@
 		if #S.trumps > 0 then
 			table.insert(lines, "Your trumps: " .. table.concat(S.trumps, ", "))
 		end
+		if S.theirTrumps then
+			table.insert(lines, ("Their trumps in hand: %d"):format(S.theirTrumps))
+		end
 		for _, index in ipairs({ S.me, S.them }) do
 			if #S.onTable[index] > 0 then
 				table.insert(lines, (index == S.me and "On the table, yours: " or "On the table, theirs: ") .. table.concat(S.onTable[index], ", "))
@@ -552,6 +802,7 @@
 	local wrapper, afterWrapper
 
 	local function useTrump(name)
+		notePlay(S.me, name)
 		local index = table.find(S.trumps, name)
 		if index then
 			table.remove(S.trumps, index)
@@ -597,6 +848,8 @@
 					waited += task.wait(0.1)
 				end
 				task.wait(1.2)
+				-- (A number card that found nothing is read now, before the next thought.)
+				settlePlays(true)
 			else
 				local base = plan.base
 				local other = base.move == "draw" and base.pass or base.draw
@@ -750,6 +1003,15 @@
 				T.myTurn = turn
 			end
 			task.wait(0.2)
+		end
+	end)
+
+	supervise("plays", function()
+		while T.alive do
+			if #S.pending > 0 then
+				settlePlays(false)
+			end
+			task.wait(0.3)
 		end
 	end)
 

@@ -17,6 +17,8 @@
 		heading(page, "Play", "left")
 		toggle(page, "Play for me", "T21Auto")
 		hint(page, "On: it plays every turn of yours, trump cards included. Off: you play, and the panel tells you the best move with the chances for drawing and passing.")
+		toggle(page, "Learn from opponents", "T21Learn")
+		local learnLine = hint(page, "Every showdown shows what the other player held when he drew or passed. On: the odds use what opponents have really done.")
 		toggle(page, "Use trump cards", "T21Trumps")
 		hint(page, "On: trump cards are played (auto) or suggested (advice) when one is worth more than keeping it. Off: draw and pass only.")
 		UI.slider(page, "Time per move", "T21Delay", 0, 10, 0.5, function(v)
@@ -33,6 +35,9 @@
 		heading(page, "Play-by-play", "right", "The same lines go to TwentyOne/log.txt in the executor's workspace folder.")
 		local recent = UI.infoLine(page, 260)
 		live(function()
+			if learnLine and T.learnedCount then
+				learnLine.Text = ("Every showdown shows what the other player held when he drew or passed. On: the odds use what opponents have really done at each distance from the target (the BOT and people counted apart). So far: %d moves by the BOT, %d by people."):format(T.learnedCount("bot"), T.learnedCount("human"))
+			end
 			statusLine.Text = T.status
 			detailLine.Text = T.detail
 			rounds.Text = tostring(T.session.rounds)

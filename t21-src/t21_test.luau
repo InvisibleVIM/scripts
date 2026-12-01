@@ -27,3 +27,24 @@ local all = {"One-up","Two-up","Shield","Shield+","Remove","Return","Exchange","
 trumps("bust 24 vs ?+17 passed", { cards = cards, target = 21, baseTarget = 21, mine = {7,3,4,10}, theirs = {9,8}, hidden = 1, theirPassed = true, myBet = 3, theirBet = 3, myDistance = 4, theirDistance = 7, trumps = all, tableTheirs = {"One-up"} })
 trumps("me 14 vs ?+9", { cards = cards, target = 21, baseTarget = 21, mine = {4,10}, theirs = {9}, hidden = 1, myBet = 1, theirBet = 1, myDistance = 7, theirDistance = 7, trumps = all, tableTheirs = {} })
 trumps("me 20 vs ?+12 passed", { cards = cards, target = 21, baseTarget = 21, mine = {9,11}, theirs = {3,4,5}, hidden = 1, theirPassed = true, myBet = 3, theirBet = 3, myDistance = 7, theirDistance = 1, trumps = all, tableTheirs = {} })
+print("---- t21-6")
+local base = { cards = cards, target = 21, baseTarget = 21, mine = {9,11}, theirs = {3}, hidden = 1, myBet = 3, theirBet = 3, myDistance = 7, theirDistance = 7, trumps = {"Two-up","One-up","Shield","Bless","Bloodshed"}, tableTheirs = {} }
+print("theyPassNext, he shows 3, not passed:", string.format("%.2f", Engine.theyPassNext(base)))
+trumps("me 20 vs ?+3, he has not passed (hold bets)", base)
+local late = table.clone(base); late.theirs = {3,4,5}; late.theirPassed = true
+print("theyPassNext, passed:", Engine.theyPassNext(late))
+trumps("me 20 vs ?+12, he passed (bets go down)", late)
+local mid = table.clone(base); mid.theirs = {3,10,5}; mid.theirPassed = false
+print("theyPassNext, he shows 18:", string.format("%.2f", Engine.theyPassNext(mid)))
+trumps("me 20 vs ?+18, he drew (likely to pass)", mid)
+local dying = { cards = cards, target = 21, baseTarget = 21, mine = {9,8}, theirs = {3}, hidden = 1, myBet = 3, theirBet = 3, myDistance = 2, theirDistance = 7, trumps = {"Shield","Bless","Two-up"}, tableTheirs = {} }
+print("theyPassNext dying:", string.format("%.2f", Engine.theyPassNext(dying)), Engine.advise(dying).move)
+trumps("me 17 vs ?+3, a loss kills me", dying)
+-- learned opponent: always draws 4 short of the target, never passes there
+local before = Engine.opponentDraws(17, 21, 2^11 - 1, cards)
+Engine.learned = { draw = { [4] = 20 }, pass = {} }
+print("opponentDraws at 17:", string.format("%.2f -> %.2f", before, Engine.opponentDraws(17, 21, 2^11 - 1, cards)))
+show("me 19 vs ?+11 after he drew, learned drawer", { cards = cards, target = 21, mine = {3,5,11}, theirs = {2,1,8}, hidden = 1, theirPassed = false, myBet = 1, theirBet = 1, myDistance = 7, theirDistance = 7 })
+Engine.learned = nil
+show("999 card", { cards = cards, target = 17, mine = {10,4,2}, theirs = {7,8,999}, hidden = 1, theirPassed = false, myBet = 5, theirBet = 4, myDistance = 7, theirDistance = 7 })
+show("known hidden 2: me 17 vs [2]+16", { cards = cards, target = 21, mine = {9,6,2}, theirs = {3,8,5}, hidden = 1, theirPassed = false, impossible = {[1]=true,[4]=true,[7]=true,[10]=true,[11]=true}, myBet = 2, theirBet = 3, myDistance = 7, theirDistance = 6 })
