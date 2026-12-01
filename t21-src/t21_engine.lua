@@ -613,8 +613,17 @@ function Engine.rateTrumps(t)
 					end
 				end
 			elseif name == "Friendship" then
-				if #(t.trumps or {}) <= 2 then
-					gain = 0.01
+				-- Two more trump cards for both. Played whenever it costs nothing: while he
+				-- still has a turn coming anyway, or when my hand is losing as it stands.
+				-- (It was kept unless I held two cards or fewer; the user asked for it to
+				-- be used more.)
+				if Engine.FRIENDLY == false then
+					if #(t.trumps or {}) <= 2 then
+						gain = 0.01
+						why = "two more trump cards each"
+					end
+				elseif not t.theirPassed or t.reopened or base.best.win < 0.5 then
+					gain = 0.3
 					why = "two more trump cards each"
 				end
 			end
