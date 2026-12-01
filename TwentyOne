@@ -15,7 +15,7 @@ if not shared then
 end
 loadstring("getfenv().LPH_NO_VIRTUALIZE = function(...) return ... end")()
 
-local BeyRivals = { connections = {}, toggleRefreshers = {}, segmentRefreshers = {}, VERSION = "t21-7", alive = true }
+local BeyRivals = { connections = {}, toggleRefreshers = {}, segmentRefreshers = {}, VERSION = "t21-8", alive = true }
 if shared.TwentyOne then
 	pcall(shared.TwentyOne.detach)
 end
@@ -5658,7 +5658,12 @@ function Engine.rate(t, move)
 		local theirs = shown + hiddenSum
 		local result
 		if move == "pass" then
-			result = t.theirPassed and ended(mine, theirs) or play(mine, theirs, mask, 2, true)
+			-- My pass is the showdown only when he has passed AND I have played no trump card
+			-- since: a trump gives him one more turn (t.reopened). Ten times in the log he
+			-- moved again after "he passes, I play a card, I pass"; an Exchange rated "win
+			-- 100%" on the old reading was answered with Return and Go for 17 and lost 5.
+			local final = t.theirPassed and not t.reopened
+			result = final and ended(mine, theirs) or play(mine, theirs, mask, 2, true)
 		else
 			if mine > t.target then
 				return
@@ -5708,7 +5713,7 @@ function Engine.advise(t)
 		best = "draw"
 	end
 	local forced
-	if draw and pass and best == "pass" and t.theirPassed ~= true then
+	if draw and pass and best == "pass" and not (t.theirPassed == true and not t.reopened) then
 		-- Passing here only means "he will draw and I get another turn". If he passes instead,
 		-- the round ends on what I hold now. (The log: three passes on 15 with the target at
 		-- 27, a pass on 6, two on 11, each rated a point or two above drawing.) So while he
@@ -5735,7 +5740,7 @@ end
 ---How likely the opponent is to pass on his next turn if I pass now (1 when he already has:
 ---my pass is then the showdown).
 function Engine.theyPassNext(t)
-	if t.theirPassed == true then
+	if t.theirPassed == true and not t.reopened then
 		return 1
 	end
 	if (t.hidden or 1) ~= 1 then
@@ -5822,6 +5827,8 @@ function Engine.rateTrumps(t)
 		if t.yield then
 			t.yield()
 		end
+		-- Any trump card of mine gives him another turn.
+		changed.reopened = true
 		return Engine.advise(changed).best.value
 	end
 	---The average value over one more card from the deck going to me or to them.
@@ -5838,14 +5845,10 @@ function Engine.rateTrumps(t)
 	end
 	local seen, rated = {}, {}
 	local passing = base.move == "pass"
-	-- Bet cards and Bless count at the showdown, and anything put down while he can still
-	-- move can be answered (the logs: a Shield+ met by Destroy, a Two-up and One-up at 92%
-	-- met by Return and Perfect Draw for a tie). So they wait for the moment my pass ends the
-	-- round, unless he is likely to pass next himself and there would be no later turn. With
-	-- my life on this round the saving cards go down much sooner.
-	local settles = Engine.theyPassNext(t)
-	local lethal = (t.myDistance or 99) - (t.myBet or 1) <= 0 and not t.blessed
-	local betsNow, savesNow = settles >= 0.5, settles >= (lethal and 0.15 or 0.5)
+	-- (t21-6 held bet cards back until he had passed, on the belief that my pass would then
+	-- end the round. It does not: the card itself gives him another turn, so the wait bought
+	-- nothing and cost the showdown. The worth of each card now carries that extra turn.)
+	local betsNow, savesNow = true, true
 	for _, name in ipairs(t.trumps or {}) do
 		if not seen[name] then
 			seen[name] = true
@@ -5900,7 +5903,7 @@ function Engine.rateTrumps(t)
 				if GO_FOR[name] ~= t.target then
 					-- A rescue card: worth more kept than spent early, when he can still answer
 					-- it with one of his own (his Go for 17 turned my early 27 into a loss).
-					local late = mine > t.target or t.theirPassed == true
+					local late = mine > t.target
 					gain = value(with(t, { target = GO_FOR[name] })) - baseValue - (late and 0.2 or 0.35) * scale
 					why = ("changes the target to %d"):format(GO_FOR[name])
 				end
@@ -6228,6 +6231,10 @@ return Engine
 	end
 	---A trump of mine or his has just been played: what to look for once the table has answered.
 	local function notePlay(index, name)
+		if index == S.me then
+			-- A trump of mine: he gets another turn even if he had passed.
+			S.reopened = true
+		end
 		local number = tonumber(tostring(name):match("^(%d+)%-Card$"))
 		for _, entry in ipairs(S.pending) do
 			if entry.index == index and entry.name == name and os.clock() - entry.at < 3 then
@@ -6355,6 +6362,7 @@ return Engine
 		if hidden == 1 then
 			t.moves, t.soft = S.theirMoves, S.soft
 		end
+		t.reopened = S.reopened == true
 		return t
 	end
 	T.snapshot = snapshot
@@ -6488,6 +6496,7 @@ return Engine
 						S.rules, S.perfect, S.shown = {}, nil, false
 						S.theirLast, S.theirMoves, S.pending = nil, {}, {}
 						S.soft, S.myLast, S.theirReturn = {}, nil, nil
+						S.reopened = false
 						log(("Round %d. Your face-down card is %s. Bets: you %d, %s %d. Lives: you %d, %s %d."):format(math.max(S.round, 1), tostring(card[1]), S.bets[S.me], S.opponent, S.bets[S.them], S.distances[S.me], S.opponent, S.distances[S.them]))
 					end
 				else
@@ -6541,6 +6550,7 @@ return Engine
 			end
 			S.myCountAtTurn = myCount
 			S.myLast = nil
+			S.reopened = false
 		else
 			-- (By its sound when heard: after a Refresh or a Remove the card count said "pass"
 			-- about a draw.)

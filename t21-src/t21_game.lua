@@ -262,6 +262,10 @@
 	end
 	---A trump of mine or his has just been played: what to look for once the table has answered.
 	local function notePlay(index, name)
+		if index == S.me then
+			-- A trump of mine: he gets another turn even if he had passed.
+			S.reopened = true
+		end
 		local number = tonumber(tostring(name):match("^(%d+)%-Card$"))
 		for _, entry in ipairs(S.pending) do
 			if entry.index == index and entry.name == name and os.clock() - entry.at < 3 then
@@ -389,6 +393,7 @@
 		if hidden == 1 then
 			t.moves, t.soft = S.theirMoves, S.soft
 		end
+		t.reopened = S.reopened == true
 		return t
 	end
 	T.snapshot = snapshot
@@ -522,6 +527,7 @@
 						S.rules, S.perfect, S.shown = {}, nil, false
 						S.theirLast, S.theirMoves, S.pending = nil, {}, {}
 						S.soft, S.myLast, S.theirReturn = {}, nil, nil
+						S.reopened = false
 						log(("Round %d. Your face-down card is %s. Bets: you %d, %s %d. Lives: you %d, %s %d."):format(math.max(S.round, 1), tostring(card[1]), S.bets[S.me], S.opponent, S.bets[S.them], S.distances[S.me], S.opponent, S.distances[S.them]))
 					end
 				else
@@ -575,6 +581,7 @@
 			end
 			S.myCountAtTurn = myCount
 			S.myLast = nil
+			S.reopened = false
 		else
 			-- (By its sound when heard: after a Refresh or a Remove the card count said "pass"
 			-- about a draw.)

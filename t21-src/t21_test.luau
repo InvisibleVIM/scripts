@@ -65,3 +65,14 @@ show("12 vs 2", { cards = cards, target = 21, mine = {7,5}, theirs = {2}, hidden
 show("10 vs ?+1, he passed (stay put? no: cannot bust)", { cards = cards, target = 21, mine = {8,2}, theirs = {1}, hidden = 1, theirPassed = true, myBet = 1, theirBet = 1, myDistance = 7, theirDistance = 7 })
 trumps("early Go for: 15 vs ?+8", { cards = cards, target = 21, baseTarget = 21, mine = {10,5}, theirs = {8}, hidden = 1, myBet = 1, theirBet = 1, myDistance = 7, theirDistance = 7, trumps = {"Go for 27","Go for 17","Go for 24"}, tableTheirs = {} })
 trumps("bust 22 vs ?+16: rescue", { cards = cards, target = 21, baseTarget = 21, mine = {3,8,11}, theirs = {10,6}, hidden = 1, theirPassed = false, myBet = 3, theirBet = 3, myDistance = 5, theirDistance = 7, trumps = {"Go for 27","Go for 24"}, tableTheirs = {} })
+print("---- t21-8")
+local ex = { cards = cards, target = 21, baseTarget = 21, mine = {1,7,2}, theirs = {10}, hidden = 1, theirPassed = true, myBet = 5, theirBet = 5, myDistance = 5, theirDistance = 3, trumps = {"Exchange","Return","Two-up"}, tableTheirs = {},
+	moves = { {action="pass", visible=10, target=21} } }
+trumps("the lost Exchange: 10 vs ?+10, he passed", ex)
+local ahead = { cards = cards, target = 21, baseTarget = 21, mine = {9,11}, theirs = {3,4,5}, hidden = 1, theirPassed = true, myBet = 3, theirBet = 3, myDistance = 7, theirDistance = 7, trumps = {"Two-up","One-up","Bloodshed"}, tableTheirs = {},
+	moves = { {action="draw", visible=3, target=21}, {action="draw", visible=7, target=21}, {action="pass", visible=12, target=21} } }
+trumps("me 20, he passed on ?+12: is a bet card worth his extra turn?", ahead)
+local open = table.clone(ahead); open.theirPassed = false; open.moves = { {action="draw", visible=3, target=21}, {action="draw", visible=7, target=21} }
+trumps("me 20, he has not passed", open)
+local after = table.clone(ahead); after.reopened = true; after.trumps = {}
+show("after my trump, he had passed: pass is not the showdown", after)
