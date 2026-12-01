@@ -20,7 +20,14 @@ if args[7] and Engine.THREAT then
 end
 for index = 8, #args do
 	local key, value = tostring(args[index]):match("^(%w+)=(.+)$")
-	if key and Engine.TUNE then
+	Engine.TUNE = Engine.TUNE or {}
+	if key == "worlds" and Engine.Roll then
+		Engine.Roll.WORLDS = tonumber(value)
+	elseif key == "rw" and Engine.Roll then
+		Engine.Roll.REPLY_WORLDS = tonumber(value)
+	elseif key == "price" and Engine.Roll then
+		Engine.Roll.PRICE = tonumber(value)
+	elseif key then
 		Engine.TUNE[key] = tonumber(value)
 	end
 end
@@ -362,7 +369,58 @@ local function engineTurn(p)
 		local t = snapshot(p)
 		local started = os.clock()
 		local rated, base
-		if #G.trumps[p] > 0 and played < 4 then
+		local MODE = Engine.TUNE and Engine.TUNE.mode or 0
+		if MODE == 1 and Engine.Roll then
+			-- Everything by played-out rounds.
+			Engine.Roll.salt = stats.decisions
+			local moves = Engine.Roll.rate(t, played < 4)
+			local best = moves[1]
+			base = { move = best.kind == "draw" and "draw" or "pass", best = { win = 0.5, draw = 0, lose = 0.5 } }
+			if best.kind == "trump" then
+				rated = { { name = best.name, gain = 1 } }
+			end
+		elseif (MODE == 3 or MODE == 4) and Engine.Roll then
+			-- One reply deep. 3: every move by it. 4: trump cards by it, draw or pass by the look-ahead.
+			Engine.Roll.salt = stats.decisions
+			if MODE == 4 and not (#G.trumps[p] > 0 and played < 4) then
+				base = Engine.advise(t)
+			else
+				local moves = Engine.Roll.reply(t, played < 4)
+				local best = moves[1]
+				if MODE == 4 then
+					base = Engine.advise(t)
+					local bestPlain
+					for _, move in ipairs(moves) do
+						if move.kind ~= "trump" and not bestPlain then
+							bestPlain = move
+						end
+					end
+					if best.kind == "trump" and best.value > bestPlain.value then
+						rated = { { name = best.name, gain = 1 } }
+					end
+				else
+					base = { move = best.kind == "draw" and "draw" or "pass", best = { win = 0.5, draw = 0, lose = 0.5 } }
+					if best.kind == "trump" then
+						rated = { { name = best.name, gain = 1 } }
+					end
+				end
+			end
+		elseif MODE == 2 and Engine.Roll and #G.trumps[p] > 0 and played < 4 then
+			-- Trump cards by played-out rounds, draw or pass by the look-ahead.
+			Engine.Roll.salt = stats.decisions
+			local moves = Engine.Roll.rate(t, true)
+			local bestPlain
+			for _, move in ipairs(moves) do
+				if move.kind ~= "trump" and not bestPlain then
+					bestPlain = move
+				end
+			end
+			base = Engine.advise(t)
+			local best = moves[1]
+			if best.kind == "trump" and best.value > bestPlain.value + (Engine.TUNE.edge or 0) then
+				rated = { { name = best.name, gain = 1 } }
+			end
+		elseif #G.trumps[p] > 0 and played < 4 then
 			rated, base = Engine.rateTrumps(t)
 		else
 			base = Engine.advise(t)
@@ -376,6 +434,10 @@ local function engineTurn(p)
 			stats.myTrumps += 1
 		else
 			G.lastSaid = base.best
+			-- (for the user's question: how a hand on the target fares when he still has a turn)
+			if not G.onTarget and base.move == "pass" and total(p) == target() and not (t.theirPassed == true and not t.reopened) then
+				G.onTarget = { trumps = #G.trumps[3 - p] }
+			end
 			if base.move == "draw" and total(p) <= target() then
 				return "draw"
 			end
@@ -571,6 +633,15 @@ local function playRound(lives, trumps, base)
 	local who = Engine.showdown(mine, theirs, tgt)
 	local blessed = table.find(G.table[1], "Bless") or table.find(G.table[2], "Bless")
 	stats.rounds += 1
+	if G.onTarget then
+		stats.onT = stats.onT or { n = 0, win = 0, tie = 0, lose = 0, byK = {} }
+		local o = stats.onT
+		o.n += 1
+		local k = math.min(G.onTarget.trumps, 5)
+		o.byK[k] = o.byK[k] or { n = 0, lose = 0, tie = 0 }
+		o.byK[k].n += 1
+		if who == 1 then o.win += 1 elseif who == 0 then o.tie += 1; o.byK[k].tie += 1 else o.lose += 1; o.byK[k].lose += 1 end
+	end
 	if mine > tgt then
 		stats.bust += 1
 	end
@@ -635,6 +706,17 @@ for bucket, label in ipairs({ "<20", "20-50", "50-70", "70-90", "90+" }) do
 	end
 end
 print("   calibration of the last move  " .. table.concat(parts, " | "))
+if stats.onT then
+	local o = stats.onT
+	local parts = {}
+	for k = 0, 5 do
+		local b = o.byK[k]
+		if b then
+			table.insert(parts, string.format("he held %d: lost %.0f%% tied %.0f%% (n=%d)", k, 100 * b.lose / b.n, 100 * b.tie / b.n, b.n))
+		end
+	end
+	print(string.format("   passed on the target with a turn of his to come: n=%d, won %.0f%%, tied %.0f%%, lost %.0f%% | %s", o.n, 100 * o.win / o.n, 100 * o.tie / o.n, 100 * o.lose / o.n, table.concat(parts, "; ")))
+end
 local used, sum = {}, 0
 for name, count in pairs(stats.botTrumps or {}) do
 	table.insert(used, { name, count / stats.rounds })

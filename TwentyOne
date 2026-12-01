@@ -15,7 +15,7 @@ if not shared then
 end
 loadstring("getfenv().LPH_NO_VIRTUALIZE = function(...) return ... end")()
 
-local BeyRivals = { connections = {}, toggleRefreshers = {}, segmentRefreshers = {}, VERSION = "t21-10", alive = true }
+local BeyRivals = { connections = {}, toggleRefreshers = {}, segmentRefreshers = {}, VERSION = "t21-11", alive = true }
 if shared.TwentyOne then
 	pcall(shared.TwentyOne.detach)
 end
@@ -5754,17 +5754,13 @@ function Engine.advise(t)
 	-- (t21-7 forced a draw whenever no card could take me over, and on near ties. Against the
 	-- logged opponent in 700 simulated matches that did nothing for the result and lost a
 	-- little more per round; the look-ahead's own choice stands again.)
-	-- What to show: every further turn of his is a chance to use a trump card, which the
-	-- look-ahead does not see. In simulated matches a "60%" came true about 40% of the time
-	-- while he still had a turn and cards in hand; the shown figures take that off.
+	-- The figures are for the cards alone: what he could still do with a trump card is not in
+	-- them. `final` says whether my pass is the showdown (then nothing more can happen).
+	-- (t21-10 took a flat share off every figure for his trump cards. On a hand that could not
+	-- lose by the cards it then read "lose 31%", and the user rightly asked how. The cards'
+	-- own figure is shown again, with a line saying what it leaves out.)
 	local final = t.theirPassed == true and not t.reopened
-	if pass then
-		pass.shown = final and pass or Engine.honest(pass, t)
-	end
-	if draw then
-		draw.shown = Engine.honest(draw, t)
-	end
-	return { move = best, pass = pass, draw = draw, best = best == "draw" and draw or pass }
+	return { move = best, pass = pass, draw = draw, best = best == "draw" and draw or pass, final = final }
 end
 
 ---How likely the opponent is to pass on his next turn if I pass now (1 when he already has:
@@ -5970,12 +5966,12 @@ function Engine.rateTrumps(t)
 				if passing and savesNow and (t.myBet or 1) > 0 then
 					local cut = math.min(BET_DOWN[name], t.myBet or 1)
 					gain = value(with(t, { myBet = (t.myBet or 1) - cut })) - baseValue - 0.45 * cut
-					why = ("I lose this %d%% of the time; my bet drops by %d"):format((base.best.shown or base.best).lose * 100 + 0.5, cut)
+					why = ("I lose this %d%% of the time; my bet drops by %d"):format(base.best.lose * 100 + 0.5, cut)
 				end
 			elseif BET_UP[name] then
 				if passing and betsNow then
 					gain = value(with(t, { theirBet = (t.theirBet or 1) + BET_UP[name] })) - baseValue - 0.6 * BET_UP[name] + (name == "Bloodshed" and 0.1 or 0)
-					why = ("I win this %d%% of the time; their bet goes up by %d"):format((base.best.shown or base.best).win * 100 + 0.5, BET_UP[name])
+					why = ("I win this %d%% of the time; their bet goes up by %d"):format(base.best.win * 100 + 0.5, BET_UP[name])
 				end
 			elseif name == "Bless" then
 				if passing and savesNow and not t.blessed and (t.myDistance or 99) - (t.myBet or 1) <= 0 then
@@ -6424,12 +6420,22 @@ return Engine
 	local function percent(x)
 		return ("%d%%"):format(math.floor(x * 100 + 0.5))
 	end
+	---What the chances leave out: his trump cards, while he still gets a turn.
+	local function caveat(base)
+		if not base or base.final then
+			return ""
+		end
+		if S.theirTrumps == nil then
+			return " By the cards alone: any trump card they hold could change it."
+		elseif S.theirTrumps <= 0 then
+			return ""
+		end
+		return (" By the cards alone: they hold %d trump card%s that could change it."):format(S.theirTrumps, S.theirTrumps == 1 and "" or "s")
+	end
 	local function chances(rated)
 		if not rated then
 			return "not possible"
 		end
-		-- (The figures with his trump cards allowed for, when the engine gives them.)
-		rated = rated.shown or rated
 		return ("win %s, tie %s, lose %s"):format(percent(rated.win), percent(rated.draw), percent(rated.lose))
 	end
 
@@ -6826,7 +6832,7 @@ return Engine
 			result.text = ("Play %s: %s."):format(top.name, top.why)
 		else
 			result.kind = base.move
-			result.text = (base.move == "draw" and "DRAW" or "PASS") .. (" (%s)"):format(chances(base.best))
+			result.text = (base.move == "draw" and "DRAW" or "PASS") .. (" (%s)"):format(chances(base.best)) .. caveat(base)
 		end
 		return result
 	end
@@ -6960,7 +6966,7 @@ return Engine
 			else
 				local base = plan.base
 				local other = base.move == "draw" and base.pass or base.draw
-				log(("▶ You %s. %s. %s: %s.%s"):format(base.move == "draw" and "draw" or "pass", chances(base.best):sub(1, 1):upper() .. chances(base.best):sub(2), base.move == "draw" and "Passing" or "Drawing", chances(other), ""))
+				log(("▶ You %s. %s. %s: %s.%s"):format(base.move == "draw" and "draw" or "pass", chances(base.best):sub(1, 1):upper() .. chances(base.best):sub(2), base.move == "draw" and "Passing" or "Drawing", chances(other), caveat(base)))
 				local left = pause - (os.clock() - started)
 				if left > 0 and not hurried then
 					task.wait(left)
@@ -7006,10 +7012,14 @@ return Engine
 			else
 				answer = "P"
 			end
-			if plan and (answer == "D" or answer == "P") then
-				local suggested = plan.base.move == "draw" and "D" or "P"
+			-- (Against the advice as it stands now: after a trump card of yours the first
+			-- suggestion is out of date. A Remove that left you 20 against 11 was followed by
+			-- "the suggestion was to draw", which was the advice from before the Remove.)
+			local latest = T.advice or plan
+			if latest and latest.kind ~= "trump" and (answer == "D" or answer == "P") then
+				local suggested = latest.base.move == "draw" and "D" or "P"
 				if answer ~= suggested then
-					log(("You chose to %s; the suggestion was to %s."):format(answer == "D" and "draw" or "pass", plan.base.move))
+					log(("You chose to %s; the suggestion was to %s."):format(answer == "D" and "draw" or "pass", latest.base.move))
 				end
 			end
 		end
@@ -7233,11 +7243,11 @@ return Engine
 						local base = plan.base
 						if plan.kind == "trump" then
 							move.Text = (Config.T21Auto and "Playing " or "Play ") .. plan.name
-							why.Text = plan.rated[1].why:sub(1, 1):upper() .. plan.rated[1].why:sub(2) .. (".\nAfter that or without it: %s (%s)."):format(base.move, chances(base.best))
+							why.Text = plan.rated[1].why:sub(1, 1):upper() .. plan.rated[1].why:sub(2) .. (".\nAfter that or without it: %s (%s)."):format(base.move, chances(base.best)) .. caveat(base)
 						else
 							move.Text = (Config.T21Auto and "" or "Your move: ") .. (base.move == "draw" and "DRAW" or "PASS")
 							local other = base.move == "draw" and base.pass or base.draw
-							why.Text = ("%s: %s.\n%s: %s."):format(base.move == "draw" and "Draw" or "Pass", chances(base.best), base.move == "draw" and "Pass" or "Draw", chances(other))
+							why.Text = ("%s: %s.\n%s: %s."):format(base.move == "draw" and "Draw" or "Pass", chances(base.best), base.move == "draw" and "Pass" or "Draw", chances(other)) .. caveat(base)
 						end
 						move.TextColor3 = Color3.fromRGB(70, 196, 126)
 					elseif T.myTurn then

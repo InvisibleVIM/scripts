@@ -338,17 +338,13 @@ function Engine.advise(t)
 	-- (t21-7 forced a draw whenever no card could take me over, and on near ties. Against the
 	-- logged opponent in 700 simulated matches that did nothing for the result and lost a
 	-- little more per round; the look-ahead's own choice stands again.)
-	-- What to show: every further turn of his is a chance to use a trump card, which the
-	-- look-ahead does not see. In simulated matches a "60%" came true about 40% of the time
-	-- while he still had a turn and cards in hand; the shown figures take that off.
+	-- The figures are for the cards alone: what he could still do with a trump card is not in
+	-- them. `final` says whether my pass is the showdown (then nothing more can happen).
+	-- (t21-10 took a flat share off every figure for his trump cards. On a hand that could not
+	-- lose by the cards it then read "lose 31%", and the user rightly asked how. The cards'
+	-- own figure is shown again, with a line saying what it leaves out.)
 	local final = t.theirPassed == true and not t.reopened
-	if pass then
-		pass.shown = final and pass or Engine.honest(pass, t)
-	end
-	if draw then
-		draw.shown = Engine.honest(draw, t)
-	end
-	return { move = best, pass = pass, draw = draw, best = best == "draw" and draw or pass }
+	return { move = best, pass = pass, draw = draw, best = best == "draw" and draw or pass, final = final }
 end
 
 ---How likely the opponent is to pass on his next turn if I pass now (1 when he already has:
@@ -554,12 +550,12 @@ function Engine.rateTrumps(t)
 				if passing and savesNow and (t.myBet or 1) > 0 then
 					local cut = math.min(BET_DOWN[name], t.myBet or 1)
 					gain = value(with(t, { myBet = (t.myBet or 1) - cut })) - baseValue - 0.45 * cut
-					why = ("I lose this %d%% of the time; my bet drops by %d"):format((base.best.shown or base.best).lose * 100 + 0.5, cut)
+					why = ("I lose this %d%% of the time; my bet drops by %d"):format(base.best.lose * 100 + 0.5, cut)
 				end
 			elseif BET_UP[name] then
 				if passing and betsNow then
 					gain = value(with(t, { theirBet = (t.theirBet or 1) + BET_UP[name] })) - baseValue - 0.6 * BET_UP[name] + (name == "Bloodshed" and 0.1 or 0)
-					why = ("I win this %d%% of the time; their bet goes up by %d"):format((base.best.shown or base.best).win * 100 + 0.5, BET_UP[name])
+					why = ("I win this %d%% of the time; their bet goes up by %d"):format(base.best.win * 100 + 0.5, BET_UP[name])
 				end
 			elseif name == "Bless" then
 				if passing and savesNow and not t.blessed and (t.myDistance or 99) - (t.myBet or 1) <= 0 then

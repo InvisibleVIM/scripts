@@ -416,12 +416,22 @@
 	local function percent(x)
 		return ("%d%%"):format(math.floor(x * 100 + 0.5))
 	end
+	---What the chances leave out: his trump cards, while he still gets a turn.
+	local function caveat(base)
+		if not base or base.final then
+			return ""
+		end
+		if S.theirTrumps == nil then
+			return " By the cards alone: any trump card they hold could change it."
+		elseif S.theirTrumps <= 0 then
+			return ""
+		end
+		return (" By the cards alone: they hold %d trump card%s that could change it."):format(S.theirTrumps, S.theirTrumps == 1 and "" or "s")
+	end
 	local function chances(rated)
 		if not rated then
 			return "not possible"
 		end
-		-- (The figures with his trump cards allowed for, when the engine gives them.)
-		rated = rated.shown or rated
 		return ("win %s, tie %s, lose %s"):format(percent(rated.win), percent(rated.draw), percent(rated.lose))
 	end
 
@@ -818,7 +828,7 @@
 			result.text = ("Play %s: %s."):format(top.name, top.why)
 		else
 			result.kind = base.move
-			result.text = (base.move == "draw" and "DRAW" or "PASS") .. (" (%s)"):format(chances(base.best))
+			result.text = (base.move == "draw" and "DRAW" or "PASS") .. (" (%s)"):format(chances(base.best)) .. caveat(base)
 		end
 		return result
 	end
@@ -952,7 +962,7 @@
 			else
 				local base = plan.base
 				local other = base.move == "draw" and base.pass or base.draw
-				log(("▶ You %s. %s. %s: %s.%s"):format(base.move == "draw" and "draw" or "pass", chances(base.best):sub(1, 1):upper() .. chances(base.best):sub(2), base.move == "draw" and "Passing" or "Drawing", chances(other), ""))
+				log(("▶ You %s. %s. %s: %s.%s"):format(base.move == "draw" and "draw" or "pass", chances(base.best):sub(1, 1):upper() .. chances(base.best):sub(2), base.move == "draw" and "Passing" or "Drawing", chances(other), caveat(base)))
 				local left = pause - (os.clock() - started)
 				if left > 0 and not hurried then
 					task.wait(left)
@@ -998,10 +1008,14 @@
 			else
 				answer = "P"
 			end
-			if plan and (answer == "D" or answer == "P") then
-				local suggested = plan.base.move == "draw" and "D" or "P"
+			-- (Against the advice as it stands now: after a trump card of yours the first
+			-- suggestion is out of date. A Remove that left you 20 against 11 was followed by
+			-- "the suggestion was to draw", which was the advice from before the Remove.)
+			local latest = T.advice or plan
+			if latest and latest.kind ~= "trump" and (answer == "D" or answer == "P") then
+				local suggested = latest.base.move == "draw" and "D" or "P"
 				if answer ~= suggested then
-					log(("You chose to %s; the suggestion was to %s."):format(answer == "D" and "draw" or "pass", plan.base.move))
+					log(("You chose to %s; the suggestion was to %s."):format(answer == "D" and "draw" or "pass", latest.base.move))
 				end
 			end
 		end
@@ -1225,11 +1239,11 @@
 						local base = plan.base
 						if plan.kind == "trump" then
 							move.Text = (Config.T21Auto and "Playing " or "Play ") .. plan.name
-							why.Text = plan.rated[1].why:sub(1, 1):upper() .. plan.rated[1].why:sub(2) .. (".\nAfter that or without it: %s (%s)."):format(base.move, chances(base.best))
+							why.Text = plan.rated[1].why:sub(1, 1):upper() .. plan.rated[1].why:sub(2) .. (".\nAfter that or without it: %s (%s)."):format(base.move, chances(base.best)) .. caveat(base)
 						else
 							move.Text = (Config.T21Auto and "" or "Your move: ") .. (base.move == "draw" and "DRAW" or "PASS")
 							local other = base.move == "draw" and base.pass or base.draw
-							why.Text = ("%s: %s.\n%s: %s."):format(base.move == "draw" and "Draw" or "Pass", chances(base.best), base.move == "draw" and "Pass" or "Draw", chances(other))
+							why.Text = ("%s: %s.\n%s: %s."):format(base.move == "draw" and "Draw" or "Pass", chances(base.best), base.move == "draw" and "Pass" or "Draw", chances(other)) .. caveat(base)
 						end
 						move.TextColor3 = Color3.fromRGB(70, 196, 126)
 					elseif T.myTurn then
