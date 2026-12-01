@@ -376,6 +376,7 @@
 			myBet = S.bets[S.me], theirBet = S.bets[S.them],
 			myDistance = S.distances[S.me], theirDistance = S.distances[S.them],
 			trumps = S.trumps, tableTheirs = S.onTable[S.them],
+			sharedBet = S.sharedBet or (S.sharedBet == nil and S.bets[1] == S.bets[2] and S.distances[1] ~= S.distances[2] and S.distances[1] + S.distances[2] == 14) or false,
 			blessed = (table.find(S.onTable[1], "Bless") or table.find(S.onTable[2], "Bless")) and true or false,
 		}
 		-- Cards his face-down one cannot be, from what he has done this round.
@@ -703,6 +704,13 @@
 		if type(bets) == "table" then
 			local old = S.bets
 			S.bets = { tonumber(bets[1]) or 1, tonumber(bets[2]) or 1 }
+			-- One bet for both (rooms where the loser's lives go to the winner): a bet card
+			-- then moves both numbers, so raising it risks as much as it can win.
+			if old[1] ~= S.bets[1] and old[2] ~= S.bets[2] and old[1] == old[2] and S.bets[1] == S.bets[2] and #S.cards[1] > 0 then
+				S.sharedBet = true
+			elseif S.bets[1] ~= S.bets[2] then
+				S.sharedBet = false
+			end
 			if S.me and #S.cards[S.me] > 0 and (old[1] ~= S.bets[1] or old[2] ~= S.bets[2]) then
 				log(("Bets now: you %d, %s %d."):format(S.bets[S.me], S.opponent, S.bets[S.them]))
 			end

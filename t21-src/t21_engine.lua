@@ -560,7 +560,26 @@ function Engine.rateTrumps(t)
 				end
 			elseif BET_UP[name] then
 				if passing and betsNow then
-					gain = value(with(t, { theirBet = (t.theirBet or 1) + BET_UP[name] })) - baseValue - 0.6 * BET_UP[name] + (name == "Bloodshed" and 0.1 or 0)
+					local up = BET_UP[name]
+					local raised = { theirBet = (t.theirBet or 1) + up }
+					if t.sharedBet then
+						raised.myBet = (t.myBet or 1) + up
+					end
+					gain = value(with(t, raised)) - baseValue - 0.6 * up + (name == "Bloodshed" and 0.1 or 0)
+					-- The cards' own chance leaves out his trump cards, and a raise is the bet
+					-- that they stay unused. He always gets a turn after a card of mine, so take
+					-- off the wins he can turn round. A player who is over the target uses whatever he holds.
+					-- (17 against his 23 + ? read "win 100%"; two One-ups went on, he played
+					-- Go for 24 and the round cost 4 lives where it would have cost 2.)
+					do
+						local held = t.theirTrumps
+						if held == nil then
+							held = 2
+						end
+						local over = sum(t.theirs) > t.target
+						local turned = held <= 0 and 0 or (over and 1 - 0.6 ^ math.min(held, 6) or 0.4 * (1 - 0.75 ^ math.min(held, 6)))
+						gain -= (t.sharedBet and 2 or 1) * up * turned * base.best.win * (Engine.BET_DOUBT or 1)
+					end
 					why = ("I win this %d%% of the time; their bet goes up by %d"):format(base.best.win * 100 + 0.5, BET_UP[name])
 				end
 			elseif name == "Bless" then
