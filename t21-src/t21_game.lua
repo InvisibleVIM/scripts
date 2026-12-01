@@ -366,6 +366,17 @@
 		end
 		local mine = values(S.me)
 		local theirs, hidden = values(S.them)
+		-- Every card seen on the table since his face-down card was dealt: it cannot be that
+		-- card, even after it has gone back to the deck. (He took my 11 away with Remove and
+		-- the panel then gave his face-down card a 50% chance of being that 11.)
+		S.seenSince = S.seenSince or {}
+		for _, hand in ipairs(S.cards) do
+			for _, card in ipairs(hand) do
+				if type(card[1]) == "number" and card[1] <= 11 then
+					S.seenSince[card[1]] = true
+				end
+			end
+		end
 		if #mine == 0 then
 			return nil
 		end
@@ -380,9 +391,12 @@
 			blessed = (table.find(S.onTable[1], "Bless") or table.find(S.onTable[2], "Bless")) and true or false,
 		}
 		-- Cards his face-down one cannot be, from what he has done this round.
-		if hidden == 1 and #S.rules > 0 then
+		if hidden == 1 and (#S.rules > 0 or next(S.seenSince)) then
 			local impossible = {}
 			for _, card in ipairs(Engine.candidates(t)) do
+				if S.seenSince[card] then
+					impossible[card] = true
+				end
 				for _, rule in ipairs(S.rules) do
 					if not rule(card) then
 						impossible[card] = true
@@ -456,6 +470,7 @@
 		S.cards, S.bets, S.onTable, S.trumps = { {}, {} }, { 1, 1 }, { {}, {} }, {}
 		S.round, S.theirPassed, S.turn = 0, nil, nil
 		S.rules, S.perfect = {}, nil
+		S.seenSince = {}
 		S.theirLast, S.theirMoves, S.pending, S.theirTrumps = nil, {}, {}, 0
 		S.soft, S.myLast, S.theirReturn = {}, nil, nil
 		if applySettings(settings) then
@@ -472,6 +487,7 @@
 		S.target = S.baseTarget
 		S.onTable = { {}, {} }
 		S.rules, S.perfect = {}, nil
+		S.seenSince = {}
 		S.theirLast, S.theirMoves, S.pending = nil, {}, {}
 		S.soft, S.myLast, S.theirReturn = {}, nil, nil
 		S.shown = false
@@ -539,6 +555,7 @@
 					if index == S.me then
 						S.round += 1
 						S.rules, S.perfect, S.shown = {}, nil, false
+						S.seenSince = {}
 						S.theirLast, S.theirMoves, S.pending = nil, {}, {}
 						S.soft, S.myLast, S.theirReturn = {}, nil, nil
 						S.reopened = false
@@ -787,6 +804,7 @@
 			elseif args[1] == "Refresh" then
 				-- A new face-down card: nothing worked out about the old one holds.
 				S.rules, S.perfect, S.theirMoves, S.soft = {}, nil, {}, {}
+				S.seenSince = {}
 			elseif args[1] == "Hush" then
 				-- A Hush is a draw he chose to make on what he held then.
 				local _, visible, hidden = handText(S.them)
