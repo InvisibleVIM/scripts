@@ -48,3 +48,20 @@ show("me 19 vs ?+11 after he drew, learned drawer", { cards = cards, target = 21
 Engine.learned = nil
 show("999 card", { cards = cards, target = 17, mine = {10,4,2}, theirs = {7,8,999}, hidden = 1, theirPassed = false, myBet = 5, theirBet = 4, myDistance = 7, theirDistance = 7 })
 show("known hidden 2: me 17 vs [2]+16", { cards = cards, target = 21, mine = {9,6,2}, theirs = {3,8,5}, hidden = 1, theirPassed = false, impossible = {[1]=true,[4]=true,[7]=true,[10]=true,[11]=true}, myBet = 2, theirBet = 3, myDistance = 7, theirDistance = 6 })
+print("---- t21-7")
+local lost = { cards = cards, target = 21, mine = {11,6}, theirs = {5,4,3,7}, hidden = 1, theirPassed = false, myBet = 6, theirBet = 6, myDistance = 3, theirDistance = 7 }
+show("lost round, last move only", lost)
+local withMoves = table.clone(lost); withMoves.moves = { {action="draw", visible=5, target=21}, {action="draw", visible=9, target=21}, {action="draw", visible=12, target=21} }
+show("lost round, all his moves", withMoves)
+for _, e in ipairs(Engine.hiddenOdds(withMoves)) do print("   hidden", e.card, string.format("%.0f%%", e.chance*100), "total", e.total) end
+local ret = { cards = cards, target = 24, mine = {7,1,6,4}, theirs = {5,10,2}, hidden = 1, theirPassed = true, myBet = 2, theirBet = 2, myDistance = 7, theirDistance = 6,
+	moves = { {action="draw", visible=5, target=21}, {action="draw", visible=15, target=24}, {action="draw", visible=17, target=24}, {action="pass", visible=17, target=24} }, soft = { [8] = 0.15, [9] = 0.15, [11] = 0.15 } }
+show("his Return then pass (he held 20)", ret)
+for _, e in ipairs(Engine.hiddenOdds(ret)) do print("   hidden", e.card, string.format("%.0f%%", e.chance*100), "total", e.total) end
+show("15 under 27, he shows 8", { cards = cards, target = 27, mine = {10,5}, theirs = {8}, hidden = 1, myBet = 1, theirBet = 1, myDistance = 7, theirDistance = 7 })
+show("6 vs 1", { cards = cards, target = 21, mine = {2,4}, theirs = {1}, hidden = 1, myBet = 4, theirBet = 4, myDistance = 6, theirDistance = 7 })
+show("11 vs 1", { cards = cards, target = 21, mine = {4,7}, theirs = {1}, hidden = 1, myBet = 2, theirBet = 2, myDistance = 7, theirDistance = 5 })
+show("12 vs 2", { cards = cards, target = 21, mine = {7,5}, theirs = {2}, hidden = 1, myBet = 1, theirBet = 1, myDistance = 7, theirDistance = 7 })
+show("10 vs ?+1, he passed (stay put? no: cannot bust)", { cards = cards, target = 21, mine = {8,2}, theirs = {1}, hidden = 1, theirPassed = true, myBet = 1, theirBet = 1, myDistance = 7, theirDistance = 7 })
+trumps("early Go for: 15 vs ?+8", { cards = cards, target = 21, baseTarget = 21, mine = {10,5}, theirs = {8}, hidden = 1, myBet = 1, theirBet = 1, myDistance = 7, theirDistance = 7, trumps = {"Go for 27","Go for 17","Go for 24"}, tableTheirs = {} })
+trumps("bust 22 vs ?+16: rescue", { cards = cards, target = 21, baseTarget = 21, mine = {3,8,11}, theirs = {10,6}, hidden = 1, theirPassed = false, myBet = 3, theirBet = 3, myDistance = 5, theirDistance = 7, trumps = {"Go for 27","Go for 24"}, tableTheirs = {} })

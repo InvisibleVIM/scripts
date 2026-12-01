@@ -15,7 +15,7 @@ if not shared then
 end
 loadstring("getfenv().LPH_NO_VIRTUALIZE = function(...) return ... end")()
 
-local BeyRivals = { connections = {}, toggleRefreshers = {}, segmentRefreshers = {}, VERSION = "t21-6", alive = true }
+local BeyRivals = { connections = {}, toggleRefreshers = {}, segmentRefreshers = {}, VERSION = "t21-7", alive = true }
 if shared.TwentyOne then
 	pcall(shared.TwentyOne.detach)
 end
@@ -5620,6 +5620,30 @@ function Engine.utility(t)
 	return { win = win, lose = lose }
 end
 
+---How well a face-down card fits what he has done this round. t.moves lists every draw and
+---pass of his with the total he showed then ({ action, visible, target }): a card that would
+---have had him drawing on 20, or passing on 9, is not the one. (The log: he drew on a shown
+---12, then on 19 he stopped; only a 1 or a 2 fits that, and the script still called my 17 a
+---60% winner.) t.soft are further doubts worked out from his trump cards.
+local function hiddenWeight(t, card, fullMask)
+	local weight = 1
+	local shown = math.min(sum(t.theirs), 100)
+	local hisView = fullMask - bit(card) + (t.mine[1] and bit(t.mine[1]) or 0)
+	if t.moves and #t.moves > 0 then
+		for _, move in ipairs(t.moves) do
+			local chance = Engine.opponentDraws(move.visible + card, move.target, hisView, t.cards)
+			weight *= 0.08 + 0.92 * (move.action == "pass" and (1 - chance) or chance)
+		end
+	elseif t.theirPassed ~= nil then
+		local chance = Engine.opponentDraws(shown + card, t.target, hisView, t.cards)
+		weight = 0.08 + 0.92 * (t.theirPassed and (1 - chance) or chance)
+	end
+	if t.soft and t.soft[card] then
+		weight *= t.soft[card]
+	end
+	return weight
+end
+
 ---The chances for one of my moves ("pass" or "draw"), averaged over what the hidden card may be.
 ---Returns { win, draw, lose, value } or nil when the move is not possible.
 function Engine.rate(t, move)
@@ -5658,13 +5682,7 @@ function Engine.rate(t, move)
 		for _, card in ipairs(Engine.possible(t)) do
 			local mask = fullMask - bit(card)
 			-- A pass from someone who could draw safely is unlikely, and the other way round.
-			local weight = 1
-			if t.theirPassed ~= nil then
-				local chance = Engine.opponentDraws(shown + card, t.target, mask + (t.mine[1] and bit(t.mine[1]) or 0), t.cards)
-				weight = t.theirPassed and (1 - chance) or chance
-				weight = 0.08 + 0.92 * weight
-			end
-			consider(card, mask, weight)
+			consider(card, mask, hiddenWeight(t, card, fullMask))
 		end
 	else
 		-- Two face-down cards (a Hush): every pair.
@@ -5689,7 +5707,29 @@ function Engine.advise(t)
 	if draw and (not pass or draw.value > pass.value + 1e-9) then
 		best = "draw"
 	end
-	return { move = best, pass = pass, draw = draw, best = best == "draw" and draw or pass }
+	local forced
+	if draw and pass and best == "pass" and t.theirPassed ~= true then
+		-- Passing here only means "he will draw and I get another turn". If he passes instead,
+		-- the round ends on what I hold now. (The log: three passes on 15 with the target at
+		-- 27, a pass on 6, two on 11, each rated a point or two above drawing.) So while he
+		-- has not passed: a card that cannot take me over is always taken, and a near tie
+		-- between the two goes to drawing when few cards would.
+		local mine, over, count = sum(t.mine), 0, 0
+		for _, card in ipairs(Engine.candidates(t)) do
+			count += 1
+			if mine + card > t.target then
+				over += 1
+			end
+		end
+		local utility = Engine.utility(t)
+		local stake = math.max(utility.win, -utility.lose)
+		if count > 0 and over == 0 then
+			best, forced = "draw", "no card left can take me over"
+		elseif count > 0 and over / count <= 0.25 and pass.value - draw.value < 0.05 * stake then
+			best, forced = "draw", "as good as passing, and it does not rest on him drawing"
+		end
+	end
+	return { move = best, pass = pass, draw = draw, best = best == "draw" and draw or pass, forced = forced }
 end
 
 ---How likely the opponent is to pass on his next turn if I pass now (1 when he already has:
@@ -5725,11 +5765,7 @@ function Engine.hiddenOdds(t)
 	end
 	local list, total = {}, 0
 	for _, card in ipairs(Engine.possible(t)) do
-		local weight = 1
-		if t.theirPassed ~= nil and (t.hidden or 1) == 1 then
-			local chance = Engine.opponentDraws(shown + card, t.target, fullMask - bit(card) + (t.mine[1] and bit(t.mine[1]) or 0), t.cards)
-			weight = 0.08 + 0.92 * (t.theirPassed and (1 - chance) or chance)
-		end
+		local weight = (t.hidden or 1) == 1 and hiddenWeight(t, card, fullMask) or 1
 		total += weight
 		table.insert(list, { card = card, weight = weight, total = shown + card })
 	end
@@ -5862,7 +5898,10 @@ function Engine.rateTrumps(t)
 				end
 			elseif GO_FOR[name] then
 				if GO_FOR[name] ~= t.target then
-					gain = value(with(t, { target = GO_FOR[name] })) - baseValue - 0.2 * scale
+					-- A rescue card: worth more kept than spent early, when he can still answer
+					-- it with one of his own (his Go for 17 turned my early 27 into a loss).
+					local late = mine > t.target or t.theirPassed == true
+					gain = value(with(t, { target = GO_FOR[name] })) - baseValue - (late and 0.2 or 0.35) * scale
 					why = ("changes the target to %d"):format(GO_FOR[name])
 				end
 			elseif name == "Destroy" or name == "Reincarnation" then
@@ -5992,6 +6031,9 @@ return Engine
 		-- t21-6: his last move by its sound, his moves this round (for the showdown to
 		-- learn from), trump plays waiting to be read, and how many trumps he holds.
 		theirLast = nil, theirMoves = {}, pending = {}, theirTrumps = nil,
+		-- t21-7: doubts about single cards from his trump plays (card -> multiplier), and my
+		-- own last move by its sound.
+		soft = {}, myLast = nil,
 	}
 	T.state = S
 	for value = 1, 11 do
@@ -6214,6 +6256,25 @@ return Engine
 			elseif entry.number then
 				if holds(entry.index, entry.number) then
 					done = true
+					if entry.index == S.them then
+						-- He asked for this card, so it did not take him over.
+						local visible, hidden = 0, 0
+						for _, card in ipairs(S.cards[S.them] or {}) do
+							if type(card[1]) == "number" then
+								visible += card[1]
+							else
+								hidden += 1
+							end
+						end
+						if hidden == 1 then
+							for _, card in ipairs(unseenNow()) do
+								if visible + card > S.target then
+									S.soft[card] = (S.soft[card] or 1) * 0.1
+								end
+							end
+							S.version += 1
+						end
+					end
 				elseif age >= 2.5 or (force and age >= 1) then
 					done = true
 					numberCardMissed(entry.number, entry.index == S.me)
@@ -6291,6 +6352,9 @@ return Engine
 			end
 			t.impossible = impossible
 		end
+		if hidden == 1 then
+			t.moves, t.soft = S.theirMoves, S.soft
+		end
 		return t
 	end
 	T.snapshot = snapshot
@@ -6340,6 +6404,7 @@ return Engine
 		S.round, S.theirPassed, S.turn = 0, nil, nil
 		S.rules, S.perfect = {}, nil
 		S.theirLast, S.theirMoves, S.pending, S.theirTrumps = nil, {}, {}, 0
+		S.soft, S.myLast, S.theirReturn = {}, nil, nil
 		if applySettings(settings) then
 			S.inGame = true
 			T.gone = -300
@@ -6355,6 +6420,7 @@ return Engine
 		S.onTable = { {}, {} }
 		S.rules, S.perfect = {}, nil
 		S.theirLast, S.theirMoves, S.pending = nil, {}, {}
+		S.soft, S.myLast, S.theirReturn = {}, nil, nil
 		S.shown = false
 		S.version += 1
 	end)
@@ -6421,6 +6487,7 @@ return Engine
 						S.round += 1
 						S.rules, S.perfect, S.shown = {}, nil, false
 						S.theirLast, S.theirMoves, S.pending = nil, {}, {}
+						S.soft, S.myLast, S.theirReturn = {}, nil, nil
 						log(("Round %d. Your face-down card is %s. Bets: you %d, %s %d. Lives: you %d, %s %d."):format(math.max(S.round, 1), tostring(card[1]), S.bets[S.me], S.opponent, S.bets[S.them], S.distances[S.me], S.opponent, S.distances[S.them]))
 					end
 				else
@@ -6428,6 +6495,17 @@ return Engine
 				end
 			elseif #now < before[index] then
 				log(("%s lost a card  →  %s  (%s)"):format(who == "You" and "You" or who, text, totalText))
+				if index == S.them and S.theirReturn and os.clock() - S.theirReturn < 4 and hidden == 1 then
+					-- He put his last card back: it had taken him over, and without it he is not.
+					-- (He drew a 9 on a shown 17, returned it and passed; the script gave my 18
+					-- an 84% chance against what could only be 20.)
+					for _, card in ipairs(unseenNow()) do
+						if total + card > S.target then
+							S.soft[card] = (S.soft[card] or 1) * 0.15
+						end
+					end
+				end
+				S.theirReturn = nil
 			elseif #now == before[index] and #now > 0 then
 				local last, old = now[#now], was[index][#now]
 				if old and last[1] ~= old[1] then
@@ -6462,8 +6540,11 @@ return Engine
 				end
 			end
 			S.myCountAtTurn = myCount
+			S.myLast = nil
 		else
-			if previous == localPlayer and myCount <= (S.myCountAtTurn or 0) then
+			-- (By its sound when heard: after a Refresh or a Remove the card count said "pass"
+			-- about a draw.)
+			if previous == localPlayer and (S.myLast == "pass" or (S.myLast == nil and myCount <= (S.myCountAtTurn or 0))) then
 				log("You pass.")
 			end
 			S.theirCountAtTurn = theirCount
@@ -6475,11 +6556,15 @@ return Engine
 	on("PlaySound", function(who, sound)
 		-- (The sound comes as the Sound object itself, named Pass4, Draw6 and so on.)
 		sound = nameOf(sound)
-		if not S.me or nameOf(who) ~= S.opponent or S.shown then
-			return
-		end
 		local action = sound:match("^Pass") and "pass" or sound:match("^Draw") and "draw" or nil
 		if not action then
+			return
+		end
+		if who == localPlayer then
+			S.myLast = action
+			return
+		end
+		if not S.me or nameOf(who) ~= S.opponent or S.shown then
 			return
 		end
 		S.theirLast = action
@@ -6631,9 +6716,11 @@ return Engine
 				S.perfect = true
 			elseif args[1] == "Refresh" then
 				-- A new face-down card: nothing worked out about the old one holds.
-				S.rules, S.perfect, S.theirMoves = {}, nil, {}
+				S.rules, S.perfect, S.theirMoves, S.soft = {}, nil, {}, {}
 			elseif args[1] == "Hush" then
 				S.theirMoves = {}
+			elseif args[1] == "Return" then
+				S.theirReturn = os.clock()
 			else
 				notePlay(S.them, args[1])
 			end
@@ -6747,7 +6834,28 @@ return Engine
 	end
 
 	---Plays the turn: trump cards first while one is worth it, then draw or pass.
+	---The turn can be asked for before his last card has arrived (after his timer ran out the
+	---two came in the same instant, and a One-up, an Exchange and several draws were decided
+	---on the table as it was a card earlier). Waits until the turn is marked mine, his drawn
+	---card is in, and nothing has changed for half a second.
+	local function settle()
+		local waited, quiet, version = 0, 0, S.version
+		while waited < 3 do
+			local step = task.wait(0.1)
+			waited += step
+			if S.version ~= version then
+				version, quiet = S.version, 0
+			else
+				quiet += step
+			end
+			local cardDue = S.theirLast == "draw" and #S.cards[S.them or 2] <= (S.theirCountAtTurn or 0)
+			if S.turn == localPlayer and not cardDue and quiet >= 0.5 then
+				break
+			end
+		end
+	end
 	local function autoTurn()
+		settle()
 		local started = os.clock()
 		local budget = math.max(8, S.timer - 8)
 		local function yield()
@@ -6757,9 +6865,17 @@ return Engine
 		local played = 0
 		while T.alive and Config.T21Auto do
 			local hurried = os.clock() - started > budget * 0.6
+			local version = S.version
 			local plan = think(Config.T21Trumps and played < 4 and not hurried, yield)
 			if not plan then
 				return "P"
+			end
+			-- The table moved while it was being thought about: think again.
+			local again = 0
+			while S.version ~= version and again < 3 and not hurried do
+				again += 1
+				version = S.version
+				plan = think(Config.T21Trumps and played < 4, yield) or plan
 			end
 			T.advice = plan
 			if plan.kind == "trump" then
@@ -6780,7 +6896,7 @@ return Engine
 			else
 				local base = plan.base
 				local other = base.move == "draw" and base.pass or base.draw
-				log(("▶ You %s. %s. %s: %s."):format(base.move == "draw" and "draw" or "pass", chances(base.best):sub(1, 1):upper() .. chances(base.best):sub(2), base.move == "draw" and "Passing" or "Drawing", chances(other)))
+				log(("▶ You %s. %s. %s: %s.%s"):format(base.move == "draw" and "draw" or "pass", chances(base.best):sub(1, 1):upper() .. chances(base.best):sub(2), base.move == "draw" and "Passing" or "Drawing", chances(other), base.forced and (" (Drawing: " .. base.forced .. ".)") or ""))
 				local left = pause - (os.clock() - started)
 				if left > 0 and not hurried then
 					task.wait(left)

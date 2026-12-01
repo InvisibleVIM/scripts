@@ -65,6 +65,9 @@
 		-- t21-6: his last move by its sound, his moves this round (for the showdown to
 		-- learn from), trump plays waiting to be read, and how many trumps he holds.
 		theirLast = nil, theirMoves = {}, pending = {}, theirTrumps = nil,
+		-- t21-7: doubts about single cards from his trump plays (card -> multiplier), and my
+		-- own last move by its sound.
+		soft = {}, myLast = nil,
 	}
 	T.state = S
 	for value = 1, 11 do
@@ -287,6 +290,25 @@
 			elseif entry.number then
 				if holds(entry.index, entry.number) then
 					done = true
+					if entry.index == S.them then
+						-- He asked for this card, so it did not take him over.
+						local visible, hidden = 0, 0
+						for _, card in ipairs(S.cards[S.them] or {}) do
+							if type(card[1]) == "number" then
+								visible += card[1]
+							else
+								hidden += 1
+							end
+						end
+						if hidden == 1 then
+							for _, card in ipairs(unseenNow()) do
+								if visible + card > S.target then
+									S.soft[card] = (S.soft[card] or 1) * 0.1
+								end
+							end
+							S.version += 1
+						end
+					end
 				elseif age >= 2.5 or (force and age >= 1) then
 					done = true
 					numberCardMissed(entry.number, entry.index == S.me)
@@ -364,6 +386,9 @@
 			end
 			t.impossible = impossible
 		end
+		if hidden == 1 then
+			t.moves, t.soft = S.theirMoves, S.soft
+		end
 		return t
 	end
 	T.snapshot = snapshot
@@ -413,6 +438,7 @@
 		S.round, S.theirPassed, S.turn = 0, nil, nil
 		S.rules, S.perfect = {}, nil
 		S.theirLast, S.theirMoves, S.pending, S.theirTrumps = nil, {}, {}, 0
+		S.soft, S.myLast, S.theirReturn = {}, nil, nil
 		if applySettings(settings) then
 			S.inGame = true
 			T.gone = -300
@@ -428,6 +454,7 @@
 		S.onTable = { {}, {} }
 		S.rules, S.perfect = {}, nil
 		S.theirLast, S.theirMoves, S.pending = nil, {}, {}
+		S.soft, S.myLast, S.theirReturn = {}, nil, nil
 		S.shown = false
 		S.version += 1
 	end)
@@ -494,6 +521,7 @@
 						S.round += 1
 						S.rules, S.perfect, S.shown = {}, nil, false
 						S.theirLast, S.theirMoves, S.pending = nil, {}, {}
+						S.soft, S.myLast, S.theirReturn = {}, nil, nil
 						log(("Round %d. Your face-down card is %s. Bets: you %d, %s %d. Lives: you %d, %s %d."):format(math.max(S.round, 1), tostring(card[1]), S.bets[S.me], S.opponent, S.bets[S.them], S.distances[S.me], S.opponent, S.distances[S.them]))
 					end
 				else
@@ -501,6 +529,17 @@
 				end
 			elseif #now < before[index] then
 				log(("%s lost a card  →  %s  (%s)"):format(who == "You" and "You" or who, text, totalText))
+				if index == S.them and S.theirReturn and os.clock() - S.theirReturn < 4 and hidden == 1 then
+					-- He put his last card back: it had taken him over, and without it he is not.
+					-- (He drew a 9 on a shown 17, returned it and passed; the script gave my 18
+					-- an 84% chance against what could only be 20.)
+					for _, card in ipairs(unseenNow()) do
+						if total + card > S.target then
+							S.soft[card] = (S.soft[card] or 1) * 0.15
+						end
+					end
+				end
+				S.theirReturn = nil
 			elseif #now == before[index] and #now > 0 then
 				local last, old = now[#now], was[index][#now]
 				if old and last[1] ~= old[1] then
@@ -535,8 +574,11 @@
 				end
 			end
 			S.myCountAtTurn = myCount
+			S.myLast = nil
 		else
-			if previous == localPlayer and myCount <= (S.myCountAtTurn or 0) then
+			-- (By its sound when heard: after a Refresh or a Remove the card count said "pass"
+			-- about a draw.)
+			if previous == localPlayer and (S.myLast == "pass" or (S.myLast == nil and myCount <= (S.myCountAtTurn or 0))) then
 				log("You pass.")
 			end
 			S.theirCountAtTurn = theirCount
@@ -548,11 +590,15 @@
 	on("PlaySound", function(who, sound)
 		-- (The sound comes as the Sound object itself, named Pass4, Draw6 and so on.)
 		sound = nameOf(sound)
-		if not S.me or nameOf(who) ~= S.opponent or S.shown then
-			return
-		end
 		local action = sound:match("^Pass") and "pass" or sound:match("^Draw") and "draw" or nil
 		if not action then
+			return
+		end
+		if who == localPlayer then
+			S.myLast = action
+			return
+		end
+		if not S.me or nameOf(who) ~= S.opponent or S.shown then
 			return
 		end
 		S.theirLast = action
@@ -704,9 +750,11 @@
 				S.perfect = true
 			elseif args[1] == "Refresh" then
 				-- A new face-down card: nothing worked out about the old one holds.
-				S.rules, S.perfect, S.theirMoves = {}, nil, {}
+				S.rules, S.perfect, S.theirMoves, S.soft = {}, nil, {}, {}
 			elseif args[1] == "Hush" then
 				S.theirMoves = {}
+			elseif args[1] == "Return" then
+				S.theirReturn = os.clock()
 			else
 				notePlay(S.them, args[1])
 			end
@@ -820,7 +868,28 @@
 	end
 
 	---Plays the turn: trump cards first while one is worth it, then draw or pass.
+	---The turn can be asked for before his last card has arrived (after his timer ran out the
+	---two came in the same instant, and a One-up, an Exchange and several draws were decided
+	---on the table as it was a card earlier). Waits until the turn is marked mine, his drawn
+	---card is in, and nothing has changed for half a second.
+	local function settle()
+		local waited, quiet, version = 0, 0, S.version
+		while waited < 3 do
+			local step = task.wait(0.1)
+			waited += step
+			if S.version ~= version then
+				version, quiet = S.version, 0
+			else
+				quiet += step
+			end
+			local cardDue = S.theirLast == "draw" and #S.cards[S.them or 2] <= (S.theirCountAtTurn or 0)
+			if S.turn == localPlayer and not cardDue and quiet >= 0.5 then
+				break
+			end
+		end
+	end
 	local function autoTurn()
+		settle()
 		local started = os.clock()
 		local budget = math.max(8, S.timer - 8)
 		local function yield()
@@ -830,9 +899,17 @@
 		local played = 0
 		while T.alive and Config.T21Auto do
 			local hurried = os.clock() - started > budget * 0.6
+			local version = S.version
 			local plan = think(Config.T21Trumps and played < 4 and not hurried, yield)
 			if not plan then
 				return "P"
+			end
+			-- The table moved while it was being thought about: think again.
+			local again = 0
+			while S.version ~= version and again < 3 and not hurried do
+				again += 1
+				version = S.version
+				plan = think(Config.T21Trumps and played < 4, yield) or plan
 			end
 			T.advice = plan
 			if plan.kind == "trump" then
@@ -853,7 +930,7 @@
 			else
 				local base = plan.base
 				local other = base.move == "draw" and base.pass or base.draw
-				log(("▶ You %s. %s. %s: %s."):format(base.move == "draw" and "draw" or "pass", chances(base.best):sub(1, 1):upper() .. chances(base.best):sub(2), base.move == "draw" and "Passing" or "Drawing", chances(other)))
+				log(("▶ You %s. %s. %s: %s.%s"):format(base.move == "draw" and "draw" or "pass", chances(base.best):sub(1, 1):upper() .. chances(base.best):sub(2), base.move == "draw" and "Passing" or "Drawing", chances(other), base.forced and (" (Drawing: " .. base.forced .. ".)") or ""))
 				local left = pause - (os.clock() - started)
 				if left > 0 and not hurried then
 					task.wait(left)

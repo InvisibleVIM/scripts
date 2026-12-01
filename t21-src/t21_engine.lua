@@ -204,6 +204,30 @@ function Engine.utility(t)
 	return { win = win, lose = lose }
 end
 
+---How well a face-down card fits what he has done this round. t.moves lists every draw and
+---pass of his with the total he showed then ({ action, visible, target }): a card that would
+---have had him drawing on 20, or passing on 9, is not the one. (The log: he drew on a shown
+---12, then on 19 he stopped; only a 1 or a 2 fits that, and the script still called my 17 a
+---60% winner.) t.soft are further doubts worked out from his trump cards.
+local function hiddenWeight(t, card, fullMask)
+	local weight = 1
+	local shown = math.min(sum(t.theirs), 100)
+	local hisView = fullMask - bit(card) + (t.mine[1] and bit(t.mine[1]) or 0)
+	if t.moves and #t.moves > 0 then
+		for _, move in ipairs(t.moves) do
+			local chance = Engine.opponentDraws(move.visible + card, move.target, hisView, t.cards)
+			weight *= 0.08 + 0.92 * (move.action == "pass" and (1 - chance) or chance)
+		end
+	elseif t.theirPassed ~= nil then
+		local chance = Engine.opponentDraws(shown + card, t.target, hisView, t.cards)
+		weight = 0.08 + 0.92 * (t.theirPassed and (1 - chance) or chance)
+	end
+	if t.soft and t.soft[card] then
+		weight *= t.soft[card]
+	end
+	return weight
+end
+
 ---The chances for one of my moves ("pass" or "draw"), averaged over what the hidden card may be.
 ---Returns { win, draw, lose, value } or nil when the move is not possible.
 function Engine.rate(t, move)
@@ -242,13 +266,7 @@ function Engine.rate(t, move)
 		for _, card in ipairs(Engine.possible(t)) do
 			local mask = fullMask - bit(card)
 			-- A pass from someone who could draw safely is unlikely, and the other way round.
-			local weight = 1
-			if t.theirPassed ~= nil then
-				local chance = Engine.opponentDraws(shown + card, t.target, mask + (t.mine[1] and bit(t.mine[1]) or 0), t.cards)
-				weight = t.theirPassed and (1 - chance) or chance
-				weight = 0.08 + 0.92 * weight
-			end
-			consider(card, mask, weight)
+			consider(card, mask, hiddenWeight(t, card, fullMask))
 		end
 	else
 		-- Two face-down cards (a Hush): every pair.
@@ -273,7 +291,29 @@ function Engine.advise(t)
 	if draw and (not pass or draw.value > pass.value + 1e-9) then
 		best = "draw"
 	end
-	return { move = best, pass = pass, draw = draw, best = best == "draw" and draw or pass }
+	local forced
+	if draw and pass and best == "pass" and t.theirPassed ~= true then
+		-- Passing here only means "he will draw and I get another turn". If he passes instead,
+		-- the round ends on what I hold now. (The log: three passes on 15 with the target at
+		-- 27, a pass on 6, two on 11, each rated a point or two above drawing.) So while he
+		-- has not passed: a card that cannot take me over is always taken, and a near tie
+		-- between the two goes to drawing when few cards would.
+		local mine, over, count = sum(t.mine), 0, 0
+		for _, card in ipairs(Engine.candidates(t)) do
+			count += 1
+			if mine + card > t.target then
+				over += 1
+			end
+		end
+		local utility = Engine.utility(t)
+		local stake = math.max(utility.win, -utility.lose)
+		if count > 0 and over == 0 then
+			best, forced = "draw", "no card left can take me over"
+		elseif count > 0 and over / count <= 0.25 and pass.value - draw.value < 0.05 * stake then
+			best, forced = "draw", "as good as passing, and it does not rest on him drawing"
+		end
+	end
+	return { move = best, pass = pass, draw = draw, best = best == "draw" and draw or pass, forced = forced }
 end
 
 ---How likely the opponent is to pass on his next turn if I pass now (1 when he already has:
@@ -309,11 +349,7 @@ function Engine.hiddenOdds(t)
 	end
 	local list, total = {}, 0
 	for _, card in ipairs(Engine.possible(t)) do
-		local weight = 1
-		if t.theirPassed ~= nil and (t.hidden or 1) == 1 then
-			local chance = Engine.opponentDraws(shown + card, t.target, fullMask - bit(card) + (t.mine[1] and bit(t.mine[1]) or 0), t.cards)
-			weight = 0.08 + 0.92 * (t.theirPassed and (1 - chance) or chance)
-		end
+		local weight = (t.hidden or 1) == 1 and hiddenWeight(t, card, fullMask) or 1
 		total += weight
 		table.insert(list, { card = card, weight = weight, total = shown + card })
 	end
@@ -446,7 +482,10 @@ function Engine.rateTrumps(t)
 				end
 			elseif GO_FOR[name] then
 				if GO_FOR[name] ~= t.target then
-					gain = value(with(t, { target = GO_FOR[name] })) - baseValue - 0.2 * scale
+					-- A rescue card: worth more kept than spent early, when he can still answer
+					-- it with one of his own (his Go for 17 turned my early 27 into a loss).
+					local late = mine > t.target or t.theirPassed == true
+					gain = value(with(t, { target = GO_FOR[name] })) - baseValue - (late and 0.2 or 0.35) * scale
 					why = ("changes the target to %d"):format(GO_FOR[name])
 				end
 			elseif name == "Destroy" or name == "Reincarnation" then
