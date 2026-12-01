@@ -316,6 +316,18 @@ function Engine.rate(t, move)
 	return result
 end
 
+---The same chances with his trump cards allowed for: about one card in four he holds can
+---turn a round, and does so four times in ten (fitted to 700 simulated matches against the
+---logged opponent). t.theirTrumps is how many he holds (2 when not known).
+function Engine.honest(result, t)
+	local held = t.theirTrumps
+	if held == nil then
+		held = 2
+	end
+	local taken = held <= 0 and 0 or 0.4 * (1 - 0.75 ^ math.min(held, 6))
+	return { win = result.win * (1 - taken), draw = result.draw * (1 - taken), lose = result.lose + taken * (result.win + result.draw), value = result.value }
+end
+
 ---Draw or pass, with the chances for both.
 function Engine.advise(t)
 	local pass, draw = Engine.rate(t, "pass"), Engine.rate(t, "draw")
@@ -323,29 +335,20 @@ function Engine.advise(t)
 	if draw and (not pass or draw.value > pass.value + 1e-9) then
 		best = "draw"
 	end
-	local forced
-	if draw and pass and best == "pass" and not (t.theirPassed == true and not t.reopened) then
-		-- Passing here only means "he will draw and I get another turn". If he passes instead,
-		-- the round ends on what I hold now. (The log: three passes on 15 with the target at
-		-- 27, a pass on 6, two on 11, each rated a point or two above drawing.) So while he
-		-- has not passed: a card that cannot take me over is always taken, and a near tie
-		-- between the two goes to drawing when few cards would.
-		local mine, over, count = sum(t.mine), 0, 0
-		for _, card in ipairs(Engine.candidates(t)) do
-			count += 1
-			if mine + card > t.target then
-				over += 1
-			end
-		end
-		local utility = Engine.utility(t)
-		local stake = math.max(utility.win, -utility.lose)
-		if count > 0 and over == 0 then
-			best, forced = "draw", "no card left can take me over"
-		elseif count > 0 and over / count <= 0.25 and pass.value - draw.value < 0.05 * stake then
-			best, forced = "draw", "as good as passing, and it does not rest on him drawing"
-		end
+	-- (t21-7 forced a draw whenever no card could take me over, and on near ties. Against the
+	-- logged opponent in 700 simulated matches that did nothing for the result and lost a
+	-- little more per round; the look-ahead's own choice stands again.)
+	-- What to show: every further turn of his is a chance to use a trump card, which the
+	-- look-ahead does not see. In simulated matches a "60%" came true about 40% of the time
+	-- while he still had a turn and cards in hand; the shown figures take that off.
+	local final = t.theirPassed == true and not t.reopened
+	if pass then
+		pass.shown = final and pass or Engine.honest(pass, t)
 	end
-	return { move = best, pass = pass, draw = draw, best = best == "draw" and draw or pass, forced = forced }
+	if draw then
+		draw.shown = Engine.honest(draw, t)
+	end
+	return { move = best, pass = pass, draw = draw, best = best == "draw" and draw or pass }
 end
 
 ---How likely the opponent is to pass on his next turn if I pass now (1 when he already has:
@@ -551,12 +554,12 @@ function Engine.rateTrumps(t)
 				if passing and savesNow and (t.myBet or 1) > 0 then
 					local cut = math.min(BET_DOWN[name], t.myBet or 1)
 					gain = value(with(t, { myBet = (t.myBet or 1) - cut })) - baseValue - 0.45 * cut
-					why = ("I lose this %d%% of the time; my bet drops by %d"):format(base.best.lose * 100 + 0.5, cut)
+					why = ("I lose this %d%% of the time; my bet drops by %d"):format((base.best.shown or base.best).lose * 100 + 0.5, cut)
 				end
 			elseif BET_UP[name] then
 				if passing and betsNow then
 					gain = value(with(t, { theirBet = (t.theirBet or 1) + BET_UP[name] })) - baseValue - 0.6 * BET_UP[name] + (name == "Bloodshed" and 0.1 or 0)
-					why = ("I win this %d%% of the time; their bet goes up by %d"):format(base.best.win * 100 + 0.5, BET_UP[name])
+					why = ("I win this %d%% of the time; their bet goes up by %d"):format((base.best.shown or base.best).win * 100 + 0.5, BET_UP[name])
 				end
 			elseif name == "Bless" then
 				if passing and savesNow and not t.blessed and (t.myDistance or 99) - (t.myBet or 1) <= 0 then

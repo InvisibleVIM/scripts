@@ -394,6 +394,7 @@
 			t.moves, t.soft = S.theirMoves, S.soft
 		end
 		t.reopened = S.reopened == true
+		t.theirTrumps = S.theirTrumps
 		return t
 	end
 	T.snapshot = snapshot
@@ -419,6 +420,8 @@
 		if not rated then
 			return "not possible"
 		end
+		-- (The figures with his trump cards allowed for, when the engine gives them.)
+		rated = rated.shown or rated
 		return ("win %s, tie %s, lose %s"):format(percent(rated.win), percent(rated.draw), percent(rated.lose))
 	end
 
@@ -949,7 +952,7 @@
 			else
 				local base = plan.base
 				local other = base.move == "draw" and base.pass or base.draw
-				log(("▶ You %s. %s. %s: %s.%s"):format(base.move == "draw" and "draw" or "pass", chances(base.best):sub(1, 1):upper() .. chances(base.best):sub(2), base.move == "draw" and "Passing" or "Drawing", chances(other), base.forced and (" (Drawing: " .. base.forced .. ".)") or ""))
+				log(("▶ You %s. %s. %s: %s.%s"):format(base.move == "draw" and "draw" or "pass", chances(base.best):sub(1, 1):upper() .. chances(base.best):sub(2), base.move == "draw" and "Passing" or "Drawing", chances(other), ""))
 				local left = pause - (os.clock() - started)
 				if left > 0 and not hurried then
 					task.wait(left)
