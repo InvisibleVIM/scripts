@@ -1154,7 +1154,8 @@
 					pcall(callOriginal, T.originalAfter, table.unpack(args, 1, args.n))
 				end)
 			end
-			task.wait(3)
+			-- (Just long enough for the game's own screen to be up; it was 3 s.)
+			task.wait(0.6)
 			log(choice == "Next" and "▶ Asked for another game." or "▶ Chose the menu.")
 			return choice == "Next" and "NEXT" or "MENU"
 		end
@@ -1263,6 +1264,271 @@
 			task.wait(0.25)
 		end
 	end)
+
+	-- ── The lobby: joining games ──────────────────────────────────────────────────────────
+	-- Three ways in, the same ones the menu offers: someone's open room, a room of my own
+	-- started against the BOT, and the ranked queue. Everything goes through the game's own
+	-- remotes and its own menu object, so the screens follow as if the buttons were pressed.
+	do
+		local Join = { status = "Off", skip = {}, tried = 0, joined = 0 }
+		T.join = Join
+		---The game's menu object (made anew each time the menu comes back), or nil in a game.
+		local function menu()
+			local gui = localPlayer:FindFirstChildOfClass("PlayerGui")
+			gui = gui and gui:FindFirstChild("NewMenuGui")
+			if not gui then
+				Join.holder = nil
+				return nil
+			end
+			local holder = Join.holder
+			if holder and rawget(holder, "MenuGui") == gui then
+				return holder
+			end
+			Join.holder = nil
+			if os.clock() - (Join.scanned or 0) < 1.5 then
+				return nil
+			end
+			Join.scanned = os.clock()
+			for _, value in ipairs(getgc(true)) do
+				if type(value) == "table" and rawget(value, "MenuGui") == gui and rawget(value, "EnterPageLobby") and rawget(value, "EventsFolder") then
+					Join.holder = value
+					Join.room, Join.starting, Join.mine = nil, nil, nil
+					return value
+				end
+			end
+			return nil
+		end
+		---Runs one of the game's own functions the way its scripts would.
+		local function asGame(fn, ...)
+			local identity = getthreadidentity and getthreadidentity() or 8
+			pcall(setthreadidentity, 2)
+			local results = table.pack(pcall(fn, ...))
+			pcall(setthreadidentity, identity)
+			return table.unpack(results, 1, results.n)
+		end
+		local function ready(holder)
+			local loading = holder.MenuGui:FindFirstChild("Loading")
+			return not (loading and loading.Visible)
+		end
+		for name, handler in pairs({
+			UpdateRoom = function(room)
+				if type(room) == "table" then
+					Join.room = room
+				end
+			end,
+			LeaveFromParty = function()
+				Join.room, Join.mine, Join.starting = nil, nil, nil
+			end,
+			GameStarting = function()
+				Join.starting = os.clock()
+			end,
+		}) do
+			local remote = Events:FindFirstChild(name)
+			if remote and remote:IsA("RemoteEvent") then
+				table.insert(T.connections, remote.OnClientEvent:Connect(handler))
+			end
+		end
+		local function leaveRoom()
+			pcall(function()
+				Events.LeaveFromParty:FireServer()
+			end)
+			Join.room, Join.mine, Join.starting = nil, nil, nil
+		end
+		local function stopRanked(holder)
+			local ranked = holder and rawget(holder, "RANKED_MENUHolder")
+			if ranked and ranked.Searching then
+				ranked.Searching = false
+				pcall(function()
+					Events.RemovePlayerFromRanked:FireServer()
+				end)
+				asGame(holder.FindOpponentVisual, false)
+				asGame(ranked.CancelTimeout, ranked)
+			end
+		end
+		---Someone's open room: the first one with a free seat. True when I am sitting in it.
+		local function joinPlayers(holder)
+			if Join.room then
+				local waited = os.clock() - (Join.joinedAt or os.clock())
+				local limit = math.max(Config.T21JoinWait or 45, 10)
+				if not Join.starting and waited > limit then
+					local host = Join.host or "?"
+					Join.skip[host] = os.clock() + 120
+					log(("▶ %s did not start in %d s: left the room."):format(host, limit))
+					leaveRoom()
+					return
+				end
+				Join.status = Join.starting and "The game is starting" or ("In %s's room, waiting for the start (%d s)"):format(Join.host or "?", waited)
+				return
+			end
+			local ok, rooms = pcall(function()
+				return Events.GetRoomsList:InvokeServer()
+			end)
+			if not ok or type(rooms) ~= "table" then
+				Join.status = "The room list did not come"
+				return
+			end
+			local open = 0
+			for id, room in pairs(rooms) do
+				local settings = type(room) == "table" and room.Settings
+				local host = type(room) == "table" and room.P1
+				if type(settings) == "table" and host and host ~= localPlayer and room.P2 == nil then
+					local invited = settings.Status ~= "OPEN" and settings.Invited == localPlayer.Name
+					if settings.Status == "OPEN" or invited then
+						open += 1
+						local name = tostring(host.Name)
+						if (Join.skip[name] or 0) < os.clock() then
+							Join.tried += 1
+							local fine, answer = pcall(function()
+								return Events.AttemptToJoinParty:InvokeServer(id)
+							end)
+							if fine and answer == true then
+								Join.joined += 1
+								Join.room, Join.host, Join.joinedAt, Join.mine, Join.starting = room, name, os.clock(), false, nil
+								asGame(function()
+									holder.EnterPageLobby:Fire()
+								end)
+								log(("▶ Joined %s's room."):format(name))
+								return
+							end
+							Join.skip[name] = os.clock() + 5
+						end
+					end
+				end
+			end
+			Join.status = open > 0 and ("%d open room%s, none let me in yet"):format(open, open == 1 and "" or "s") or "Watching for a room"
+		end
+		---A room of my own, started with nobody in it: the game seats the BOT.
+		local function joinBot(holder)
+			if Join.starting then
+				Join.status = "The game is starting"
+				return
+			end
+			if not Join.room or not Join.mine then
+				if Join.room then
+					leaveRoom()
+					task.wait(0.5)
+				end
+				local source = rawget(holder, "GameSettingsMenuHolder")
+				source = source and source.LobbySettings
+				if type(source) ~= "table" then
+					Join.status = "The room settings are not there yet"
+					return
+				end
+				local settings = {}
+				for key, value in pairs(source) do
+					settings[key] = type(value) == "table" and table.clone(value) or value
+				end
+				-- (The menu only fills the trump list once its settings page has been opened.)
+				if type(settings.Trumps) ~= "table" or #settings.Trumps == 0 then
+					settings.Trumps = {}
+					pcall(function()
+						local identity = getthreadidentity and getthreadidentity() or 8
+						pcall(setthreadidentity, 2)
+						local data = require(RS.Modules.Trumps)
+						pcall(setthreadidentity, identity)
+						for name, info in pairs(data.Trumps) do
+							if type(info) == "table" and type(info.GAMEMODES) == "table" and table.find(info.GAMEMODES, settings.Preset or "STANDARD") then
+								table.insert(settings.Trumps, name)
+							end
+						end
+					end)
+				end
+				local ok, room = pcall(function()
+					return Events.CreateRoom:InvokeServer(settings)
+				end)
+				if not ok or not room then
+					Join.status = "The room could not be made"
+					task.wait(2)
+					return
+				end
+				Join.room, Join.mine, Join.joinedAt, Join.host = room, true, os.clock(), localPlayer.Name
+				asGame(function()
+					holder.EnterPageLobby:Fire(room)
+				end)
+				task.wait(0.4)
+			end
+			-- (Someone may have walked into the open room before the start: play him then.)
+			Join.status = "Starting against the BOT"
+			pcall(function()
+				Events.StartGame:InvokeServer()
+			end)
+			log("▶ Started a game against the BOT.")
+			task.wait(3)
+		end
+		---The ranked queue, through the same steps as the game's FIND OPPONENT button.
+		local function joinRanked(holder)
+			local ranked = rawget(holder, "RANKED_MENUHolder")
+			local page = holder.MenuGui.Pages:FindFirstChild("RANKED_MENU")
+			if not ranked or not page then
+				Join.status = "The ranked page is not there yet"
+				return
+			end
+			if Join.room then
+				leaveRoom()
+				return
+			end
+			if ranked.Found then
+				Join.status = "Opponent found"
+				return
+			end
+			if ranked.Searching then
+				Join.status = ("In the ranked queue (%d s)"):format(os.time() - (ranked.SearchTimeStart or os.time()))
+				return
+			end
+			if os.clock() - (Join.queuedAt or 0) < 3 then
+				return
+			end
+			if not page.Visible then
+				asGame(holder.ClassicTransition, holder, page)
+				asGame(function()
+					holder.ChangeCameraEvent:Fire("Ranked")
+				end)
+				task.wait(1.2)
+			end
+			Join.queuedAt = os.clock()
+			ranked.Searching = true
+			ranked.SearchTimeStart = os.time()
+			Events.AddPlayerToRanked:FireServer()
+			asGame(holder.FindOpponentVisual, true)
+			asGame(ranked.TimeOutBegin, ranked)
+			log("▶ Joined the ranked queue.")
+		end
+		supervise("join", function()
+			local wasOn, wasMode = false, nil
+			while T.alive do
+				local on, mode = Config.T21AutoJoin == true, Config.T21JoinMode
+				local holder = (not S.inGame) and menu() or nil
+				if holder and ready(holder) then
+					-- Switched off, or to another way in: undo what was under way.
+					if wasOn and (not on or mode ~= wasMode) then
+						if wasMode == "Ranked" then
+							stopRanked(holder)
+						elseif Join.room and not Join.starting then
+							leaveRoom()
+						end
+					end
+					if on then
+						if mode == "Ranked" then
+							joinRanked(holder)
+						elseif mode == "Bot" then
+							joinBot(holder)
+						else
+							joinPlayers(holder)
+						end
+					else
+						Join.status = "Off"
+					end
+					wasOn, wasMode = on, mode
+				elseif S.inGame then
+					Join.status = on and "In a game" or "Off"
+					Join.room, Join.starting, Join.mine = nil, nil, nil
+				else
+					Join.status = on and "Waiting for the menu" or "Off"
+				end
+				task.wait(on and 0.35 or 1)
+			end
+		end)
+	end
 
 	-- ── The panel on screen ────────────────────────────────────────────────────────────────
 	do

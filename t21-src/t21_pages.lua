@@ -24,7 +24,6 @@
 		UI.slider(page, "Time per move", "T21Delay", 0, 10, 0.5, function(v)
 			return v == 0 and "At once" or (tostring(v) .. " s")
 		end, "How long the auto player waits before it draws or passes, so it does not answer in the same instant every time.")
-		UI.segmented(page, "After a match", "T21After", { "Ask", "Next", "Menu" }, "What to answer when the game asks for another round against the same player. Ask leaves it to you.", { Ask = "Ask me", Next = "Play again", Menu = "Menu" })
 		heading(page, "Panel", "left")
 		toggle(page, "Show the panel", "T21Panel")
 		hint(page, "The box on the right of the screen: the suggested move, both hands, what the face-down card could be, and the last lines of the play-by-play. Drag it anywhere.")
@@ -51,6 +50,28 @@
 				table.insert(lines, T.log[index])
 			end
 			recent.Text = #lines > 0 and table.concat(lines, "\n") or "Nothing yet."
+		end)
+	end
+	do
+		local page = makePage("Join", "Getting into a game from the menu, and what happens after one.", "Play")
+		heading(page, "Queue", "left")
+		local joinLine = UI.infoLine(page, 20)
+		toggle(page, "Join matches", "T21AutoJoin")
+		hint(page, "On: joins the kind of game picked below whenever you are in the menu, and again after every match that ends there.")
+		UI.segmented(page, "Mode", "T21JoinMode", { "Players", "Bot", "Ranked" }, "Players sits down in the first open room anyone makes, the moment it appears. Bot makes a room of your own and starts it against the BOT. Ranked joins the ranked queue.", { Players = "Players", Bot = "Bot", Ranked = "Ranked" })
+		UI.slider(page, "Leave a room that has not started after", "T21JoinWait", 10, 120, 5, function(v)
+			return tostring(v) .. " s"
+		end, "Players only. The host has to press start; if he has not by then, it leaves and skips his rooms for two minutes.")
+		heading(page, "After a match", "left")
+		UI.segmented(page, "Against the same player", "T21After", { "Ask", "Next", "Menu" }, "What to answer when the game asks for another game against the same player. Play again answers at once. Ranked never asks: it goes back to the menu, and Join matches queues again from there.", { Ask = "Ask me", Next = "Play again", Menu = "Menu" })
+		heading(page, "So far", "right", "Counted since the script loaded.")
+		local triedLine, joinedLine = UI.kv(page, "Rooms tried"), UI.kv(page, "Rooms joined")
+		UI.callout(page, "Joining someone's room does not start the game: the host does. Play for me on the Home page is separate, so you can join by hand and let it play, or have it join and play yourself.")
+		live(function()
+			local join = T.join
+			joinLine.Text = join and join.status or "Not ready"
+			triedLine.Text = tostring(join and join.tried or 0)
+			joinedLine.Text = tostring(join and join.joined or 0)
 		end)
 	end
 end)()
