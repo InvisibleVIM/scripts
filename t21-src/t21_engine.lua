@@ -192,6 +192,13 @@ function Engine.utility(t)
 	local myBet, theirBet = math.max(t.myBet or 1, 0), math.max(t.theirBet or 1, 0)
 	local myLeft, theirLeft = t.myDistance or 99, t.theirDistance or 99
 	-- What is really taken: no more than is left. Ending the game counts three times over.
+	-- With Bless on the table nobody dies: the loser is left with one life. (Lost 3 on a bet
+	-- of 3 with 4 lives and Bless down: lives went to 1. So a shield after Bless saves nothing
+	-- unless it brings the bet under lives - 1; the user: "Why play shield+ when bless already
+	-- cancels out the loss?")
+	if t.blessed then
+		theirLeft, myLeft = math.max(theirLeft - 1, 0), math.max(myLeft - 1, 0)
+	end
 	local win, lose = math.max(math.min(theirBet, theirLeft), 0.25), -math.max(math.min(myBet, myLeft), 0.25)
 	if not t.blessed then
 		if theirLeft - theirBet <= 0 then
@@ -493,6 +500,20 @@ function Engine.rateTrumps(t)
 	-- end the round. It does not: the card itself gives him another turn, so the wait bought
 	-- nothing and cost the showdown. The worth of each card now carries that extra turn.)
 	local betsNow, savesNow = true, true
+	-- No shield while he cannot beat my hand without drawing again: if he passes I have won,
+	-- and if he draws or plays a card I get another turn to decide with more to go on. (On 19
+	-- against his 1 + ? a Shield was advised on the first turn for an 18% chance of losing.
+	-- The user: "there was no need to shield?")
+	if not t.theirPassed and mine <= t.target and (t.hidden or 1) == 1 then
+		local reach = 0
+		for _, card in ipairs(Engine.possible(t)) do
+			reach = math.max(reach, card)
+		end
+		local theirBest = sum(t.theirs) + reach
+		if theirBest < mine then
+			savesNow = false
+		end
+	end
 	for _, name in ipairs(t.trumps or {}) do
 		if not seen[name] then
 			seen[name] = true
@@ -578,7 +599,8 @@ function Engine.rateTrumps(t)
 				local cut = math.min(BET_DOWN[name], t.myBet or 1)
 				local wasted = cut < BET_DOWN[name] and (t.myDistance or 99) - (t.myBet or 1) >= 3
 				if passing and savesNow and (t.myBet or 1) > 0 and not wasted then
-					gain = value(with(t, { myBet = (t.myBet or 1) - cut })) - baseValue - 0.45 * cut
+					-- (One bet for both in some rooms: a shield then lowers what a win takes too.)
+					gain = value(with(t, { myBet = (t.myBet or 1) - cut, theirBet = t.sharedBet and math.max(0, (t.theirBet or 1) - cut) or t.theirBet })) - baseValue - 0.45 * cut
 					why = ("I lose this %d%% of the time; my bet drops by %d"):format(base.best.lose * 100 + 0.5, cut)
 				end
 				-- Several shields together: one alone may leave the bet still big enough to
@@ -586,7 +608,7 @@ function Engine.rateTrumps(t)
 				-- 6 with 3 lives, 58% to lose, four shields in hand: the advice was to pass.
 				-- The user: "if i used all my shields there i would have been good?")
 				local lives, bet = t.myDistance or 99, t.myBet or 1
-				if bet > 0 and lives - bet <= 0 and not t.blessed and base.best.lose > (passing and 0.15 or 0.3) then
+				if savesNow and bet > 0 and lives - bet <= 0 and not t.blessed and base.best.lose > (passing and 0.15 or 0.3) then
 					local sizes = {}
 					for _, held in ipairs(t.trumps or {}) do
 						if BET_DOWN[held] then
@@ -606,7 +628,7 @@ function Engine.rateTrumps(t)
 					end
 					off = math.min(off, bet)
 					if bet - off < lives and used >= 1 then
-						local together = (value(with(t, { myBet = bet - off })) - baseValue - 0.45 * off) / used
+						local together = (value(with(t, { myBet = bet - off, theirBet = t.sharedBet and math.max(0, (t.theirBet or 1) - off) or t.theirBet })) - baseValue - 0.45 * off) / used
 						if together > (gain or 0) then
 							gain = together
 							why = ("I lose this %d%% of the time, and that would end the game; %s the bet under my lives"):format(base.best.lose * 100 + 0.5, used > 1 and (used .. " shields together bring") or "this brings")
