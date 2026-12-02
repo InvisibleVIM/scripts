@@ -15,7 +15,7 @@ if not shared then
 end
 loadstring("getfenv().LPH_NO_VIRTUALIZE = function(...) return ... end")()
 
-local BeyRivals = { connections = {}, toggleRefreshers = {}, segmentRefreshers = {}, VERSION = "t21-22", alive = true }
+local BeyRivals = { connections = {}, toggleRefreshers = {}, segmentRefreshers = {}, VERSION = "t21-23", alive = true }
 if shared.TwentyOne then
 	pcall(shared.TwentyOne.detach)
 end
@@ -6632,17 +6632,18 @@ return Engine
 								end
 							end
 						end
-						return fits or not anyFits
+						-- (When no card fits, Perfect Draw does nothing; he drew, so it fitted.)
+						return fits
 					end)
-					-- And he would not have played it on a hand already on the target or over
-					-- it. (18 shown, target 24, Perfect Draw gave a 1: the rule above left 5,
-					-- 6 or 9, but with a 6 he was on 24 already and with a 9 over it. The user:
-					-- "it was a guarantee that they had 5".)
-					for _, other in ipairs(unseenNow()) do
-						if shown + other >= target then
-							S.soft[other] = (S.soft[other] or 1) * 0.05
-						end
-					end
+					-- And it is never played on a hand already on the target or over it: those
+					-- face-down cards are out. (18 shown, target 24, Perfect Draw gave a 1: the
+					-- rule above left 5, 6 or 9; with a 6 he was on 24 already, with a 9 over
+					-- it. First made "very unlikely"; the user: "It's not very unlikely. It's
+					-- impossible." If every card ends up ruled out the engine falls back to
+					-- all of them.)
+					table.insert(S.rules, function(hiddenCard)
+						return shown + hiddenCard < target
+					end)
 					S.perfect = nil
 					local t = snapshot()
 					if t and t.impossible then
