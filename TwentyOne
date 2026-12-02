@@ -15,7 +15,7 @@ if not shared then
 end
 loadstring("getfenv().LPH_NO_VIRTUALIZE = function(...) return ... end")()
 
-local BeyRivals = { connections = {}, toggleRefreshers = {}, segmentRefreshers = {}, VERSION = "t21-33", alive = true }
+local BeyRivals = { connections = {}, toggleRefreshers = {}, segmentRefreshers = {}, VERSION = "t21-34", alive = true }
 if shared.TwentyOne then
 	pcall(shared.TwentyOne.detach)
 end
@@ -2405,7 +2405,7 @@ for key, value in pairs(PotentUniversal.DEFAULTS) do
 	Config[key] = value
 end
 -- Twenty One settings.
-for key, value in pairs({ T21Auto = true, T21Learn = true, T21Trumps = true, T21Delay = 2, T21After = "Ask", T21Panel = true, T21PanelOnlyInGame = true, T21AutoJoin = false, T21JoinMode = "Players", T21JoinWait = 45 }) do
+for key, value in pairs({ T21Auto = true, T21Learn = true, T21Trumps = true, T21Delay = 2, T21After = "Ask", T21Panel = true, T21PanelOnlyInGame = true, T21AutoJoin = false, T21JoinMode = "Players", T21JoinWait = 45, T21BotLives = 7, T21BotTimer = 30 }) do
 	Config[key] = value
 end
 Config.AntiAfk = false
@@ -6758,6 +6758,18 @@ return Engine
 			S.inGame = true
 			T.gone = -300
 			T.session.matches += 1
+			-- What the match pays is worked out on the server: keep the cash before and after
+			-- with the room's settings, so the pay can be compared across settings.
+			local match = { at = os.clock(), rounds = T.session.rounds, lives = S.distances[1], timer = tonumber(settings.Timer), mode = tostring(settings.Gamemode or "?"), bet = tostring(settings.BetType or settings.Bet or "?"), judge = tostring(settings.Judge or "?"), opponent = S.opponent }
+			S.match = match
+			task.spawn(function()
+				local ok, info = pcall(function()
+					return Events.GetCash:InvokeServer()
+				end)
+				if ok and type(info) == "table" then
+					match.cash = tonumber(info.Cash)
+				end
+			end)
 			log(("── Match against %s. First to run the other out of %d. Target %d, deck %d to %d."):format(S.opponent, S.distances[1], S.target, S.deck[1], S.deck[#S.deck]))
 		end
 		S.version += 1
@@ -7161,6 +7173,30 @@ return Engine
 		end
 		log("── The match is over" .. (winner ~= nil and (": " .. (won and "you won." or "you lost.")) or "."))
 		S.inGame = false
+		local match = S.match
+		S.match = nil
+		if match and match.cash then
+			task.spawn(function()
+				task.wait(2.5)
+				local ok, info = pcall(function()
+					return Events.GetCash:InvokeServer()
+				end)
+				if not ok or type(info) ~= "table" or not tonumber(info.Cash) then
+					return
+				end
+				T.cash = tonumber(info.Cash)
+				local earned = T.cash - match.cash
+				local rounds, seconds = T.session.rounds - match.rounds, math.floor(os.clock() - match.at + 0.5)
+				log(("· Cash for this match: %+d$ (%s, %s lives, %s s timer, %s, against %s, %d rounds, %d s)."):format(earned, won and "won" or "lost", tostring(match.lives), tostring(match.timer), match.mode, tostring(match.opponent), rounds, seconds))
+				pcall(function()
+					local path = "TwentyOne/earnings.csv"
+					if not isfile(path) then
+						writefile(path, "time,result,cash,lives,timer,mode,bet,judge,opponent,rounds,seconds\n")
+					end
+					appendfile(path, ("%s,%s,%d,%s,%s,%s,%s,%s,%s,%d,%d\n"):format(os.date("%Y-%m-%d %H:%M:%S"), won and "won" or "lost", earned, tostring(match.lives), tostring(match.timer), match.mode, match.bet, match.judge, tostring(match.opponent), rounds, seconds))
+				end)
+			end)
+		end
 	end)
 	on("AfterRoundInfo", function(choice)
 		log(choice == "NEXT" and "── Both of you chose another game." or "── Back to the menu.")
@@ -7663,6 +7699,11 @@ return Engine
 				for key, value in pairs(source) do
 					settings[key] = type(value) == "table" and table.clone(value) or value
 				end
+				-- The room for the BOT: lives and timer from the Join page. Neither changes
+				-- the gamemode (only the trump settings turn a room into CUSTOM, which pays
+				-- a fifth).
+				settings.Distance = tonumber(Config.T21BotLives) or settings.Distance
+				settings.Timer = tonumber(Config.T21BotTimer) or settings.Timer
 				-- (The menu only fills the trump list once its settings page has been opened.)
 				if type(settings.Trumps) ~= "table" or #settings.Trumps == 0 then
 					settings.Trumps = {}
@@ -8164,6 +8205,13 @@ end)()
 		UI.slider(page, "Leave a room that has not started after", "T21JoinWait", 10, 120, 5, function(v)
 			return tostring(v) .. " s"
 		end, "Players only. The host has to press start; if he has not by then, it leaves and skips his rooms for two minutes.")
+		heading(page, "Room against the BOT", "left")
+		UI.slider(page, "Lives", "T21BotLives", 1, 13, 2, function(v)
+			return tostring(v)
+		end, "How many lives each side starts with in the room it makes for the BOT.")
+		UI.slider(page, "Turn timer", "T21BotTimer", 15, 90, 15, function(v)
+			return tostring(v) .. " s"
+		end, "The room's turn timer. Every match's pay is written to TwentyOne/earnings.csv with these settings, so they can be compared.")
 		heading(page, "After a match", "left")
 		UI.segmented(page, "Against the same player", "T21After", { "Ask", "Next", "Menu" }, "What to answer when the game asks for another game against the same player. Play again answers at once. Ranked never asks: it goes back to the menu, and Join matches queues again from there.", { Ask = "Ask me", Next = "Play again", Menu = "Menu" })
 		heading(page, "So far", "right", "Counted since the script loaded.")

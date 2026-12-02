@@ -513,6 +513,18 @@
 			S.inGame = true
 			T.gone = -300
 			T.session.matches += 1
+			-- What the match pays is worked out on the server: keep the cash before and after
+			-- with the room's settings, so the pay can be compared across settings.
+			local match = { at = os.clock(), rounds = T.session.rounds, lives = S.distances[1], timer = tonumber(settings.Timer), mode = tostring(settings.Gamemode or "?"), bet = tostring(settings.BetType or settings.Bet or "?"), judge = tostring(settings.Judge or "?"), opponent = S.opponent }
+			S.match = match
+			task.spawn(function()
+				local ok, info = pcall(function()
+					return Events.GetCash:InvokeServer()
+				end)
+				if ok and type(info) == "table" then
+					match.cash = tonumber(info.Cash)
+				end
+			end)
 			log(("── Match against %s. First to run the other out of %d. Target %d, deck %d to %d."):format(S.opponent, S.distances[1], S.target, S.deck[1], S.deck[#S.deck]))
 		end
 		S.version += 1
@@ -916,6 +928,30 @@
 		end
 		log("── The match is over" .. (winner ~= nil and (": " .. (won and "you won." or "you lost.")) or "."))
 		S.inGame = false
+		local match = S.match
+		S.match = nil
+		if match and match.cash then
+			task.spawn(function()
+				task.wait(2.5)
+				local ok, info = pcall(function()
+					return Events.GetCash:InvokeServer()
+				end)
+				if not ok or type(info) ~= "table" or not tonumber(info.Cash) then
+					return
+				end
+				T.cash = tonumber(info.Cash)
+				local earned = T.cash - match.cash
+				local rounds, seconds = T.session.rounds - match.rounds, math.floor(os.clock() - match.at + 0.5)
+				log(("· Cash for this match: %+d$ (%s, %s lives, %s s timer, %s, against %s, %d rounds, %d s)."):format(earned, won and "won" or "lost", tostring(match.lives), tostring(match.timer), match.mode, tostring(match.opponent), rounds, seconds))
+				pcall(function()
+					local path = "TwentyOne/earnings.csv"
+					if not isfile(path) then
+						writefile(path, "time,result,cash,lives,timer,mode,bet,judge,opponent,rounds,seconds\n")
+					end
+					appendfile(path, ("%s,%s,%d,%s,%s,%s,%s,%s,%s,%d,%d\n"):format(os.date("%Y-%m-%d %H:%M:%S"), won and "won" or "lost", earned, tostring(match.lives), tostring(match.timer), match.mode, match.bet, match.judge, tostring(match.opponent), rounds, seconds))
+				end)
+			end)
+		end
 	end)
 	on("AfterRoundInfo", function(choice)
 		log(choice == "NEXT" and "── Both of you chose another game." or "── Back to the menu.")
@@ -1418,6 +1454,11 @@
 				for key, value in pairs(source) do
 					settings[key] = type(value) == "table" and table.clone(value) or value
 				end
+				-- The room for the BOT: lives and timer from the Join page. Neither changes
+				-- the gamemode (only the trump settings turn a room into CUSTOM, which pays
+				-- a fifth).
+				settings.Distance = tonumber(Config.T21BotLives) or settings.Distance
+				settings.Timer = tonumber(Config.T21BotTimer) or settings.Timer
 				-- (The menu only fills the trump list once its settings page has been opened.)
 				if type(settings.Trumps) ~= "table" or #settings.Trumps == 0 then
 					settings.Trumps = {}

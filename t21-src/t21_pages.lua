@@ -62,6 +62,13 @@
 		UI.slider(page, "Leave a room that has not started after", "T21JoinWait", 10, 120, 5, function(v)
 			return tostring(v) .. " s"
 		end, "Players only. The host has to press start; if he has not by then, it leaves and skips his rooms for two minutes.")
+		heading(page, "Room against the BOT", "left")
+		UI.slider(page, "Lives", "T21BotLives", 1, 13, 2, function(v)
+			return tostring(v)
+		end, "How many lives each side starts with in the room it makes for the BOT.")
+		UI.slider(page, "Turn timer", "T21BotTimer", 15, 90, 15, function(v)
+			return tostring(v) .. " s"
+		end, "The room's turn timer. Every match's pay is written to TwentyOne/earnings.csv with these settings, so they can be compared.")
 		heading(page, "After a match", "left")
 		UI.segmented(page, "Against the same player", "T21After", { "Ask", "Next", "Menu" }, "What to answer when the game asks for another game against the same player. Play again answers at once. Ranked never asks: it goes back to the menu, and Join matches queues again from there.", { Ask = "Ask me", Next = "Play again", Menu = "Menu" })
 		heading(page, "So far", "right", "Counted since the script loaded.")
