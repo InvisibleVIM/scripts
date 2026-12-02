@@ -948,6 +948,9 @@
 					if not isfile(path) then
 						writefile(path, "time,result,cash,lives,timer,mode,bet,judge,opponent,rounds,seconds\n")
 					end
+					if T.join and T.join.earned then
+						task.spawn(T.join.earned, { won = won, cash = earned, lives = match.lives, timer = match.timer, judge = match.judge, opponent = tostring(match.opponent), rounds = rounds, seconds = seconds })
+					end
 					appendfile(path, ("%s,%s,%d,%s,%s,%s,%s,%s,%s,%d,%d\n"):format(os.date("%Y-%m-%d %H:%M:%S"), won and "won" or "lost", earned, tostring(match.lives), tostring(match.timer), match.mode, match.bet, match.judge, tostring(match.opponent), rounds, seconds))
 				end)
 			end)
@@ -1459,6 +1462,9 @@
 				-- a fifth).
 				settings.Distance = tonumber(Config.T21BotLives) or settings.Distance
 				settings.Timer = tonumber(Config.T21BotTimer) or settings.Timer
+				if Config.T21BotJudge == "SAW" or Config.T21BotJudge == "ELECTRICITY" then
+					settings.Judge = Config.T21BotJudge
+				end
 				-- (The menu only fills the trump list once its settings page has been opened.)
 				if type(settings.Trumps) ~= "table" or #settings.Trumps == 0 then
 					settings.Trumps = {}
@@ -1533,6 +1539,104 @@
 			asGame(holder.FindOpponentVisual, true)
 			asGame(ranked.TimeOutBegin, ranked)
 			log("▶ Joined the ranked queue.")
+		end
+		-- The pay test: one room after another against the BOT, each played until it is won
+		-- (three tries at most), with what it paid. Kept in a file so it carries on after
+		-- a reload.
+		do
+			local http = game:GetService("HttpService")
+			local FILE = "TwentyOne/paytest.json"
+			local KEYS = { "T21AutoJoin", "T21JoinMode", "T21BotLives", "T21BotTimer", "T21BotJudge", "T21After", "T21Auto" }
+			local Test = { active = false, index = 0, tries = 0, plan = {}, results = {}, saved = {} }
+			Join.test = Test
+			local function refresh()
+				for _, list in ipairs({ BeyRivals.toggleRefreshers, BeyRivals.segmentRefreshers }) do
+					for _, fn in pairs(list or {}) do
+						pcall(fn)
+					end
+				end
+			end
+			local function keep()
+				pcall(function()
+					writefile(FILE, http:JSONEncode({ active = Test.active, index = Test.index, tries = Test.tries, plan = Test.plan, results = Test.results, saved = Test.saved }))
+				end)
+			end
+			local function apply()
+				local room = Test.plan[Test.index]
+				if not room then
+					return
+				end
+				Config.T21AutoJoin, Config.T21JoinMode, Config.T21After, Config.T21Auto = true, "Bot", "Menu", true
+				Config.T21BotLives, Config.T21BotTimer, Config.T21BotJudge = room.lives, room.timer, room.judge
+				refresh()
+			end
+			function Test.describe()
+				if not Test.active then
+					return #Test.results > 0 and ("Finished: %d matches recorded."):format(#Test.results) or "Not running."
+				end
+				local room = Test.plan[Test.index]
+				return ("Room %d of %d: %s, %d lives (try %d)."):format(Test.index, #Test.plan, room and room.judge or "?", room and room.lives or 0, Test.tries + 1)
+			end
+			function Test.stop(finished)
+				if not Test.active then
+					return
+				end
+				Test.active = false
+				for _, key in ipairs(KEYS) do
+					if Test.saved[key] ~= nil then
+						Config[key] = Test.saved[key]
+					end
+				end
+				refresh()
+				keep()
+				log(finished and "── Pay test finished." or "── Pay test stopped.")
+				for _, result in ipairs(Test.results) do
+					log(("· %s, %d lives, %d s timer: %s %+d$ in %d s (%d rounds), %.0f$ a minute."):format(tostring(result.judge), result.lives or 0, result.timer or 0, result.won and "won" or "lost", result.cash or 0, result.seconds or 0, result.rounds or 0, (result.cash or 0) / math.max(result.seconds or 1, 1) * 60))
+				end
+			end
+			function Test.start(plan)
+				if Test.active then
+					return
+				end
+				Test.saved = {}
+				for _, key in ipairs(KEYS) do
+					Test.saved[key] = Config[key]
+				end
+				Test.plan, Test.results, Test.index, Test.tries, Test.active = plan, {}, 1, 0, true
+				apply()
+				keep()
+				log(("── Pay test started: %d rooms against the BOT."):format(#plan))
+			end
+			function Join.earned(record)
+				if not Test.active or record.opponent ~= "BOT" then
+					return
+				end
+				table.insert(Test.results, record)
+				if record.won or Test.tries >= 2 then
+					Test.index += 1
+					Test.tries = 0
+				else
+					Test.tries += 1
+				end
+				if Test.index > #Test.plan then
+					Test.stop(true)
+				else
+					apply()
+					keep()
+				end
+			end
+			pcall(function()
+				if isfile(FILE) then
+					local saved = http:JSONDecode(readfile(FILE))
+					if type(saved) == "table" and type(saved.plan) == "table" then
+						Test.plan, Test.results, Test.saved = saved.plan, saved.results or {}, saved.saved or {}
+						Test.index, Test.tries, Test.active = tonumber(saved.index) or 1, tonumber(saved.tries) or 0, saved.active == true
+						if Test.active then
+							apply()
+						end
+					end
+				end
+			end)
 		end
 		supervise("join", function()
 			local wasOn, wasMode = false, nil

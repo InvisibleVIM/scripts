@@ -71,6 +71,21 @@
 		UI.slider(page, "Turn timer", "T21BotTimer", 15, 90, 15, function(v)
 			return tostring(v) .. " s"
 		end, "The room's turn timer. Every match's pay is written to TwentyOne/earnings.csv with these settings, so they can be compared.")
+		UI.segmented(page, "Judge", "T21BotJudge", { "SAW", "ELECTRICITY" }, "Which judge the room is made with.", { SAW = "Mr. SAW", ELECTRICITY = "Dr. ELECTROCUTER" })
+		heading(page, "Pay test", "left")
+		local testLine = UI.infoLine(page, 20)
+		UI.buttonPair(page, "Run the pay test", function()
+			local plan = {}
+			for _, judge in ipairs({ "SAW", "ELECTRICITY" }) do
+				for _, lives in ipairs({ 1, 7, 13 }) do
+					table.insert(plan, { judge = judge, lives = lives, timer = 15 })
+				end
+			end
+			T.join.test.start(plan)
+		end, "Stop it", function()
+			T.join.test.stop(false)
+		end)
+		hint(page, "Plays six rooms against the BOT, one after another: both judges at 1, 7 and 13 lives with the 15 s timer. Each is played until it is won, three tries at most. It switches Join matches, Bot and Play for me on while it runs and puts your settings back after. Results go to the log and TwentyOne/earnings.csv.")
 		heading(page, "After a match", "left")
 		UI.segmented(page, "Against the same player", "T21After", { "Ask", "Next", "Menu" }, "What to answer when the game asks for another game against the same player. Play again answers at once. Ranked never asks: it goes back to the menu, and Join matches queues again from there.", { Ask = "Ask me", Next = "Play again", Menu = "Menu" })
 		heading(page, "So far", "right", "Counted since the script loaded.")
@@ -79,6 +94,7 @@
 		live(function()
 			local join = T.join
 			joinLine.Text = join and join.status or "Not ready"
+			testLine.Text = join and join.test and join.test.describe() or "Not ready"
 			triedLine.Text = tostring(join and join.tried or 0)
 			joinedLine.Text = tostring(join and join.joined or 0)
 		end)
