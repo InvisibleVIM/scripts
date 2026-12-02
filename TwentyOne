@@ -15,7 +15,7 @@ if not shared then
 end
 loadstring("getfenv().LPH_NO_VIRTUALIZE = function(...) return ... end")()
 
-local BeyRivals = { connections = {}, toggleRefreshers = {}, segmentRefreshers = {}, VERSION = "t21-20", alive = true }
+local BeyRivals = { connections = {}, toggleRefreshers = {}, segmentRefreshers = {}, VERSION = "t21-21", alive = true }
 if shared.TwentyOne then
 	pcall(shared.TwentyOne.detach)
 end
@@ -6013,13 +6013,24 @@ function Engine.rateTrumps(t)
 				why = "makes them draw a card"
 			elseif name == "Refresh" then
 				if base.best.win < 0.3 and #t.mine >= 2 then
-					-- Two new cards: a sample of the pairs is enough.
-					local total, count = 0, 0
-					for i = 1, #unknown do
-						for j = i + 1, #unknown do
-							if (i + j) % 3 == 0 then
-								total += value(with(t, { mine = { unknown[i], unknown[j] } }))
-								count += 1
+					-- Two new cards from the deck with my own cards shuffled back in. Every
+					-- pair is weighed (a thinned sample once there are many). (The old sample
+					-- of a third of the pairs, drawn without my own cards, was rough enough to
+					-- rate "Refresh now" level with "draw, and Refresh only if that goes
+					-- over"; the user asked why it did not draw first.)
+					local pool = table.clone(unknown)
+					for _, card in ipairs(t.mine) do
+						table.insert(pool, card)
+					end
+					local step = #pool > 8 and 2 or 1
+					local total, count, index = 0, 0, 0
+					for i = 1, #pool do
+						for j = i + 1, #pool do
+							index += 1
+							local weight = (1 - (hiddenChance[pool[i]] or 0)) * (1 - (hiddenChance[pool[j]] or 0))
+							if index % step == 0 and weight > 0 then
+								total += weight * value(with(t, { mine = { pool[i], pool[j] } }))
+								count += weight
 							end
 						end
 					end
@@ -6894,6 +6905,21 @@ return Engine
 			elseif args[1] == "Return" then
 				S.theirReturn = os.clock()
 			else
+				-- He picked this target, so his hand fits under it. (He played Go for 17
+				-- on a shown 13; the script still gave 42% that he was over 17 and advised
+				-- One-up and a pass on my 12.)
+				local goal = Engine.GO_FOR[args[1]]
+				if goal then
+					local _, visible, hidden = handText(S.them)
+					if hidden == 1 then
+						for _, card in ipairs(unseenNow()) do
+							if visible + card > goal then
+								S.soft[card] = (S.soft[card] or 1) * 0.05
+							end
+						end
+						S.version += 1
+					end
+				end
 				notePlay(S.them, args[1])
 			end
 		end

@@ -597,13 +597,24 @@ function Engine.rateTrumps(t)
 				why = "makes them draw a card"
 			elseif name == "Refresh" then
 				if base.best.win < 0.3 and #t.mine >= 2 then
-					-- Two new cards: a sample of the pairs is enough.
-					local total, count = 0, 0
-					for i = 1, #unknown do
-						for j = i + 1, #unknown do
-							if (i + j) % 3 == 0 then
-								total += value(with(t, { mine = { unknown[i], unknown[j] } }))
-								count += 1
+					-- Two new cards from the deck with my own cards shuffled back in. Every
+					-- pair is weighed (a thinned sample once there are many). (The old sample
+					-- of a third of the pairs, drawn without my own cards, was rough enough to
+					-- rate "Refresh now" level with "draw, and Refresh only if that goes
+					-- over"; the user asked why it did not draw first.)
+					local pool = table.clone(unknown)
+					for _, card in ipairs(t.mine) do
+						table.insert(pool, card)
+					end
+					local step = #pool > 8 and 2 or 1
+					local total, count, index = 0, 0, 0
+					for i = 1, #pool do
+						for j = i + 1, #pool do
+							index += 1
+							local weight = (1 - (hiddenChance[pool[i]] or 0)) * (1 - (hiddenChance[pool[j]] or 0))
+							if index % step == 0 and weight > 0 then
+								total += weight * value(with(t, { mine = { pool[i], pool[j] } }))
+								count += weight
 							end
 						end
 					end

@@ -814,6 +814,21 @@
 			elseif args[1] == "Return" then
 				S.theirReturn = os.clock()
 			else
+				-- He picked this target, so his hand fits under it. (He played Go for 17
+				-- on a shown 13; the script still gave 42% that he was over 17 and advised
+				-- One-up and a pass on my 12.)
+				local goal = Engine.GO_FOR[args[1]]
+				if goal then
+					local _, visible, hidden = handText(S.them)
+					if hidden == 1 then
+						for _, card in ipairs(unseenNow()) do
+							if visible + card > goal then
+								S.soft[card] = (S.soft[card] or 1) * 0.05
+							end
+						end
+						S.version += 1
+					end
+				end
 				notePlay(S.them, args[1])
 			end
 		end
