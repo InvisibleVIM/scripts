@@ -1468,6 +1468,11 @@
 							odds.Text = oddsText(base.best)
 							local other = base.move == "draw" and base.pass or base.draw
 							local lines = { ("%s instead: %s"):format(base.move == "draw" and "Pass" or "Draw", plainOdds(other)) }
+							-- (A pass while he still has to move is "wait and see", and was read as
+							-- giving up the hand: "it told me to play bless and pass?")
+							if base.move == "pass" and not base.final then
+								table.insert(lines, 1, tint(GOLD, "Wait and see: the round only ends if they pass too. If they draw or play a card, you move again."))
+							end
 							if base.drawFirst then
 								table.insert(lines, 1, tint(GOLD, ("Draw first; keep %s for after."):format(table.concat(base.drawFirst, " / "))))
 							end
