@@ -15,7 +15,7 @@ if not shared then
 end
 loadstring("getfenv().LPH_NO_VIRTUALIZE = function(...) return ... end")()
 
-local BeyRivals = { connections = {}, toggleRefreshers = {}, segmentRefreshers = {}, VERSION = "t21-27", alive = true }
+local BeyRivals = { connections = {}, toggleRefreshers = {}, segmentRefreshers = {}, VERSION = "t21-28", alive = true }
 if shared.TwentyOne then
 	pcall(shared.TwentyOne.detach)
 end
@@ -5604,6 +5604,16 @@ end
 Engine.sum = sum
 
 ---What a win and a loss are worth: the bets, three times over when one of them ends the game.
+-- The game's draw weights for trump cards (ReplicatedStorage Trumps module, the same numbers
+-- as the percentages on its card list: weight / 38.45).
+Engine.TRUMP_WEIGHT = {
+	Hush = 2.5, Shield = 2.5, ["Perfect Draw"] = 2.5, Remove = 2.5, Return = 2.5, ["One-up"] = 2.5,
+	["Shield+"] = 2, ["Two-up"] = 2, Refresh = 2, Bloodshed = 2,
+	Reincarnation = 1.5, Friendship = 1.5, ["Go for 17"] = 1.5, ["Go for 24"] = 1.5, ["Go for 27"] = 1.5,
+	Destroy = 1, Exchange = 1, Disservice = 1, Bless = 0.75,
+	["2-Card"] = 0.7, ["3-Card"] = 0.7, ["4-Card"] = 0.7, ["5-Card"] = 0.7, ["6-Card"] = 0.7, ["7-Card"] = 0.7,
+}
+
 function Engine.utility(t)
 	local myBet, theirBet = math.max(t.myBet or 1, 0), math.max(t.theirBet or 1, 0)
 	local myLeft, theirLeft = t.myDistance or 99, t.theirDistance or 99
@@ -6074,8 +6084,26 @@ function Engine.rateTrumps(t)
 						if held == nil then
 							held = 2
 						end
+						-- How likely one of his cards is the kind he needs, from the game's own
+						-- draw weights (Engine.TRUMP_WEIGHT). Over the target he needs a way
+						-- back: a higher Go for, Return, Refresh or Exchange. Otherwise he
+						-- needs an attack, and those work about four times in ten.
 						local over = sum(t.theirs) > t.target
-						local turned = held <= 0 and 0 or (over and 1 - 0.6 ^ math.min(held, 6) or 0.4 * (1 - 0.75 ^ math.min(held, 6)))
+						local share, all = 0, 0
+						for card, weight in pairs(Engine.TRUMP_WEIGHT) do
+							all += weight
+							local goal = GO_FOR[card]
+							if over then
+								if (goal and goal > t.target) or card == "Return" or card == "Refresh" or card == "Exchange" then
+									share += weight
+								end
+							elseif (goal and goal ~= t.target) or card == "Remove" or card == "Exchange" or card == "Disservice" or card == "Perfect Draw" or card:find("%-Card$") then
+								share += weight
+							end
+						end
+						share /= all
+						local has = 1 - (1 - share) ^ math.min(held, 10)
+						local turned = held <= 0 and 0 or (over and has or 0.4 * has)
 						gain -= (t.sharedBet and 2 or 1) * up * turned * base.best.win * (Engine.BET_DOUBT or 1)
 					end
 					why = ("I win this %d%% of the time; their bet goes up by %d"):format(base.best.win * 100 + 0.5, BET_UP[name])
@@ -6186,7 +6214,18 @@ function Engine.rateTrumps(t)
 				count += weight
 			end
 		end
-		if count > 0 and next(kept) and total / count > baseValue + topGain then
+		-- Only when some card can still fit, and by a real margin. (On 18 with only 5, 6, 8
+		-- and 9 left it said "DRAW; keep Refresh for after": every card went over, so the
+		-- draw could do nothing; the two estimates differed by rounding. The user: "no card
+		-- in the deck keeps me under 21. there's no point?")
+		local canFit = false
+		for _, card in ipairs(unknown) do
+			if mine + card <= t.target and (hiddenChance[card] or 0) < 0.995 then
+				canFit = true
+				break
+			end
+		end
+		if canFit and count > 0 and next(kept) and total / count > baseValue + topGain + 0.03 * scale then
 			local first = { win = win / count, draw = tie / count, lose = lose / count, value = total / count }
 			local names = {}
 			for name in pairs(kept) do

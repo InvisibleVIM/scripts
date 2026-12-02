@@ -49,7 +49,7 @@ end
 local CARDS = { 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11 }
 -- How often each trump card was handed out in the log (261 cards).
 local TRUMP_BAG = {}
-for name, count in pairs({ ["One-up"] = 26, Bloodshed = 22, Hush = 19, ["Go for 17"] = 15, Return = 14, ["Perfect Draw"] = 13, ["Two-up"] = 13, ["Shield+"] = 13, Shield = 13, Remove = 12, ["Go for 27"] = 11, Refresh = 10, ["Go for 24"] = 10, Exchange = 10, ["7-Card"] = 8, Friendship = 7, Reincarnation = 7, ["5-Card"] = 7, Bless = 6, ["4-Card"] = 5, ["2-Card"] = 5, ["6-Card"] = 5, Disservice = 4, ["3-Card"] = 4, Destroy = 5 }) do
+for name, count in pairs({ Hush = 25, Shield = 25, ["Perfect Draw"] = 25, Remove = 25, Return = 25, ["One-up"] = 25, ["Shield+"] = 20, ["Two-up"] = 20, Refresh = 20, Bloodshed = 20, Reincarnation = 15, Friendship = 15, ["Go for 17"] = 15, ["Go for 24"] = 15, ["Go for 27"] = 15, Destroy = 10, Exchange = 10, Disservice = 10, Bless = 7, ["2-Card"] = 7, ["3-Card"] = 7, ["4-Card"] = 7, ["5-Card"] = 7, ["6-Card"] = 7, ["7-Card"] = 7 }) do
 	for _ = 1, count do
 		table.insert(TRUMP_BAG, name)
 	end
