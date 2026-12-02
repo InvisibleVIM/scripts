@@ -15,7 +15,7 @@ if not shared then
 end
 loadstring("getfenv().LPH_NO_VIRTUALIZE = function(...) return ... end")()
 
-local BeyRivals = { connections = {}, toggleRefreshers = {}, segmentRefreshers = {}, VERSION = "t21-36", alive = true }
+local BeyRivals = { connections = {}, toggleRefreshers = {}, segmentRefreshers = {}, VERSION = "t21-37", alive = true }
 if shared.TwentyOne then
 	pcall(shared.TwentyOne.detach)
 end
@@ -7428,25 +7428,61 @@ return Engine
 		return answer
 	end
 
+	---The game's own handler for the "another game?" screen (a double left click is yes, a
+	---double right click is no), found among the input connections by its texts.
+	local function revengeInput()
+		local found
+		pcall(function()
+			for _, connection in ipairs(getconnections(game:GetService("UserInputService").InputBegan)) do
+				local fn = connection.Function
+				if type(fn) == "function" and islclosure(fn) then
+					local ok, constants = pcall(debug.getconstants, fn)
+					if ok and type(constants) == "table" then
+						local yes, no = false, false
+						for _, constant in pairs(constants) do
+							yes = yes or constant == "yes?"
+							no = no or constant == "no?"
+						end
+						if yes and no then
+							found = fn
+						end
+					end
+				end
+			end
+		end)
+		return found
+	end
+	-- The answer has to come out of the game's own screen. Returning it straight to the server
+	-- (as this did until t21-36) left that screen waiting for a click for 30 s and then for an
+	-- "end of round" signal that had already gone by: the screen stayed black for good. So
+	-- the choice is made the way a player makes it, by double click, on the game's handler.
 	afterWrapper = function(...)
 		local choice = Config.T21After
+		if not T.originalAfter then
+			return (choice == "Next") and "NEXT" or "MENU"
+		end
 		if choice == "Next" or choice == "Menu" then
-			local args = table.pack(...)
-			if T.originalAfter then
-				-- The game's own screen still has to come up; its answer is not used.
-				task.spawn(function()
-					pcall(callOriginal, T.originalAfter, table.unpack(args, 1, args.n))
-				end)
-			end
-			-- (Just long enough for the game's own screen to be up; it was 3 s.)
-			task.wait(0.6)
-			log(choice == "Next" and "▶ Asked for another game." or "▶ Chose the menu.")
-			return choice == "Next" and "NEXT" or "MENU"
+			task.spawn(function()
+				local started = os.clock()
+				while T.alive and os.clock() - started < 20 do
+					task.wait(0.4)
+					local press = revengeInput()
+					if press then
+						local input = { UserInputType = choice == "Next" and Enum.UserInputType.MouseButton1 or Enum.UserInputType.MouseButton2, KeyCode = Enum.KeyCode.Unknown }
+						local identity = getthreadidentity and getthreadidentity() or 8
+						pcall(setthreadidentity, 2)
+						pcall(press, input, false)
+						task.wait(0.05)
+						pcall(press, input, false)
+						pcall(setthreadidentity, identity)
+						log(choice == "Next" and "▶ Asked for another game." or "▶ Chose the menu.")
+						return
+					end
+				end
+				log("· The game's own screen did not take the answer: it will choose the menu by itself after 30 s.")
+			end)
 		end
-		if T.originalAfter then
-			return callOriginal(T.originalAfter, ...)
-		end
-		return "MENU"
+		return callOriginal(T.originalAfter, ...)
 	end
 
 	---The game sets its turn callbacks anew for every match: keep ours in front of them.
