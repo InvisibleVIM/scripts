@@ -15,7 +15,7 @@ if not shared then
 end
 loadstring("getfenv().LPH_NO_VIRTUALIZE = function(...) return ... end")()
 
-local BeyRivals = { connections = {}, toggleRefreshers = {}, segmentRefreshers = {}, VERSION = "t21-37", alive = true }
+local BeyRivals = { connections = {}, toggleRefreshers = {}, segmentRefreshers = {}, VERSION = "t21-38", alive = true }
 if shared.TwentyOne then
 	pcall(shared.TwentyOne.detach)
 end
@@ -7428,13 +7428,14 @@ return Engine
 		return answer
 	end
 
-	---The game's own handler for the "another game?" screen (a double left click is yes, a
-	---double right click is no), found among the input connections by its texts.
+	---The game's own handlers for the "another game?" screen (a double left click is yes, a
+	---double right click is no), found by their texts. getconnections does not show them
+	---(the game's closures come back without a function), the collector does; handlers of
+	---matches gone by turn up too and do nothing when called.
 	local function revengeInput()
-		local found
+		local found = {}
 		pcall(function()
-			for _, connection in ipairs(getconnections(game:GetService("UserInputService").InputBegan)) do
-				local fn = connection.Function
+			for _, fn in ipairs(getgc()) do
 				if type(fn) == "function" and islclosure(fn) then
 					local ok, constants = pcall(debug.getconstants, fn)
 					if ok and type(constants) == "table" then
@@ -7444,13 +7445,13 @@ return Engine
 							no = no or constant == "no?"
 						end
 						if yes and no then
-							found = fn
+							table.insert(found, fn)
 						end
 					end
 				end
 			end
 		end)
-		return found
+		return #found > 0 and found or nil
 	end
 	-- The answer has to come out of the game's own screen. Returning it straight to the server
 	-- (as this did until t21-36) left that screen waiting for a click for 30 s and then for an
@@ -7464,16 +7465,22 @@ return Engine
 		if choice == "Next" or choice == "Menu" then
 			task.spawn(function()
 				local started = os.clock()
+				local gui = localPlayer:FindFirstChildOfClass("PlayerGui")
 				while T.alive and os.clock() - started < 20 do
 					task.wait(0.4)
-					local press = revengeInput()
+					-- (Only once the screen is up: its handler is connected a moment after.)
+					local press = gui and gui:FindFirstChild("Revenge") and os.clock() - started > 1.2 and revengeInput()
 					if press then
 						local input = { UserInputType = choice == "Next" and Enum.UserInputType.MouseButton1 or Enum.UserInputType.MouseButton2, KeyCode = Enum.KeyCode.Unknown }
 						local identity = getthreadidentity and getthreadidentity() or 8
 						pcall(setthreadidentity, 2)
-						pcall(press, input, false)
+						for _, handler in ipairs(press) do
+							pcall(handler, input, false)
+						end
 						task.wait(0.05)
-						pcall(press, input, false)
+						for _, handler in ipairs(press) do
+							pcall(handler, input, false)
+						end
 						pcall(setthreadidentity, identity)
 						log(choice == "Next" and "▶ Asked for another game." or "▶ Chose the menu.")
 						return
