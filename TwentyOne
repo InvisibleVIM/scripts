@@ -15,7 +15,7 @@ if not shared then
 end
 loadstring("getfenv().LPH_NO_VIRTUALIZE = function(...) return ... end")()
 
-local BeyRivals = { connections = {}, toggleRefreshers = {}, segmentRefreshers = {}, VERSION = "t21-30", alive = true }
+local BeyRivals = { connections = {}, toggleRefreshers = {}, segmentRefreshers = {}, VERSION = "t21-31", alive = true }
 if shared.TwentyOne then
 	pcall(shared.TwentyOne.detach)
 end
@@ -6049,7 +6049,11 @@ function Engine.rateTrumps(t)
 				-- only for the share of the time I would have lived anyway. With 1 life, a
 				-- bet of 6 and a certain loss, four shields were held back as too dear.)
 				local lives, bet = t.myDistance or 99, t.myBet or 1
-				if savesNow and bet > 0 and lives - bet <= 0 and not t.blessed and base.best.lose > (passing and 0.15 or 0.3) then
+				-- Only before a pass: after a draw of mine the round cannot end before I move
+				-- again, so the shields can wait until the hand is known. (On 4 with a draw
+				-- coming it said Shield first; the user: "it's better to just draw first?
+				-- and then if i'm going to lose i can shield?")
+				if passing and savesNow and bet > 0 and lives - bet <= 0 and not t.blessed and base.best.lose > 0.15 then
 					local sizes = {}
 					for _, held in ipairs(t.trumps or {}) do
 						if BET_DOWN[held] then
