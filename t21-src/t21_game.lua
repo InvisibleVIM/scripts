@@ -387,6 +387,7 @@
 			myBet = S.bets[S.me], theirBet = S.bets[S.them],
 			myDistance = S.distances[S.me], theirDistance = S.distances[S.them],
 			trumps = S.trumps, tableTheirs = S.onTable[S.them],
+			pairRules = S.pairRules,
 			sharedBet = S.sharedBet or (S.sharedBet == nil and S.bets[1] == S.bets[2] and S.distances[1] ~= S.distances[2] and S.distances[1] + S.distances[2] == 14) or false,
 			blessed = (table.find(S.onTable[1], "Bless") or table.find(S.onTable[2], "Bless")) and true or false,
 		}
@@ -471,6 +472,7 @@
 		S.round, S.theirPassed, S.turn = 0, nil, nil
 		S.rules, S.perfect = {}, nil
 		S.seenSince = {}
+		S.pairRules = {}
 		S.theirLast, S.theirMoves, S.pending, S.theirTrumps = nil, {}, {}, 0
 		S.soft, S.myLast, S.theirReturn = {}, nil, nil
 		if applySettings(settings) then
@@ -488,6 +490,7 @@
 		S.onTable = { {}, {} }
 		S.rules, S.perfect = {}, nil
 		S.seenSince = {}
+		S.pairRules = {}
 		S.theirLast, S.theirMoves, S.pending = nil, {}, {}
 		S.soft, S.myLast, S.theirReturn = {}, nil, nil
 		S.shown = false
@@ -528,6 +531,25 @@
 						end
 					end
 					local deck = table.clone(S.deck)
+					-- The same with two face-down cards (his own and a Hush card), on their sum.
+					-- (7 shown, two face-down, target 27, Perfect Draw gave a 2: only 8 + 10
+					-- fits, so he was on 27. The script had no rule for two cards and still
+					-- said pass on my 26. The user: "most likely they had 27/27 already".)
+					S.pairRules = S.pairRules or {}
+					table.insert(S.pairRules, function(a, b)
+						local both = a + b
+						if shown + both + drawn > target then
+							return false
+						end
+						for _, other in ipairs(deck) do
+							if other ~= a and other ~= b and other ~= drawn and not mineNow[other] and not onShow[other] then
+								if other > drawn and shown + both + other <= target then
+									return false
+								end
+							end
+						end
+						return true
+					end)
 					table.insert(S.rules, function(hiddenCard)
 						local fits = shown + hiddenCard + drawn <= target
 						local anyFits = fits
@@ -574,6 +596,7 @@
 						S.round += 1
 						S.rules, S.perfect, S.shown = {}, nil, false
 						S.seenSince = {}
+						S.pairRules = {}
 						S.theirLast, S.theirMoves, S.pending = nil, {}, {}
 						S.soft, S.myLast, S.theirReturn = {}, nil, nil
 						S.reopened = false
@@ -823,6 +846,7 @@
 				-- A new face-down card: nothing worked out about the old one holds.
 				S.rules, S.perfect, S.theirMoves, S.soft = {}, nil, {}, {}
 				S.seenSince = {}
+				S.pairRules = {}
 			elseif args[1] == "Hush" then
 				-- A Hush is a draw he chose to make on what he held then.
 				local _, visible, hidden = handText(S.them)

@@ -257,6 +257,13 @@ end
 ---pair: my 16 was called a 57% winner against what was 18, and it cost 5. Moves made after the
 ---Hush are set against both cards; earlier ones against either of them.
 local function pairWeight(t, a, b, fullMask)
+	-- Hard facts about the two cards together (his Perfect Draw). Almost nothing, not nothing,
+	-- so that a wrong rule cannot leave him with no possible hand.
+	for _, rule in ipairs(t.pairRules or {}) do
+		if not rule(a, b) then
+			return 0.0005
+		end
+	end
 	if not t.moves or #t.moves == 0 then
 		return 1
 	end
@@ -622,6 +629,9 @@ function Engine.rateTrumps(t)
 				-- end the game, so it rates as worthless, while all of them would not. (Bet
 				-- 6 with 3 lives, 58% to lose, four shields in hand: the advice was to pass.
 				-- The user: "if i used all my shields there i would have been good?")
+				-- (Cards are worth nothing once the game is lost, so their cost is counted
+				-- only for the share of the time I would have lived anyway. With 1 life, a
+				-- bet of 6 and a certain loss, four shields were held back as too dear.)
 				local lives, bet = t.myDistance or 99, t.myBet or 1
 				if savesNow and bet > 0 and lives - bet <= 0 and not t.blessed and base.best.lose > (passing and 0.15 or 0.3) then
 					local sizes = {}
@@ -642,8 +652,8 @@ function Engine.rateTrumps(t)
 						used += 1
 					end
 					off = math.min(off, bet)
-					if bet - off < lives and used >= 1 then
-						local together = (value(with(t, { myBet = bet - off, theirBet = t.sharedBet and math.max(0, (t.theirBet or 1) - off) or t.theirBet })) - baseValue - 0.45 * off) / used
+					if bet - off < lives and used >= 1 and BET_DOWN[name] >= sizes[used] then
+						local together = (value(with(t, { myBet = bet - off, theirBet = t.sharedBet and math.max(0, (t.theirBet or 1) - off) or t.theirBet })) - baseValue - 0.45 * off * (1 - base.best.lose)) / used
 						if together > (gain or 0) then
 							gain = together
 							why = ("I lose this %d%% of the time, and that would end the game; %s the bet under my lives"):format(base.best.lose * 100 + 0.5, used > 1 and (used .. " shields together bring") or "this brings")
@@ -694,7 +704,7 @@ function Engine.rateTrumps(t)
 				end
 			elseif name == "Bless" then
 				if passing and savesNow and not t.blessed and (t.myDistance or 99) - (t.myBet or 1) <= 0 then
-					gain = value(with(t, { blessed = true })) - baseValue - 0.5 * scale
+					gain = value(with(t, { blessed = true })) - baseValue - 0.5 * scale * (1 - base.best.lose)
 					why = "a loss here would end the game for me"
 				end
 			elseif name == "Hush" then
