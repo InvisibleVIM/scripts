@@ -349,6 +349,40 @@
 							end
 						end
 					end
+				elseif age > 2.5 then
+					-- Nothing came: Perfect Draw does nothing when no card in the deck fits. So
+					-- every unseen card that would have fitted is not in the deck, which means
+					-- he holds it. (On 19 the only card that fitted was the 2 and nothing
+					-- came. The user: "their face down card is a guaranteed 2".)
+					done = true
+					local total, target, unseen = entry.total, entry.target, entry.unseen
+					local fitting = {}
+					for _, other in ipairs(unseen) do
+						if total + other <= target then
+							table.insert(fitting, other)
+						end
+					end
+					if #fitting > 0 and total <= target then
+						table.insert(S.rules, function(hiddenCard)
+							for _, other in ipairs(fitting) do
+								if other ~= hiddenCard then
+									return false
+								end
+							end
+							return true
+						end)
+						S.pairRules = S.pairRules or {}
+						table.insert(S.pairRules, function(a, b)
+							for _, other in ipairs(fitting) do
+								if other ~= a and other ~= b then
+									return false
+								end
+							end
+							return true
+						end)
+						S.version += 1
+						log(("· My Perfect Draw found nothing, so the %s %s not in the deck: their face-down card."):format(table.concat(fitting, " and "), #fitting == 1 and "is" or "are"))
+					end
 				end
 			else
 				done = true
