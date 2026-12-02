@@ -15,7 +15,7 @@ if not shared then
 end
 loadstring("getfenv().LPH_NO_VIRTUALIZE = function(...) return ... end")()
 
-local BeyRivals = { connections = {}, toggleRefreshers = {}, segmentRefreshers = {}, VERSION = "t21-34", alive = true }
+local BeyRivals = { connections = {}, toggleRefreshers = {}, segmentRefreshers = {}, VERSION = "t21-35", alive = true }
 if shared.TwentyOne then
 	pcall(shared.TwentyOne.detach)
 end
@@ -2405,7 +2405,7 @@ for key, value in pairs(PotentUniversal.DEFAULTS) do
 	Config[key] = value
 end
 -- Twenty One settings.
-for key, value in pairs({ T21Auto = true, T21Learn = true, T21Trumps = true, T21Delay = 2, T21After = "Ask", T21Panel = true, T21PanelOnlyInGame = true, T21AutoJoin = false, T21JoinMode = "Players", T21JoinWait = 45, T21BotLives = 7, T21BotTimer = 30 }) do
+for key, value in pairs({ T21Auto = true, T21Learn = true, T21Trumps = true, T21Delay = 2, T21After = "Ask", T21Panel = true, T21PanelOnlyInGame = true, T21AutoJoin = false, T21JoinMode = "Players", T21JoinWait = 45, T21JoinLeave = true, T21BotLives = 7, T21BotTimer = 30 }) do
 	Config[key] = value
 end
 Config.AntiAfk = false
@@ -7631,7 +7631,7 @@ return Engine
 			if Join.room then
 				local waited = os.clock() - (Join.joinedAt or os.clock())
 				local limit = math.max(Config.T21JoinWait or 45, 10)
-				if not Join.starting and waited > limit then
+				if Config.T21JoinLeave and not Join.starting and waited > limit then
 					local host = Join.host or "?"
 					Join.skip[host] = os.clock() + 120
 					log(("▶ %s did not start in %d s: left the room."):format(host, limit))
@@ -8202,9 +8202,11 @@ end)()
 		toggle(page, "Join matches", "T21AutoJoin")
 		hint(page, "On: joins the kind of game picked below whenever you are in the menu, and again after every match that ends there.")
 		UI.segmented(page, "Mode", "T21JoinMode", { "Players", "Bot", "Ranked" }, "Players sits down in the first open room anyone makes, the moment it appears. Bot makes a room of your own and starts it against the BOT. Ranked joins the ranked queue.", { Players = "Players", Bot = "Bot", Ranked = "Ranked" })
-		UI.slider(page, "Leave a room that has not started after", "T21JoinWait", 10, 120, 5, function(v)
+		toggle(page, "Leave a room that does not start", "T21JoinLeave")
+		hint(page, "Players only. The host has to press start. On: if he has not after the time below, it leaves and skips his rooms for two minutes. Off: it stays in the room for as long as it takes.")
+		UI.slider(page, "Leave after", "T21JoinWait", 10, 120, 5, function(v)
 			return tostring(v) .. " s"
-		end, "Players only. The host has to press start; if he has not by then, it leaves and skips his rooms for two minutes.")
+		end, "Used when the switch above is on.")
 		heading(page, "Room against the BOT", "left")
 		UI.slider(page, "Lives", "T21BotLives", 1, 13, 2, function(v)
 			return tostring(v)

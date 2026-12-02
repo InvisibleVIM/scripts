@@ -26,7 +26,7 @@ for key, value in pairs(PotentUniversal.DEFAULTS) do
 	Config[key] = value
 end
 -- Twenty One settings.
-for key, value in pairs({ T21Auto = true, T21Learn = true, T21Trumps = true, T21Delay = 2, T21After = "Ask", T21Panel = true, T21PanelOnlyInGame = true, T21AutoJoin = false, T21JoinMode = "Players", T21JoinWait = 45, T21BotLives = 7, T21BotTimer = 30 }) do
+for key, value in pairs({ T21Auto = true, T21Learn = true, T21Trumps = true, T21Delay = 2, T21After = "Ask", T21Panel = true, T21PanelOnlyInGame = true, T21AutoJoin = false, T21JoinMode = "Players", T21JoinWait = 45, T21JoinLeave = true, T21BotLives = 7, T21BotTimer = 30 }) do
 	Config[key] = value
 end
 Config.AntiAfk = false

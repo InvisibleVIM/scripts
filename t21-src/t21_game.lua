@@ -1386,7 +1386,7 @@
 			if Join.room then
 				local waited = os.clock() - (Join.joinedAt or os.clock())
 				local limit = math.max(Config.T21JoinWait or 45, 10)
-				if not Join.starting and waited > limit then
+				if Config.T21JoinLeave and not Join.starting and waited > limit then
 					local host = Join.host or "?"
 					Join.skip[host] = os.clock() + 120
 					log(("▶ %s did not start in %d s: left the room."):format(host, limit))

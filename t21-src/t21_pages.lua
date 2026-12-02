@@ -59,9 +59,11 @@
 		toggle(page, "Join matches", "T21AutoJoin")
 		hint(page, "On: joins the kind of game picked below whenever you are in the menu, and again after every match that ends there.")
 		UI.segmented(page, "Mode", "T21JoinMode", { "Players", "Bot", "Ranked" }, "Players sits down in the first open room anyone makes, the moment it appears. Bot makes a room of your own and starts it against the BOT. Ranked joins the ranked queue.", { Players = "Players", Bot = "Bot", Ranked = "Ranked" })
-		UI.slider(page, "Leave a room that has not started after", "T21JoinWait", 10, 120, 5, function(v)
+		toggle(page, "Leave a room that does not start", "T21JoinLeave")
+		hint(page, "Players only. The host has to press start. On: if he has not after the time below, it leaves and skips his rooms for two minutes. Off: it stays in the room for as long as it takes.")
+		UI.slider(page, "Leave after", "T21JoinWait", 10, 120, 5, function(v)
 			return tostring(v) .. " s"
-		end, "Players only. The host has to press start; if he has not by then, it leaves and skips his rooms for two minutes.")
+		end, "Used when the switch above is on.")
 		heading(page, "Room against the BOT", "left")
 		UI.slider(page, "Lives", "T21BotLives", 1, 13, 2, function(v)
 			return tostring(v)
