@@ -192,14 +192,19 @@ function Engine.utility(t)
 	local myBet, theirBet = math.max(t.myBet or 1, 0), math.max(t.theirBet or 1, 0)
 	local myLeft, theirLeft = t.myDistance or 99, t.theirDistance or 99
 	-- What is really taken: no more than is left. Ending the game counts three times over.
-	-- With Bless on the table nobody dies: the loser is left with one life. (Lost 3 on a bet
-	-- of 3 with 4 lives and Bless down: lives went to 1. So a shield after Bless saves nothing
-	-- unless it brings the bet under lives - 1; the user: "Why play shield+ when bless already
-	-- cancels out the loss?")
-	if t.blessed then
-		theirLeft, myLeft = math.max(theirLeft - 1, 0), math.max(myLeft - 1, 0)
-	end
+	-- With Bless on the table nobody dies: a round that would have killed the loser takes
+	-- nothing from him. (I first modelled it as "left on one life" from a log line I had not
+	-- checked Bless was even played in. The user: "bless just negates the whole game if the
+	-- loser is going to die. not bring me down to 1 life.")
 	local win, lose = math.max(math.min(theirBet, theirLeft), 0.25), -math.max(math.min(myBet, myLeft), 0.25)
+	if t.blessed then
+		if theirLeft - theirBet <= 0 then
+			win = 0.25
+		end
+		if myLeft - myBet <= 0 then
+			lose = -0.05
+		end
+	end
 	if not t.blessed then
 		if theirLeft - theirBet <= 0 then
 			win *= 3
