@@ -335,6 +335,23 @@ function Engine.advise(t)
 	if draw and (not pass or draw.value > pass.value + 1e-9) then
 		best = "draw"
 	end
+	-- When no card left can take me over and the two moves come out level, draw. The
+	-- look-ahead rates an early pass the same as a draw because it expects to draw later; if
+	-- he passes too, the round ends on that hand. (Advice on 10 against his 1 + ? was PASS,
+	-- 0.976 against 0.966. The user: "they could have had 10 or 11 and they would have won".)
+	if best == "pass" and draw and pass then
+		local total, safe = sum(t.mine), true
+		for _, card in ipairs(Engine.candidates(t)) do
+			if total + card > t.target then
+				safe = false
+				break
+			end
+		end
+		local stake = math.max((t.myBet or 1) + (t.theirBet or 1), 2) / 2
+		if safe and draw.value > pass.value - 0.08 * stake then
+			best = "draw"
+		end
+	end
 	-- (t21-7 forced a draw whenever no card could take me over, and on near ties. Against the
 	-- logged opponent in 700 simulated matches that did nothing for the result and lost a
 	-- little more per round; the look-ahead's own choice stands again.)
@@ -424,6 +441,11 @@ Engine.BET_UP, Engine.BET_DOWN, Engine.GO_FOR = BET_UP, BET_DOWN, GO_FOR
 ---Returns a list sorted best first: { name, gain, why }.
 function Engine.rateTrumps(t)
 	local base = Engine.advise(t)
+	if not base.best then
+		base.best = { win = 0, draw = 0, lose = 1, value = Engine.utility(t).lose }
+		base.pass = base.pass or base.best
+		return {}, base
+	end
 	local baseValue = base.best.value
 	local scale = math.max(1, ((t.myBet or 1) + (t.theirBet or 1)) / 2)
 	local unknown = Engine.candidates(t)
@@ -440,7 +462,8 @@ function Engine.rateTrumps(t)
 		end
 		-- Any trump card of mine gives him another turn.
 		changed.reopened = true
-		lastResult = Engine.advise(changed).best
+		-- (No result when the changed table leaves his face-down card nothing to be.)
+		lastResult = Engine.advise(changed).best or base.best
 		return lastResult.value
 	end
 	---The average value over one more card from the deck going to me or to them.
@@ -558,6 +581,38 @@ function Engine.rateTrumps(t)
 					gain = value(with(t, { myBet = (t.myBet or 1) - cut })) - baseValue - 0.45 * cut
 					why = ("I lose this %d%% of the time; my bet drops by %d"):format(base.best.lose * 100 + 0.5, cut)
 				end
+				-- Several shields together: one alone may leave the bet still big enough to
+				-- end the game, so it rates as worthless, while all of them would not. (Bet
+				-- 6 with 3 lives, 58% to lose, four shields in hand: the advice was to pass.
+				-- The user: "if i used all my shields there i would have been good?")
+				local lives, bet = t.myDistance or 99, t.myBet or 1
+				if bet > 0 and lives - bet <= 0 and not t.blessed and base.best.lose > (passing and 0.15 or 0.3) then
+					local sizes = {}
+					for _, held in ipairs(t.trumps or {}) do
+						if BET_DOWN[held] then
+							table.insert(sizes, BET_DOWN[held])
+						end
+					end
+					table.sort(sizes, function(x, y)
+						return x > y
+					end)
+					local off, used = 0, 0
+					for _, size in ipairs(sizes) do
+						if bet - off < lives then
+							break
+						end
+						off += size
+						used += 1
+					end
+					off = math.min(off, bet)
+					if bet - off < lives and used >= 1 then
+						local together = (value(with(t, { myBet = bet - off })) - baseValue - 0.45 * off) / used
+						if together > (gain or 0) then
+							gain = together
+							why = ("I lose this %d%% of the time, and that would end the game; %s the bet under my lives"):format(base.best.lose * 100 + 0.5, used > 1 and (used .. " shields together bring") or "this brings")
+						end
+					end
+				end
 			elseif BET_UP[name] then
 				if passing and betsNow then
 					local up = BET_UP[name]
@@ -635,6 +690,25 @@ function Engine.rateTrumps(t)
 			end
 			if gain then
 				table.insert(rated, { name = name, gain = gain, why = why, result = lastResult })
+			end
+		end
+	end
+	-- Cards that change the hands go before cards that change the bet: the bet is only worth
+	-- touching once it is known what the changed table looks like. (Advice was Shield+ and
+	-- then Remove. The user: "why not remove and pass. then see what they do. if it's still
+	-- losing then shield+?")
+	do
+		local changer = false
+		for _, entry in ipairs(rated) do
+			if entry.gain > 0 and not (BET_DOWN[entry.name] or BET_UP[entry.name] or entry.name == "Bless" or entry.name == "Friendship") then
+				changer = true
+			end
+		end
+		if changer and Engine.CHANGE_FIRST ~= false then
+			for _, entry in ipairs(rated) do
+				if BET_DOWN[entry.name] or BET_UP[entry.name] then
+					entry.gain = math.min(entry.gain, -0.01)
+				end
 			end
 		end
 	end
