@@ -543,11 +543,28 @@
 						end
 						return fits or not anyFits
 					end)
+					-- And he would not have played it on a hand already on the target or over
+					-- it. (18 shown, target 24, Perfect Draw gave a 1: the rule above left 5,
+					-- 6 or 9, but with a 6 he was on 24 already and with a 9 over it. The user:
+					-- "it was a guarantee that they had 5".)
+					for _, other in ipairs(unseenNow()) do
+						if shown + other >= target then
+							S.soft[other] = (S.soft[other] or 1) * 0.05
+						end
+					end
 					S.perfect = nil
 					local t = snapshot()
 					if t and t.impossible then
 						local left = Engine.possible(t)
-						log(("· That Perfect Draw gives it away: the face-down card can only be %s."):format(table.concat(left, " or ")))
+						local odds = Engine.hiddenOdds(t)
+						table.sort(odds, function(x, y)
+							return x.chance > y.chance
+						end)
+						if odds[1] and odds[1].chance >= 0.85 and #left > 1 then
+							log(("· That Perfect Draw gives it away: the face-down card is almost surely the %d."):format(odds[1].card))
+						else
+							log(("· That Perfect Draw gives it away: the face-down card can only be %s."):format(table.concat(left, " or ")))
+						end
 					end
 				end
 				local dealt = #now <= 2 and S.turn == nil
