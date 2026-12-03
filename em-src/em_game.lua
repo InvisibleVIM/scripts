@@ -3702,6 +3702,11 @@
 		-- is walked again point for point, jumps included, in place of working a route out;
 		-- the gaps and dangers are in the same places every round. If it ends up far off the
 		-- recorded path it goes back to planning.
+		-- em-58, USER: "it's not the exact same everytime so recording it exactly isn't a
+		-- fix." Right: the start pad, the crowd and the timing of what moves all differ. So
+		-- the recorded round is no longer walked; every round is planned afresh from what is
+		-- there. Rounds are still recorded (they show me how a map is meant to be crossed).
+		local REPLAY = false
 		local ROUTES_FILE = "EpicMinigames/crusher_routes.json"
 		local routes = {}
 		pcall(function()
@@ -3916,8 +3921,8 @@
 					sample(part, false)
 				end
 				if not Config.EmCrusher then
-					round.detail = saved and "left to you (the toggle is off); a recorded round is on file for this map" or "left to you (the toggle is off)"
-				elseif follow(part, human) then
+					round.detail = "left to you (the toggle is off)"
+				elseif REPLAY and follow(part, human) then
 					round.detail = ("walking your recorded round, point %d of %d, crusher %d above"):format(replayIndex, #saved.points, above)
 				elseif grounded then
 					-- On the ground: look, plan, walk.
@@ -4021,12 +4026,12 @@
 				pcall(function()
 					writefile(ROUTES_FILE, httpService:JSONEncode(routes))
 				end)
-				kept = (", this round (%.1fs, %d points) is now the one it copies on this map"):format(took, #recording)
+				kept = (", this round (%.1fs, %d points) is the quickest on record for this map"):format(took, #recording)
 			else
 				kept = (", reached the goal in %.1fs (the kept round took %.1fs)"):format(took, saved.took)
 			end
 		end
-		log(("The Crusher: went down %d floors (map %s, %d dangers known%s)%s"):format(dropped, mapName, #dangers, saved and (", copied your recorded round up to point %d of %d"):format(replayed, #saved.points) or ", no recorded round for this map", kept))
+		log(("The Crusher: went down %d floors (map %s, %d dangers known%s)%s"):format(dropped, mapName, #dangers, REPLAY and saved and (", copied your recorded round up to point %d of %d"):format(replayed, #saved.points) or "", kept))
 	end
 
 	-- Hurdle Hurry. You are carried down your lane on your own (walk speed is 0, about 18 studs a
