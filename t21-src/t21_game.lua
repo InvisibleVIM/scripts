@@ -61,18 +61,70 @@
 	T.say = log
 
 	-- ── The match log: every match with its play-by-play, kept across sessions ───────────────
+	-- Every match is kept, with no limit. matches.json holds one short record per match; the
+	-- play-by-play of each sits in its own file under matches/ and is only read when that
+	-- match is opened, so the list stays quick however long it grows.
 	local MATCH_FILE = FOLDER .. "/matches.json"
+	local MATCH_FOLDER = FOLDER .. "/matches"
 	T.matches = {}
+	local function storyPath(entry)
+		return ("%s/%s.txt"):format(MATCH_FOLDER, tostring(entry.id))
+	end
+	local function saveStory(entry, lines)
+		pcall(function()
+			if not isfolder(FOLDER) then
+				makefolder(FOLDER)
+			end
+			if not isfolder(MATCH_FOLDER) then
+				makefolder(MATCH_FOLDER)
+			end
+			writefile(storyPath(entry), table.concat(lines, "\n"))
+		end)
+	end
+	local function saveIndex()
+		pcall(function()
+			if not isfolder(FOLDER) then
+				makefolder(FOLDER)
+			end
+			writefile(MATCH_FILE, game:GetService("HttpService"):JSONEncode(T.matches))
+		end)
+	end
+	---The play-by-play of a filed match, read from its file.
+	function T.matchLines(entry)
+		if type(entry.lines) == "table" then
+			return entry.lines
+		end
+		local lines = {}
+		pcall(function()
+			local path = storyPath(entry)
+			if isfile(path) then
+				lines = readfile(path):split("\n")
+			end
+		end)
+		return lines
+	end
 	pcall(function()
 		if isfile(MATCH_FILE) then
 			local saved = game:GetService("HttpService"):JSONDecode(readfile(MATCH_FILE))
 			if type(saved) == "table" then
 				T.matches = saved
+				-- (Records written before t21-45 carried their lines inside: move them out.)
+				local moved = false
+				for _, entry in ipairs(saved) do
+					if type(entry.lines) == "table" then
+						saveStory(entry, entry.lines)
+						entry.count, entry.lines = #entry.lines, nil
+						moved = true
+					end
+				end
+				if moved then
+					saveIndex()
+				end
 			end
 		end
 	end)
 	-- The running session: the same totals as the whole log, from a moment the user picks.
-	-- Counted as matches are filed (the log itself only keeps the last 60) and kept in a
+	-- Counted as matches are filed (apart from the log, so a reset never touches it) and kept in a
 	-- file, so it carries over a relaunch until it is reset.
 	local SESSION_FILE = FOLDER .. "/session.json"
 	local function freshSession()
@@ -127,17 +179,11 @@
 			run.best, run.bestOpponent = entry.cash, entry.opponent
 		end
 		saveSession()
+		saveStory(entry, entry.lines)
+		entry.count, entry.lines = #entry.lines, nil
 		table.insert(T.matches, entry)
-		while #T.matches > 60 do
-			table.remove(T.matches, 1)
-		end
 		T.matchesVersion = (T.matchesVersion or 0) + 1
-		pcall(function()
-			if not isfolder(FOLDER) then
-				makefolder(FOLDER)
-			end
-			writefile(MATCH_FILE, game:GetService("HttpService"):JSONEncode(T.matches))
-		end)
+		saveIndex()
 	end
 
 	-- ── The table as the server has told it ────────────────────────────────────────────────

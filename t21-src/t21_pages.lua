@@ -101,7 +101,7 @@
 	end
 	do
 		local page = makePage("Matches", "Every match with who it was against, how it ended and what it paid. Double-click one to read it play by play.", "Play")
-		heading(page, "Match log", "left", "Newest first. Kept in TwentyOne/matches.json, the last 60 matches.")
+		heading(page, "Match log", "left", "Newest first, every match kept. The newest 50 show; Add 5 at the bottom brings up older ones.")
 		local summary = UI.infoLine(page, 20)
 		local face = summary.FontFace
 		local body = UI.slot(page, 420)
@@ -175,7 +175,7 @@
 					lines = {}
 				end
 			end
-			for _, line in ipairs(entry.lines or {}) do
+			for _, line in ipairs(T.matchLines(entry)) do
 				local stamp = at(line)
 				local rest = escape(line:gsub("^%d%d:%d%d:%d%d ", ""))
 				if rest:find("^Round %d+%.") then
@@ -241,7 +241,7 @@
 			local copy
 			copy = topButton("Copy", 80, function()
 				local done = pcall(function()
-					setclipboard(table.concat(entry.lines or {}, "\n"))
+					setclipboard(table.concat(T.matchLines(entry), "\n"))
 				end)
 				copy.Text = done and "Copied" or "No clipboard"
 			end)
@@ -260,6 +260,7 @@
 		end
 		T.openMatch = open
 		local shown, picked, lastClick = nil, nil, { id = nil, at = 0 }
+		local limit = 50
 		local function rebuild()
 			for _, child in ipairs(holder:GetChildren()) do
 				if child:IsA("GuiObject") then
@@ -272,7 +273,8 @@
 				create("TextLabel", { Size = UDim2.new(1, 0, 0, 30), BackgroundTransparency = 1, FontFace = face, TextSize = 13, TextColor3 = roles.Muted, TextXAlignment = Enum.TextXAlignment.Left, Text = "No match yet. The first one you finish shows up here.", Parent = holder })
 				return
 			end
-			for index = #list, math.max(1, #list - 39), -1 do
+			local oldest = math.max(1, #list - limit + 1)
+			for index = #list, oldest, -1 do
 				local entry = list[index]
 				local word, colour = resultOf(entry)
 				local row = create("TextButton", { Size = UDim2.new(1, 0, 0, 46), BackgroundColor3 = picked == entry.id and roles.Raised or roles.Control, BorderSizePixel = 0, AutoButtonColor = false, Text = "", LayoutOrder = #list - index, Parent = holder }, {
@@ -298,10 +300,23 @@
 					end
 				end)
 			end
+			-- Older matches come up five at a time.
+			local older = oldest - 1
+			if older > 0 then
+				local more = create("TextButton", { Size = UDim2.new(1, 0, 0, 30), BackgroundColor3 = roles.Control, BorderSizePixel = 0, AutoButtonColor = true, FontFace = face, TextSize = 13, TextColor3 = roles.Font, Text = ("Add %d  (%d older)"):format(math.min(5, older), older), LayoutOrder = #list + 1, Parent = holder }, {
+					create("UICorner", { CornerRadius = UDim.new(0, 6) }),
+				})
+				more.MouseButton1Click:Connect(function()
+					limit += 5
+					shown = nil
+				end)
+			else
+				create("TextLabel", { Size = UDim2.new(1, 0, 0, 22), BackgroundTransparency = 1, FontFace = face, TextSize = 12, TextColor3 = roles.Muted, Text = ("That is all of them: %d."):format(#list), LayoutOrder = #list + 1, Parent = holder })
+			end
 		end
 		live(function()
 			local list = T.matches or {}
-			local signature = ("%d|%s|%s"):format(#list, tostring(T.matchesVersion), tostring(picked))
+			local signature = ("%d|%s|%s|%d"):format(#list, tostring(T.matchesVersion), tostring(picked), limit)
 			if signature ~= shown then
 				shown = signature
 				rebuild()
