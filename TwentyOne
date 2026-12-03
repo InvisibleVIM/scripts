@@ -15,7 +15,7 @@ if not shared then
 end
 loadstring("getfenv().LPH_NO_VIRTUALIZE = function(...) return ... end")()
 
-local BeyRivals = { connections = {}, toggleRefreshers = {}, segmentRefreshers = {}, VERSION = "t21-41", alive = true }
+local BeyRivals = { connections = {}, toggleRefreshers = {}, segmentRefreshers = {}, VERSION = "t21-42", alive = true }
 if shared.TwentyOne then
 	pcall(shared.TwentyOne.detach)
 end
@@ -5992,7 +5992,23 @@ function Engine.rateTrumps(t)
 					why = ("best card left, most likely the %d: your total becomes %d of %d"):format(pick, mine + pick, t.target)
 				end
 			elseif name == "Return" then
-				if #t.mine >= 2 then
+				-- Only for a card that has spoilt the hand: one that put me over, or one
+				-- that left no card in the deck able to fit. While a draw can still help,
+				-- the draw is the play. (After a Refresh to 6 + 2 with the target at 27 it
+				-- returned the 2 and drew again: a card spent on a difference that was only
+				-- noise in the look-ahead. The user: "why did it play return right after a
+				-- refresh?")
+				local stuck = mine > t.target
+				if not stuck then
+					stuck = true
+					for _, card in ipairs(unknown) do
+						if mine + card <= t.target and (hiddenChance[card] or 0) < 0.995 then
+							stuck = false
+							break
+						end
+					end
+				end
+				if #t.mine >= 2 and stuck then
 					gain = value(with(t, { mine = withoutLast(t.mine) })) - baseValue - keep(0.3)
 					why = ("puts my %d back"):format(t.mine[#t.mine])
 				end
