@@ -3378,146 +3378,307 @@
 	end
 
 	-- The Crusher. USER: "for this one pathfind to the open squares and go through them. make
-	-- it a toggle tho", then "crusher handler should work for this too. for all maps." A
-	-- ceiling (`Crusher`, 84 across) comes down at `crushspeed` (14 studs a second) and kills
-	-- on touch, or as soon as you are above it; under it are floors with a gap in each, and
-	-- the `Goal` at the bottom. Six maps (Sunshine, Casino Frenzy, Autumn Grove, Deep Into the
-	-- Sea, Ancient Temple, Giant's Playroom) built differently (Sunshine keeps its floors in
-	-- `map`, Casino Frenzy in `Floors`), so nothing here goes by names or tile sizes:
-	--  * floors: rays are dropped down a grid of columns under the crusher and every height
-	--    that at least 45% of the columns hit is a floor;
-	--  * gaps: the floor you are over is probed every 3 studs; the probes that hit nothing
-	--    are grouped, and the nearest group at least a character wide is the gap;
-	--  * it walks there by the pathfinder, then straight in with a jump (Sunshine's beach
-	--    floor has an invisible rim round its gap that cannot be walked through), and while
-	--    falling steers for the next floor's gap.
-	-- Toggle: "The Crusher: go through the gaps" (EmCrusher). Health drops and deaths are
-	-- written to the log whether it is on or off (two early deaths were never explained).
+	-- it a toggle tho"; "crusher handler should work for this too. for all maps."; "at the
+	-- start the first drop is covered and says "Start" over it. it should stand on top of
+	-- that."; "make sure it avoids the spikes". A ceiling (`Crusher`, 84 across) comes down at
+	-- `crushspeed` and kills on touch or once you are above it; under it are floors, each
+	-- with a way down, and the `Goal` at the bottom. Six maps, built differently (Sunshine:
+	-- tiled floors in `map`; Casino Frenzy: `Floors`; Ancient Temple: an obstacle course of
+	-- spears that stab up through the floor, water and lava that kill, pits, platforms).
+	-- WHAT KILLED IT (em-52's log): "health 100 -> 0 ... touching: Spear2/Union". The game's
+	-- pathfinder knows nothing of things that kill on touch. So this finds its own way:
+	--  * dangers: every part with a touch script or a telling name (kill, lava, hurt, spear,
+	--    spike, abyss, ...), found again every 2 s;
+	--  * the ground round you is probed every 3 studs: a spot is floor, blocked (something
+	--    solid stands there), deadly (a danger is on it, under it or within 2.75 studs, at
+	--    any height it could come up to), a way down (nothing for 12 studs, something to
+	--    land on below and no danger on the way) or nothing;
+	--  * the shortest safe route over floor to a way down at least 6 studs wide is taken,
+	--    keeping off spots next to deadly ones where it can, hopping low dangers and one
+	--    spot gaps only when there is no other way; then it jumps in;
+	--  * while falling it steers for the nearest safe spot under you.
+	-- It does not understand moving platforms or things that push. Toggle: "The Crusher: go
+	-- through the gaps" (EmCrusher). Health drops and deaths go to the log either way.
 	EM.handlers["The Crusher"] = function(round)
 		local model = round.model
 		local crusher = model:WaitForChild("Crusher", 8)
 		if not crusher then
 			return
 		end
-		local params = RaycastParams.new()
-		params.FilterType = Enum.RaycastFilterType.Include
-		params.FilterDescendantsInstances = { model }
-		params.RespectCanCollide = true
-		local centre, half = crusher.Position, math.max(crusher.Size.X, crusher.Size.Z) / 2
-		local goalPart = model:FindFirstChild("Goal") and model.Goal:FindFirstChild("Goal")
-		local bottom = goalPart and goalPart.Position.Y or (centre.Y - 420)
-		-- 1. The floors.
-		local tops = {}
-		local function survey()
-			local hits, columns = {}, 0
-			for x = -half + 4, half - 4, 6 do
-				for z = -half + 4, half - 4, 6 do
-					columns += 1
-					local from = centre.Y - 3
-					for _ = 1, 14 do
-						local hit = workspace:Raycast(Vector3.new(centre.X + x, from, centre.Z + z), Vector3.new(0, bottom - from, 0), params)
-						if not hit then
-							break
-						end
-						local key = math.floor(hit.Position.Y + 0.5)
-						hits[key] = (hits[key] or 0) + 1
-						from = hit.Position.Y - 5
-						if from <= bottom + 1 then
-							break
-						end
-					end
-				end
-			end
-			local found = {}
-			for key, count in pairs(hits) do
-				-- (Uneven floors spread over neighbouring heights: count the two either side as well.)
-				local near = count + (hits[key - 1] or 0) + (hits[key + 1] or 0)
-				if near >= columns * 0.45 and count >= (hits[key - 1] or 0) and count > (hits[key + 1] or 0) then
-					table.insert(found, key)
-				end
-			end
-			table.sort(found, function(a, b)
-				return a > b
-			end)
-			-- Floors are far apart; drop any height within 12 studs of one already kept.
-			local kept = {}
-			for _, key in ipairs(found) do
-				if #kept == 0 or kept[#kept] - key > 12 then
-					table.insert(kept, key)
-				end
-			end
-			return kept
-		end
-		-- 2. The gaps of one floor.
 		local STEP = 3
-		local gapsOf, gapsAt = {}, {}
-		local function gaps(top)
-			if gapsOf[top] and os.clock() - gapsAt[top] < 0.5 then
-				return gapsOf[top]
-			end
-			local open, order = {}, {}
-			local side = math.floor((half * 2 - 4) / STEP)
-			for column = 0, side do
-				for row = 0, side do
-					local spot = Vector3.new(centre.X - half + 2 + column * STEP, top, centre.Z - half + 2 + row * STEP)
-					if not workspace:Raycast(spot + Vector3.new(0, 4, 0), Vector3.new(0, -10, 0), params) then
-						open[column * 1000 + row] = spot
-						table.insert(order, column * 1000 + row)
-					end
-				end
-			end
-			-- Group the open probes that touch each other.
-			local groups, done = {}, {}
-			for _, key in ipairs(order) do
-				if not done[key] then
-					local queue, sum, count = { key }, Vector3.zero, 0
-					done[key] = true
-					while #queue > 0 do
-						local current = table.remove(queue)
-						sum += open[current]
-						count += 1
-						for _, shift in ipairs({ 1000, -1000, 1, -1 }) do
-							local nextKey = current + shift
-							if open[nextKey] and not done[nextKey] then
-								done[nextKey] = true
-								table.insert(queue, nextKey)
+		local centre, half = crusher.Position, math.max(crusher.Size.X, crusher.Size.Z) / 2
+		local side = math.floor((half * 2 - 4) / STEP)
+		local goalModel = model:FindFirstChild("Goal")
+		local solid = RaycastParams.new()
+		solid.FilterType = Enum.RaycastFilterType.Include
+		solid.FilterDescendantsInstances = { model }
+		solid.RespectCanCollide = true
+		local harm = RaycastParams.new()
+		harm.FilterType = Enum.RaycastFilterType.Include
+		local near = OverlapParams.new()
+		near.FilterType = Enum.RaycastFilterType.Include
+		local standing = OverlapParams.new()
+		standing.FilterType = Enum.RaycastFilterType.Include
+		standing.FilterDescendantsInstances = { model }
+		standing.RespectCanCollide = true
+		-- 1. Dangers.
+		local WORDS = { "kill", "lava", "hurt", "spear", "spike", "abyss", "acid", "damage", "death", "saw", "laser", "trap" }
+		local MOVING = { "spear", "spike", "saw", "trap" }
+		local dangers, isDanger, dangersAt = {}, {}, -10
+		local firstPlace, moves = {}, {}
+		local rising = OverlapParams.new()
+		rising.FilterType = Enum.RaycastFilterType.Include
+		local function findDangers()
+			dangers, isDanger = {}, {}
+			local movers, still = {}, {}
+			for _, part in ipairs(model:GetDescendants()) do
+				-- A danger answers to touch (the game's kill scripts all hang off a touch), and
+				-- either carries a script or has a telling name, its own or its model's.
+				if part:IsA("BasePart") and part ~= crusher and part:FindFirstChildOfClass("TouchTransmitter") and not (goalModel and part:IsDescendantOf(goalModel)) then
+					local bad = part:FindFirstChildWhichIsA("LuaSourceContainer") ~= nil
+					local name = (part.Name .. " " .. (part.Parent and part.Parent.Name or "")):lower()
+					if not bad then
+						for _, word in ipairs(WORDS) do
+							if name:find(word, 1, true) then
+								bad = true
+								break
 							end
 						end
 					end
-					-- (At least 2 x 2 probes: room for a character.)
-					if count >= 4 then
-						table.insert(groups, { spot = sum / count, count = count })
+					if bad then
+						table.insert(dangers, part)
+						isDanger[part] = true
+						-- One that moves (spears stab up through the floor) is deadly over its
+						-- whole travel, not just where it is now.
+						if not firstPlace[part] then
+							firstPlace[part] = part.Position
+						elseif (part.Position - firstPlace[part]).Magnitude > 0.3 then
+							moves[part] = true
+						end
+						if not moves[part] then
+							for _, word in ipairs(MOVING) do
+								if name:find(word, 1, true) then
+									moves[part] = true
+									break
+								end
+							end
+						end
+						table.insert(moves[part] and movers or still, part)
 					end
 				end
 			end
-			gapsOf[top], gapsAt[top] = groups, os.clock()
-			return groups
+			harm.FilterDescendantsInstances = dangers
+			near.FilterDescendantsInstances = still
+			rising.FilterDescendantsInstances = movers
 		end
-		local dropped, lastTop = 0, nil
+		-- 2. The ground round a height.
+		local function build(feet)
+			local nodes = {}
+			local up, down = feet + 9, feet - 12
+			for column = 0, side do
+				for row = 0, side do
+					local x = centre.X - half + 2 + column * STEP
+					local z = centre.Z - half + 2 + row * STEP
+					local node = { x = x, z = z, column = column, row = row }
+					local hit = workspace:Raycast(Vector3.new(x, up, z), Vector3.new(0, down - up, 0), solid)
+					if hit then
+						node.h = hit.Position.Y
+						if isDanger[hit.Instance] then
+							node.kind = "deadly"
+						elseif #dangers > 0 and #workspace:GetPartBoundsInBox(CFrame.new(x, node.h, z), Vector3.new(STEP + 2.5, 17, STEP + 2.5), rising) > 0 then
+							-- Something that moves is here, above or below: never stood on or hopped.
+							node.kind = "deadly"
+						elseif #dangers > 0 and #workspace:GetPartBoundsInBox(CFrame.new(x, node.h + 2.7, z), Vector3.new(STEP + 2.5, 6.4, STEP + 2.5), near) > 0 then
+							node.kind = "deadly"
+							-- (Low enough to hop: nothing of it in the upper part of a jump.)
+							node.low = #workspace:GetPartBoundsInBox(CFrame.new(x, node.h + 6.5, z), Vector3.new(STEP + 2.5, 6, STEP + 2.5), near) == 0
+						elseif #workspace:GetPartBoundsInBox(CFrame.new(x, node.h + 3.7, z), Vector3.new(2.2, 4.4, 2.2), standing) > 0 then
+							node.kind = "blocked"
+						else
+							node.kind = "floor"
+						end
+					else
+						local deep = workspace:Raycast(Vector3.new(x, down, z), Vector3.new(0, -90, 0), solid)
+						local floorY = deep and deep.Position.Y or (down - 90)
+						local bad = (deep and isDanger[deep.Instance]) or (#dangers > 0 and workspace:Raycast(Vector3.new(x, up, z), Vector3.new(0, floorY - 0.5 - up, 0), harm) ~= nil)
+						if bad then
+							node.kind, node.low = "deadly", true
+						elseif deep then
+							node.kind = "down"
+						else
+							node.kind = "nothing"
+						end
+					end
+					nodes[column * 100 + row] = node
+				end
+			end
+			-- Ways down wide enough to fall through: groups of at least 4 touching spots.
+			local seen = {}
+			for key, node in pairs(nodes) do
+				if node.kind == "down" and not seen[key] then
+					local queue, members = { key }, {}
+					seen[key] = true
+					while #queue > 0 do
+						local current = table.remove(queue)
+						table.insert(members, current)
+						for _, shift in ipairs({ 100, -100, 1, -1 }) do
+							local other = nodes[current + shift]
+							if other and other.kind == "down" and not seen[current + shift] then
+								seen[current + shift] = true
+								table.insert(queue, current + shift)
+							end
+						end
+					end
+					if #members >= 4 then
+						local sumX, sumZ = 0, 0
+						for _, member in ipairs(members) do
+							sumX += nodes[member].x
+							sumZ += nodes[member].z
+						end
+						for _, member in ipairs(members) do
+							nodes[member].way = Vector3.new(sumX / #members, feet, sumZ / #members)
+						end
+					end
+				end
+			end
+			-- Floor beside something deadly costs more to cross.
+			for key, node in pairs(nodes) do
+				if node.kind == "floor" then
+					for _, shift in ipairs({ 100, -100, 1, -1, 101, 99, -101, -99 }) do
+						local other = nodes[key + shift]
+						if other and other.kind == "deadly" then
+							node.edge = true
+							break
+						end
+					end
+				end
+			end
+			return nodes
+		end
+		local function keyAt(position)
+			local column = math.clamp(math.floor((position.X - (centre.X - half + 2)) / STEP + 0.5), 0, side)
+			local row = math.clamp(math.floor((position.Z - (centre.Z - half + 2)) / STEP + 0.5), 0, side)
+			return column * 100 + row
+		end
+		---The floor spot to start from: the one under you, or the nearest safe one.
+		local function footing(nodes, position, reach)
+			local best, bestGap
+			for key, node in pairs(nodes) do
+				if node.kind == "floor" then
+					local gap = (Vector3.new(node.x, 0, node.z) - flat(position)).Magnitude + (node.edge and 1.5 or 0)
+					if gap <= reach and (not bestGap or gap < bestGap) then
+						best, bestGap = key, gap
+					end
+				end
+			end
+			return best
+		end
+		local STEPS = { { 100, 1 }, { -100, 1 }, { 1, 1 }, { -1, 1 }, { 101, 1.41 }, { 99, 1.41 }, { -101, 1.41 }, { -99, 1.41 } }
+		---Is there nothing solid between two spots at waist height? (A pillar taller than the
+		---probe starts looks like floor from above.)
+		local function clear(a, b)
+			local height = math.max(a.h, b.h) + 2.6
+			local from = Vector3.new(a.x, height, a.z)
+			return workspace:Raycast(from, Vector3.new(b.x, height, b.z) - from, solid) == nil
+		end
+		---The cheapest safe route from `start` to a spot beside a way down. Returns the list of
+		---steps ({ node, hop }) and the way down's middle.
+		local function route(nodes, start)
+			local cost, from, hopped, open = { [start] = 0 }, {}, {}, { start }
+			local closed = {}
+			local goal, way
+			while #open > 0 do
+				local bestIndex, bestKey
+				for index, key in ipairs(open) do
+					if not bestKey or cost[key] < cost[bestKey] then
+						bestIndex, bestKey = index, key
+					end
+				end
+				table.remove(open, bestIndex)
+				if not closed[bestKey] then
+					closed[bestKey] = true
+					local node = nodes[bestKey]
+					for _, shift in ipairs({ 100, -100, 1, -1 }) do
+						local other = nodes[bestKey + shift]
+						if other and other.way then
+							goal, way = bestKey, other.way
+							break
+						end
+					end
+					if goal then
+						break
+					end
+					for _, step in ipairs(STEPS) do
+						local otherKey = bestKey + step[1]
+						local other = nodes[otherKey]
+						-- (Columns and rows must both stay on the grid: a key off one edge is another row.)
+						if other and math.abs(other.column - node.column) <= 1 and math.abs(other.row - node.row) <= 1 then
+							if other.kind == "floor" and other.h - node.h <= 6 and clear(node, other) then
+								local price = cost[bestKey] + step[2] + (other.edge and 4 or 0) + (other.h - node.h > 1.5 and 2 or 0)
+								if not cost[otherKey] or price < cost[otherKey] then
+									cost[otherKey], from[otherKey], hopped[otherKey] = price, bestKey, other.h - node.h > 1.5
+									table.insert(open, otherKey)
+								end
+							elseif step[2] == 1 and ((other.kind == "deadly" and other.low) or other.kind == "down" or other.kind == "nothing") then
+								-- A hop over one low danger or one missing spot, as a last resort.
+								local farKey = otherKey + step[1]
+								local far = nodes[farKey]
+								if far and far.kind == "floor" and math.abs(far.column - node.column) <= 2 and math.abs(far.row - node.row) <= 2 and math.abs(far.h - node.h) <= 3 and clear({ x = node.x, z = node.z, h = node.h + 3 }, { x = far.x, z = far.z, h = far.h + 3 }) then
+									local price = cost[bestKey] + 14 + (far.edge and 4 or 0)
+									if not cost[farKey] or price < cost[farKey] then
+										cost[farKey], from[farKey], hopped[farKey] = price, bestKey, true
+										table.insert(open, farKey)
+									end
+								end
+							end
+						end
+					end
+				end
+			end
+			if not goal then
+				return nil
+			end
+			local steps = {}
+			local key = goal
+			while key and key ~= start do
+				table.insert(steps, 1, { node = nodes[key], hop = hopped[key] })
+				key = from[key]
+			end
+			return steps, way
+		end
+		-- (For checking the planner against a model without playing a round.)
+		EM.crusherPlan = function(position)
+			findDangers()
+			local grid = build(position.Y - 3)
+			local start = footing(grid, position, 6)
+			local found, down = nil, nil
+			if start then
+				found, down = route(grid, start)
+			end
+			return grid, start, found, down, side, #dangers
+		end
+		local dropped, landedY = 0, nil
 		local watched, lastFall = nil, 0
 		local links = {}
 		local trail, trailAt = {}, 0
-		local leapAt, surveyedAt = 0, 0
+		local leapAt, builtAt, nodes, builtFeet = 0, 0, nil, nil
+		local steps, way
 		while round.live() do
 			local part, human = root(), humanoid()
-			if #tops == 0 and os.clock() - surveyedAt > 1 then
-				surveyedAt = os.clock()
-				tops = survey()
+			if os.clock() - dangersAt > 2 then
+				dangersAt = os.clock()
+				findDangers()
 			end
 			if part and human then
 				local feet = part.Position.Y - 3
-				local top
-				for _, height in ipairs(tops) do
-					if height <= feet + 2.5 then
-						top = height
-						break
-					end
-				end
-				if top ~= lastTop then
-					if lastTop and top and top < lastTop then
+				local grounded = human.FloorMaterial ~= Enum.Material.Air
+				if grounded then
+					if landedY and landedY - feet > 20 then
 						dropped += 1
 					end
-					lastTop = top
+					if not landedY or math.abs(landedY - feet) > 20 then
+						landedY = feet
+					end
 				end
 				if human ~= watched then
 					watched = human
@@ -3541,14 +3702,10 @@
 									table.insert(recent, touch.name)
 								end
 							end
-							log(("The Crusher: health %d -> %d at (%d, %d, %d), speed down %d, state %s, walk speed %d, crusher at %d, toggle %s, touching: %s"):format(lastHealth, health, body and body.Position.X or 0, body and body.Position.Y or 0, body and body.Position.Z or 0, body and -body.AssemblyLinearVelocity.Y or 0, human:GetState().Name, human.WalkSpeed, crusher.Position.Y, Config.EmCrusher and "on" or "off", #recent > 0 and table.concat(recent, ", ") or "nothing"))
+							log(("The Crusher: health %d -> %d at (%d, %d, %d), speed down %d, state %s, crusher at %d, toggle %s, doing: %s; touching: %s; where you were each second: %s"):format(lastHealth, health, body and body.Position.X or 0, body and body.Position.Y or 0, body and body.Position.Z or 0, body and -body.AssemblyLinearVelocity.Y or 0, human:GetState().Name, crusher.Position.Y, Config.EmCrusher and "on" or "off", tostring(round.detail), #recent > 0 and table.concat(recent, ", ") or "nothing", table.concat(trail, " ")))
 						end
 						lastHealth = health
 					end))
-					human.Died:Once(function()
-						local at = part.Position
-						log(("The Crusher: DIED at (%d, %d, %d), floor top %s, crusher at %d, falling at %d studs/s, toggle %s, doing: %s; route: %s; where you were each second: %s"):format(at.X, at.Y, at.Z, tostring(lastTop), crusher.Position.Y, -lastFall, Config.EmCrusher and "on" or "off", tostring(round.detail), round.route and (round.route.points and (#round.route.points .. " waypoints, at " .. tostring(round.route.index)) or "none found") or "not asked for", table.concat(trail, " ")))
-					end)
 				end
 				if part.AssemblyLinearVelocity.Y < -5 then
 					lastFall = part.AssemblyLinearVelocity.Y
@@ -3556,56 +3713,95 @@
 				if os.clock() - trailAt >= 1 then
 					trailAt = os.clock()
 					table.insert(trail, ("(%d,%d,%d)"):format(part.Position.X, part.Position.Y, part.Position.Z))
-					if #trail > 10 then
+					if #trail > 8 then
 						table.remove(trail, 1)
 					end
 				end
+				local above = crusher.Position.Y - part.Position.Y
 				if not Config.EmCrusher then
 					round.detail = "left to you (the toggle is off)"
-				elseif top then
-					local nearest, gap
-					for _, group in ipairs(gaps(top)) do
-						local away = flat(group.spot - part.Position).Magnitude
-						if not gap or away < gap then
-							nearest, gap = group.spot, away
+				elseif grounded then
+					-- On the ground: look, plan, walk.
+					if not nodes or os.clock() - builtAt > 0.5 or math.abs(builtFeet - feet) > 4 then
+						builtAt, builtFeet = os.clock(), feet
+						nodes = build(feet)
+						local start = footing(nodes, part.Position, 6)
+						steps, way = nil, nil
+						if start then
+							steps, way = route(nodes, start)
 						end
 					end
-					local standing = human.FloorMaterial ~= Enum.Material.Air and feet - top < 4
-					local above = crusher.Position.Y - part.Position.Y
-					if nearest then
-						local goal = Vector3.new(nearest.X, part.Position.Y, nearest.Z)
-						if standing and gap > 9 then
-							-- Up to the gap's edge by the pathfinder (things stand on the floors).
-							local beside = goal + flat(part.Position - goal).Unit * 6
-							Move.path(round, beside, ("%d:%d:%d"):format(top, nearest.X, nearest.Z), 3)
+					if steps and way then
+						-- The first step still more than 2 studs off.
+						while #steps > 0 and (Vector3.new(steps[1].node.x, 0, steps[1].node.z) - flat(part.Position)).Magnitude < 2 do
+							table.remove(steps, 1)
+						end
+						local nextStep = steps[1]
+						if nextStep then
+							local ahead = steps[2] and not steps[2].hop and not nextStep.hop and steps[2] or nextStep
+							Move.to(Vector3.new(ahead.node.x, part.Position.Y, ahead.node.z))
+							if nextStep.hop and os.clock() - leapAt > 0.6 then
+								leapAt = os.clock()
+								Move.to(Vector3.new(nextStep.node.x, part.Position.Y, nextStep.node.z))
+								Move.jump()
+							end
+							round.detail = ("%d steps to the way down, crusher %d above, %d dangers known"):format(#steps, above, #dangers)
 						else
-							Move.to(goal)
-							-- Straight in, with a jump: over any rim, and off the edge sooner.
-							if standing and gap > 2.5 and os.clock() - leapAt > 0.7 then
+							-- Beside it: in, with a jump (over any rim, and off the edge sooner).
+							Move.to(Vector3.new(way.X, part.Position.Y, way.Z))
+							if os.clock() - leapAt > 0.7 then
 								leapAt = os.clock()
 								Move.jump()
 							end
+							round.detail = ("jumping into the way down, crusher %d above"):format(above)
 						end
-						round.detail = ("%s, gap %d studs away, crusher %d above, floor %d of %d"):format(standing and "on a floor" or "falling", gap, above, (table.find(tops, top) or 0), #tops)
-					elseif standing then
-						-- USER: "at the start the first drop is covered and says "Start" over it.
-						-- it should stand on top of that." The cover is the part `Door`.
+					else
+						-- No way down that can be reached safely (yet).
 						local door = model:FindFirstChild("Door")
-						if door and door:IsA("BasePart") and math.abs(door.Position.Y - top) < 8 then
+						if door and door:IsA("BasePart") and math.abs(door.Position.Y - feet) < 8 then
 							local goal = Vector3.new(door.Position.X, part.Position.Y, door.Position.Z)
 							local away = flat(goal - part.Position).Magnitude
-							if away > 9 then
-								Move.path(round, goal, "door", 3)
-							elseif away > 1.5 then
+							if away > 1.5 then
 								Move.to(goal)
 							end
 							round.detail = away > 1.5 and ("walking onto the Start cover, %d studs"):format(away) or "standing on the Start cover"
 						else
-							round.detail = "no gap open on this floor yet"
+							local safe = nodes and footing(nodes, part.Position, 9)
+							local mineKey = nodes and keyAt(part.Position)
+							if safe and nodes[mineKey] and nodes[mineKey].kind ~= "floor" then
+								Move.to(Vector3.new(nodes[safe].x, part.Position.Y, nodes[safe].z))
+							end
+							round.detail = ("no safe way down found from here: yours to steer (crusher %d above)"):format(above)
 						end
 					end
 				else
-					round.detail = #tops == 0 and "looking for the floors" or "below the last floor"
+					-- Falling: steer for the nearest safe spot under you.
+					local under = workspace:Raycast(part.Position, Vector3.new(0, -140, 0), solid)
+					if under and part.Position.Y - under.Position.Y > 8 then
+						local landing = under.Position.Y
+						if not nodes or math.abs(builtFeet - landing) > 4 or os.clock() - builtAt > 0.4 then
+							builtAt, builtFeet = os.clock(), landing
+							nodes = build(landing)
+							steps, way = nil, nil
+						end
+						local safe = footing(nodes, part.Position, 12)
+						if safe then
+							Move.to(Vector3.new(nodes[safe].x, part.Position.Y, nodes[safe].z))
+						end
+						round.detail = ("falling, %s, crusher %d above"):format(safe and "steering for a safe spot" or "no safe spot in reach", above)
+					elseif not under then
+						-- Nothing solid below within reach: a danger may still be (a pit).
+						local landing = feet - 30
+						if not nodes or math.abs(builtFeet - landing) > 12 then
+							builtAt, builtFeet = os.clock(), landing
+							nodes = build(landing)
+						end
+						local safe = footing(nodes, part.Position, 12)
+						if safe then
+							Move.to(Vector3.new(nodes[safe].x, part.Position.Y, nodes[safe].z))
+						end
+						round.detail = "falling"
+					end
 				end
 			end
 			task.wait(0.05)
@@ -3613,7 +3809,7 @@
 		for _, connection in ipairs(links) do
 			connection:Disconnect()
 		end
-		log(("The Crusher: went through %d floors of %d (map %s)"):format(dropped, #tops, tostring(val("mapname", "?"))))
+		log(("The Crusher: went down %d floors (map %s, %d dangers known)"):format(dropped, tostring(val("mapname", "?")), #dangers))
 	end
 
 	-- Hurdle Hurry. You are carried down your lane on your own (walk speed is 0, about 18 studs a
