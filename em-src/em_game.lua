@@ -2525,6 +2525,108 @@
 		log(("Crystal Clear: %d crystals marked over the round, at most %d up at once"):format(count, most))
 	end
 
+	-- Battleship Skirmish. USER: "for this show where to fire for the ships". You click the sea
+	-- and all four guns fire at that point (ShipLocalScript: the mouse ignores `IgnoreParts`,
+	-- so Mouse.Hit is on the water; the shell flies an arc and lands dist / 96 seconds later,
+	-- 8 damage a shell on whatever enemy ship it runs into; 5 s reload). Every ship's place is
+	-- in rounddata.players.<name> (cf, team, health, sunk). A ship keeps moving while the
+	-- shell is in the air, so each enemy still afloat gets a mark on the water where it will
+	-- be when a shell fired now would land: click the mark. You steer and fire yourself.
+	EM.handlers["Battleship Skirmish"] = function(round)
+		local model = round.model
+		local data = model:WaitForChild("rounddata", 5)
+		local players = data and data:WaitForChild("players", 5)
+		if not players then
+			return
+		end
+		local parent = model:FindFirstChild("IgnoreParts") or EM.gui
+		local SHELL = 96
+		local marks, tracks = {}, {}
+		local marked = 0
+		local function drop(name)
+			local mark = marks[name]
+			if mark then
+				mark.disc:Destroy()
+				marks[name] = nil
+			end
+		end
+		while round.live() do
+			local me = players:FindFirstChild(localPlayer.Name)
+			local myTeam = me and me:FindFirstChild("team") and me.team.Value
+			local myPlace = me and me:FindFirstChild("cf") and me.cf.Value.Position
+			local now = os.clock()
+			local afloat = 0
+			for _, entry in ipairs(players:GetChildren()) do
+				local name = entry.Name
+				local team, place, sunk, health = entry:FindFirstChild("team"), entry:FindFirstChild("cf"), entry:FindFirstChild("sunk"), entry:FindFirstChild("health")
+				local enemy = team and place and myTeam and team.Value ~= myTeam and not (sunk and sunk.Value) and (not health or health.Value > 0)
+				if enemy and myPlace then
+					afloat += 1
+					local position = place.Value.Position
+					local track = tracks[name]
+					if not track then
+						track = { position = position, at = now, velocity = Vector3.zero }
+						tracks[name] = track
+					elseif now - track.at >= 0.2 then
+						local measured = (position - track.position) / (now - track.at)
+						track.velocity = track.velocity:Lerp(measured, 0.5)
+						track.position, track.at = position, now
+					end
+					-- Where the ship will be when the shell comes down (two passes settle it).
+					local aim = position
+					for _ = 1, 3 do
+						aim = position + track.velocity * ((aim - myPlace).Magnitude / SHELL)
+					end
+					local mark = marks[name]
+					if not mark then
+						local disc = Instance.new("Part")
+						disc.Name = "EpicMinigamesAim"
+						disc.Shape = Enum.PartType.Cylinder
+						disc.Anchored, disc.CanCollide, disc.CanQuery, disc.CanTouch = true, false, false, false
+						disc.Material = Enum.Material.Neon
+						disc.Color = Color3.fromRGB(255, 60, 60)
+						disc.Transparency = 0.25
+						disc.Size = Vector3.new(0.6, 12, 12)
+						local board = Instance.new("BillboardGui")
+						board.AlwaysOnTop = true
+						board.Size = UDim2.fromOffset(170, 44)
+						board.StudsOffsetWorldSpace = Vector3.new(0, 10, 0)
+						board.Parent = disc
+						local text = Instance.new("TextLabel")
+						text.BackgroundTransparency = 1
+						text.Size = UDim2.fromScale(1, 1)
+						text.Font = Enum.Font.GothamBold
+						text.TextSize = 16
+						text.TextColor3 = Color3.fromRGB(255, 255, 255)
+						text.TextStrokeTransparency = 0.2
+						text.Parent = board
+						disc.Parent = parent
+						mark = { disc = disc, text = text }
+						marks[name] = mark
+						marked += 1
+					end
+					mark.disc.CFrame = CFrame.new(aim.X, position.Y + 0.6, aim.Z) * CFrame.Angles(0, 0, math.pi / 2)
+					local away = (aim - myPlace).Magnitude
+					mark.text.Text = ("FIRE HERE\n%s  %d hp  %d studs"):format(name, health and health.Value or 0, away)
+				else
+					drop(name)
+					tracks[name] = enemy and tracks[name] or nil
+				end
+			end
+			for name in pairs(marks) do
+				if not players:FindFirstChild(name) then
+					drop(name)
+				end
+			end
+			round.detail = afloat > 0 and ("%d enemy ships afloat: click the red marks"):format(afloat) or "no enemy ship afloat"
+			task.wait(0.05)
+		end
+		for name in pairs(marks) do
+			drop(name)
+		end
+		log(("Battleship Skirmish: aim marks shown for %d enemy ships"):format(marked))
+	end
+
 	-- Hurdle Hurry. You are carried down your lane on your own (walk speed is 0, about 18 studs a
 	-- second) and the only thing to do is jump. Each lane (`Lanes.L<n>`) holds its hurdles in
 	-- `Hurdles`; the bar is the 7-wide part and its top is level with your waist. A jump at the
