@@ -1723,126 +1723,121 @@
 		meleeReach(round, "Sword")
 	end
 	-- Drawing the Line. USER: "make a handler for this. i have to trace the line on the
-	-- ground", then: "yea the game walks me forward in drawing the line." Each player has a
-	-- lane, model.Lanes.A<playernum>; the black line is 238 rope pieces on its AtchPart
-	-- (Line1..LineN, Attachment0 -> Attachment1, half a stud each along +Z, weaving up to five
-	-- studs either side of the lane's middle for about 120 studs). The game carries you
-	-- forward, and sideways you follow the mouse (USER: "my character moves forward by the game
-	-- and left and right by my mouse"; walking does nothing there, WalkSpeed is 0: em-20
-	-- "steered" by walking and never moved you). So this moves the real mouse pointer onto the
-	-- line a moment ahead of you, and leans it a little further over while you are still off
-	-- the line, which corrects for however the game turns the pointer into a position. Only
-	-- while the Roblox window is in front. The log gets how far off the line it was.
+	-- ground"; em-21..38 traced the WRONG line (USER: "it's not doing it right"): the ropes on
+	-- AtchPart are the line you have drawn so far, not the one to copy. From the game's own
+	-- client module (in nil, named after the minigame): your lane is Lanes.A<character Ref>;
+	-- the pen `E` starts at CFrame2 and each frame sits at CFrame2 * (v5, 0, v7), where v7
+	-- runs forward on its own (0.045 a frame at 60 fps) and v5 = clamp(CFrame2.X - Mouse.Hit.X,
+	-- -5, 5). Every half stud a point F<i> is dropped on AtchPart at local (v5, 0, -i/2) and
+	-- the score compares it with Trace.F<i> (local positions, full marks within 0.07 studs,
+	-- none beyond 1.43). So the pointer is put where Mouse.Hit.X = CFrame2.X - Trace.F<i>.X
+	-- for the point about to be dropped, and what v5 really came out as corrects the aim.
+	-- Only the real pointer is moved, and only while the Roblox window is in front.
 	EM.handlers["Drawing the Line"] = function(round)
 		local model = round.model
-		local points, count = {}, -1
+		local lane, pen, drawn, trace, origin
+		local total = 0
+		local bias, offset = 0, Vector2.zero
 		local samples, off, worst = 0, 0, 0
-		local lastPos, lastTime, carried, walk = nil, nil, 0, 0
-		local lean, offset = 0, Vector2.zero
-		local function build()
+		local function find()
 			local lanes = model:FindFirstChild("Lanes")
-			local lane = lanes and lanes:FindFirstChild("A" .. tostring(mine("playernum", 0)))
-			local holder = lane and lane:FindFirstChild("AtchPart")
-			if not holder then
+			local body = character()
+			local ref = body and body:FindFirstChild("Ref")
+			local number = ref and ref.Value or mine("playernum", 0)
+			lane = lanes and lanes:FindFirstChild("A" .. tostring(number))
+			pen = lane and lane:FindFirstChild("E")
+			drawn = lane and lane:FindFirstChild("AtchPart")
+			trace = lane and lane:FindFirstChild("Trace")
+			if not (pen and drawn and trace) then
+				lane = nil
 				return
 			end
-			local ropes = 0
-			for _, child in ipairs(holder:GetChildren()) do
-				if child:IsA("RopeConstraint") then
-					ropes += 1
+			for _, child in ipairs(trace:GetChildren()) do
+				if child.Name:match("^F%d+$") then
+					total += 1
 				end
 			end
-			if ropes == count then
-				return
-			end
-			count = ropes
-			local list = {}
-			for number = 1, ropes + 50 do
-				local rope = holder:FindFirstChild("Line" .. number)
-				if rope and rope:IsA("RopeConstraint") and rope.Attachment0 and rope.Attachment1 then
-					if #list == 0 then
-						table.insert(list, rope.Attachment0.WorldPosition)
-					end
-					table.insert(list, rope.Attachment1.WorldPosition)
+			-- Where the pen started: undo the sideways and forward steps taken so far.
+			local count, newest = 0, drawn:FindFirstChild("F")
+			for _, child in ipairs(drawn:GetChildren()) do
+				local index = tonumber(child.Name:match("^F(%d+)$"))
+				if index and index > count then
+					count, newest = index, child
 				end
 			end
-			table.sort(list, function(a, b)
-				return a.Z < b.Z
-			end)
-			points = list
+			local side = newest and newest:IsA("Attachment") and newest.Position.X or 0
+			origin = pen.CFrame * CFrame.new(-side, 0, count * 0.5)
+			log(("Drawing the Line: lane %s, %d points to copy, %d already drawn"):format(lane.Name, total, count))
 		end
-		---Where the line is (its X) at this Z, between the two points either side of it.
-		local function lineX(z)
-			local low, high = 1, #points
-			if z <= points[1].Z then
-				return points[1].X
-			elseif z >= points[high].Z then
-				return points[high].X
-			end
-			while high - low > 1 do
-				local middle = math.floor((low + high) / 2)
-				if points[middle].Z <= z then
-					low = middle
-				else
-					high = middle
+		---The sideways place the line to copy has at point number `index` (may be fractional).
+		local function wanted(index)
+			local low = math.clamp(math.floor(index), 1, math.max(total, 1))
+			local high = math.min(low + 1, math.max(total, 1))
+			local a, b = trace:FindFirstChild("F" .. low), trace:FindFirstChild("F" .. high)
+			local function side(point)
+				if not point then
+					return nil
+				elseif point:IsA("Attachment") then
+					return point.Position.X
 				end
+				return origin:PointToObjectSpace(point.Position).X
 			end
-			local a, b = points[low], points[high]
-			local span = b.Z - a.Z
-			return span > 0.001 and (a.X + (b.X - a.X) * (z - a.Z) / span) or a.X
+			local first, second = side(a), side(b)
+			if not first then
+				return nil
+			end
+			return first + ((second or first) - first) * math.clamp(index - low, 0, 1)
 		end
-		local nextBuild = 0
+		local lastStep, speed = nil, 0
 		while round.live() do
-			if os.clock() > nextBuild then
-				nextBuild = os.clock() + 1
-				build()
+			if not lane then
+				find()
 			end
-			local part, human = root(), humanoid()
-			if part and human and #points > 3 then
-				local now = os.clock()
-				if lastPos and now - lastTime > 0.05 then
-					carried = carried * 0.7 + ((part.Position.Z - lastPos.Z) / (now - lastTime)) * 0.3
-					lastPos, lastTime = part.Position, now
-				elseif not lastPos then
-					lastPos, lastTime = part.Position, now
+			local camera = workspace.CurrentCamera
+			if lane and pen.Parent and camera then
+				local place = origin:PointToObjectSpace(pen.Position)
+				local step = -place.Z / 0.5
+				if lastStep then
+					speed = speed * 0.8 + (step - lastStep) * 0.2
 				end
-				walk = math.max(walk, human.WalkSpeed)
-				local z = part.Position.Z
-				if z >= points[1].Z - 1 and z <= points[#points].Z + 1 then
-					local here = math.abs(lineX(z) - part.Position.X)
-					samples += 1
-					off += here
-					worst = math.max(worst, here)
-				end
-				local camera = workspace.CurrentCamera
-				if camera and mousemoveabs and (not isrbxactive or isrbxactive()) and z >= points[1].Z - 3 and z <= points[#points].Z then
-					-- Where the line is a moment ahead, plus a lean that grows while you sit to
-					-- one side of the line and fades when you are on it.
-					local ahead = z + math.max(carried, 0) * 0.15
-					local miss = lineX(z) - part.Position.X
-					lean = math.clamp(lean * 0.9 + miss * 0.25, -6, 6)
-					local aim = Vector3.new(lineX(ahead) + lean, points[1].Y, ahead + 4)
-					local point, onScreen = camera:WorldToViewportPoint(aim)
-					if onScreen then
-						local want = Vector2.new(point.X, point.Y)
-						mousemoveabs(want.X + offset.X, want.Y + offset.Y)
-						runService.Heartbeat:Wait()
-						-- (Where the pointer really ended up tells how this executor counts the top bar.)
-						local got = userInputService:GetMouseLocation()
-						local slip = want - got
-						if slip.Magnitude > 2 and slip.Magnitude < 120 then
-							offset += slip
-						end
+				lastStep = step
+				-- Aim for the point about to be dropped, a few frames ahead for the pointer's lag.
+				local target = wanted(math.floor(step) + 1 + math.max(speed, 0) * 3)
+				if target and step < total + 1 then
+					local miss = target - place.X
+					if step > 0.2 then
+						samples += 1
+						off += math.abs(miss)
+						worst = math.max(worst, math.abs(miss))
 					end
-					round.detail = ("on the line to within %.1f studs"):format(math.abs(miss))
-				elseif isrbxactive and not isrbxactive() then
-					round.detail = "click the Roblox window: the mouse is only moved while it is in front"
+					if mousemoveabs and (not isrbxactive or isrbxactive()) then
+						bias = math.clamp(bias + miss * 0.12, -4, 4)
+						-- Mouse.Hit.X must be origin.X - v5. A spot on the ground, clear of the pen.
+						local aim = Vector3.new(origin.Position.X - math.clamp(target + bias, -5.5, 5.5), trace.Position.Y, pen.Position.Z + 7)
+						local point, onScreen = camera:WorldToViewportPoint(aim)
+						if onScreen then
+							local want = Vector2.new(point.X, point.Y)
+							mousemoveabs(want.X + offset.X, want.Y + offset.Y)
+							runService.Heartbeat:Wait()
+							-- (Where the pointer really ended up tells how this executor counts the top bar.)
+							local got = userInputService:GetMouseLocation()
+							local slip = want - got
+							if slip.Magnitude > 2 and slip.Magnitude < 120 then
+								offset += slip
+							end
+						end
+						round.detail = ("point %d of %d, %.2f studs off"):format(math.clamp(math.floor(step), 0, total), total, math.abs(miss))
+					else
+						round.detail = "click the Roblox window: the mouse is only moved while it is in front"
+					end
 				end
 			end
 			runService.Heartbeat:Wait()
 		end
+		local screen = lane and lane:FindFirstChild("Parts") and lane.Parts:FindFirstChild("Screen")
+		local label = screen and screen:FindFirstChildWhichIsA("TextLabel", true)
 		if samples > 0 then
-			log(("Drawing the Line: carried forward at %.1f studs/s, on average %.2f studs off the line, at worst %.1f"):format(carried, off / samples, worst))
+			log(("Drawing the Line: on average %.2f studs off the line to copy, at worst %.1f, score %s"):format(off / samples, worst, label and label.Text or "?"))
 		end
 	end
 
