@@ -2013,6 +2013,7 @@
 		local model = round.model
 		local whips, jumps, taken, lastWhip, lastJump = 0, 0, 0, 0, 0
 		local wasOn = {}
+		local restWhip = false
 		local function horse()
 			local control = localPlayer.PlayerGui:FindFirstChild("LocalControlScript")
 			local value = control and control:FindFirstChild("Horse")
@@ -2072,7 +2073,7 @@
 				local gui = localPlayer.PlayerGui:FindFirstChild("HorseGui")
 				local bar = gui and gui:FindFirstChild("WhipBar") and gui.WhipBar:FindFirstChild("bar")
 				local meter = bar and bar.Size.X.Scale or 1
-				if meter <= 0.69 and now - lastWhip > 0.9 and speed > 5 then
+				if meter <= 0.69 and now - lastWhip > 0.9 and speed > 5 and not restWhip then
 					if whip(control) then
 						lastWhip = now
 						whips += 1
@@ -2112,9 +2113,10 @@
 				-- before the horse could cross (it moves one track width a second). Now each
 				-- one ahead is judged by the time there is to reach its lane; the horse runs
 				-- through the nearest on the side the following one is on, using the speed it
-				-- will have after a boost; and where both cannot be had, a smiley (empty
-				-- meter) is kept over a boost.
+				-- will have after a boost; and when a crossing is tight the whip is rested so
+				-- the horse slows and makes it. Every power-up is gone for, none is skipped.
 				local steer
+				restWhip = false
 				local powerups = model:FindFirstChild("powerups")
 				if powerups and speed > 10 then
 					local heading = velocity.Unit
@@ -2154,8 +2156,10 @@
 						return math.abs(item.lane - fromLane) <= seconds * 0.95 + item.slack
 					end
 					local first, second
+					local tight = false
 					for index, item in ipairs(ahead) do
-						if reachable(item, have, item.gap / speed) then
+						-- (Judged at the unwhipped speed: resting the whip can still get there.)
+						if reachable(item, have, item.gap / math.min(speed, 60)) then
 							first, second = item, ahead[index + 1]
 							break
 						end
@@ -2166,16 +2170,18 @@
 							-- (Unboosted, the horse tops out at 120; a boost adds another 60.)
 							local after = (first.kind == "boost" and speed <= 125) and speed + 60 or speed
 							local between = (second.gap - first.gap) / after
-							if math.abs(second.lane - first.lane) > between * 0.95 + first.slack + second.slack then
-								if second.kind == "happy" and first.kind ~= "happy" and reachable(second, have, second.gap / speed) then
-									first, second = second, nil
-									want = first.lane
-								end
-							end
-							if second then
-								want = math.clamp(second.lane, first.lane - first.slack, first.lane + first.slack)
-							end
+							-- USER: "it should still go for every power up ... essentially make
+							-- sure every power up is collected." Neither is given up. When the
+							-- crossing to the second is tight at this speed, the whip is rested
+							-- (the horse falls back towards 60 studs a second, which doubles the
+							-- time to cross) until it is through.
+							tight = math.abs(second.lane - first.lane) > between * 0.8 + first.slack + second.slack
+							want = math.clamp(second.lane, first.lane - first.slack, first.lane + first.slack)
 						end
+						if math.abs(first.lane - have) > first.gap / speed * 0.8 + first.slack then
+							tight = true
+						end
+						restWhip = tight
 						round.detail = ("going for %s in %d studs%s"):format(first.kind ~= "" and first.kind or "a power-up", first.gap, second and (", then " .. (second.kind ~= "" and second.kind or "the next")) or "")
 						if math.abs(want - have) > 0.02 then
 							-- More "across" is the node's +Z; the game reads left/right off the
@@ -2674,10 +2680,18 @@
 	-- Battleship Skirmish. USER: "for this show where to fire for the ships". You click the sea
 	-- and all four guns fire at that point (ShipLocalScript: the mouse ignores `IgnoreParts`,
 	-- so Mouse.Hit is on the water; the shell flies an arc and lands dist / 96 seconds later,
-	-- 8 damage a shell on whatever enemy ship it runs into; 5 s reload). Every ship's place is
-	-- in rounddata.players.<name> (cf, team, health, sunk). A ship keeps moving while the
-	-- shell is in the air, so each enemy still afloat gets a mark on the water where it will
-	-- be when a shell fired now would land: click the mark. You steer and fire yourself.
+	-- 8 damage a shell on whatever enemy ship it runs into; 5 s reload). You steer and fire.
+	-- em-47, USER: "the fire here sign on the ship mode needs to update continuously. the ships
+	-- move. account for the bullet speed and speed of their ships when giving the fire here
+	-- sign." WHY IT STOOD STILL: it read rounddata.players.<name>.cf, which only changes when
+	-- that player's game reports in, every 0.5 to 1 s, so the mark sat and then jumped, and a
+	-- speed worked out from it swung between nothing and far too much. What matters is the
+	-- ship as drawn on YOUR screen: each enemy is a model named after its player in the round
+	-- model, slid smoothly between reports, and it is your own game that decides whether your
+	-- shell ran into it. So the drawn ship is followed every frame: its speed and how fast it
+	-- is turning come from the last 0.8 s of its path, the shell's flight time from your own
+	-- ship to the aim point (distance / 96), and the mark is put where the ship will be then,
+	-- along its curve. Ships top out at 20 studs a second and 20 degrees a second.
 	EM.handlers["Battleship Skirmish"] = function(round)
 		local model = round.model
 		local data = model:WaitForChild("rounddata", 5)
@@ -2687,7 +2701,7 @@
 		end
 		local parent = model:FindFirstChild("IgnoreParts") or EM.gui
 		local SHELL = 96
-		local marks, tracks = {}, {}
+		local marks, paths = {}, {}
 		local marked = 0
 		local function drop(name)
 			local mark = marks[name]
@@ -2695,33 +2709,78 @@
 				mark.disc:Destroy()
 				marks[name] = nil
 			end
+			paths[name] = nil
+		end
+		---Where the drawn ship is: the model's Main part, or the reported place if it has none yet.
+		local function placeOf(entry)
+			local ship = model:FindFirstChild(entry.Name)
+			local main = ship and ship:IsA("Model") and ship:FindFirstChild("Main")
+			if main and main:IsA("BasePart") then
+				return main.Position
+			end
+			local place = entry:FindFirstChild("cf")
+			return place and place.Value.Position
 		end
 		while round.live() do
 			local me = players:FindFirstChild(localPlayer.Name)
 			local myTeam = me and me:FindFirstChild("team") and me.team.Value
-			local myPlace = me and me:FindFirstChild("cf") and me.cf.Value.Position
+			local mine = parent:FindFirstChild("Ship")
+			local myMain = mine and mine:FindFirstChild("Main")
+			local myPlace = (myMain and myMain:IsA("BasePart") and myMain.Position) or (me and me:FindFirstChild("cf") and me.cf.Value.Position)
 			local now = os.clock()
 			local afloat = 0
 			for _, entry in ipairs(players:GetChildren()) do
 				local name = entry.Name
-				local team, place, sunk, health = entry:FindFirstChild("team"), entry:FindFirstChild("cf"), entry:FindFirstChild("sunk"), entry:FindFirstChild("health")
-				local enemy = team and place and myTeam and team.Value ~= myTeam and not (sunk and sunk.Value) and (not health or health.Value > 0)
+				local team, sunk, health = entry:FindFirstChild("team"), entry:FindFirstChild("sunk"), entry:FindFirstChild("health")
+				local position = placeOf(entry)
+				local enemy = team and position and myTeam and team.Value ~= myTeam and not (sunk and sunk.Value) and (not health or health.Value > 0)
 				if enemy and myPlace then
 					afloat += 1
-					local position = place.Value.Position
-					local track = tracks[name]
-					if not track then
-						track = { position = position, at = now, velocity = Vector3.zero }
-						tracks[name] = track
-					elseif now - track.at >= 0.2 then
-						local measured = (position - track.position) / (now - track.at)
-						track.velocity = track.velocity:Lerp(measured, 0.5)
-						track.position, track.at = position, now
+					position = Vector3.new(position.X, 0, position.Z)
+					-- The last 0.8 s of its path.
+					local path = paths[name]
+					if not path then
+						path = {}
+						paths[name] = path
 					end
-					-- Where the ship will be when the shell comes down (two passes settle it).
+					table.insert(path, { at = now, position = position })
+					while #path > 2 and now - path[1].at > 0.8 do
+						table.remove(path, 1)
+					end
+					local velocity, rate = Vector3.zero, 0
+					local oldest = path[1]
+					local span = now - oldest.at
+					if span > 0.15 then
+						velocity = (position - oldest.position) / span
+						-- Turning: the heading over the newer half against the older half.
+						local middle = path[math.max(math.floor(#path / 2), 1)]
+						local early, late = middle.position - oldest.position, position - middle.position
+						local gap = (now - oldest.at) / 2
+						if span > 0.5 and early.Magnitude > 0.8 and late.Magnitude > 0.8 and gap > 0 then
+							local turn = math.atan2(late.Z, late.X) - math.atan2(early.Z, early.X)
+							turn = (turn + math.pi) % (2 * math.pi) - math.pi
+							rate = math.clamp(turn / gap, -math.rad(22), math.rad(22))
+						end
+					end
+					local speed = velocity.Magnitude
+					---Where it will be `seconds` from now, along its curve.
+					local function later(seconds)
+						if speed < 0.5 then
+							return position
+						elseif math.abs(rate) < 0.02 then
+							return position + velocity * seconds
+						end
+						local heading = math.atan2(velocity.Z, velocity.X)
+						local radius = speed / rate
+						local swept = heading + rate * seconds
+						return position + Vector3.new(radius * (math.sin(swept) - math.sin(heading)), 0, -radius * (math.cos(swept) - math.cos(heading)))
+					end
+					local from = Vector3.new(myPlace.X, 0, myPlace.Z)
+					local flight = (position - from).Magnitude / SHELL
 					local aim = position
-					for _ = 1, 3 do
-						aim = position + track.velocity * ((aim - myPlace).Magnitude / SHELL)
+					for _ = 1, 4 do
+						aim = later(flight)
+						flight = (aim - from).Magnitude / SHELL
 					end
 					local mark = marks[name]
 					if not mark then
@@ -2732,7 +2791,7 @@
 						disc.Material = Enum.Material.Neon
 						disc.Color = Color3.fromRGB(255, 60, 60)
 						disc.Transparency = 0.25
-						disc.Size = Vector3.new(0.6, 12, 12)
+						disc.Size = Vector3.new(0.6, 10, 10)
 						local board = Instance.new("BillboardGui")
 						board.AlwaysOnTop = true
 						board.Size = UDim2.fromOffset(170, 44)
@@ -2751,12 +2810,10 @@
 						marks[name] = mark
 						marked += 1
 					end
-					mark.disc.CFrame = CFrame.new(aim.X, position.Y + 0.6, aim.Z) * CFrame.Angles(0, 0, math.pi / 2)
-					local away = (aim - myPlace).Magnitude
-					mark.text.Text = ("FIRE HERE\n%s  %d hp  %d studs"):format(name, health and health.Value or 0, away)
+					mark.disc.CFrame = CFrame.new(aim.X, 0.6, aim.Z) * CFrame.Angles(0, 0, math.pi / 2)
+					mark.text.Text = ("FIRE HERE\n%s  %d hp  shell %.1fs, ship %d/s"):format(name, health and health.Value or 0, flight, speed)
 				else
 					drop(name)
-					tracks[name] = enemy and tracks[name] or nil
 				end
 			end
 			for name in pairs(marks) do
@@ -2765,7 +2822,7 @@
 				end
 			end
 			round.detail = afloat > 0 and ("%d enemy ships afloat: click the red marks"):format(afloat) or "no enemy ship afloat"
-			task.wait(0.05)
+			runService.RenderStepped:Wait()
 		end
 		for name in pairs(marks) do
 			drop(name)
