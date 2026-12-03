@@ -15,7 +15,7 @@ if not shared then
 end
 loadstring("getfenv().LPH_NO_VIRTUALIZE = function(...) return ... end")()
 
-local BeyRivals = { connections = {}, toggleRefreshers = {}, segmentRefreshers = {}, VERSION = "em-35", alive = true }
+local BeyRivals = { connections = {}, toggleRefreshers = {}, segmentRefreshers = {}, VERSION = "em-36", alive = true }
 if shared.EpicMinigames then
 	pcall(shared.EpicMinigames.detach)
 end
@@ -8125,6 +8125,122 @@ local create, statusLabel, panel, nextOrder, makePage, rowBase, rowLabel, headin
 			unmark(handle)
 		end
 		holder:Destroy()
+	end
+
+	-- Four Corners. USER: "see if you can tell which one is gonna sink before it does." The
+	-- choice is made in server scripts, so the only hope is a tell that reaches the client
+	-- before the corner moves. This handler does not play: it writes down, with times, every
+	-- change to the four corners and the centre (first movement of each group per 0.3 s,
+	-- every other property change, parts added or removed), every sound started, every
+	-- notification and every remote, to rec/Four_Corners__trace_<time>.txt, so the order of
+	-- events before a sink can be read afterwards.
+	EM.handlers["Four Corners"] = function(round)
+		local model = round.model
+		local lines, links = {}, {}
+		local began = os.clock()
+		local function note(text)
+			if #lines < 6000 then
+				lines[#lines + 1] = ("%.2f %s"):format(os.clock() - began, text)
+			end
+		end
+		local function link(signal, callback)
+			links[#links + 1] = signal:Connect(callback)
+		end
+		local moved = {}
+		local function watch(object, tag)
+			if object:IsA("BasePart") then
+				link(object:GetPropertyChangedSignal("Position"), function()
+					if os.clock() - (moved[tag] or 0) > 0.3 then
+						moved[tag] = os.clock()
+						note(("%s moves, y %.1f"):format(tag, object.Position.Y))
+					end
+				end)
+				for _, property in ipairs({ "Color", "Transparency", "Material", "CanCollide", "Anchored", "Size" }) do
+					local last = 0
+					link(object:GetPropertyChangedSignal(property), function()
+						if os.clock() - last > 0.2 then
+							last = os.clock()
+							note(("%s/%s.%s = %s"):format(tag, object.Name, property, tostring(object[property])))
+						end
+					end)
+				end
+			elseif object:IsA("Sound") then
+				link(object:GetPropertyChangedSignal("Playing"), function()
+					note(("%s sound %s playing %s"):format(tag, object.Name, tostring(object.Playing)))
+				end)
+			elseif object:IsA("ValueBase") then
+				link(object.Changed, function(value)
+					note(("%s value %s = %s"):format(tag, object.Name, tostring(value)))
+				end)
+			elseif object:IsA("ParticleEmitter") or object:IsA("Light") or object:IsA("Beam") then
+				link(object:GetPropertyChangedSignal("Enabled"), function()
+					note(("%s %s %s enabled %s"):format(tag, object.ClassName, object.Name, tostring(object.Enabled)))
+				end)
+			end
+		end
+		for _, group in ipairs(model:GetChildren()) do
+			if group.Name ~= "map" then
+				local tag = group.Name
+				watch(group, tag)
+				for _, object in ipairs(group:GetDescendants()) do
+					watch(object, tag)
+				end
+				link(group.DescendantAdded, function(object)
+					note(("%s + %s [%s]"):format(tag, object.Name, object.ClassName))
+					watch(object, tag)
+				end)
+				link(group.DescendantRemoving, function(object)
+					note(("%s - %s"):format(tag, object.Name))
+				end)
+			end
+		end
+		link(model.ChildAdded, function(object)
+			note(("model + %s [%s]"):format(object.Name, object.ClassName))
+		end)
+		for _, object in ipairs(game:GetService("ReplicatedStorage"):GetDescendants()) do
+			if object:IsA("RemoteEvent") then
+				link(object.OnClientEvent, function(...)
+					local parts = {}
+					for index, value in ipairs({ ... }) do
+						if index <= 5 then
+							parts[index] = tostring(value)
+						end
+					end
+					note(("remote %s(%s)"):format(object.Name, table.concat(parts, ", ")))
+				end)
+			end
+		end
+		for _, object in ipairs(localPlayer.PlayerGui:GetDescendants()) do
+			if object:IsA("TextLabel") and object.Name:lower():find("notif") then
+				link(object:GetPropertyChangedSignal("Text"), function()
+					note("says: " .. object.Text)
+				end)
+			end
+		end
+		while round.live() do
+			local part = root()
+			if part then
+				local nearest, gap = "?", math.huge
+				for _, name in ipairs({ "red", "blu", "yel", "gre" }) do
+					local group = model:FindFirstChild(name)
+					local base = group and group:FindFirstChildWhichIsA("BasePart")
+					if base then
+						local away = (flat(base.Position) - flat(part.Position)).Magnitude
+						if away < gap then
+							nearest, gap = name, away
+						end
+					end
+				end
+				note("me on " .. nearest)
+			end
+			round.detail = ("recording the corners (%d notes)"):format(#lines)
+			task.wait(1)
+		end
+		for _, connection in ipairs(links) do
+			connection:Disconnect()
+		end
+		pcall(writefile, ("EpicMinigames/rec/Four_Corners__trace_%d.txt"):format(os.time()), table.concat(lines, "\n"))
+		log(("Four Corners: wrote %d trace notes"):format(#lines))
 	end
 
 	-- Hurdle Hurry. You are carried down your lane on your own (walk speed is 0, about 18 studs a
