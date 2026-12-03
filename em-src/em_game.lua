@@ -1644,69 +1644,120 @@
 
 	-- Cannon Cooldown (team). USER: "this one you have to step on the pads and turn them
 	-- green". Your side's pads are the models in tbpads (blue) or trpads (red), each with a
-	-- `pad` part you stand on; bpads / rpads count the ones still to do. Walks to the nearest
-	-- pad that is not green yet, stands on it until it turns, then the next. A pad that will
-	-- not turn in a second and a half is left for six seconds (someone else's, or a dud).
+	-- `pad` part you step on; bpads / rpads count the ones still to do.
+	-- em-59, USER: "it should go for the ones people aren't already going for. and it
+	-- shouldn't wait for it to turn green. as soon as it gets grabbed move onto the next one".
+	-- It used to stand on each pad until the colour changed (up to a second and a half). Now a
+	-- pad counts as yours the moment you are on it, and it is off to the next; a pad a
+	-- teammate is nearer to and heading for is left to them while there is another to take.
+	-- One that has still not gone green three seconds after you stepped on it is tried again.
 	EM.handlers["Cannon Cooldown"] = function(round)
 		local model = round.model
-		local stepped, target, since, noted = 0, nil, 0, false
-		local skip = {}
+		local stepped, turned, target, noted = 0, 0, nil, false
+		local grabbed, counted = {}, {}
 		local function green(part)
 			local c = part.Color
 			return c.G > 0.45 and c.G > c.R * 1.25 and c.G > c.B * 1.25
 		end
+		local function onPad(pad, position)
+			local offset = pad.CFrame:PointToObjectSpace(position)
+			return math.abs(offset.X) <= pad.Size.X / 2 + 0.4 and math.abs(offset.Z) <= pad.Size.Z / 2 + 0.4 and math.abs(offset.Y) < 8
+		end
 		while round.live() do
 			local part = root()
-			local blue = mine("team", "") == "blue"
-			local folder = model:FindFirstChild(blue and "tbpads" or "trpads")
+			local myTeam = mine("team", "")
+			local folder = model:FindFirstChild(myTeam == "blue" and "tbpads" or "trpads")
 			if part and folder then
-				if target and (not target.Parent or green(target)) then
-					if target.Parent then
-						stepped += 1
-						if not noted and target ~= nil then
-							noted = true
-							log(("Cannon Cooldown: a pad turns %s when stepped on (it was %s)"):format(tostring(target.BrickColor), tostring(round.padBefore)))
-						end
-					end
-					target = nil
-				end
-				if target and os.clock() - since > 1.5 and flat(target.Position - part.Position).Magnitude < 1.5 then
-					skip[target] = os.clock()
-					target = nil
-				end
-				if not target then
-					local best
-					for _, holder in ipairs(folder:GetChildren()) do
-						local pad = holder:FindFirstChild("pad")
-						if pad and pad:IsA("BasePart") and not green(pad) and os.clock() - (skip[pad] or 0) > 6 then
-							local gap = flat(pad.Position - part.Position).Magnitude
-							if not best or gap < best then
-								best, target = gap, pad
+				local now = os.clock()
+				-- The pads still to do.
+				local open = {}
+				for _, holder in ipairs(folder:GetChildren()) do
+					local pad = holder:FindFirstChild("pad")
+					if pad and pad:IsA("BasePart") then
+						if green(pad) then
+							if grabbed[pad] and not counted[pad] then
+								counted[pad] = true
+								turned += 1
+								if not noted then
+									noted = true
+									log(("Cannon Cooldown: a pad went %s %.1fs after you stepped on it"):format(tostring(pad.BrickColor), now - grabbed[pad]))
+								end
 							end
+						elseif not grabbed[pad] or now - grabbed[pad] > 3 then
+							table.insert(open, pad)
 						end
 					end
-					if target then
-						since = os.clock()
-						round.padBefore = target.BrickColor
+				end
+				-- Teammates in the round: where they are and where they are heading.
+				local mates = {}
+				for _, player in ipairs(playersService:GetPlayers()) do
+					local team, inround = player:FindFirstChild("team"), player:FindFirstChild("inround")
+					local body = player ~= localPlayer and player.Character and player.Character:FindFirstChild("HumanoidRootPart")
+					if body and team and team.Value == myTeam and inround and inround.Value then
+						table.insert(mates, { position = body.Position, velocity = flat(body.AssemblyLinearVelocity) })
 					end
+				end
+				---Is a teammate nearer to this pad than you and walking at it (or all but on it)?
+				local function taken(pad, myGap)
+					for _, mate in ipairs(mates) do
+						local to = flat(pad.Position - mate.position)
+						local gap = to.Magnitude
+						if gap < 4 then
+							return true
+						end
+						if gap < myGap and mate.velocity.Magnitude > 4 and to.Unit:Dot(mate.velocity.Unit) > 0.8 then
+							return true
+						end
+					end
+					return false
+				end
+				-- Step on anything you are standing on right now.
+				for _, pad in ipairs(open) do
+					if onPad(pad, part.Position) and (not grabbed[pad] or now - grabbed[pad] > 3) then
+						grabbed[pad] = now
+						stepped += 1
+						if pad == target then
+							target = nil
+						end
+					end
+				end
+				if target and (not target.Parent or green(target) or (grabbed[target] and now - grabbed[target] <= 3)) then
+					target = nil
+				end
+				-- The nearest pad nobody on your side is going for; failing that, the nearest.
+				local best, bestGap, spare, spareGap
+				for _, pad in ipairs(open) do
+					if not (grabbed[pad] and now - grabbed[pad] <= 3) then
+						local gap = flat(pad.Position - part.Position).Magnitude
+						if not taken(pad, gap) then
+							if not bestGap or gap < bestGap then
+								best, bestGap = pad, gap
+							end
+						elseif not spareGap or gap < spareGap then
+							spare, spareGap = pad, gap
+						end
+					end
+				end
+				local pick = best or spare
+				-- (Keep to the one you are walking to unless another is clearly better or a teammate has taken it.)
+				if pick and (not target or (target ~= pick and (taken(target, flat(target.Position - part.Position).Magnitude) or flat(pick.Position - part.Position).Magnitude + 6 < flat(target.Position - part.Position).Magnitude))) then
+					target = pick
 				end
 				if target then
 					local gap = flat(target.Position - part.Position).Magnitude
-					if gap > 1.5 then
-						since = os.clock()
-						if gap > 14 then
-							Move.path(round, target.Position, target, 2)
-						else
-							Move.to(target.Position)
-						end
+					if gap > 14 then
+						Move.path(round, target.Position, target, 2)
 					else
 						Move.to(target.Position)
 					end
+					round.detail = ("%d pads left for your side, %d stepped on, going %d studs%s"):format(#open, stepped, gap, best and "" or " (teammates are on the rest)")
+				else
+					round.detail = ("%d stepped on, waiting for a pad"):format(stepped)
 				end
 			end
-			task.wait(0.05)
+			task.wait(0.03)
 		end
-		log(("Cannon Cooldown: %d pads turned green by you"):format(stepped))
+		log(("Cannon Cooldown: stepped on %d pads, %d of them seen to go green"):format(stepped, turned))
 	end
 
 	-- Timestamp Trace. USER: "click space when the timer infront of me is at the time behind
