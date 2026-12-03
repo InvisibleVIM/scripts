@@ -15,7 +15,7 @@ if not shared then
 end
 loadstring("getfenv().LPH_NO_VIRTUALIZE = function(...) return ... end")()
 
-local BeyRivals = { connections = {}, toggleRefreshers = {}, segmentRefreshers = {}, VERSION = "em-55", alive = true }
+local BeyRivals = { connections = {}, toggleRefreshers = {}, segmentRefreshers = {}, VERSION = "em-57", alive = true }
 if shared.EpicMinigames then
 	pcall(shared.EpicMinigames.detach)
 end
@@ -9111,9 +9111,20 @@ local create, statusLabel, panel, nextOrder, makePage, rowBase, rowLabel, headin
 		if mapName == "" then
 			mapName = "plain"
 		end
+		---A whole round, top to bottom? (em-55 kept a "2 second round" of 26 points: the
+		---script had been reloaded when you were nearly at the goal, and being the quickest it
+		---replaced the real one.)
+		local function whole(points)
+			return type(points) == "table" and #points >= 60 and points[1][2] - points[#points][2] >= 220
+		end
+		for name, entry in pairs(routes) do
+			if type(entry) ~= "table" or not whole(entry.points) then
+				routes[name] = nil
+			end
+		end
 		local saved = routes[mapName]
 		local recording, recordedAt, reached, reachedAt, startedAt = {}, 0, false, nil, nil
-		local replayIndex, replayed, lostAt = 1, 0, nil
+		local replayIndex, replayed = 1, 0
 		local goalPart = goalModel and goalModel:FindFirstChild("Goal")
 		local goalY = goalPart and goalPart:IsA("BasePart") and goalPart.Position.Y or nil
 		local function sample(part, jumped)
@@ -9141,44 +9152,71 @@ local create, statusLabel, panel, nextOrder, makePage, rowBase, rowLabel, headin
 				return false
 			end
 			local points = saved.points
-			local guard = 0
-			while replayIndex < #points and guard < 600 do
-				guard += 1
-				local point = points[replayIndex]
-				local rise = point[2] - part.Position.Y
-				local gap = math.sqrt((point[1] - part.Position.X) ^ 2 + (point[3] - part.Position.Z) ^ 2)
-				if rise > 8 then
-					-- Already below it.
-					replayIndex += 1
-				elseif gap < 2.2 and math.abs(rise) < 8 then
-					if point[4] and human.FloorMaterial ~= Enum.Material.Air and os.clock() - leapAt > 0.35 then
+			local here = part.Position
+			local function gapTo(point)
+				return math.sqrt((point[1] - here.X) ^ 2 + (point[3] - here.Z) ^ 2)
+			end
+			-- (em-56. The first replay stood still for a whole round: it aimed two points
+			-- ahead but only counted a point as passed within 2.2 studs of it, so starting
+			-- from a different pad it walked to the point it was aiming at, never came near
+			-- the one before, and waited there. Now anything passed is skipped in one go and,
+			-- when off the path, it picks the path up at the nearest point on this level.)
+			-- Points above you are behind you.
+			while replayIndex < #points and points[replayIndex][2] - here.Y > 8 do
+				replayIndex += 1
+			end
+			-- Past the furthest of the next few points that is within reach.
+			local furthest
+			for index = replayIndex, math.min(replayIndex + 10, #points) do
+				local point = points[index]
+				if point[2] - here.Y < -8 then
+					break
+				end
+				if math.abs(point[2] - here.Y) < 8 and gapTo(point) < 2.4 then
+					furthest = index
+				end
+			end
+			if furthest then
+				for index = replayIndex, furthest do
+					if points[index][4] and human.FloorMaterial ~= Enum.Material.Air and os.clock() - leapAt > 0.35 then
 						leapAt = os.clock()
 						Move.jump()
 					end
-					replayIndex += 1
-				else
-					break
 				end
+				replayIndex = math.min(furthest + 1, #points)
 			end
 			local point = points[replayIndex]
-			local rise = point[2] - part.Position.Y
-			local gap = math.sqrt((point[1] - part.Position.X) ^ 2 + (point[3] - part.Position.Z) ^ 2)
-			if gap > 16 and math.abs(rise) < 8 then
-				lostAt = lostAt or os.clock()
-				if os.clock() - lostAt > 1 then
+			if not furthest and gapTo(point) > 5 and math.abs(point[2] - here.Y) < 8 then
+				-- Off the path: the nearest later point on this level, if one is close.
+				local best, bestGap
+				for index = replayIndex, #points do
+					local other = points[index]
+					if other[2] - here.Y < -8 then
+						break
+					end
+					if math.abs(other[2] - here.Y) < 6 then
+						local gap = gapTo(other)
+						if not bestGap or gap < bestGap then
+							best, bestGap = index, gap
+						end
+					end
+				end
+				if best and bestGap <= 14 then
+					replayIndex, point = best, points[best]
+				else
 					return false
 				end
-			else
-				lostAt = nil
 			end
-			-- A point or two ahead keeps the walk smooth, but never past a jump.
+			-- A point or two ahead keeps the walk smooth, but never past a jump or a drop.
 			local aim = point
-			for look = 1, 2 do
-				local nextPoint = points[replayIndex + look]
-				if not nextPoint or aim[4] or math.abs(nextPoint[2] - part.Position.Y) > 4 then
-					break
+			if gapTo(point) < 4 then
+				for look = 1, 2 do
+					local nextPoint = points[replayIndex + look]
+					if not nextPoint or aim[4] or math.abs(nextPoint[2] - here.Y) > 4 then
+						break
+					end
+					aim = nextPoint
 				end
-				aim = nextPoint
 			end
 			Move.to(Vector3.new(aim[1], part.Position.Y, aim[3]))
 			replayed = math.max(replayed, replayIndex)
@@ -9373,7 +9411,7 @@ local create, statusLabel, panel, nextOrder, makePage, rowBase, rowLabel, headin
 			connection:Disconnect()
 		end
 		local kept = ""
-		if reached and startedAt and #recording > 20 then
+		if reached and startedAt and whole(recording) then
 			local took = reachedAt - startedAt
 			if not saved or type(saved.took) ~= "number" or took < saved.took then
 				routes[mapName] = { took = math.floor(took * 10) / 10, points = recording, at = os.time() }
