@@ -3233,7 +3233,51 @@
 	-- (Misc.points) and the server puts a new one out about 19 seconds after it goes. The
 	-- touch is honoured from anywhere (tested 477 studs away, mid lobby), so this touches
 	-- each new coin the moment it appears. The 19 seconds are the server's and cannot be cut.
-	EM.coins = { taken = 0, earned = 0 }
+	-- USER: "make it so that collecting it doesn't give me a white glow and teleport me to
+	-- the start area". Watched live: 0.9 s after the coins arrive the server adds a part
+	-- `TeleFX` to workspace.Stuff (the glow) and 0.1 s later moves you to the lobby spawn,
+	-- wherever you were. Nothing on the client asks for it, so it cannot be refused; instead,
+	-- for a few seconds after each grab, the glow is removed as it appears and a jump that
+	-- lands at the lobby spawn is undone before the frame is drawn.
+	EM.coins = { taken = 0, earned = 0, undone = 0, guard = 0 }
+	do
+		local lastFrame
+		table.insert(BeyRivals.connections, runService.RenderStepped:Connect(function()
+			local part = root()
+			if not part then
+				lastFrame = nil
+				return
+			end
+			if lastFrame and os.clock() < EM.coins.guard and Config.EmObbyCoin and (part.Position - lastFrame.Position).Magnitude > 12 then
+				local lobby = workspace:FindFirstChild("Lobby")
+				local spawns = lobby and lobby:FindFirstChild("spawns")
+				local spawn = spawns and spawns:FindFirstChildWhichIsA("BasePart")
+				if spawn and (flat(part.Position) - flat(spawn.Position)).Magnitude < 30 then
+					part.CFrame = lastFrame
+					EM.coins.undone += 1
+					return
+				end
+			end
+			lastFrame = part.CFrame
+		end))
+		local function watch(stuff)
+			table.insert(BeyRivals.connections, stuff.ChildAdded:Connect(function(child)
+				if child.Name == "TeleFX" and Config.EmObbyCoin and os.clock() < EM.coins.guard then
+					task.defer(function()
+						pcall(function()
+							child:Destroy()
+						end)
+					end)
+				end
+			end))
+		end
+		task.spawn(function()
+			local stuff = workspace:WaitForChild("Stuff", 30)
+			if stuff and EM.alive then
+				watch(stuff)
+			end
+		end)
+	end
 	supervise("obbycoin", function()
 		local touched = {}
 		while EM.alive do
@@ -3248,6 +3292,7 @@
 							local before = misc("points", 0)
 							pcall(firetouchinterest, part, coin, 0)
 							pcall(firetouchinterest, part, coin, 1)
+							EM.coins.guard = os.clock() + 3.5
 							if not touched[coin] then
 								touched[coin] = true
 								task.delay(2.5, function()

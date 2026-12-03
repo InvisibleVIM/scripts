@@ -59,7 +59,7 @@
 		toggle(page, "Stay in the rounds", "EmJoin")
 		hint(page, "The game marks you AFK after a minute without input and stops putting you in minigames. This puts you back in.")
 		toggle(page, "Grab the obby coin", "EmObbyCoin")
-		hint(page, "Takes the coin at the end of the lobby obby the moment it appears, from wherever you are: 3 coins about every 20 seconds. The wait is the game's.")
+		hint(page, "Takes the coin at the end of the lobby obby the moment it appears, from wherever you are: 3 coins about every 20 seconds. The wait is the game's. The game's glow and its trip back to the lobby spawn after each coin are undone.")
 		heading(page, "Learning", "right", "A minigame's map and scripts only exist while it is being played.")
 		toggle(page, "Record new minigames", "EmRecord")
 		hint(page, "Writes each minigame's layout and scripts to EpicMinigames/rec the first time it comes up, so a handler can be written for it. Costs a short hitch at the start of a new minigame.")
