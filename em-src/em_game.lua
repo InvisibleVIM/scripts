@@ -3343,6 +3343,157 @@
 		log(("Rowing Rush: answered %d sequences (%d keys %s), left %d to you"):format(right, typed, viaListener and "through the game's listener" or "as key presses", skipped))
 	end
 
+	-- The Crusher. USER: "for this one pathfind to the open squares and go through them. make
+	-- it a toggle tho". A ceiling (`Crusher`) comes down at `crushspeed` (14 studs a second)
+	-- and kills on touch, or as soon as you are above it. Under it are floors 55 studs apart,
+	-- each a 7 x 7 grid of 12 stud tiles (84 across, centred under the crusher) with one tile
+	-- missing; the top one's gap is the `Door`, which opens at the start. You drop through
+	-- each gap to the `Goal` at the bottom. So: find the floor under your feet, test each of
+	-- its 49 squares with a ray for the one with nothing in it, walk there by the pathfinder
+	-- (logs and rocks sit on some tiles) and step in; while falling, steer towards the next
+	-- floor's gap. Toggle: "The Crusher: go through the gaps" (EmCrusher).
+	EM.handlers["The Crusher"] = function(round)
+		local model = round.model
+		local map = model:WaitForChild("map", 8)
+		local crusher = model:WaitForChild("Crusher", 8)
+		if not map or not crusher then
+			return
+		end
+		local TILE, GRID = 12, 7
+		local params = RaycastParams.new()
+		params.FilterType = Enum.RaycastFilterType.Include
+		params.FilterDescendantsInstances = { map, model:FindFirstChild("Door") }
+		params.RespectCanCollide = true
+		-- The floors: heights where at least 30 flat 12 stud tiles lie.
+		local tops = {}
+		do
+			local tally = {}
+			for _, part in ipairs(map:GetDescendants()) do
+				if part:IsA("BasePart") and part.CanCollide and part.Size.Y <= 4 and part.Size.X >= 9 and part.Size.X <= 13 and part.Size.Z >= 9 and part.Size.Z <= 13 then
+					local key = math.floor(part.Position.Y / 4 + 0.5)
+					local entry = tally[key] or { count = 0, top = -math.huge }
+					entry.count += 1
+					entry.top = math.max(entry.top, part.Position.Y + part.Size.Y / 2)
+					tally[key] = entry
+				end
+			end
+			for _, entry in pairs(tally) do
+				if entry.count >= 30 then
+					table.insert(tops, entry.top)
+				end
+			end
+			table.sort(tops, function(a, b)
+				return a > b
+			end)
+		end
+		local centre = crusher.Position
+		local gapsOf, gapsAt = {}, {}
+		---The open squares of the floor whose top is at `top`.
+		local function gaps(top)
+			if gapsOf[top] and os.clock() - gapsAt[top] < 0.4 then
+				return gapsOf[top]
+			end
+			local list = {}
+			for column = 1, GRID do
+				for row = 1, GRID do
+					local spot = Vector3.new(centre.X + (column - 4) * TILE, top, centre.Z + (row - 4) * TILE)
+					local open = true
+					-- (The middle and four points around it: a tile or anything standing on it closes the square.)
+					for _, shift in ipairs({ Vector3.zero, Vector3.new(3, 0, 3), Vector3.new(-3, 0, 3), Vector3.new(3, 0, -3), Vector3.new(-3, 0, -3) }) do
+						if workspace:Raycast(spot + shift + Vector3.new(0, 5, 0), Vector3.new(0, -11, 0), params) then
+							open = false
+							break
+						end
+					end
+					if open then
+						table.insert(list, spot)
+					end
+				end
+			end
+			gapsOf[top], gapsAt[top] = list, os.clock()
+			return list
+		end
+		local dropped, lastTop = 0, nil
+		local watched, lastFall = nil, 0
+		while round.live() do
+			local part, human = root(), humanoid()
+			if not Config.EmCrusher then
+				round.detail = "left to you (the toggle is off)"
+			elseif part and human then
+				local feet = part.Position.Y - 3
+				local top
+				for _, height in ipairs(tops) do
+					if height <= feet + 2.5 then
+						top = height
+						break
+					end
+				end
+				if top ~= lastTop then
+					if lastTop and top and top < lastTop then
+						dropped += 1
+					end
+					lastTop = top
+				end
+				-- (em-48's first run died three floors down with the crusher still far above,
+				-- and nothing in the log said why. So a death here is written down in full.)
+				if human ~= watched then
+					watched = human
+					human.Died:Once(function()
+						local at = part.Position
+						local near = {}
+						for _, object in ipairs(workspace:GetPartBoundsInRadius(at, 9)) do
+							if not object:IsDescendantOf(human.Parent) and #near < 8 then
+								table.insert(near, ("%s/%s%s"):format(object.Parent and object.Parent.Name or "?", object.Name, object:FindFirstChildOfClass("TouchTransmitter") and "(touch)" or ""))
+							end
+						end
+						log(("The Crusher: DIED at (%d, %d, %d), floor top %s, crusher at %d, falling at %d studs/s, doing: %s; near: %s"):format(at.X, at.Y, at.Z, tostring(lastTop), crusher.Position.Y, -lastFall, tostring(round.detail), table.concat(near, ", ")))
+					end)
+				end
+				if part.AssemblyLinearVelocity.Y < -5 then
+					lastFall = part.AssemblyLinearVelocity.Y
+				end
+				if top then
+					local nearest, gap
+					for _, spot in ipairs(gaps(top)) do
+						local away = flat(spot - part.Position).Magnitude
+						if not gap or away < gap then
+							nearest, gap = spot, away
+						end
+					end
+					local standing = human.FloorMaterial ~= Enum.Material.Air and feet - top < 3
+					local above = crusher.Position.Y - part.Position.Y
+					if nearest then
+						local goal = Vector3.new(nearest.X, part.Position.Y, nearest.Z)
+						if standing and gap > 10 then
+							-- Onto the tile beside the gap by the pathfinder, then straight in.
+							local beside = goal + flat(part.Position - goal).Unit * 8
+							Move.path(round, beside, ("%d:%d:%d"):format(top, nearest.X, nearest.Z), 3)
+						else
+							Move.to(goal)
+						end
+						round.detail = ("%s, gap %d studs away, crusher %d above"):format(standing and "on a floor" or "falling", gap, above)
+					elseif standing then
+						-- No gap yet: the top floor before its door opens. Wait beside the door.
+						local door = model:FindFirstChild("Door")
+						if door and math.abs(door.Position.Y - top) < 6 then
+							local goal = Vector3.new(door.Position.X, part.Position.Y, door.Position.Z)
+							if flat(goal - part.Position).Magnitude > 9 then
+								Move.path(round, goal + flat(part.Position - goal).Unit * 8, "door", 3)
+							end
+							round.detail = "waiting by the door for it to open"
+						else
+							round.detail = "no gap found on this floor"
+						end
+					end
+				else
+					round.detail = "below the last floor"
+				end
+			end
+			task.wait(0.05)
+		end
+		log(("The Crusher: went through %d floors of %d"):format(dropped, #tops))
+	end
+
 	-- Hurdle Hurry. You are carried down your lane on your own (walk speed is 0, about 18 studs a
 	-- second) and the only thing to do is jump. Each lane (`Lanes.L<n>`) holds its hurdles in
 	-- `Hurdles`; the bar is the 7-wide part and its top is level with your waist. A jump at the
