@@ -15,7 +15,7 @@ if not shared then
 end
 loadstring("getfenv().LPH_NO_VIRTUALIZE = function(...) return ... end")()
 
-local BeyRivals = { connections = {}, toggleRefreshers = {}, segmentRefreshers = {}, VERSION = "em-50", alive = true }
+local BeyRivals = { connections = {}, toggleRefreshers = {}, segmentRefreshers = {}, VERSION = "em-52", alive = true }
 if shared.EpicMinigames then
 	pcall(shared.EpicMinigames.detach)
 end
@@ -5856,6 +5856,64 @@ local create, statusLabel, panel, nextOrder, makePage, rowBase, rowLabel, headin
 			human:MoveTo(part.Position)
 		end
 	end
+	---The functions connected to a signal by the game's own scripts. Asked for as the game
+	---(identity 2): from the executor's own identity those connections come back with no
+	---function at all (em-51: seen live, 141 connections and only three with one), which is
+	---why every "call the game's own key listener" quietly fell back to key presses.
+	function Move.listeners(signal)
+		local list, seen = {}, {}
+		local function collect()
+			local ok, found = pcall(getconnections, signal)
+			for _, connection in ipairs(ok and found or {}) do
+				local good, fn = pcall(function()
+					return connection.Function
+				end)
+				if good and type(fn) == "function" and not seen[fn] then
+					seen[fn] = true
+					table.insert(list, fn)
+				end
+			end
+		end
+		if getconnections then
+			local before = getthreadidentity and getthreadidentity() or 8
+			if setthreadidentity then
+				pcall(setthreadidentity, 2)
+				collect()
+				pcall(setthreadidentity, before)
+			end
+			collect()
+		end
+		return list
+	end
+	---Press a key as real input: any key (keypress() does not get the arrow keys through), and
+	---the Roblox window need not be in front.
+	local virtualInput
+	pcall(function()
+		virtualInput = game:GetService("VirtualInputManager")
+	end)
+	local CODES = { W = 0x57, A = 0x41, S = 0x53, D = 0x44, K = 0x4B, L = 0x4C, Space = 0x20, Up = 0x26, Left = 0x25, Down = 0x28, Right = 0x27 }
+	function Move.key(key, hold)
+		if virtualInput then
+			local ok = pcall(function()
+				virtualInput:SendKeyEvent(true, key, false, game)
+			end)
+			if ok then
+				task.delay(hold or 0.04, function()
+					pcall(function()
+						virtualInput:SendKeyEvent(false, key, false, game)
+					end)
+				end)
+				return true
+			end
+		end
+		local code = CODES[key.Name]
+		if code and keypress and keyrelease and (not isrbxactive or isrbxactive()) then
+			keypress(code)
+			task.delay(hold or 0.04, keyrelease, code)
+			return true
+		end
+		return false
+	end
 	---Make this humanoid jump now. Humanoid.Jump alone is not enough: the game's control
 	---script writes "not jumping" to it on every frame, and a jump asked for after the physics
 	---step can be wiped before it is read (em-45: Hurdle Hurry "jumped 50" yet ran into
@@ -6953,8 +7011,7 @@ local create, statusLabel, panel, nextOrder, makePage, rowBase, rowLabel, headin
 				-- moved, so it looked broken and any Space pressed on top made the total wrong.)
 				local done = false
 				if getconnections and debug and debug.getconstants then
-					for _, connection in ipairs(getconnections(userInputService.InputBegan)) do
-						local fn = connection.Function
+					for _, fn in ipairs(Move.listeners(userInputService.InputBegan)) do
 						local ok, constants = pcall(debug.getconstants, fn)
 						if ok and type(constants) == "table" and table.find(constants, "Space") and table.find(constants, "ButtonA") and table.find(constants, "FireServer") then
 							task.spawn(fn, { KeyCode = Enum.KeyCode.Space, UserInputType = Enum.UserInputType.Keyboard, UserInputState = Enum.UserInputState.Begin }, false)
@@ -7420,8 +7477,7 @@ local create, statusLabel, panel, nextOrder, makePage, rowBase, rowLabel, headin
 		---wherever the pointer happens to be).
 		local function whip(control)
 			if getconnections then
-				for _, connection in ipairs(getconnections(userInputService.InputBegan)) do
-					local fn = connection.Function
+				for _, fn in ipairs(Move.listeners(userInputService.InputBegan)) do
 					local ok, owner = pcall(function()
 						return fn and getfenv(fn).script
 					end)
@@ -7747,8 +7803,7 @@ local create, statusLabel, panel, nextOrder, makePage, rowBase, rowLabel, headin
 		local listener
 		local function press(key)
 			if not listener and getconnections and debug and debug.getconstants then
-				for _, connection in ipairs(getconnections(userInputService.InputBegan)) do
-					local fn = connection.Function
+				for _, fn in ipairs(Move.listeners(userInputService.InputBegan)) do
 					local ok, constants = pcall(debug.getconstants, fn)
 					if ok and type(constants) == "table" and table.find(constants, "WASD") and table.find(constants, "^<v>") then
 						listener = fn
@@ -7760,13 +7815,10 @@ local create, statusLabel, panel, nextOrder, makePage, rowBase, rowLabel, headin
 				task.spawn(listener, { KeyCode = key, UserInputType = Enum.UserInputType.Keyboard, UserInputState = Enum.UserInputState.Begin }, false)
 				return true
 			end
-			local code = VIRTUAL[key.Name]
-			if code and keypress and keyrelease and (not isrbxactive or isrbxactive()) then
-				keypress(code)
-				task.delay(0.05, keyrelease, code)
-				return true
-			end
-			return false
+			-- (em-51, USER: "it clicks the wasd keys but not he up down left right ones":
+			-- keypress() does not get the arrow keys through. Move.key sends a real key
+			-- event instead, any key, window in front or not.)
+			return Move.key(key)
 		end
 		while round.live() do
 			local reference = character() and character():FindFirstChild("Ref")
@@ -8461,8 +8513,7 @@ local create, statusLabel, panel, nextOrder, makePage, rowBase, rowLabel, headin
 		local listener
 		local function press(lane)
 			if not listener and getconnections and debug and debug.getconstants then
-				for _, connection in ipairs(getconnections(userInputService.InputBegan)) do
-					local fn = connection.Function
+				for _, fn in ipairs(Move.listeners(userInputService.InputBegan)) do
 					local ok, constants = pcall(debug.getconstants, fn)
 					if ok and type(constants) == "table" and table.find(constants, "ButtonL2") and table.find(constants, "n1") and table.find(constants, "n4") then
 						listener = fn
@@ -8474,13 +8525,7 @@ local create, statusLabel, panel, nextOrder, makePage, rowBase, rowLabel, headin
 				task.spawn(listener, { KeyCode = KEYS[lane], UserInputType = Enum.UserInputType.Keyboard, UserInputState = Enum.UserInputState.Begin }, false)
 				return true
 			end
-			local code = VIRTUAL[lane]
-			if keypress and keyrelease and (not isrbxactive or isrbxactive()) then
-				keypress(code)
-				task.delay(0.04, keyrelease, code)
-				return true
-			end
-			return false
+			return Move.key(KEYS[lane])
 		end
 		local bases
 		local function findBases()
@@ -8576,8 +8621,7 @@ local create, statusLabel, panel, nextOrder, makePage, rowBase, rowLabel, headin
 		local counted = {}
 		local function swing()
 			if not listener and getconnections and debug and debug.getconstants then
-				for _, connection in ipairs(getconnections(userInputService.InputBegan)) do
-					local fn = connection.Function
+				for _, fn in ipairs(Move.listeners(userInputService.InputBegan)) do
 					local ok, constants = pcall(debug.getconstants, fn)
 					if ok and type(constants) == "table" and table.find(constants, "ButtonA") and table.find(constants, "Gamepad1") and table.find(constants, "Touch") and table.find(constants, "Space") then
 						listener = fn
@@ -8588,12 +8632,8 @@ local create, statusLabel, panel, nextOrder, makePage, rowBase, rowLabel, headin
 			if listener then
 				task.spawn(listener, { KeyCode = Enum.KeyCode.Space, UserInputType = Enum.UserInputType.Keyboard, UserInputState = Enum.UserInputState.Begin }, false)
 				return true
-			elseif keypress and keyrelease and (not isrbxactive or isrbxactive()) then
-				keypress(0x20)
-				task.delay(0.04, keyrelease, 0x20)
-				return true
 			end
-			return false
+			return Move.key(Enum.KeyCode.Space)
 		end
 		local lastSwing = 0
 		while round.live() do
@@ -8675,8 +8715,7 @@ local create, statusLabel, panel, nextOrder, makePage, rowBase, rowLabel, headin
 		end))
 		local function press(key)
 			if getconnections then
-				for _, connection in ipairs(getconnections(userInputService.InputBegan)) do
-					local fn = connection.Function
+				for _, fn in ipairs(Move.listeners(userInputService.InputBegan)) do
 					local ok, owner = pcall(function()
 						return getfenv(fn).script
 					end)
@@ -8687,12 +8726,7 @@ local create, statusLabel, panel, nextOrder, makePage, rowBase, rowLabel, headin
 					end
 				end
 			end
-			if keypress and keyrelease and (not isrbxactive or isrbxactive()) then
-				keypress(VIRTUAL[key])
-				task.delay(0.04, keyrelease, VIRTUAL[key])
-				return true
-			end
-			return false
+			return Move.key(key)
 		end
 		local wasOpen = false
 		while round.live() do
@@ -8741,81 +8775,132 @@ local create, statusLabel, panel, nextOrder, makePage, rowBase, rowLabel, headin
 	end
 
 	-- The Crusher. USER: "for this one pathfind to the open squares and go through them. make
-	-- it a toggle tho". A ceiling (`Crusher`) comes down at `crushspeed` (14 studs a second)
-	-- and kills on touch, or as soon as you are above it. Under it are floors 55 studs apart,
-	-- each a 7 x 7 grid of 12 stud tiles (84 across, centred under the crusher) with one tile
-	-- missing; the top one's gap is the `Door`, which opens at the start. You drop through
-	-- each gap to the `Goal` at the bottom. So: find the floor under your feet, test each of
-	-- its 49 squares with a ray for the one with nothing in it, walk there by the pathfinder
-	-- (logs and rocks sit on some tiles) and step in; while falling, steer towards the next
-	-- floor's gap. Toggle: "The Crusher: go through the gaps" (EmCrusher).
+	-- it a toggle tho", then "crusher handler should work for this too. for all maps." A
+	-- ceiling (`Crusher`, 84 across) comes down at `crushspeed` (14 studs a second) and kills
+	-- on touch, or as soon as you are above it; under it are floors with a gap in each, and
+	-- the `Goal` at the bottom. Six maps (Sunshine, Casino Frenzy, Autumn Grove, Deep Into the
+	-- Sea, Ancient Temple, Giant's Playroom) built differently (Sunshine keeps its floors in
+	-- `map`, Casino Frenzy in `Floors`), so nothing here goes by names or tile sizes:
+	--  * floors: rays are dropped down a grid of columns under the crusher and every height
+	--    that at least 45% of the columns hit is a floor;
+	--  * gaps: the floor you are over is probed every 3 studs; the probes that hit nothing
+	--    are grouped, and the nearest group at least a character wide is the gap;
+	--  * it walks there by the pathfinder, then straight in with a jump (Sunshine's beach
+	--    floor has an invisible rim round its gap that cannot be walked through), and while
+	--    falling steers for the next floor's gap.
+	-- Toggle: "The Crusher: go through the gaps" (EmCrusher). Health drops and deaths are
+	-- written to the log whether it is on or off (two early deaths were never explained).
 	EM.handlers["The Crusher"] = function(round)
 		local model = round.model
-		local map = model:WaitForChild("map", 8)
 		local crusher = model:WaitForChild("Crusher", 8)
-		if not map or not crusher then
+		if not crusher then
 			return
 		end
-		local TILE, GRID = 12, 7
 		local params = RaycastParams.new()
 		params.FilterType = Enum.RaycastFilterType.Include
-		params.FilterDescendantsInstances = { map, model:FindFirstChild("Door") }
+		params.FilterDescendantsInstances = { model }
 		params.RespectCanCollide = true
-		-- The floors: heights where at least 30 flat 12 stud tiles lie.
+		local centre, half = crusher.Position, math.max(crusher.Size.X, crusher.Size.Z) / 2
+		local goalPart = model:FindFirstChild("Goal") and model.Goal:FindFirstChild("Goal")
+		local bottom = goalPart and goalPart.Position.Y or (centre.Y - 420)
+		-- 1. The floors.
 		local tops = {}
-		do
-			local tally = {}
-			for _, part in ipairs(map:GetDescendants()) do
-				if part:IsA("BasePart") and part.CanCollide and part.Size.Y <= 4 and part.Size.X >= 9 and part.Size.X <= 13 and part.Size.Z >= 9 and part.Size.Z <= 13 then
-					local key = math.floor(part.Position.Y / 4 + 0.5)
-					local entry = tally[key] or { count = 0, top = -math.huge }
-					entry.count += 1
-					entry.top = math.max(entry.top, part.Position.Y + part.Size.Y / 2)
-					tally[key] = entry
-				end
-			end
-			for _, entry in pairs(tally) do
-				if entry.count >= 30 then
-					table.insert(tops, entry.top)
-				end
-			end
-			table.sort(tops, function(a, b)
-				return a > b
-			end)
-		end
-		local centre = crusher.Position
-		local gapsOf, gapsAt = {}, {}
-		---The open squares of the floor whose top is at `top`.
-		local function gaps(top)
-			if gapsOf[top] and os.clock() - gapsAt[top] < 0.4 then
-				return gapsOf[top]
-			end
-			local list = {}
-			for column = 1, GRID do
-				for row = 1, GRID do
-					local spot = Vector3.new(centre.X + (column - 4) * TILE, top, centre.Z + (row - 4) * TILE)
-					local open = true
-					-- (The middle and four points around it: a tile or anything standing on it closes the square.)
-					for _, shift in ipairs({ Vector3.zero, Vector3.new(3, 0, 3), Vector3.new(-3, 0, 3), Vector3.new(3, 0, -3), Vector3.new(-3, 0, -3) }) do
-						if workspace:Raycast(spot + shift + Vector3.new(0, 5, 0), Vector3.new(0, -11, 0), params) then
-							open = false
+		local function survey()
+			local hits, columns = {}, 0
+			for x = -half + 4, half - 4, 6 do
+				for z = -half + 4, half - 4, 6 do
+					columns += 1
+					local from = centre.Y - 3
+					for _ = 1, 14 do
+						local hit = workspace:Raycast(Vector3.new(centre.X + x, from, centre.Z + z), Vector3.new(0, bottom - from, 0), params)
+						if not hit then
+							break
+						end
+						local key = math.floor(hit.Position.Y + 0.5)
+						hits[key] = (hits[key] or 0) + 1
+						from = hit.Position.Y - 5
+						if from <= bottom + 1 then
 							break
 						end
 					end
-					if open then
-						table.insert(list, spot)
+				end
+			end
+			local found = {}
+			for key, count in pairs(hits) do
+				-- (Uneven floors spread over neighbouring heights: count the two either side as well.)
+				local near = count + (hits[key - 1] or 0) + (hits[key + 1] or 0)
+				if near >= columns * 0.45 and count >= (hits[key - 1] or 0) and count > (hits[key + 1] or 0) then
+					table.insert(found, key)
+				end
+			end
+			table.sort(found, function(a, b)
+				return a > b
+			end)
+			-- Floors are far apart; drop any height within 12 studs of one already kept.
+			local kept = {}
+			for _, key in ipairs(found) do
+				if #kept == 0 or kept[#kept] - key > 12 then
+					table.insert(kept, key)
+				end
+			end
+			return kept
+		end
+		-- 2. The gaps of one floor.
+		local STEP = 3
+		local gapsOf, gapsAt = {}, {}
+		local function gaps(top)
+			if gapsOf[top] and os.clock() - gapsAt[top] < 0.5 then
+				return gapsOf[top]
+			end
+			local open, order = {}, {}
+			local side = math.floor((half * 2 - 4) / STEP)
+			for column = 0, side do
+				for row = 0, side do
+					local spot = Vector3.new(centre.X - half + 2 + column * STEP, top, centre.Z - half + 2 + row * STEP)
+					if not workspace:Raycast(spot + Vector3.new(0, 4, 0), Vector3.new(0, -10, 0), params) then
+						open[column * 1000 + row] = spot
+						table.insert(order, column * 1000 + row)
 					end
 				end
 			end
-			gapsOf[top], gapsAt[top] = list, os.clock()
-			return list
+			-- Group the open probes that touch each other.
+			local groups, done = {}, {}
+			for _, key in ipairs(order) do
+				if not done[key] then
+					local queue, sum, count = { key }, Vector3.zero, 0
+					done[key] = true
+					while #queue > 0 do
+						local current = table.remove(queue)
+						sum += open[current]
+						count += 1
+						for _, shift in ipairs({ 1000, -1000, 1, -1 }) do
+							local nextKey = current + shift
+							if open[nextKey] and not done[nextKey] then
+								done[nextKey] = true
+								table.insert(queue, nextKey)
+							end
+						end
+					end
+					-- (At least 2 x 2 probes: room for a character.)
+					if count >= 4 then
+						table.insert(groups, { spot = sum / count, count = count })
+					end
+				end
+			end
+			gapsOf[top], gapsAt[top] = groups, os.clock()
+			return groups
 		end
 		local dropped, lastTop = 0, nil
 		local watched, lastFall = nil, 0
 		local links = {}
 		local trail, trailAt = {}, 0
+		local leapAt, surveyedAt = 0, 0
 		while round.live() do
 			local part, human = root(), humanoid()
+			if #tops == 0 and os.clock() - surveyedAt > 1 then
+				surveyedAt = os.clock()
+				tops = survey()
+			end
 			if part and human then
 				local feet = part.Position.Y - 3
 				local top
@@ -8831,14 +8916,8 @@ local create, statusLabel, panel, nextOrder, makePage, rowBase, rowLabel, headin
 					end
 					lastTop = top
 				end
-				-- (em-48's first run died three floors down with the crusher still far above,
-				-- and nothing in the log said why. So a death here is written down in full.)
 				if human ~= watched then
 					watched = human
-					-- (em-50. Two deaths in a row on the third floor with the crusher over a
-					-- hundred studs above, and still no cause. So every change in health is
-					-- written down with what was being touched, toggle on or off, to learn what
-					-- costs health here when you play it yourself too.)
 					local lastHealth = human.Health
 					local touches = {}
 					table.insert(links, human.Touched:Connect(function(hit)
@@ -8865,13 +8944,7 @@ local create, statusLabel, panel, nextOrder, makePage, rowBase, rowLabel, headin
 					end))
 					human.Died:Once(function()
 						local at = part.Position
-						local near = {}
-						for _, object in ipairs(workspace:GetPartBoundsInRadius(at, 9)) do
-							if not object:IsDescendantOf(human.Parent) and #near < 8 then
-								table.insert(near, ("%s/%s%s"):format(object.Parent and object.Parent.Name or "?", object.Name, object:FindFirstChildOfClass("TouchTransmitter") and "(touch)" or ""))
-							end
-						end
-						log(("The Crusher: DIED at (%d, %d, %d), floor top %s, crusher at %d, falling at %d studs/s, doing: %s; route: %s; where you were each second: %s; near: %s"):format(at.X, at.Y, at.Z, tostring(lastTop), crusher.Position.Y, -lastFall, tostring(round.detail), round.route and (round.route.points and (#round.route.points .. " waypoints, at " .. tostring(round.route.index)) or "none found") or "not asked for", table.concat(trail, " "), table.concat(near, ", ")))
+						log(("The Crusher: DIED at (%d, %d, %d), floor top %s, crusher at %d, falling at %d studs/s, toggle %s, doing: %s; route: %s; where you were each second: %s"):format(at.X, at.Y, at.Z, tostring(lastTop), crusher.Position.Y, -lastFall, Config.EmCrusher and "on" or "off", tostring(round.detail), round.route and (round.route.points and (#round.route.points .. " waypoints, at " .. tostring(round.route.index)) or "none found") or "not asked for", table.concat(trail, " ")))
 					end)
 				end
 				if part.AssemblyLinearVelocity.Y < -5 then
@@ -8888,39 +8961,48 @@ local create, statusLabel, panel, nextOrder, makePage, rowBase, rowLabel, headin
 					round.detail = "left to you (the toggle is off)"
 				elseif top then
 					local nearest, gap
-					for _, spot in ipairs(gaps(top)) do
-						local away = flat(spot - part.Position).Magnitude
+					for _, group in ipairs(gaps(top)) do
+						local away = flat(group.spot - part.Position).Magnitude
 						if not gap or away < gap then
-							nearest, gap = spot, away
+							nearest, gap = group.spot, away
 						end
 					end
-					local standing = human.FloorMaterial ~= Enum.Material.Air and feet - top < 3
+					local standing = human.FloorMaterial ~= Enum.Material.Air and feet - top < 4
 					local above = crusher.Position.Y - part.Position.Y
 					if nearest then
 						local goal = Vector3.new(nearest.X, part.Position.Y, nearest.Z)
-						if standing and gap > 10 then
-							-- Onto the tile beside the gap by the pathfinder, then straight in.
-							local beside = goal + flat(part.Position - goal).Unit * 8
+						if standing and gap > 9 then
+							-- Up to the gap's edge by the pathfinder (things stand on the floors).
+							local beside = goal + flat(part.Position - goal).Unit * 6
 							Move.path(round, beside, ("%d:%d:%d"):format(top, nearest.X, nearest.Z), 3)
 						else
 							Move.to(goal)
-						end
-						round.detail = ("%s, gap %d studs away, crusher %d above"):format(standing and "on a floor" or "falling", gap, above)
-					elseif standing then
-						-- No gap yet: the top floor before its door opens. Wait beside the door.
-						local door = model:FindFirstChild("Door")
-						if door and math.abs(door.Position.Y - top) < 6 then
-							local goal = Vector3.new(door.Position.X, part.Position.Y, door.Position.Z)
-							if flat(goal - part.Position).Magnitude > 9 then
-								Move.path(round, goal + flat(part.Position - goal).Unit * 8, "door", 3)
+							-- Straight in, with a jump: over any rim, and off the edge sooner.
+							if standing and gap > 2.5 and os.clock() - leapAt > 0.7 then
+								leapAt = os.clock()
+								Move.jump()
 							end
-							round.detail = "waiting by the door for it to open"
+						end
+						round.detail = ("%s, gap %d studs away, crusher %d above, floor %d of %d"):format(standing and "on a floor" or "falling", gap, above, (table.find(tops, top) or 0), #tops)
+					elseif standing then
+						-- USER: "at the start the first drop is covered and says "Start" over it.
+						-- it should stand on top of that." The cover is the part `Door`.
+						local door = model:FindFirstChild("Door")
+						if door and door:IsA("BasePart") and math.abs(door.Position.Y - top) < 8 then
+							local goal = Vector3.new(door.Position.X, part.Position.Y, door.Position.Z)
+							local away = flat(goal - part.Position).Magnitude
+							if away > 9 then
+								Move.path(round, goal, "door", 3)
+							elseif away > 1.5 then
+								Move.to(goal)
+							end
+							round.detail = away > 1.5 and ("walking onto the Start cover, %d studs"):format(away) or "standing on the Start cover"
 						else
-							round.detail = "no gap found on this floor"
+							round.detail = "no gap open on this floor yet"
 						end
 					end
 				else
-					round.detail = "below the last floor"
+					round.detail = #tops == 0 and "looking for the floors" or "below the last floor"
 				end
 			end
 			task.wait(0.05)
@@ -8928,7 +9010,7 @@ local create, statusLabel, panel, nextOrder, makePage, rowBase, rowLabel, headin
 		for _, connection in ipairs(links) do
 			connection:Disconnect()
 		end
-		log(("The Crusher: went through %d floors of %d"):format(dropped, #tops))
+		log(("The Crusher: went through %d floors of %d (map %s)"):format(dropped, #tops, tostring(val("mapname", "?"))))
 	end
 
 	-- Hurdle Hurry. You are carried down your lane on your own (walk speed is 0, about 18 studs a
