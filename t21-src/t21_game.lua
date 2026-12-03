@@ -958,6 +958,10 @@
 	end)
 	on("AfterRoundInfo", function(choice)
 		log(choice == "NEXT" and "── Both of you chose another game." or "── Back to the menu.")
+		-- (A rematch starts in the same room by itself: joining must not cut across it.)
+		if choice == "NEXT" and T.join then
+			T.join.hold = os.clock() + 25
+		end
 		if choice ~= "NEXT" then
 			S.inGame = false
 		end
@@ -1183,35 +1187,27 @@
 		return answer
 	end
 
-	---The game's own handlers for the "another game?" screen (a double left click is yes, a
-	---double right click is no), found by their texts. getconnections does not show them
-	---(the game's closures come back without a function), the collector does; handlers of
-	---matches gone by turn up too and do nothing when called.
-	local function revengeInput()
-		local found = {}
-		pcall(function()
-			for _, fn in ipairs(getgc()) do
-				if type(fn) == "function" and islclosure(fn) then
-					local ok, constants = pcall(debug.getconstants, fn)
-					if ok and type(constants) == "table" then
-						local yes, no = false, false
-						for _, constant in pairs(constants) do
-							yes = yes or constant == "yes?"
-							no = no or constant == "no?"
-						end
-						if yes and no then
-							table.insert(found, fn)
-						end
-					end
-				end
+	-- The answer has to come out of the game's own "another game?" screen: a double left click
+	-- is yes, a double right click is no. Returning the answer straight to the server (until
+	-- t21-36) left that screen up for good, black. Calling the screen's handler functions
+	-- found in memory (t21-37, t21-38) also called the handlers of matches long over: the
+	-- game froze and put the prompt up dozens of times. So the clicks are now sent as real
+	-- mouse input, which only the screen that is up can hear.
+	local function clickTwice(button)
+		local sent = pcall(function()
+			local input = game:GetService("VirtualInputManager")
+			local camera = workspace.CurrentCamera
+			local size = camera and camera.ViewportSize or Vector2.new(1280, 720)
+			local x, y = math.floor(size.X / 2), math.floor(size.Y * 0.62)
+			for _ = 1, 2 do
+				input:SendMouseButtonEvent(x, y, button, true, game, 0)
+				task.wait(0.03)
+				input:SendMouseButtonEvent(x, y, button, false, game, 0)
+				task.wait(0.07)
 			end
 		end)
-		return #found > 0 and found or nil
+		return sent
 	end
-	-- The answer has to come out of the game's own screen. Returning it straight to the server
-	-- (as this did until t21-36) left that screen waiting for a click for 30 s and then for an
-	-- "end of round" signal that had already gone by: the screen stayed black for good. So
-	-- the choice is made the way a player makes it, by double click, on the game's handler.
 	afterWrapper = function(...)
 		local choice = Config.T21After
 		if not T.originalAfter then
@@ -1219,25 +1215,23 @@
 		end
 		if choice == "Next" or choice == "Menu" then
 			task.spawn(function()
-				local started = os.clock()
 				local gui = localPlayer:FindFirstChildOfClass("PlayerGui")
-				while T.alive and os.clock() - started < 20 do
-					task.wait(0.4)
-					-- (Only once the screen is up: its handler is connected a moment after.)
-					local press = gui and gui:FindFirstChild("Revenge") and os.clock() - started > 1.2 and revengeInput()
-					if press then
-						local input = { UserInputType = choice == "Next" and Enum.UserInputType.MouseButton1 or Enum.UserInputType.MouseButton2, KeyCode = Enum.KeyCode.Unknown }
-						local identity = getthreadidentity and getthreadidentity() or 8
-						pcall(setthreadidentity, 2)
-						for _, handler in ipairs(press) do
-							pcall(handler, input, false)
+				local started, tries = os.clock(), 0
+				while T.alive and os.clock() - started < 24 and tries < 3 do
+					task.wait(0.5)
+					local screen = gui and gui:FindFirstChild("Revenge")
+					local title = screen and screen:FindFirstChild("Title")
+					local tip = screen and screen:FindFirstChild("Tip")
+					-- (The question is up, and still open, while its tip line shows.)
+					if title and tip and tip.Visible and os.clock() - started > 1.5 then
+						tries += 1
+						clickTwice(choice == "Next" and 0 or 1)
+						task.wait(1)
+						if not tip.Parent or not tip.Visible then
+							log(choice == "Next" and "▶ Asked for another game." or "▶ Chose the menu.")
+							return
 						end
-						task.wait(0.05)
-						for _, handler in ipairs(press) do
-							pcall(handler, input, false)
-						end
-						pcall(setthreadidentity, identity)
-						log(choice == "Next" and "▶ Asked for another game." or "▶ Chose the menu.")
+					elseif screen and tip and not tip.Visible then
 						return
 					end
 				end
@@ -1685,7 +1679,7 @@
 			local wasOn, wasMode = false, nil
 			while T.alive do
 				local on, mode = Config.T21AutoJoin == true, Config.T21JoinMode
-				local holder = (not S.inGame) and menu() or nil
+				local holder = (not S.inGame) and (Join.hold or 0) < os.clock() and menu() or nil
 				if holder and ready(holder) then
 					-- Switched off, or to another way in: undo what was under way.
 					if wasOn and (not on or mode ~= wasMode) then
