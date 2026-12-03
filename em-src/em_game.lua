@@ -2959,6 +2959,74 @@
 		log(("Rampant Rhythms: pressed %d, skipped %d, %s"):format(pressed, missed, listener and "through the game's listener" or "with key presses"))
 	end
 
+	-- Blast Mining. USER: "hit when it's a rock and don't when it's a bomb." From the client
+	-- module: your spot is Character.SpotRef.Value; a model named Rock or Bomb is dropped
+	-- into it, and a quarter second later Space / a click plays the swing, whose "hit"
+	-- keyframe mines whatever is in the spot then (+1 for a rock, -2 for a bomb). So: swing
+	-- as soon as a rock is there and showing, never while a bomb is. The swing is started by
+	-- calling the game's own input listener, or with a real Space press if it is not found.
+	EM.handlers["Blast Mining"] = function(round)
+		local listener
+		local rocks, bombs, swings = 0, 0, 0
+		local counted = {}
+		local function swing()
+			if not listener and getconnections and debug and debug.getconstants then
+				for _, connection in ipairs(getconnections(userInputService.InputBegan)) do
+					local fn = connection.Function
+					local ok, constants = pcall(debug.getconstants, fn)
+					if ok and type(constants) == "table" and table.find(constants, "ButtonA") and table.find(constants, "Gamepad1") and table.find(constants, "Touch") and table.find(constants, "Space") then
+						listener = fn
+						break
+					end
+				end
+			end
+			if listener then
+				task.spawn(listener, { KeyCode = Enum.KeyCode.Space, UserInputType = Enum.UserInputType.Keyboard, UserInputState = Enum.UserInputState.Begin }, false)
+				return true
+			elseif keypress and keyrelease and (not isrbxactive or isrbxactive()) then
+				keypress(0x20)
+				task.delay(0.04, keyrelease, 0x20)
+				return true
+			end
+			return false
+		end
+		local lastSwing = 0
+		while round.live() do
+			local body = character()
+			local ref = body and body:FindFirstChild("SpotRef")
+			local spot = ref and ref.Value
+			if spot then
+				local bomb = spot:FindFirstChild("Bomb")
+				local rock = spot:FindFirstChild("Rock")
+				if bomb and not counted[bomb] then
+					counted[bomb] = true
+					bombs += 1
+				end
+				if rock and not counted[rock] then
+					counted[rock] = true
+					rocks += 1
+				end
+				local stone = rock and rock:FindFirstChild("Rock")
+				-- A bomb that has gone off (handle hidden) is no longer a reason to wait.
+				local handle = bomb and bomb:FindFirstChild("Handle")
+				if bomb and handle and handle.Transparency < 0.5 then
+					counted[handle] = true
+				elseif bomb and handle and counted[handle] and stone and stone.Transparency < 0.5 then
+					bomb = nil
+				end
+				if stone and not bomb and stone.Transparency < 0.5 and os.clock() - lastSwing > 0.12 then
+					lastSwing = os.clock()
+					if swing() then
+						swings += 1
+					end
+				end
+				round.detail = bomb and "bomb: hands off" or (stone and stone.Transparency < 0.5 and "rock: swinging" or ("waiting, %d rocks so far"):format(rocks))
+			end
+			task.wait(0.03)
+		end
+		log(("Blast Mining: %d rocks and %d bombs came, %d swings sent %s"):format(rocks, bombs, swings, listener and "through the game's listener" or "with Space"))
+	end
+
 	-- Hurdle Hurry. You are carried down your lane on your own (walk speed is 0, about 18 studs a
 	-- second) and the only thing to do is jump. Each lane (`Lanes.L<n>`) holds its hurdles in
 	-- `Hurdles`; the bar is the 7-wide part and its top is level with your waist. A jump at the

@@ -15,7 +15,7 @@ if not shared then
 end
 loadstring("getfenv().LPH_NO_VIRTUALIZE = function(...) return ... end")()
 
-local BeyRivals = { connections = {}, toggleRefreshers = {}, segmentRefreshers = {}, VERSION = "em-39", alive = true }
+local BeyRivals = { connections = {}, toggleRefreshers = {}, segmentRefreshers = {}, VERSION = "em-40", alive = true }
 if shared.EpicMinigames then
 	pcall(shared.EpicMinigames.detach)
 end
@@ -8356,6 +8356,74 @@ local create, statusLabel, panel, nextOrder, makePage, rowBase, rowLabel, headin
 		log(("Rampant Rhythms: pressed %d, skipped %d, %s"):format(pressed, missed, listener and "through the game's listener" or "with key presses"))
 	end
 
+	-- Blast Mining. USER: "hit when it's a rock and don't when it's a bomb." From the client
+	-- module: your spot is Character.SpotRef.Value; a model named Rock or Bomb is dropped
+	-- into it, and a quarter second later Space / a click plays the swing, whose "hit"
+	-- keyframe mines whatever is in the spot then (+1 for a rock, -2 for a bomb). So: swing
+	-- as soon as a rock is there and showing, never while a bomb is. The swing is started by
+	-- calling the game's own input listener, or with a real Space press if it is not found.
+	EM.handlers["Blast Mining"] = function(round)
+		local listener
+		local rocks, bombs, swings = 0, 0, 0
+		local counted = {}
+		local function swing()
+			if not listener and getconnections and debug and debug.getconstants then
+				for _, connection in ipairs(getconnections(userInputService.InputBegan)) do
+					local fn = connection.Function
+					local ok, constants = pcall(debug.getconstants, fn)
+					if ok and type(constants) == "table" and table.find(constants, "ButtonA") and table.find(constants, "Gamepad1") and table.find(constants, "Touch") and table.find(constants, "Space") then
+						listener = fn
+						break
+					end
+				end
+			end
+			if listener then
+				task.spawn(listener, { KeyCode = Enum.KeyCode.Space, UserInputType = Enum.UserInputType.Keyboard, UserInputState = Enum.UserInputState.Begin }, false)
+				return true
+			elseif keypress and keyrelease and (not isrbxactive or isrbxactive()) then
+				keypress(0x20)
+				task.delay(0.04, keyrelease, 0x20)
+				return true
+			end
+			return false
+		end
+		local lastSwing = 0
+		while round.live() do
+			local body = character()
+			local ref = body and body:FindFirstChild("SpotRef")
+			local spot = ref and ref.Value
+			if spot then
+				local bomb = spot:FindFirstChild("Bomb")
+				local rock = spot:FindFirstChild("Rock")
+				if bomb and not counted[bomb] then
+					counted[bomb] = true
+					bombs += 1
+				end
+				if rock and not counted[rock] then
+					counted[rock] = true
+					rocks += 1
+				end
+				local stone = rock and rock:FindFirstChild("Rock")
+				-- A bomb that has gone off (handle hidden) is no longer a reason to wait.
+				local handle = bomb and bomb:FindFirstChild("Handle")
+				if bomb and handle and handle.Transparency < 0.5 then
+					counted[handle] = true
+				elseif bomb and handle and counted[handle] and stone and stone.Transparency < 0.5 then
+					bomb = nil
+				end
+				if stone and not bomb and stone.Transparency < 0.5 and os.clock() - lastSwing > 0.12 then
+					lastSwing = os.clock()
+					if swing() then
+						swings += 1
+					end
+				end
+				round.detail = bomb and "bomb: hands off" or (stone and stone.Transparency < 0.5 and "rock: swinging" or ("waiting, %d rocks so far"):format(rocks))
+			end
+			task.wait(0.03)
+		end
+		log(("Blast Mining: %d rocks and %d bombs came, %d swings sent %s"):format(rocks, bombs, swings, listener and "through the game's listener" or "with Space"))
+	end
+
 	-- Hurdle Hurry. You are carried down your lane on your own (walk speed is 0, about 18 studs a
 	-- second) and the only thing to do is jump. Each lane (`Lanes.L<n>`) holds its hurdles in
 	-- `Hurdles`; the bar is the 7-wide part and its top is level with your waist. A jump at the
@@ -8643,7 +8711,7 @@ end)()
 		toggle(page, "Play minigames for me", "EmAuto")
 		hint(page, "The main switch. Off: you play everything and it only records and collects rewards.")
 		toggle(page, "Minigames with their own handler", "EmSpecial")
-		hint(page, "Uses a handler written for that minigame when there is one. So far: Paint to Perfection (clicks your easel until it matches the board) Balloon Platoon (shoots the balloon of the called colour) Accurate Archery (shoots the targets, golden ones first) Eagle Observation (counts every eagle) Cannon Cooldown (steps on your team's pads until they are green) Timestamp Trace (shows the time, and stops your timer on the big clock's time unless you press it yourself) Bullet Evasion (stands where no bullet will pass) Crystal Clear (marks every crystal that is up, through walls; you fetch it) Battleship Skirmish (marks where to click for each enemy ship, led for its movement) Desert Dehydration (marks every Bloxy Cola through walls with a tall pillar; you fetch it) Rampant Rhythms (presses each lane on its beat) Drawing the Line (moves your mouse so your pen copies the line; keep the Roblox window in front) Cube Factory (clicks your panel's squares until inner matches outer) Stallion Stampede (whips under the limit, jumps hurdles, steers to power-ups) Minefield March (shows the hidden mines; you walk) Pivot Paintings (turns every tile upright in the time you set) Crag Clamber (presses the key on the next stone) Hurdle Hurry (jumps each hurdle in your lane) Cake Delivery (walks your cake to the door with its number), Block Hunt (marks the other team's blocks through walls and walks to them; hiding is yours) Fishing Frenzy (moves your mouse onto the next fish and away from sharks) The Sweeper (jumps the bar each time it comes round) Just Jump (jumps the rope each turn) and Toxic Reactions (walks to the platform whose colour the sign shows). More are added from the recordings below.")
+		hint(page, "Uses a handler written for that minigame when there is one. So far: Paint to Perfection (clicks your easel until it matches the board) Balloon Platoon (shoots the balloon of the called colour) Accurate Archery (shoots the targets, golden ones first) Eagle Observation (counts every eagle) Cannon Cooldown (steps on your team's pads until they are green) Timestamp Trace (shows the time, and stops your timer on the big clock's time unless you press it yourself) Bullet Evasion (stands where no bullet will pass) Crystal Clear (marks every crystal that is up, through walls; you fetch it) Battleship Skirmish (marks where to click for each enemy ship, led for its movement) Desert Dehydration (marks every Bloxy Cola through walls with a tall pillar; you fetch it) Rampant Rhythms (presses each lane on its beat) Blast Mining (swings at rocks, never at bombs) Drawing the Line (moves your mouse so your pen copies the line; keep the Roblox window in front) Cube Factory (clicks your panel's squares until inner matches outer) Stallion Stampede (whips under the limit, jumps hurdles, steers to power-ups) Minefield March (shows the hidden mines; you walk) Pivot Paintings (turns every tile upright in the time you set) Crag Clamber (presses the key on the next stone) Hurdle Hurry (jumps each hurdle in your lane) Cake Delivery (walks your cake to the door with its number), Block Hunt (marks the other team's blocks through walls and walks to them; hiding is yours) Fishing Frenzy (moves your mouse onto the next fish and away from sharks) The Sweeper (jumps the bar each time it comes round) Just Jump (jumps the rope each turn) and Toxic Reactions (walks to the platform whose colour the sign shows). More are added from the recordings below.")
 		toggle(page, "Timestamp Trace: I press it", "EmTimestampSelf")
 		hint(page, "Timestamp Trace always shows the running time next to the time to match. On: nothing is pressed for you, you hit Space yourself. Off: it is stopped for you on the match.")
 		UI.slider(page, "Pivot Paintings time", "EmPaintSeconds", 0, 60, 1, function(v)
