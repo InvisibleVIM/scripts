@@ -2846,6 +2846,121 @@
 		log(("Four Corners: wrote %d trace notes"):format(#lines))
 	end
 
+	-- Rampant Rhythms. USER: "make handler for this." A four lane rhythm game run by the
+	-- client module (it sits in nil, named after the minigame). Keys A S K L hit lanes
+	-- n1..n4. Every note is a part in `Nodes` named n<lane>: until 2.4 s before its beat it
+	-- rests at base.CFrame * (0, 0, -beat * 15), then slides to the base. A press within
+	-- 0.033 s of the beat is Perfect (9), 0.067 Good (3), 0.1 Okay (1). The song clock starts
+	-- at tick() when the track plays, so: read each note's beat from its resting place, find
+	-- the clock's start from notes in flight (earliest estimate wins, since a read can only
+	-- be late), and press each lane on its beat by calling the game's own key listener.
+	EM.handlers["Rampant Rhythms"] = function(round)
+		local model = round.model
+		local KEYS = { n1 = Enum.KeyCode.A, n2 = Enum.KeyCode.S, n3 = Enum.KeyCode.K, n4 = Enum.KeyCode.L }
+		local VIRTUAL = { n1 = 0x41, n2 = 0x53, n3 = 0x4B, n4 = 0x4C }
+		local listener
+		local function press(lane)
+			if not listener and getconnections and debug and debug.getconstants then
+				for _, connection in ipairs(getconnections(userInputService.InputBegan)) do
+					local fn = connection.Function
+					local ok, constants = pcall(debug.getconstants, fn)
+					if ok and type(constants) == "table" and table.find(constants, "ButtonL2") and table.find(constants, "n1") and table.find(constants, "n4") then
+						listener = fn
+						break
+					end
+				end
+			end
+			if listener then
+				task.spawn(listener, { KeyCode = KEYS[lane], UserInputType = Enum.UserInputType.Keyboard, UserInputState = Enum.UserInputState.Begin }, false)
+				return true
+			end
+			local code = VIRTUAL[lane]
+			if keypress and keyrelease and (not isrbxactive or isrbxactive()) then
+				keypress(code)
+				task.delay(0.04, keyrelease, code)
+				return true
+			end
+			return false
+		end
+		local bases
+		local function findBases()
+			local number = mine("playernum")
+			local is36 = workspace.WorkspaceVals:FindFirstChild("is36")
+			if type(number) ~= "number" then
+				return nil
+			end
+			if is36 and is36.Value then
+				number = (number - 1) % 12 + 1
+			end
+			local cubicle = model:FindFirstChild("Cubicle" .. number)
+			if not cubicle then
+				return nil
+			end
+			local found = {}
+			for lane = 1, 4 do
+				found["n" .. lane] = cubicle:FindFirstChild("Base" .. (5 - lane))
+				if not found["n" .. lane] then
+					return nil
+				end
+			end
+			return found
+		end
+		local beats, done = {}, {}
+		local start
+		local pressed, missed = 0, 0
+		local nodes = model:WaitForChild("Nodes", 10)
+		while round.live() and nodes do
+			bases = bases or findBases()
+			if bases then
+				local now = tick()
+				for _, node in ipairs(nodes:GetChildren()) do
+					local base = bases[node.Name]
+					if base and not done[node] then
+						local ahead = -base.CFrame:ToObjectSpace(node.CFrame).Z
+						if not beats[node] then
+							-- Only a resting note (small, far out) gives its beat exactly.
+							if node.Size.X < base.Size.X and ahead > 2.4 * 15 + 1 and math.abs(node.Size.X - model.Node.Size.X * 0.4) < 0.01 then
+								beats[node] = ahead / 15
+							end
+						elseif ahead > -5 and ahead < 99 then
+							local share = (-50 + math.sqrt(math.max(0, 2500 + 200 * ahead))) / 100
+							local left = share * 2.4
+							if left > 0.05 and left < 2.35 then
+								local guess = now - (beats[node] - left)
+								if not start or guess < start then
+									start = guess
+								end
+							end
+						end
+					end
+				end
+				if start then
+					local elapsed = now - start
+					for node, beat in pairs(beats) do
+						if not done[node] then
+							local left = beat - elapsed
+							if left <= 0.004 then
+								done[node] = true
+								if left > -0.1 and node.Parent then
+									if press(node.Name) then
+										pressed += 1
+									end
+								else
+									missed += 1
+								end
+							end
+						end
+					end
+				end
+			end
+			local sign = bases and bases.n1.Parent:FindFirstChild("Sign")
+			local label = sign and sign:FindFirstChildWhichIsA("TextLabel", true)
+			round.detail = ("pressed %d notes%s%s"):format(pressed, label and (", score " .. label.Text) or "", start and "" or " (waiting for the song)")
+			runService.Heartbeat:Wait()
+		end
+		log(("Rampant Rhythms: pressed %d, skipped %d, %s"):format(pressed, missed, listener and "through the game's listener" or "with key presses"))
+	end
+
 	-- Hurdle Hurry. You are carried down your lane on your own (walk speed is 0, about 18 studs a
 	-- second) and the only thing to do is jump. Each lane (`Lanes.L<n>`) holds its hurdles in
 	-- `Hurdles`; the bar is the 7-wide part and its top is level with your waist. A jump at the
