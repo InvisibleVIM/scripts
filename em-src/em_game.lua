@@ -1023,16 +1023,39 @@
 		log("Fishing Frenzy: " .. catches .. " hooked")
 	end
 
-	-- The Sweeper. USER: "jump over sweeper". A bar (`sweeper.a`, 128 long, 2 thick, lying just
-	-- above the floor) turns about the middle of the platform, faster as the round goes on, and
-	-- both of its arms sweep. Its long side is the part's RightVector. How fast it turns is
-	-- measured, the time until the nearer arm reaches you is worked out from your angle, and
-	-- the jump is timed so the top of it (0.255 s after take-off) is when the bar is under you.
+	-- The Sweeper. USER: "jump over sweeper", then (em-44, out after 24 s with 3 jumps): "make
+	-- a handler for this to jump", "it should jump over the red sweeper thing". A bar
+	-- (`sweeper.a`, 128 long, 2 thick, lying just above the floor) turns about the middle of
+	-- the platform and both arms sweep; its long side is the part's RightVector. From the
+	-- game's client module: it turns 0.5 rad/s at first, climbing to 1.2 rad/s over a minute
+	-- (x1.4 on bonus rounds), and on the plain map it also creeps upward. WHY IT FAILED: near
+	-- the middle the bar crawls past (at 5 studs out, 2.5 studs/s) and takes longer to clear
+	-- you than a jump lasts (about 0.4 s above it), so no timing can work there. You must be
+	-- far enough out that it passes within one jump: radius x turn rate of 14 studs/s or
+	-- more. So this walks you out along your own bearing to where that holds (kept 7 studs in
+	-- from the platform's edge), and times the jump so its top is when the bar is under you.
 	EM.handlers["The Sweeper"] = function(round)
 		local sweeper = round.model:WaitForChild("sweeper", 8)
 		local bar = sweeper and sweeper:WaitForChild("a", 5)
 		local lastAngle, lastTime, turn = nil, nil, 0
 		local jumps, lastJump = 0, 0
+		local edge, edgeAt = nil, 0
+		local params = RaycastParams.new()
+		params.FilterType = Enum.RaycastFilterType.Include
+		params.FilterDescendantsInstances = { round.model }
+		---How far out the floor goes from the bar's middle along `direction`.
+		local function reach(centre, direction, footY)
+			local far = 0
+			for radius = 4, 64, 2 do
+				local hit = workspace:Raycast(centre + direction * radius + Vector3.new(0, 10, 0), Vector3.new(0, -24, 0), params)
+				if hit and hit.Instance.CanCollide and not hit.Instance:IsDescendantOf(sweeper) and math.abs(hit.Position.Y - footY) < 3 then
+					far = radius
+				elseif far > 0 then
+					break
+				end
+			end
+			return far
+		end
 		while round.live() do
 			local part, human = root(), humanoid()
 			if bar and bar.Parent and part and human then
@@ -1050,15 +1073,36 @@
 				else
 					lastAngle, lastTime = angle, now
 				end
+				local centre = Vector3.new(bar.Position.X, part.Position.Y, bar.Position.Z)
 				local out = flat(part.Position - bar.Position)
-				if math.abs(turn) > 0.05 and out.Magnitude > 1 then
+				local radius = out.Magnitude
+				local rate = math.max(math.abs(turn), 0.5)
+				-- Where to stand: far enough out for the bar to pass within a jump.
+				if radius > 1 and human.FloorMaterial ~= Enum.Material.Air then
+					if now - edgeAt > 2 then
+						edgeAt = now
+						local footY = part.Position.Y - human.HipHeight - part.Size.Y / 2
+						local found = reach(centre, out.Unit, footY)
+						if found > 0 then
+							edge = found
+						end
+					end
+					local want = math.clamp(16 / rate + 2, 14, 46)
+					if edge then
+						want = math.min(want, math.max(edge - 7, 6))
+					end
+					if radius < want - 2 or (edge and radius > edge - 4) then
+						Move.to(centre + out.Unit * want)
+					end
+				end
+				if math.abs(turn) > 0.05 and radius > 1 then
 					local ahead = (math.atan2(out.Z, out.X) - angle) % math.pi
 					if turn < 0 then
 						ahead = math.pi - ahead
 					end
 					local eta = ahead / math.abs(turn)
 					local lead = 0.255 + 0.05
-					round.detail = ("bar in %.1fs, turning %d degrees a second, %d jumps"):format(eta, math.deg(math.abs(turn)), jumps)
+					round.detail = ("bar in %.1fs, turning %d degrees a second, you are %d studs out, %d jumps"):format(eta, math.deg(math.abs(turn)), radius, jumps)
 					if eta <= lead and eta > lead - 0.16 and human.FloorMaterial ~= Enum.Material.Air and now - lastJump > 0.3 then
 						human.Jump = true
 						jumps += 1
@@ -1070,7 +1114,7 @@
 			end
 			runService.Heartbeat:Wait()
 		end
-		log("The Sweeper: " .. jumps .. " jumps")
+		log(("The Sweeper: %d jumps, floor reaches %s studs out"):format(jumps, tostring(edge)))
 	end
 
 	-- Just Jump. USER: "jump over the rope". You cannot walk here (walk speed 0); a skipping rope
