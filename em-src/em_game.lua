@@ -3227,6 +3227,43 @@
 	----------------------------------------------------------------------------------------------
 	local PLAYTIME = { 300, 600, 900, 1200, 1500, 1800, 2400, 3000, 3600 }
 	EM.claims = {}
+	-- The obby coin. USER: "auto grabs this coin infront of me as fast as possible ... make it
+	-- a toggle". The coin at the end of the lobby obby is workspace.Stuff._ItemSmall.ObbyCoin
+	-- (the 3 stud invisible part carries the TouchInterest); a touch gives 3 coins
+	-- (Misc.points) and the server puts a new one out about 19 seconds after it goes. The
+	-- touch is honoured from anywhere (tested 477 studs away, mid lobby), so this touches
+	-- each new coin the moment it appears. The 19 seconds are the server's and cannot be cut.
+	EM.coins = { taken = 0, earned = 0 }
+	supervise("obbycoin", function()
+		local touched = {}
+		while EM.alive do
+			task.wait(0.2)
+			if Config.EmObbyCoin and firetouchinterest then
+				local stuff = workspace:FindFirstChild("Stuff")
+				local item = stuff and stuff:FindFirstChild("_ItemSmall")
+				local part = root()
+				if item and part then
+					for _, coin in ipairs(item:GetChildren()) do
+						if coin.Name == "ObbyCoin" and coin:FindFirstChildOfClass("TouchTransmitter") then
+							local before = misc("points", 0)
+							pcall(firetouchinterest, part, coin, 0)
+							pcall(firetouchinterest, part, coin, 1)
+							if not touched[coin] then
+								touched[coin] = true
+								task.delay(2.5, function()
+									local gain = misc("points", 0) - before
+									if gain > 0 and not coin.Parent then
+										EM.coins.taken += 1
+										EM.coins.earned += gain
+									end
+								end)
+							end
+						end
+					end
+				end
+			end
+		end
+	end)
 	supervise("chores", function()
 		while EM.alive do
 			task.wait(3)

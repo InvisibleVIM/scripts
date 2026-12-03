@@ -15,7 +15,7 @@ if not shared then
 end
 loadstring("getfenv().LPH_NO_VIRTUALIZE = function(...) return ... end")()
 
-local BeyRivals = { connections = {}, toggleRefreshers = {}, segmentRefreshers = {}, VERSION = "em-40", alive = true }
+local BeyRivals = { connections = {}, toggleRefreshers = {}, segmentRefreshers = {}, VERSION = "em-41", alive = true }
 if shared.EpicMinigames then
 	pcall(shared.EpicMinigames.detach)
 end
@@ -2405,7 +2405,7 @@ for key, value in pairs(PotentUniversal.DEFAULTS) do
 	Config[key] = value
 end
 -- Epic Minigames settings.
-for key, value in pairs({ EmAuto = true, EmRace = true, EmSurvive = true, EmSpecial = true, EmJoin = true, EmRecord = true, EmDaily = true, EmPlaytime = true, EmFistReach = 10, EmArcheryLimit = 100, EmPaintSeconds = 10, EmTimestampSelf = false }) do
+for key, value in pairs({ EmAuto = true, EmRace = true, EmSurvive = true, EmSpecial = true, EmJoin = true, EmRecord = true, EmDaily = true, EmPlaytime = true, EmFistReach = 10, EmArcheryLimit = 100, EmPaintSeconds = 10, EmTimestampSelf = false, EmObbyCoin = false }) do
 	Config[key] = value
 end
 Config.AntiAfk = false
@@ -8624,6 +8624,43 @@ local create, statusLabel, panel, nextOrder, makePage, rowBase, rowLabel, headin
 	----------------------------------------------------------------------------------------------
 	local PLAYTIME = { 300, 600, 900, 1200, 1500, 1800, 2400, 3000, 3600 }
 	EM.claims = {}
+	-- The obby coin. USER: "auto grabs this coin infront of me as fast as possible ... make it
+	-- a toggle". The coin at the end of the lobby obby is workspace.Stuff._ItemSmall.ObbyCoin
+	-- (the 3 stud invisible part carries the TouchInterest); a touch gives 3 coins
+	-- (Misc.points) and the server puts a new one out about 19 seconds after it goes. The
+	-- touch is honoured from anywhere (tested 477 studs away, mid lobby), so this touches
+	-- each new coin the moment it appears. The 19 seconds are the server's and cannot be cut.
+	EM.coins = { taken = 0, earned = 0 }
+	supervise("obbycoin", function()
+		local touched = {}
+		while EM.alive do
+			task.wait(0.2)
+			if Config.EmObbyCoin and firetouchinterest then
+				local stuff = workspace:FindFirstChild("Stuff")
+				local item = stuff and stuff:FindFirstChild("_ItemSmall")
+				local part = root()
+				if item and part then
+					for _, coin in ipairs(item:GetChildren()) do
+						if coin.Name == "ObbyCoin" and coin:FindFirstChildOfClass("TouchTransmitter") then
+							local before = misc("points", 0)
+							pcall(firetouchinterest, part, coin, 0)
+							pcall(firetouchinterest, part, coin, 1)
+							if not touched[coin] then
+								touched[coin] = true
+								task.delay(2.5, function()
+									local gain = misc("points", 0) - before
+									if gain > 0 and not coin.Parent then
+										EM.coins.taken += 1
+										EM.coins.earned += gain
+									end
+								end)
+							end
+						end
+					end
+				end
+			end
+		end
+	end)
 	supervise("chores", function()
 		while EM.alive do
 			task.wait(3)
@@ -8728,6 +8765,8 @@ end)()
 		heading(page, "Rounds", "right")
 		toggle(page, "Stay in the rounds", "EmJoin")
 		hint(page, "The game marks you AFK after a minute without input and stops putting you in minigames. This puts you back in.")
+		toggle(page, "Grab the obby coin", "EmObbyCoin")
+		hint(page, "Takes the coin at the end of the lobby obby the moment it appears, from wherever you are: 3 coins about every 20 seconds. The wait is the game's.")
 		heading(page, "Learning", "right", "A minigame's map and scripts only exist while it is being played.")
 		toggle(page, "Record new minigames", "EmRecord")
 		hint(page, "Writes each minigame's layout and scripts to EpicMinigames/rec the first time it comes up, so a handler can be written for it. Costs a short hitch at the start of a new minigame.")
