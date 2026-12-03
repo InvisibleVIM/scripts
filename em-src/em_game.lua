@@ -3027,6 +3027,114 @@
 		log(("Blast Mining: %d rocks and %d bombs came, %d swings sent %s"):format(rocks, bombs, swings, listener and "through the game's listener" or "with Space"))
 	end
 
+	-- Rowing Rush. USER: "make a handler for this". From PlayerGui.LocalGameplay: the game
+	-- makes up a sequence of W A S D on the client (3 long, one longer after each right
+	-- answer), shows it as fish jumping past your boat one a time (each a clone of
+	-- boats.<playernum>["the boat"].fish with the letter in Fish.Buttons.PC.pc.center.Letter),
+	-- then shows RRGui.PC and takes your key presses; a right answer sends "inc" itself and
+	-- the boat moves on. So: note each fish's letter as it appears, and when the answer box
+	-- opens, give the letters back through the game's own key listener (real key presses if
+	-- that is not found). If a fish was missed (script loaded mid sequence) it leaves that
+	-- one to you.
+	EM.handlers["Rowing Rush"] = function(round)
+		local model = round.model
+		local KEYS = { Enum.KeyCode.W, Enum.KeyCode.A, Enum.KeyCode.S, Enum.KeyCode.D }
+		local VIRTUAL = { [Enum.KeyCode.W] = 0x57, [Enum.KeyCode.A] = 0x41, [Enum.KeyCode.S] = 0x53, [Enum.KeyCode.D] = 0x44 }
+		local byLetter = {}
+		for _, key in ipairs(KEYS) do
+			byLetter[userInputService:GetStringForKeyCode(key)] = key
+		end
+		local letters, links = {}, {}
+		local right, typed, skipped = 0, 0, 0
+		local viaListener = false
+		local boats = model:WaitForChild("boats", 10)
+		local mineIs = boats and boats:WaitForChild(tostring(mine("playernum", 0)), 10)
+		local hull = mineIs and mineIs:WaitForChild("the boat", 10)
+		if not hull then
+			log("Rowing Rush: could not find your boat")
+			return
+		end
+		table.insert(links, hull.ChildAdded:Connect(function(child)
+			if child.Name ~= "fish" then
+				return
+			end
+			task.defer(function()
+				local ok, text = pcall(function()
+					local badge = child.Fish.Buttons.PC.pc
+					return badge.Visible and badge.center.Letter.Text or nil
+				end)
+				if ok and text and byLetter[text] then
+					table.insert(letters, text)
+				end
+			end)
+		end))
+		local function press(key)
+			if getconnections then
+				for _, connection in ipairs(getconnections(userInputService.InputBegan)) do
+					local fn = connection.Function
+					local ok, owner = pcall(function()
+						return getfenv(fn).script
+					end)
+					if ok and typeof(owner) == "Instance" and owner.Name == "LocalGameplay" then
+						viaListener = true
+						task.spawn(fn, { KeyCode = key, UserInputType = Enum.UserInputType.Keyboard, UserInputState = Enum.UserInputState.Begin }, false)
+						return true
+					end
+				end
+			end
+			if keypress and keyrelease and (not isrbxactive or isrbxactive()) then
+				keypress(VIRTUAL[key])
+				task.delay(0.04, keyrelease, VIRTUAL[key])
+				return true
+			end
+			return false
+		end
+		local wasOpen = false
+		while round.live() do
+			local gui = localPlayer.PlayerGui:FindFirstChild("RRGui")
+			local box = gui and gui:FindFirstChild("PC")
+			local open = box ~= nil and box.Visible
+			if open and not wasOpen then
+				-- How many letters it wants: one Code frame each.
+				task.wait(0.2)
+				local want = 0
+				for _, child in ipairs(box:GetChildren()) do
+					if child.Name:match("^Code%d+$") then
+						want += 1
+					end
+				end
+				local answer = letters
+				letters = {}
+				if #answer == want and want > 0 then
+					for _, text in ipairs(answer) do
+						if not round.live() or not box.Visible then
+							break
+						end
+						if press(byLetter[text]) then
+							typed += 1
+						end
+						task.wait(0.07)
+					end
+					right += 1
+					round.detail = ("answered %s (%d sequences so far)"):format(table.concat(answer, " "), right)
+				else
+					skipped += 1
+					round.detail = ("saw %d of %d letters: this one is yours"):format(#answer, want)
+				end
+			elseif not open and wasOpen then
+				letters = {}
+			elseif not open and #letters > 0 then
+				round.detail = "watching: " .. table.concat(letters, " ")
+			end
+			wasOpen = open
+			task.wait(0.05)
+		end
+		for _, connection in ipairs(links) do
+			connection:Disconnect()
+		end
+		log(("Rowing Rush: answered %d sequences (%d keys %s), left %d to you"):format(right, typed, viaListener and "through the game's listener" or "as key presses", skipped))
+	end
+
 	-- Hurdle Hurry. You are carried down your lane on your own (walk speed is 0, about 18 studs a
 	-- second) and the only thing to do is jump. Each lane (`Lanes.L<n>`) holds its hurdles in
 	-- `Hurdles`; the bar is the 7-wide part and its top is level with your waist. A jump at the
