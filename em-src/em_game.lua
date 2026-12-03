@@ -3424,26 +3424,58 @@
 		-- 1. Dangers.
 		local WORDS = { "kill", "lava", "hurt", "spear", "spike", "abyss", "acid", "damage", "death", "saw", "laser", "trap" }
 		local MOVING = { "spear", "spike", "saw", "trap" }
+		-- Learned the hard way: what you were touching when you died, kept between rounds in
+		-- EpicMinigames/crusher_dangers.json, so the same thing is not walked into twice.
+		local LEARNED_FILE = "EpicMinigames/crusher_dangers.json"
+		local learned = {}
+		pcall(function()
+			local saved = httpService:JSONDecode(readfile(LEARNED_FILE))
+			if type(saved) == "table" then
+				learned = saved
+			end
+		end)
+		local function signature(part)
+			return ("%s/%s/%d,%d,%d"):format(part.Parent and part.Parent.Name or "?", part.Name, part.Size.X * 2 + 0.5, part.Size.Y * 2 + 0.5, part.Size.Z * 2 + 0.5)
+		end
 		local dangers, isDanger, dangersAt = {}, {}, -10
+		local sure, isSure = {}, {}
 		local firstPlace, moves = {}, {}
 		local rising = OverlapParams.new()
 		rising.FilterType = Enum.RaycastFilterType.Include
 		local function findDangers()
 			dangers, isDanger = {}, {}
+			sure, isSure = {}, {}
 			local movers, still = {}, {}
 			for _, part in ipairs(model:GetDescendants()) do
 				-- A danger answers to touch (the game's kill scripts all hang off a touch), and
 				-- either carries a script or has a telling name, its own or its model's.
 				if part:IsA("BasePart") and part ~= crusher and part:FindFirstChildOfClass("TouchTransmitter") and not (goalModel and part:IsDescendantOf(goalModel)) then
-					local bad = part:FindFirstChildWhichIsA("LuaSourceContainer") ~= nil
+					-- Sure: a telling name (its own, its model's or its script's), or learned from
+					-- a death. Only suspected: any other script on a touch part. (Deep Into the
+					-- Sea hangs a harmless "LightingChanger" with a plain Script in every gap;
+					-- em-53 took those for dangers and found no way down at all.) A suspect is
+					-- not walked through on a floor, but does not close a way down.
 					local name = (part.Name .. " " .. (part.Parent and part.Parent.Name or "")):lower()
-					if not bad then
+					local scripted = false
+					for _, child in ipairs(part:GetChildren()) do
+						if child:IsA("LuaSourceContainer") then
+							scripted = true
+							name ..= " " .. child.Name:lower()
+						end
+					end
+					local certain = learned[signature(part)] ~= nil
+					if not certain then
 						for _, word in ipairs(WORDS) do
 							if name:find(word, 1, true) then
-								bad = true
+								certain = true
 								break
 							end
 						end
+					end
+					local bad = certain or scripted
+					if certain then
+						table.insert(sure, part)
+						isSure[part] = true
 					end
 					if bad then
 						table.insert(dangers, part)
@@ -3467,7 +3499,7 @@
 					end
 				end
 			end
-			harm.FilterDescendantsInstances = dangers
+			harm.FilterDescendantsInstances = sure
 			near.FilterDescendantsInstances = still
 			rising.FilterDescendantsInstances = movers
 		end
@@ -3500,7 +3532,7 @@
 					else
 						local deep = workspace:Raycast(Vector3.new(x, down, z), Vector3.new(0, -90, 0), solid)
 						local floorY = deep and deep.Position.Y or (down - 90)
-						local bad = (deep and isDanger[deep.Instance]) or (#dangers > 0 and workspace:Raycast(Vector3.new(x, up, z), Vector3.new(0, floorY - 0.5 - up, 0), harm) ~= nil)
+						local bad = (deep and isSure[deep.Instance]) or (#sure > 0 and workspace:Raycast(Vector3.new(x, up, z), Vector3.new(0, floorY - 0.5 - up, 0), harm) ~= nil)
 						if bad then
 							node.kind, node.low = "deadly", true
 						elseif deep then
@@ -3662,6 +3694,99 @@
 		local links = {}
 		local trail, trailAt = {}, 0
 		local leapAt, builtAt, nodes, builtFeet = 0, 0, nil, nil
+		local besideAt
+		-- em-55, USER: "do you see the movements i made that time? can you just copy those?"
+		-- Yes, from now on: every Crusher round is recorded (where you were, every stud or so,
+		-- and where you jumped), and a round that reaches the goal is kept for its map in
+		-- EpicMinigames/crusher_routes.json (the quickest one wins). When this map has one, it
+		-- is walked again point for point, jumps included, in place of working a route out;
+		-- the gaps and dangers are in the same places every round. If it ends up far off the
+		-- recorded path it goes back to planning.
+		local ROUTES_FILE = "EpicMinigames/crusher_routes.json"
+		local routes = {}
+		pcall(function()
+			local saved = httpService:JSONDecode(readfile(ROUTES_FILE))
+			if type(saved) == "table" then
+				routes = saved
+			end
+		end)
+		local mapName = model:FindFirstChild("mapn") and tostring(model.mapn.Value) or tostring(val("mapname", "?"))
+		if mapName == "" then
+			mapName = "plain"
+		end
+		local saved = routes[mapName]
+		local recording, recordedAt, reached, reachedAt, startedAt = {}, 0, false, nil, nil
+		local replayIndex, replayed, lostAt = 1, 0, nil
+		local goalPart = goalModel and goalModel:FindFirstChild("Goal")
+		local goalY = goalPart and goalPart:IsA("BasePart") and goalPart.Position.Y or nil
+		local function sample(part, jumped)
+			if reached then
+				return
+			end
+			local last = recording[#recording]
+			local position = part.Position
+			if last and position.Y - last[2] > 60 then
+				return
+			end
+			if jumped or not last or (Vector3.new(last[1], last[2], last[3]) - position).Magnitude > 1.2 then
+				startedAt = startedAt or os.clock()
+				if #recording < 4000 then
+					table.insert(recording, { math.floor(position.X * 10) / 10, math.floor(position.Y * 10) / 10, math.floor(position.Z * 10) / 10, jumped and 1 or nil })
+				end
+			end
+			if goalY and position.Y < goalY + 22 then
+				reached, reachedAt = true, os.clock()
+			end
+		end
+		---Walk the recorded round again. False when there is none, or it has been lost.
+		local function follow(part, human)
+			if not saved or type(saved.points) ~= "table" or #saved.points < 10 then
+				return false
+			end
+			local points = saved.points
+			local guard = 0
+			while replayIndex < #points and guard < 600 do
+				guard += 1
+				local point = points[replayIndex]
+				local rise = point[2] - part.Position.Y
+				local gap = math.sqrt((point[1] - part.Position.X) ^ 2 + (point[3] - part.Position.Z) ^ 2)
+				if rise > 8 then
+					-- Already below it.
+					replayIndex += 1
+				elseif gap < 2.2 and math.abs(rise) < 8 then
+					if point[4] and human.FloorMaterial ~= Enum.Material.Air and os.clock() - leapAt > 0.35 then
+						leapAt = os.clock()
+						Move.jump()
+					end
+					replayIndex += 1
+				else
+					break
+				end
+			end
+			local point = points[replayIndex]
+			local rise = point[2] - part.Position.Y
+			local gap = math.sqrt((point[1] - part.Position.X) ^ 2 + (point[3] - part.Position.Z) ^ 2)
+			if gap > 16 and math.abs(rise) < 8 then
+				lostAt = lostAt or os.clock()
+				if os.clock() - lostAt > 1 then
+					return false
+				end
+			else
+				lostAt = nil
+			end
+			-- A point or two ahead keeps the walk smooth, but never past a jump.
+			local aim = point
+			for look = 1, 2 do
+				local nextPoint = points[replayIndex + look]
+				if not nextPoint or aim[4] or math.abs(nextPoint[2] - part.Position.Y) > 4 then
+					break
+				end
+				aim = nextPoint
+			end
+			Move.to(Vector3.new(aim[1], part.Position.Y, aim[3]))
+			replayed = math.max(replayed, replayIndex)
+			return true
+		end
 		local steps, way
 		while round.live() do
 			local part, human = root(), humanoid()
@@ -3670,9 +3795,18 @@
 				findDangers()
 			end
 			if part and human then
+				-- (em-54. "Falling" used to mean "nothing under the feet", which is also true
+				-- standing on another player's head beside a gap everyone is queuing for; it
+				-- then hovered there steering for a spot "below" until the crusher came. Now
+				-- falling means actually dropping, and the feet are wherever solid ground is.)
 				local feet = part.Position.Y - 3
-				local grounded = human.FloorMaterial ~= Enum.Material.Air
-				if grounded then
+				local under = workspace:Raycast(part.Position, Vector3.new(0, -13, 0), solid)
+				local dropping = part.AssemblyLinearVelocity.Y < -14 and not (under and part.Position.Y - under.Position.Y < 6)
+				local grounded = not dropping
+				if grounded and under then
+					feet = under.Position.Y
+				end
+				if human.FloorMaterial ~= Enum.Material.Air then
 					if landedY and landedY - feet > 20 then
 						dropped += 1
 					end
@@ -3684,9 +3818,17 @@
 					watched = human
 					local lastHealth = human.Health
 					local touches = {}
+					table.insert(links, human.StateChanged:Connect(function(_, state)
+						if state == Enum.HumanoidStateType.Jumping and mine("inround", false) then
+							local body = root()
+							if body then
+								sample(body, true)
+							end
+						end
+					end))
 					table.insert(links, human.Touched:Connect(function(hit)
 						if hit and hit.Parent and not hit:IsDescendantOf(human.Parent) then
-							table.insert(touches, { at = os.clock(), name = ("%s/%s"):format(hit.Parent.Name, hit.Name) })
+							table.insert(touches, { at = os.clock(), part = hit, name = ("%s/%s %dx%dx%d%s%s%s%s"):format(hit.Parent.Name, hit.Name, hit.Size.X, hit.Size.Y, hit.Size.Z, hit:FindFirstChildOfClass("TouchTransmitter") and " TOUCH" or "", hit:FindFirstChildWhichIsA("LuaSourceContainer") and " SCRIPT" or "", hit.CanCollide and "" or " ghost", hit.Transparency >= 1 and " unseen" or "") })
 							if #touches > 12 then
 								table.remove(touches, 1)
 							end
@@ -3696,11 +3838,25 @@
 						if health < lastHealth - 0.5 then
 							local body = root()
 							local recent, seen = {}, {}
+							local taught = 0
 							for _, touch in ipairs(touches) do
 								if os.clock() - touch.at < 1 and not seen[touch.name] then
 									seen[touch.name] = true
 									table.insert(recent, touch.name)
 								end
+								-- Killed outright while touching something that answers to touch
+								-- (and is not the crusher, a player or the goal): remember it.
+								local hit = touch.part
+								if health <= 0 and lastHealth > 50 and os.clock() - touch.at < 0.5 and hit and hit.Parent and hit ~= crusher and hit:IsDescendantOf(model) and hit:FindFirstChildOfClass("TouchTransmitter") and not (goalModel and hit:IsDescendantOf(goalModel)) and not learned[signature(hit)] then
+									learned[signature(hit)] = tostring(val("mapname", "?"))
+									taught += 1
+								end
+							end
+							if taught > 0 then
+								pcall(function()
+									writefile(LEARNED_FILE, httpService:JSONEncode(learned))
+								end)
+								table.insert(recent, ("(%d of these now remembered as deadly)"):format(taught))
 							end
 							log(("The Crusher: health %d -> %d at (%d, %d, %d), speed down %d, state %s, crusher at %d, toggle %s, doing: %s; touching: %s; where you were each second: %s"):format(lastHealth, health, body and body.Position.X or 0, body and body.Position.Y or 0, body and body.Position.Z or 0, body and -body.AssemblyLinearVelocity.Y or 0, human:GetState().Name, crusher.Position.Y, Config.EmCrusher and "on" or "off", tostring(round.detail), #recent > 0 and table.concat(recent, ", ") or "nothing", table.concat(trail, " ")))
 						end
@@ -3718,8 +3874,13 @@
 					end
 				end
 				local above = crusher.Position.Y - part.Position.Y
+				if mine("inround", false) then
+					sample(part, false)
+				end
 				if not Config.EmCrusher then
-					round.detail = "left to you (the toggle is off)"
+					round.detail = saved and "left to you (the toggle is off); a recorded round is on file for this map" or "left to you (the toggle is off)"
+				elseif follow(part, human) then
+					round.detail = ("walking your recorded round, point %d of %d, crusher %d above"):format(replayIndex, #saved.points, above)
 				elseif grounded then
 					-- On the ground: look, plan, walk.
 					if not nodes or os.clock() - builtAt > 0.5 or math.abs(builtFeet - feet) > 4 then
@@ -3738,6 +3899,7 @@
 						end
 						local nextStep = steps[1]
 						if nextStep then
+							besideAt = nil
 							local ahead = steps[2] and not steps[2].hop and not nextStep.hop and steps[2] or nextStep
 							Move.to(Vector3.new(ahead.node.x, part.Position.Y, ahead.node.z))
 							if nextStep.hop and os.clock() - leapAt > 0.6 then
@@ -3747,13 +3909,16 @@
 							end
 							round.detail = ("%d steps to the way down, crusher %d above, %d dangers known"):format(#steps, above, #dangers)
 						else
-							-- Beside it: in, with a jump (over any rim, and off the edge sooner).
+							-- Beside it: walk in. A jump only if that has not got you falling within
+							-- half a second (one map has an unseen rim round a gap), because a
+							-- jump by a crowded gap lands on somebody's head.
 							Move.to(Vector3.new(way.X, part.Position.Y, way.Z))
-							if os.clock() - leapAt > 0.7 then
+							besideAt = besideAt or os.clock()
+							if os.clock() - besideAt > 0.5 and os.clock() - leapAt > 0.7 then
 								leapAt = os.clock()
 								Move.jump()
 							end
-							round.detail = ("jumping into the way down, crusher %d above"):format(above)
+							round.detail = ("stepping into the way down, crusher %d above"):format(above)
 						end
 					else
 						-- No way down that can be reached safely (yet).
@@ -3776,6 +3941,7 @@
 					end
 				else
 					-- Falling: steer for the nearest safe spot under you.
+					besideAt = nil
 					local under = workspace:Raycast(part.Position, Vector3.new(0, -140, 0), solid)
 					if under and part.Position.Y - under.Position.Y > 8 then
 						local landing = under.Position.Y
@@ -3809,7 +3975,20 @@
 		for _, connection in ipairs(links) do
 			connection:Disconnect()
 		end
-		log(("The Crusher: went down %d floors (map %s, %d dangers known)"):format(dropped, tostring(val("mapname", "?")), #dangers))
+		local kept = ""
+		if reached and startedAt and #recording > 20 then
+			local took = reachedAt - startedAt
+			if not saved or type(saved.took) ~= "number" or took < saved.took then
+				routes[mapName] = { took = math.floor(took * 10) / 10, points = recording, at = os.time() }
+				pcall(function()
+					writefile(ROUTES_FILE, httpService:JSONEncode(routes))
+				end)
+				kept = (", this round (%.1fs, %d points) is now the one it copies on this map"):format(took, #recording)
+			else
+				kept = (", reached the goal in %.1fs (the kept round took %.1fs)"):format(took, saved.took)
+			end
+		end
+		log(("The Crusher: went down %d floors (map %s, %d dangers known%s)%s"):format(dropped, mapName, #dangers, saved and (", copied your recorded round up to point %d of %d"):format(replayed, #saved.points) or ", no recorded round for this map", kept))
 	end
 
 	-- Hurdle Hurry. You are carried down your lane on your own (walk speed is 0, about 18 studs a

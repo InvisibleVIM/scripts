@@ -59,7 +59,7 @@
 		toggle(page, "Stay in the rounds", "EmJoin")
 		hint(page, "The game marks you AFK after a minute without input and stops putting you in minigames. This puts you back in.")
 		toggle(page, "The Crusher: go through the gaps", "EmCrusher")
-		hint(page, "Finds a safe way to the gap on each floor, keeping clear of spears, water, lava and anything else that kills on touch, and drops through. It does not understand moving platforms. Off: you play The Crusher yourself.")
+		hint(page, "Finds a safe way to the gap on each floor, keeping clear of spears, water, lava and anything else that kills on touch, and drops through. Once you have reached the goal on a map, that round is kept and walked again point for point on that map. Off: you play The Crusher yourself (your rounds are still recorded).")
 		toggle(page, "Grab the obby coin", "EmObbyCoin")
 		hint(page, "Takes the coin at the end of the lobby obby the moment it appears, from wherever you are: 3 coins about every 20 seconds. The wait is the game's. The game's glow and its trip back to the lobby spawn after each coin are undone.")
 		heading(page, "Learning", "right", "A minigame's map and scripts only exist while it is being played.")
