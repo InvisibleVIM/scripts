@@ -15,7 +15,7 @@ if not shared then
 end
 loadstring("getfenv().LPH_NO_VIRTUALIZE = function(...) return ... end")()
 
-local BeyRivals = { connections = {}, toggleRefreshers = {}, segmentRefreshers = {}, VERSION = "em-45", alive = true }
+local BeyRivals = { connections = {}, toggleRefreshers = {}, segmentRefreshers = {}, VERSION = "em-46", alive = true }
 if shared.EpicMinigames then
 	pcall(shared.EpicMinigames.detach)
 end
@@ -7502,33 +7502,79 @@ local create, statusLabel, panel, nextOrder, makePage, rowBase, rowLabel, headin
 						end
 					end
 				end
-				-- 3. Power-ups: the nearest live one ahead; move across to its lane.
+				-- 3. Power-ups. em-46, USER: "horse one missed a smiley face power up because of
+				-- the speed power up before it. account for the speed when aiming for
+				-- powerups." It used to line up on the nearest one and only look at the next
+				-- after passing it; a boost roughly doubles the speed, so the next arrived
+				-- before the horse could cross (it moves one track width a second). Now each
+				-- one ahead is judged by the time there is to reach its lane; the horse runs
+				-- through the nearest on the side the following one is on, using the speed it
+				-- will have after a boost; and where both cannot be had, a smiley (empty
+				-- meter) is kept over a boost.
 				local steer
 				local powerups = model:FindFirstChild("powerups")
 				if powerups and speed > 10 then
 					local heading = velocity.Unit
-					local best, bestGap
+					local here = nodeAt(body.Position)
+					local have = here and across(here, body.Position)
+					local ahead = {}
 					for _, power in ipairs(powerups:GetChildren()) do
 						local on = power:FindFirstChild("on")
 						if on and power:IsA("BasePart") then
-							if wasOn[power] and not on.Value and (power.Position - body.Position).Magnitude < 40 then
+							if wasOn[power] and not on.Value and (power.Position - body.Position).Magnitude < 60 then
 								taken += 1
 							end
 							wasOn[power] = on.Value
-							if on.Value then
+							if on.Value and here then
 								local to = flat(power.Position - body.Position)
 								local gap = to.Magnitude
-								if gap < 260 and gap > 6 and to.Unit:Dot(heading) > 0.5 and (not bestGap or gap < bestGap) then
-									best, bestGap = power, gap
+								if gap < 420 and gap > 6 and to.Unit:Dot(heading) > 0.5 then
+									local node = nodeAt(power.Position)
+									if node then
+										local kind = power:FindFirstChild("power")
+										table.insert(ahead, {
+											gap = gap,
+											lane = math.clamp(across(node, power.Position), 0.1, 0.9),
+											kind = kind and tostring(kind.Value) or "",
+											-- How far off its middle the horse can pass and still take it.
+											slack = (math.max(power.Size.X, power.Size.Z) / 2 + 1.5) / node.Size.Z * 0.7,
+										})
+									end
 								end
 							end
 						end
 					end
-					local here, there = nodeAt(body.Position), best and nodeAt(best.Position)
-					if here and there then
-						local want = math.clamp(across(there, best.Position), 0.1, 0.9)
-						local have = across(here, body.Position)
-						if math.abs(want - have) > 0.03 then
+					table.sort(ahead, function(a, b)
+						return a.gap < b.gap
+					end)
+					local function reachable(item, fromLane, seconds)
+						return math.abs(item.lane - fromLane) <= seconds * 0.95 + item.slack
+					end
+					local first, second
+					for index, item in ipairs(ahead) do
+						if reachable(item, have, item.gap / speed) then
+							first, second = item, ahead[index + 1]
+							break
+						end
+					end
+					if first then
+						local want = first.lane
+						if second then
+							-- (Unboosted, the horse tops out at 120; a boost adds another 60.)
+							local after = (first.kind == "boost" and speed <= 125) and speed + 60 or speed
+							local between = (second.gap - first.gap) / after
+							if math.abs(second.lane - first.lane) > between * 0.95 + first.slack + second.slack then
+								if second.kind == "happy" and first.kind ~= "happy" and reachable(second, have, second.gap / speed) then
+									first, second = second, nil
+									want = first.lane
+								end
+							end
+							if second then
+								want = math.clamp(second.lane, first.lane - first.slack, first.lane + first.slack)
+							end
+						end
+						round.detail = ("going for %s in %d studs%s"):format(first.kind ~= "" and first.kind or "a power-up", first.gap, second and (", then " .. (second.kind ~= "" and second.kind or "the next")) or "")
+						if math.abs(want - have) > 0.02 then
 							-- More "across" is the node's +Z; the game reads left/right off the
 							-- camera, so push along the camera's right when that points the same way.
 							local right = flat(workspace.CurrentCamera.CFrame.RightVector)
