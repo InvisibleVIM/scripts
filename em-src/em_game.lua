@@ -3415,11 +3415,11 @@
 		end
 		local dropped, lastTop = 0, nil
 		local watched, lastFall = nil, 0
+		local links = {}
+		local trail, trailAt = {}, 0
 		while round.live() do
 			local part, human = root(), humanoid()
-			if not Config.EmCrusher then
-				round.detail = "left to you (the toggle is off)"
-			elseif part and human then
+			if part and human then
 				local feet = part.Position.Y - 3
 				local top
 				for _, height in ipairs(tops) do
@@ -3438,6 +3438,34 @@
 				-- and nothing in the log said why. So a death here is written down in full.)
 				if human ~= watched then
 					watched = human
+					-- (em-50. Two deaths in a row on the third floor with the crusher over a
+					-- hundred studs above, and still no cause. So every change in health is
+					-- written down with what was being touched, toggle on or off, to learn what
+					-- costs health here when you play it yourself too.)
+					local lastHealth = human.Health
+					local touches = {}
+					table.insert(links, human.Touched:Connect(function(hit)
+						if hit and hit.Parent and not hit:IsDescendantOf(human.Parent) then
+							table.insert(touches, { at = os.clock(), name = ("%s/%s"):format(hit.Parent.Name, hit.Name) })
+							if #touches > 12 then
+								table.remove(touches, 1)
+							end
+						end
+					end))
+					table.insert(links, human.HealthChanged:Connect(function(health)
+						if health < lastHealth - 0.5 then
+							local body = root()
+							local recent, seen = {}, {}
+							for _, touch in ipairs(touches) do
+								if os.clock() - touch.at < 1 and not seen[touch.name] then
+									seen[touch.name] = true
+									table.insert(recent, touch.name)
+								end
+							end
+							log(("The Crusher: health %d -> %d at (%d, %d, %d), speed down %d, state %s, walk speed %d, crusher at %d, toggle %s, touching: %s"):format(lastHealth, health, body and body.Position.X or 0, body and body.Position.Y or 0, body and body.Position.Z or 0, body and -body.AssemblyLinearVelocity.Y or 0, human:GetState().Name, human.WalkSpeed, crusher.Position.Y, Config.EmCrusher and "on" or "off", #recent > 0 and table.concat(recent, ", ") or "nothing"))
+						end
+						lastHealth = health
+					end))
 					human.Died:Once(function()
 						local at = part.Position
 						local near = {}
@@ -3446,13 +3474,22 @@
 								table.insert(near, ("%s/%s%s"):format(object.Parent and object.Parent.Name or "?", object.Name, object:FindFirstChildOfClass("TouchTransmitter") and "(touch)" or ""))
 							end
 						end
-						log(("The Crusher: DIED at (%d, %d, %d), floor top %s, crusher at %d, falling at %d studs/s, doing: %s; near: %s"):format(at.X, at.Y, at.Z, tostring(lastTop), crusher.Position.Y, -lastFall, tostring(round.detail), table.concat(near, ", ")))
+						log(("The Crusher: DIED at (%d, %d, %d), floor top %s, crusher at %d, falling at %d studs/s, doing: %s; route: %s; where you were each second: %s; near: %s"):format(at.X, at.Y, at.Z, tostring(lastTop), crusher.Position.Y, -lastFall, tostring(round.detail), round.route and (round.route.points and (#round.route.points .. " waypoints, at " .. tostring(round.route.index)) or "none found") or "not asked for", table.concat(trail, " "), table.concat(near, ", ")))
 					end)
 				end
 				if part.AssemblyLinearVelocity.Y < -5 then
 					lastFall = part.AssemblyLinearVelocity.Y
 				end
-				if top then
+				if os.clock() - trailAt >= 1 then
+					trailAt = os.clock()
+					table.insert(trail, ("(%d,%d,%d)"):format(part.Position.X, part.Position.Y, part.Position.Z))
+					if #trail > 10 then
+						table.remove(trail, 1)
+					end
+				end
+				if not Config.EmCrusher then
+					round.detail = "left to you (the toggle is off)"
+				elseif top then
 					local nearest, gap
 					for _, spot in ipairs(gaps(top)) do
 						local away = flat(spot - part.Position).Magnitude
@@ -3490,6 +3527,9 @@
 				end
 			end
 			task.wait(0.05)
+		end
+		for _, connection in ipairs(links) do
+			connection:Disconnect()
 		end
 		log(("The Crusher: went through %d floors of %d"):format(dropped, #tops))
 	end
