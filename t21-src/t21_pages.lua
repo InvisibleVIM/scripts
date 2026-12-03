@@ -17,6 +17,7 @@
 		heading(page, "Play", "left")
 		toggle(page, "Play for me", "T21Auto")
 		hint(page, "On: it plays every turn of yours, trump cards included. Off: you play, and the panel tells you the best move with the chances for drawing and passing.")
+		UI.segmented(page, "After a match", "T21After", { "Ask", "Next", "Menu" }, "What to answer when the game asks for another game against the same player. Play again answers at once. Ranked never asks: it goes back to the menu, and Join matches queues again from there.", { Ask = "Ask me", Next = "Play again", Menu = "Menu" })
 		toggle(page, "Learn from opponents", "T21Learn")
 		local learnLine = hint(page, "Every showdown shows what the other player held when he drew or passed. On: the odds use what opponents have really done.")
 		toggle(page, "Use trump cards", "T21Trumps")
@@ -53,7 +54,7 @@
 		end)
 	end
 	do
-		local page = makePage("Join", "Getting into a game from the menu, and what happens after one.", "Play")
+		local page = makePage("Join", "Getting into a game from the menu.", "Play")
 		heading(page, "Queue", "left")
 		local joinLine = UI.infoLine(page, 20)
 		toggle(page, "Join matches", "T21AutoJoin")
@@ -86,8 +87,6 @@
 			T.join.test.stop(false)
 		end)
 		hint(page, "Plays six rooms against the BOT, one after another: both judges at 1, 7 and 13 lives with the 15 s timer. Each is played until it is won, three tries at most. It switches Join matches, Bot and Play for me on while it runs and puts your settings back after. Results go to the log and TwentyOne/earnings.csv.")
-		heading(page, "After a match", "left")
-		UI.segmented(page, "Against the same player", "T21After", { "Ask", "Next", "Menu" }, "What to answer when the game asks for another game against the same player. Play again answers at once. Ranked never asks: it goes back to the menu, and Join matches queues again from there.", { Ask = "Ask me", Next = "Play again", Menu = "Menu" })
 		heading(page, "So far", "right", "Counted since the script loaded.")
 		local triedLine, joinedLine = UI.kv(page, "Rooms tried"), UI.kv(page, "Rooms joined")
 		UI.callout(page, "Joining someone's room does not start the game: the host does. Play for me on the Home page is separate, so you can join by hand and let it play, or have it join and play yourself.")
