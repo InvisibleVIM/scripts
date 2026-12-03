@@ -175,6 +175,9 @@
 		run.lost += entry.result == "lost" and 1 or 0
 		run.cash += tonumber(entry.cash) or 0
 		run.seconds += entry.seconds or 0
+		run.roundsWon = (run.roundsWon or 0) + (entry.won or 0)
+		run.roundsLost = (run.roundsLost or 0) + (entry.lost or 0)
+		run.roundsTied = (run.roundsTied or 0) + (entry.tied or 0)
 		if entry.cash and (not run.best or entry.cash > run.best) then
 			run.best, run.bestOpponent = entry.cash, entry.opponent
 		end

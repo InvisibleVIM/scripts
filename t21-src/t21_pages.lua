@@ -29,8 +29,12 @@
 		toggle(page, "Show the panel", "T21Panel")
 		hint(page, "The box on the right of the screen: the suggested move, both hands, what the face-down card could be, and the last lines of the play-by-play. Drag it anywhere.")
 		toggle(page, "Only during a game", "T21PanelOnlyInGame")
-		heading(page, "This session", "right", "Counted since the script loaded.")
-		local rounds, won, lost, tied, matches, cash = UI.kv(page, "Rounds"), UI.kv(page, "Won"), UI.kv(page, "Lost"), UI.kv(page, "Tied"), UI.kv(page, "Matches won"), UI.kv(page, "Cash gained")
+		heading(page, "Session", "right", "Finished matches since you last reset it. Kept over a relaunch; the match log is never touched.")
+		local sinceLine = UI.infoLine(page, 20)
+		local matches, won, cash, rate, rounds = UI.kv(page, "Matches"), UI.kv(page, "Won"), UI.kv(page, "Cash"), UI.kv(page, "Cash an hour"), UI.kv(page, "Rounds won, lost, tied")
+		UI.button(page, "Reset the session", function()
+			T.resetSession()
+		end)
 		UI.callout(page, "The other player's face-down card cannot be read: the server only sends it at the showdown. What can be known is which cards it is not, and the panel lists every card it could still be.")
 		heading(page, "Play-by-play", "right", "The same lines go to TwentyOne/log.txt in the executor's workspace folder.")
 		local recent = UI.infoLine(page, 260)
@@ -40,12 +44,22 @@
 			end
 			statusLine.Text = T.status
 			detailLine.Text = T.detail
-			rounds.Text = tostring(T.session.rounds)
-			won.Text = tostring(T.session.won)
-			lost.Text = tostring(T.session.lost)
-			tied.Text = tostring(T.session.drawn)
-			matches.Text = ("%d of %d"):format(T.session.matchesWon, T.session.matches)
-			cash.Text = T.cash and tostring(T.cash - (T.cashStart or T.cash)) or "?"
+			local run = T.run
+			if run then
+				local passed = math.max(os.time() - (tonumber(run.since) or os.time()), 0)
+				local day = os.date("%Y-%m-%d", run.since) == os.date("%Y-%m-%d") and "today" or os.date("%d %b", run.since)
+				local span = passed >= 3600 and ("%d h %02d min"):format(passed // 3600, passed % 3600 // 60) or ("%d min"):format(passed // 60)
+				local function money(amount)
+					local digits = tostring(math.abs(math.floor(amount + 0.5))):reverse():gsub("(%d%d%d)", "%1,"):reverse():gsub("^,", "")
+					return (amount < 0 and "-" or "+") .. digits .. "$"
+				end
+				sinceLine.Text = ("Since %s %s (%s ago)."):format(day, os.date("%H:%M", run.since), span)
+				matches.Text = tostring(run.matches or 0)
+				won.Text = (run.matches or 0) > 0 and ("%d (%d%%)"):format(run.won or 0, math.floor((run.won or 0) / run.matches * 100 + 0.5)) or "0"
+				cash.Text = money(run.cash or 0)
+				rate.Text = passed >= 60 and (run.cash or 0) ~= 0 and money((run.cash or 0) / passed * 3600) or "not yet"
+				rounds.Text = ("%d, %d, %d"):format(run.roundsWon or 0, run.roundsLost or 0, run.roundsTied or 0)
+			end
 			local lines = {}
 			for index = math.max(1, #T.log - 13), #T.log do
 				table.insert(lines, T.log[index])
