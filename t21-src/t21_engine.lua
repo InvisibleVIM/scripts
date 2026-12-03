@@ -515,8 +515,12 @@ function Engine.rateTrumps(t)
 	-- left to answer it. Now also never less than 8% of what the round is worth.
 	local worth = Engine.utility(t)
 	local stake = math.max(worth.win, -worth.lose)
+	-- A loss that ends the game takes the cards with it: holding them back is worth little
+	-- then. (2 lives, bet 6, 16 against his 20: Remove stayed in hand and the match was lost.)
+	local fatal = not t.blessed and (t.myDistance or 99) - (t.myBet or 1) <= 0 and base.best.lose > 0.2
 	local function keep(share)
-		return math.max(share * scale, 0.08 * stake)
+		local cost = math.max(share * scale, 0.08 * stake)
+		return fatal and cost * 0.3 or cost
 	end
 	-- (t21-6 held bet cards back until he had passed, on the belief that my pass would then
 	-- end the round. It does not: the card itself gives him another turn, so the wait bought
@@ -799,7 +803,18 @@ function Engine.rateTrumps(t)
 				local after = with(t, { mine = appended(t.mine, card), reopened = true, noDrawFirst = true })
 				local laterRated, laterBase = Engine.rateTrumps(after)
 				local best, worth = laterBase.best, laterBase.best.value
-				local top = laterRated[1]
+				-- Only a card that changes the hands or the target counts as a reason to draw
+				-- first. A bet card does not: "draw, and raise if it lands" is a gamble,
+				-- not a rescue. (On 23 of 27 it drew at 48% to win where passing was 58%,
+				-- because a lucky card would have let it play Two-up; the 8 came, and the
+				-- round cost 5 lives.)
+				local top
+				for _, entry in ipairs(laterRated) do
+					if not (BET_UP[entry.name] or BET_DOWN[entry.name] or entry.name == "Bless" or entry.name == "Friendship") then
+						top = entry
+						break
+					end
+				end
 				if top and top.gain > 0 then
 					worth += top.gain
 					best = top.result or best
