@@ -15,7 +15,7 @@ if not shared then
 end
 loadstring("getfenv().LPH_NO_VIRTUALIZE = function(...) return ... end")()
 
-local BeyRivals = { connections = {}, toggleRefreshers = {}, segmentRefreshers = {}, VERSION = "t21-47", alive = true }
+local BeyRivals = { connections = {}, toggleRefreshers = {}, segmentRefreshers = {}, VERSION = "t21-48", alive = true }
 if shared.TwentyOne then
 	pcall(shared.TwentyOne.detach)
 end
@@ -6444,6 +6444,12 @@ return Engine
 		T.run = freshSession()
 		saveSession()
 	end
+	---One round ended: counted in the session at once, not when the match is filed.
+	---(They only moved at the end of a match; the user won two rounds and saw nothing change.)
+	local function countRound(key)
+		T.run[key] = (T.run[key] or 0) + 1
+		saveSession()
+	end
 	---Closes the record of a match and files it. result: "won", "lost" or nil when it is not known.
 	local function fileMatch(match, result, cash)
 		if not match or match.filed then
@@ -6466,9 +6472,6 @@ return Engine
 		run.lost += entry.result == "lost" and 1 or 0
 		run.cash += tonumber(entry.cash) or 0
 		run.seconds += entry.seconds or 0
-		run.roundsWon = (run.roundsWon or 0) + (entry.won or 0)
-		run.roundsLost = (run.roundsLost or 0) + (entry.lost or 0)
-		run.roundsTied = (run.roundsTied or 0) + (entry.tied or 0)
 		if entry.cash and (not run.best or entry.cash > run.best) then
 			run.best, run.bestOpponent = entry.cash, entry.opponent
 		end
@@ -7214,12 +7217,15 @@ return Engine
 		T.session.rounds += 1
 		if winner == S.me then
 			T.session.won += 1
+			countRound("roundsWon")
 			log(("You win the round. %s loses %d."):format(S.opponent, S.bets[S.them] or 1))
 		elseif winner == S.them then
 			T.session.lost += 1
+			countRound("roundsLost")
 			log(("You lose the round and %d."):format(S.bets[S.me] or 1))
 		else
 			T.session.drawn += 1
+			countRound("roundsTied")
 			log("The round is a tie.")
 		end
 	end)
