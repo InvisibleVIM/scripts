@@ -2905,7 +2905,7 @@
 			end
 			return found
 		end
-		local beats, done = {}, {}
+		local beats, done, lastAhead = {}, {}, {}
 		local start
 		local pressed, missed = 0, 0
 		local nodes = model:WaitForChild("Nodes", 10)
@@ -2917,12 +2917,15 @@
 					local base = bases[node.Name]
 					if base and not done[node] then
 						local ahead = -base.CFrame:ToObjectSpace(node.CFrame).Z
+						local before = lastAhead[node]
+						lastAhead[node] = ahead
 						if not beats[node] then
-							-- Only a resting note (small, far out) gives its beat exactly.
-							if node.Size.X < base.Size.X and ahead > 2.4 * 15 + 1 and math.abs(node.Size.X - model.Node.Size.X * 0.4) < 0.01 then
+							-- Only a resting note (small, still) gives its beat exactly.
+							if before and math.abs(before - ahead) < 0.001 and math.abs(node.Size.X - model.Node.Size.X * 0.4) < 0.01 then
 								beats[node] = ahead / 15
 							end
-						elseif ahead > -5 and ahead < 99 then
+						elseif ahead > -5 and ahead < 99 and before and math.abs(before - ahead) > 0.02 then
+							-- Moving, so truly in flight: a resting early note also sits inside this range.
 							local share = (-50 + math.sqrt(math.max(0, 2500 + 200 * ahead))) / 100
 							local left = share * 2.4
 							if left > 0.05 and left < 2.35 then
