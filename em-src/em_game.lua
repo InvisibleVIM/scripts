@@ -2420,6 +2420,111 @@
 		log(("Bullet Evasion: changed spot %d times; the nearest a bullet came was %.1f studs"):format(moves, nearest == math.huge and -1 or nearest))
 	end
 
+	-- Crystal Clear. USER: "for this one esp the crystals. make them visible." The crystals
+	-- are parts named `gem` (1.9 x 7 x 1.9, a mesh, a TouchInterest and an `isup` flag) in the
+	-- models whose names end in "gems" (igems, ogems, ogems36). Only a few are up at a time:
+	-- an up one has isup = true and is drawn, the rest are down, invisible and cannot be taken.
+	-- Each up crystal gets an outline and a tall box that show through everything, with its
+	-- distance over it; a line of text says where the nearest one is. You fetch it yourself.
+	EM.handlers["Crystal Clear"] = function(round)
+		local model = round.model
+		local holder = Instance.new("Folder")
+		holder.Name = "EpicMinigamesCrystals"
+		holder.Parent = EM.gui
+		local marks = {}
+		local most, seen = 0, {}
+		local function unmark(gem)
+			local mark = marks[gem]
+			if mark then
+				for _, object in ipairs(mark) do
+					object:Destroy()
+				end
+				marks[gem] = nil
+			end
+		end
+		while round.live() do
+			local part = root()
+			local up, nearest, nearestGap = 0, nil, math.huge
+			for _, group in ipairs(model:GetChildren()) do
+				if group:IsA("Model") and group.Name:lower():find("gems") then
+					for _, gem in ipairs(group:GetChildren()) do
+						if gem:IsA("BasePart") then
+							local flag = gem:FindFirstChild("isup")
+							local live = (flag == nil or flag.Value == true) and gem.Transparency < 0.5
+							if live then
+								up += 1
+								seen[gem] = true
+								if not marks[gem] then
+									local glow = Instance.new("Highlight")
+									glow.Adornee = gem
+									glow.DepthMode = Enum.HighlightDepthMode.AlwaysOnTop
+									glow.FillColor = Color3.fromRGB(70, 230, 255)
+									glow.FillTransparency = 0.35
+									glow.OutlineColor = Color3.fromRGB(255, 255, 255)
+									glow.Parent = holder
+									local box = Instance.new("BoxHandleAdornment")
+									box.Adornee = gem
+									box.Size = Vector3.new(3, 14, 3)
+									box.Color3 = Color3.fromRGB(70, 230, 255)
+									box.Transparency = 0.55
+									box.AlwaysOnTop = true
+									box.ZIndex = 5
+									box.Parent = holder
+									local board = Instance.new("BillboardGui")
+									board.Adornee = gem
+									board.AlwaysOnTop = true
+									board.Size = UDim2.fromOffset(120, 26)
+									board.StudsOffsetWorldSpace = Vector3.new(0, 9, 0)
+									board.Parent = holder
+									local text = Instance.new("TextLabel")
+									text.BackgroundTransparency = 1
+									text.Size = UDim2.fromScale(1, 1)
+									text.Font = Enum.Font.GothamBold
+									text.TextSize = 16
+									text.TextColor3 = Color3.fromRGB(255, 255, 255)
+									text.TextStrokeTransparency = 0.3
+									text.Parent = board
+									marks[gem] = { glow, box, board, text }
+								end
+								if part then
+									local gap = (gem.Position - part.Position).Magnitude
+									marks[gem][4].Text = ("crystal  %d"):format(gap)
+									if gap < nearestGap then
+										nearest, nearestGap = gem, gap
+									end
+								end
+							else
+								unmark(gem)
+							end
+						end
+					end
+				end
+			end
+			for gem in pairs(marks) do
+				if not gem.Parent then
+					unmark(gem)
+				end
+			end
+			most = math.max(most, up)
+			if nearest and part then
+				local rise = nearest.Position.Y - part.Position.Y
+				round.detail = ("%d crystals up; nearest %d studs away%s"):format(up, nearestGap, math.abs(rise) > 8 and (rise > 0 and (", %d up"):format(rise) or (", %d down"):format(-rise)) or "")
+			else
+				round.detail = up == 0 and "no crystal is up right now" or (up .. " crystals up")
+			end
+			task.wait(0.15)
+		end
+		for gem in pairs(marks) do
+			unmark(gem)
+		end
+		holder:Destroy()
+		local count = 0
+		for _ in pairs(seen) do
+			count += 1
+		end
+		log(("Crystal Clear: %d crystals marked over the round, at most %d up at once"):format(count, most))
+	end
+
 	-- Hurdle Hurry. You are carried down your lane on your own (walk speed is 0, about 18 studs a
 	-- second) and the only thing to do is jump. Each lane (`Lanes.L<n>`) holds its hurdles in
 	-- `Hurdles`; the bar is the 7-wide part and its top is level with your waist. A jump at the
