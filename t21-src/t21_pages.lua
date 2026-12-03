@@ -99,4 +99,221 @@
 			joinedLine.Text = tostring(join and join.joined or 0)
 		end)
 	end
+	do
+		local page = makePage("Matches", "Every match with who it was against, how it ended and what it paid. Double-click one to read it play by play.", "Play")
+		heading(page, "Match log", "left", "Newest first. Kept in TwentyOne/matches.json, the last 60 matches.")
+		local summary = UI.infoLine(page, 20)
+		local face = summary.FontFace
+		local body = UI.slot(page, 420)
+		local holder = create("Frame", { Size = UDim2.new(1, 0, 0, 0), AutomaticSize = Enum.AutomaticSize.Y, BackgroundTransparency = 1, LayoutOrder = UI.nextOrder(), Parent = body }, {
+			create("UIListLayout", { SortOrder = Enum.SortOrder.LayoutOrder, Padding = UDim.new(0, 5) }),
+		})
+		hint(page, "Click a match to pick it, double-click to open its play-by-play: every card dealt and drawn, every trump card you got and every one either of you played, each showdown and what the round cost.")
+		heading(page, "Totals", "right", "Over the matches in the log.")
+		local playedLine, wonLine, cashLine, bestLine = UI.kv(page, "Matches"), UI.kv(page, "Won"), UI.kv(page, "Cash"), UI.kv(page, "Best paid")
+		UI.callout(page, "The cash is what your balance moved by between the start of the match and a few seconds after its end, so it is the game's own figure, not an estimate.")
+
+		local function escape(text)
+			return (tostring(text):gsub("&", "&amp;"):gsub("<", "&lt;"):gsub(">", "&gt;"))
+		end
+		local function hex(colour)
+			return ("#%02X%02X%02X"):format(math.floor(colour.R * 255 + 0.5), math.floor(colour.G * 255 + 0.5), math.floor(colour.B * 255 + 0.5))
+		end
+		local function money(amount)
+			if not amount then
+				return "?"
+			end
+			local digits = tostring(math.abs(math.floor(amount + 0.5))):reverse():gsub("(%d%d%d)", "%1,"):reverse():gsub("^,", "")
+			return (amount < 0 and "-" or "+") .. digits .. "$"
+		end
+		local function clock(seconds)
+			seconds = math.max(0, math.floor(tonumber(seconds) or 0))
+			return ("%d:%02d"):format(seconds // 60, seconds % 60)
+		end
+		local function when(stamp)
+			stamp = tonumber(stamp) or os.time()
+			local day = os.date("%Y-%m-%d", stamp) == os.date("%Y-%m-%d") and "today" or os.date("%d %b", stamp)
+			return day .. " " .. os.date("%H:%M", stamp)
+		end
+		local function resultOf(entry)
+			if entry.result == "won" then
+				return "WON", WIN
+			elseif entry.result == "lost" then
+				return "LOST", LOSS
+			end
+			return "ENDED", UI.roles.Muted
+		end
+		---The play-by-play of one match as rich text, a block per round.
+		local function story(entry)
+			local roles = UI.roles
+			local accent, muted, text = hex(roles.Accent), hex(roles.Muted), hex(roles.Font)
+			local win, loss = hex(WIN), hex(LOSS)
+			local first
+			local function at(line)
+				local h, m, s = line:match("^(%d%d):(%d%d):(%d%d) ")
+				if not h then
+					return ""
+				end
+				local now = tonumber(h) * 3600 + tonumber(m) * 60 + tonumber(s)
+				first = first or now
+				local passed = now - first
+				if passed < 0 then
+					passed += 86400
+				end
+				return ('<font color="%s">%s</font>  '):format(muted, clock(passed))
+			end
+			local blocks, lines = {}, {}
+			local function push()
+				if #lines > 0 then
+					table.insert(blocks, table.concat(lines, "\n"))
+					lines = {}
+				end
+			end
+			for _, line in ipairs(entry.lines or {}) do
+				local stamp = at(line)
+				local rest = escape(line:gsub("^%d%d:%d%d:%d%d ", ""))
+				if rest:find("^Round %d+%.") then
+					push()
+					local number, tail = rest:match("^Round (%d+)%.%s*(.*)$")
+					table.insert(lines, ('<font color="%s"><b>ROUND %s</b></font>   <font color="%s">%s</font>'):format(accent, number, muted, tail or ""))
+				elseif rest:find("^Showdown") then
+					table.insert(lines, stamp .. ('<font color="%s"><b>%s</b></font>'):format(text, rest))
+				elseif rest:find("^You win the round") then
+					table.insert(lines, stamp .. ('<font color="%s"><b>%s</b></font>'):format(win, rest))
+				elseif rest:find("^You lose the round") then
+					table.insert(lines, stamp .. ('<font color="%s"><b>%s</b></font>'):format(loss, rest))
+				elseif rest:find("^── ") then
+					push()
+					table.insert(lines, ('<font color="%s"><b>%s</b></font>'):format(muted, rest:gsub("^── ", "")))
+					push()
+				elseif rest:find("^▶") then
+					table.insert(lines, stamp .. ('<font color="%s">%s</font>'):format(accent, rest))
+				elseif rest:find("trump card") or rest:find("^· You played") then
+					table.insert(lines, stamp .. ('<font color="%s">%s</font>'):format(text, rest))
+				elseif rest:find("^·") or rest:find("^Your move") or rest:find("^Lives:") or rest:find("^Bets now") then
+					table.insert(lines, stamp .. ('<font color="%s">%s</font>'):format(muted, rest))
+				else
+					table.insert(lines, stamp .. ('<font color="%s">%s</font>'):format(text, rest))
+				end
+				if #lines >= 30 then
+					push()
+				end
+			end
+			push()
+			return blocks
+		end
+		local viewer
+		local function open(entry)
+			if viewer then
+				viewer:Destroy()
+			end
+			local roles = UI.roles
+			local word, colour = resultOf(entry)
+			viewer = create("Frame", {
+				Name = "MatchViewer", AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5), Size = UDim2.new(0, 680, 0.82, 0),
+				BackgroundColor3 = roles.Background, BorderSizePixel = 0, ZIndex = 60, Active = true, Parent = UI.screenGui,
+			}, {
+				create("UICorner", { CornerRadius = UDim.new(0, 10) }),
+				create("UIStroke", { Color = roles.Outline, Thickness = 1 }),
+				create("UIPadding", { PaddingTop = UDim.new(0, 14), PaddingBottom = UDim.new(0, 14), PaddingLeft = UDim.new(0, 16), PaddingRight = UDim.new(0, 16) }),
+			})
+			create("TextLabel", { Size = UDim2.new(1, -170, 0, 22), BackgroundTransparency = 1, RichText = true, FontFace = face, TextSize = 17, TextColor3 = roles.Font, TextXAlignment = Enum.TextXAlignment.Left, TextTruncate = Enum.TextTruncate.AtEnd, ZIndex = 61, Parent = viewer,
+				Text = ('<font color="%s"><b>%s</b></font>  against <b>%s</b>   <font color="%s">%s</font>'):format(hex(colour), word, escape(entry.opponent), hex(roles.Accent), money(entry.cash)) })
+			create("TextLabel", { Position = UDim2.fromOffset(0, 26), Size = UDim2.new(1, 0, 0, 16), BackgroundTransparency = 1, FontFace = face, TextSize = 13, TextColor3 = roles.Muted, TextXAlignment = Enum.TextXAlignment.Left, TextTruncate = Enum.TextTruncate.AtEnd, ZIndex = 61, Parent = viewer,
+				Text = ("%s  ·  %s lives, %s s timer, %s  ·  %d rounds: %d won, %d lost, %d tied  ·  %s"):format(when(entry.id), tostring(entry.lives or "?"), tostring(entry.timer or "?"), tostring(entry.judge or "?"), entry.rounds or 0, entry.won or 0, entry.lost or 0, entry.tied or 0, clock(entry.seconds)) })
+			local function topButton(text, offset, action)
+				local item = create("TextButton", { AnchorPoint = Vector2.new(1, 0), Position = UDim2.new(1, -offset, 0, 0), Size = UDim2.fromOffset(74, 24), BackgroundColor3 = roles.Control, BorderSizePixel = 0, AutoButtonColor = true, FontFace = face, TextSize = 13, TextColor3 = roles.Font, Text = text, ZIndex = 62, Parent = viewer }, { create("UICorner", { CornerRadius = UDim.new(0, 6) }) })
+				item.MouseButton1Click:Connect(action)
+				return item
+			end
+			topButton("Close", 0, function()
+				if viewer then
+					viewer:Destroy()
+					viewer = nil
+				end
+			end)
+			local copy
+			copy = topButton("Copy", 80, function()
+				local done = pcall(function()
+					setclipboard(table.concat(entry.lines or {}, "\n"))
+				end)
+				copy.Text = done and "Copied" or "No clipboard"
+			end)
+			local scroll = create("ScrollingFrame", { Position = UDim2.fromOffset(0, 52), Size = UDim2.new(1, 0, 1, -52), BackgroundColor3 = roles.Main, BorderSizePixel = 0, ScrollBarThickness = 5, ScrollBarImageColor3 = roles.Muted, CanvasSize = UDim2.new(), AutomaticCanvasSize = Enum.AutomaticSize.Y, ZIndex = 61, Parent = viewer }, {
+				create("UICorner", { CornerRadius = UDim.new(0, 8) }),
+				create("UIPadding", { PaddingTop = UDim.new(0, 10), PaddingBottom = UDim.new(0, 12), PaddingLeft = UDim.new(0, 12), PaddingRight = UDim.new(0, 14) }),
+				create("UIListLayout", { SortOrder = Enum.SortOrder.LayoutOrder, Padding = UDim.new(0, 10) }),
+			})
+			local blocks = story(entry)
+			if #blocks == 0 then
+				blocks = { ('<font color="%s">Nothing was written down for this match.</font>'):format(hex(roles.Muted)) }
+			end
+			for index, block in ipairs(blocks) do
+				create("TextLabel", { Size = UDim2.new(1, 0, 0, 0), AutomaticSize = Enum.AutomaticSize.Y, BackgroundTransparency = 1, RichText = true, TextWrapped = true, FontFace = face, TextSize = 13, LineHeight = 1.25, TextColor3 = roles.Font, TextXAlignment = Enum.TextXAlignment.Left, TextYAlignment = Enum.TextYAlignment.Top, Text = block, LayoutOrder = index, ZIndex = 62, Parent = scroll }):SetAttribute("NoFit", true)
+			end
+		end
+		T.openMatch = open
+		local shown, picked, lastClick = nil, nil, { id = nil, at = 0 }
+		local function rebuild()
+			for _, child in ipairs(holder:GetChildren()) do
+				if child:IsA("GuiObject") then
+					child:Destroy()
+				end
+			end
+			local roles = UI.roles
+			local list = T.matches or {}
+			if #list == 0 then
+				create("TextLabel", { Size = UDim2.new(1, 0, 0, 30), BackgroundTransparency = 1, FontFace = face, TextSize = 13, TextColor3 = roles.Muted, TextXAlignment = Enum.TextXAlignment.Left, Text = "No match yet. The first one you finish shows up here.", Parent = holder })
+				return
+			end
+			for index = #list, math.max(1, #list - 39), -1 do
+				local entry = list[index]
+				local word, colour = resultOf(entry)
+				local row = create("TextButton", { Size = UDim2.new(1, 0, 0, 46), BackgroundColor3 = picked == entry.id and roles.Raised or roles.Control, BorderSizePixel = 0, AutoButtonColor = false, Text = "", LayoutOrder = #list - index, Parent = holder }, {
+					create("UICorner", { CornerRadius = UDim.new(0, 6) }),
+				})
+				create("Frame", { Position = UDim2.fromOffset(0, 8), Size = UDim2.fromOffset(3, 30), BackgroundColor3 = colour, BorderSizePixel = 0, Parent = row }, { create("UICorner", { CornerRadius = UDim.new(0, 2) }) }):SetAttribute("NoTheme", true)
+				create("TextLabel", { Position = UDim2.fromOffset(12, 6), Size = UDim2.new(1, -120, 0, 18), BackgroundTransparency = 1, RichText = true, FontFace = face, TextSize = 14, TextColor3 = roles.Font, TextXAlignment = Enum.TextXAlignment.Left, TextTruncate = Enum.TextTruncate.AtEnd, Parent = row,
+					Text = ('<font color="%s"><b>%s</b></font>  against <b>%s</b>'):format(hex(colour), word, escape(entry.opponent)) })
+				create("TextLabel", { AnchorPoint = Vector2.new(1, 0), Position = UDim2.new(1, -10, 0, 6), Size = UDim2.fromOffset(100, 18), BackgroundTransparency = 1, FontFace = face, TextSize = 14, TextColor3 = (entry.cash or 0) > 0 and roles.Accent or roles.Muted, TextXAlignment = Enum.TextXAlignment.Right, Text = money(entry.cash), Parent = row })
+				create("TextLabel", { Position = UDim2.fromOffset(12, 25), Size = UDim2.new(1, -22, 0, 15), BackgroundTransparency = 1, FontFace = face, TextSize = 12, TextColor3 = roles.Muted, TextXAlignment = Enum.TextXAlignment.Left, TextTruncate = Enum.TextTruncate.AtEnd, Parent = row,
+					Text = ("%s lives  ·  %d rounds (%d-%d-%d)  ·  %s  ·  %s"):format(tostring(entry.lives or "?"), entry.rounds or 0, entry.won or 0, entry.lost or 0, entry.tied or 0, clock(entry.seconds), when(entry.id)) })
+				row.MouseButton1Click:Connect(function()
+					local now = os.clock()
+					if lastClick.id == entry.id and now - lastClick.at < 0.45 then
+						lastClick.at = 0
+						open(entry)
+						return
+					end
+					lastClick.id, lastClick.at = entry.id, now
+					if picked ~= entry.id then
+						picked = entry.id
+						shown = nil
+					end
+				end)
+			end
+		end
+		live(function()
+			local list = T.matches or {}
+			local signature = ("%d|%s|%s"):format(#list, tostring(T.matchesVersion), tostring(picked))
+			if signature ~= shown then
+				shown = signature
+				rebuild()
+				local won, cash, best = 0, 0, nil
+				for _, entry in ipairs(list) do
+					won += entry.result == "won" and 1 or 0
+					cash += tonumber(entry.cash) or 0
+					if entry.cash and (not best or entry.cash > best.cash) then
+						best = entry
+					end
+				end
+				playedLine.Text = tostring(#list)
+				wonLine.Text = #list > 0 and ("%d (%d%%)"):format(won, math.floor(won / #list * 100 + 0.5)) or "0"
+				cashLine.Text = money(cash)
+				bestLine.Text = best and ("%s, %s"):format(money(best.cash), best.opponent) or "none"
+			end
+			local current = T.current
+			summary.Text = current and ("On the table now: against %s, %d lines written."):format(tostring(current.opponent), #current.lines) or "No match on the table."
+		end)
+	end
 end)()

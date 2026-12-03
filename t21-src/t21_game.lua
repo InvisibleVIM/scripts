@@ -38,6 +38,11 @@
 	local function log(text)
 		local line = os.date("%H:%M:%S ") .. text
 		table.insert(T.log, line)
+		-- The match on the table keeps its own copy, for the match log.
+		local current = T.current
+		if current and #current.lines < 900 then
+			table.insert(current.lines, line)
+		end
 		if #T.log > 80 then
 			table.remove(T.log, 1)
 		end
@@ -54,6 +59,46 @@
 		end)
 	end
 	T.say = log
+
+	-- ── The match log: every match with its play-by-play, kept across sessions ───────────────
+	local MATCH_FILE = FOLDER .. "/matches.json"
+	T.matches = {}
+	pcall(function()
+		if isfile(MATCH_FILE) then
+			local saved = game:GetService("HttpService"):JSONDecode(readfile(MATCH_FILE))
+			if type(saved) == "table" then
+				T.matches = saved
+			end
+		end
+	end)
+	---Closes the record of a match and files it. result: "won", "lost" or nil when it is not known.
+	local function fileMatch(match, result, cash)
+		if not match or match.filed then
+			return
+		end
+		match.filed = true
+		if T.current == match then
+			T.current = nil
+		end
+		local session = T.session
+		local entry = {
+			id = match.startedAt, ended = os.time(), opponent = tostring(match.opponent or "?"), result = result or "unknown", cash = cash,
+			lives = match.lives, timer = match.timer, mode = match.mode, judge = match.judge, bet = match.bet,
+			rounds = session.rounds - match.rounds, won = session.won - match.won, lost = session.lost - match.lost, tied = session.drawn - match.drawn,
+			seconds = math.floor(os.clock() - match.at + 0.5), lines = match.lines,
+		}
+		table.insert(T.matches, entry)
+		while #T.matches > 60 do
+			table.remove(T.matches, 1)
+		end
+		T.matchesVersion = (T.matchesVersion or 0) + 1
+		pcall(function()
+			if not isfolder(FOLDER) then
+				makefolder(FOLDER)
+			end
+			writefile(MATCH_FILE, game:GetService("HttpService"):JSONEncode(T.matches))
+		end)
+	end
 
 	-- ── The table as the server has told it ────────────────────────────────────────────────
 	local S = {
@@ -515,8 +560,11 @@
 			T.session.matches += 1
 			-- What the match pays is worked out on the server: keep the cash before and after
 			-- with the room's settings, so the pay can be compared across settings.
-			local match = { at = os.clock(), rounds = T.session.rounds, lives = S.distances[1], timer = tonumber(settings.Timer), mode = tostring(settings.Gamemode or "?"), bet = tostring(settings.BetType or settings.Bet or "?"), judge = tostring(settings.Judge or "?"), opponent = S.opponent }
+			local match = { at = os.clock(), rounds = T.session.rounds, lives = S.distances[1], timer = tonumber(settings.Timer), mode = tostring(settings.Gamemode or "?"), bet = tostring(settings.BetType or settings.Bet or "?"), judge = tostring(settings.Judge or "?"), opponent = S.opponent, startedAt = os.time(), lines = {}, won = T.session.won, lost = T.session.lost, drawn = T.session.drawn }
+			-- (A match still open here never got its ending: file it as it stands.)
+			fileMatch(T.current, nil, nil)
 			S.match = match
+			T.current = match
 			task.spawn(function()
 				local ok, info = pcall(function()
 					return Events.GetCash:InvokeServer()
@@ -839,6 +887,7 @@
 						table.remove(left, at)
 					else
 						notePlay(S.me, name)
+						log(("· You played \"%s\"."):format(tostring(name)))
 					end
 				end
 			end
@@ -930,29 +979,30 @@
 		S.inGame = false
 		local match = S.match
 		S.match = nil
-		if match and match.cash then
+		if match then
 			task.spawn(function()
 				task.wait(2.5)
+				local earned
 				local ok, info = pcall(function()
 					return Events.GetCash:InvokeServer()
 				end)
-				if not ok or type(info) ~= "table" or not tonumber(info.Cash) then
-					return
+				if match.cash and ok and type(info) == "table" and tonumber(info.Cash) then
+					T.cash = tonumber(info.Cash)
+					earned = T.cash - match.cash
+					local rounds, seconds = T.session.rounds - match.rounds, math.floor(os.clock() - match.at + 0.5)
+					log(("· Cash for this match: %+d$ (%s, %s lives, %s s timer, %s, against %s, %d rounds, %d s)."):format(earned, won and "won" or "lost", tostring(match.lives), tostring(match.timer), match.mode, tostring(match.opponent), rounds, seconds))
+					pcall(function()
+						local path = "TwentyOne/earnings.csv"
+						if not isfile(path) then
+							writefile(path, "time,result,cash,lives,timer,mode,bet,judge,opponent,rounds,seconds\n")
+						end
+						if T.join and T.join.earned then
+							task.spawn(T.join.earned, { won = won, cash = earned, lives = match.lives, timer = match.timer, judge = match.judge, opponent = tostring(match.opponent), rounds = rounds, seconds = seconds })
+						end
+						appendfile(path, ("%s,%s,%d,%s,%s,%s,%s,%s,%s,%d,%d\n"):format(os.date("%Y-%m-%d %H:%M:%S"), won and "won" or "lost", earned, tostring(match.lives), tostring(match.timer), match.mode, match.bet, match.judge, tostring(match.opponent), rounds, seconds))
+					end)
 				end
-				T.cash = tonumber(info.Cash)
-				local earned = T.cash - match.cash
-				local rounds, seconds = T.session.rounds - match.rounds, math.floor(os.clock() - match.at + 0.5)
-				log(("· Cash for this match: %+d$ (%s, %s lives, %s s timer, %s, against %s, %d rounds, %d s)."):format(earned, won and "won" or "lost", tostring(match.lives), tostring(match.timer), match.mode, tostring(match.opponent), rounds, seconds))
-				pcall(function()
-					local path = "TwentyOne/earnings.csv"
-					if not isfile(path) then
-						writefile(path, "time,result,cash,lives,timer,mode,bet,judge,opponent,rounds,seconds\n")
-					end
-					if T.join and T.join.earned then
-						task.spawn(T.join.earned, { won = won, cash = earned, lives = match.lives, timer = match.timer, judge = match.judge, opponent = tostring(match.opponent), rounds = rounds, seconds = seconds })
-					end
-					appendfile(path, ("%s,%s,%d,%s,%s,%s,%s,%s,%s,%d,%d\n"):format(os.date("%Y-%m-%d %H:%M:%S"), won and "won" or "lost", earned, tostring(match.lives), tostring(match.timer), match.mode, match.bet, match.judge, tostring(match.opponent), rounds, seconds))
-				end)
+				fileMatch(match, winner ~= nil and (won and "won" or "lost") or nil, earned)
 			end)
 		end
 	end)
