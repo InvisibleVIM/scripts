@@ -1566,6 +1566,53 @@
 			local label = big and big:FindFirstChildWhichIsA("TextLabel", true)
 			return label and tonumber((label.Text:gsub("[^%d%.]", "")))
 		end
+		-- USER (em-31): "for this one have it show me the time regardless and let me actually
+		-- click it. make that a toggle". The running time and the time to match are drawn on
+		-- screen every round. With Config.EmTimestampSelf on nothing is sent for you: you press
+		-- Space yourself and the game's own script sends the stop.
+		local userInput = game:GetService("UserInputService")
+		local holder = (gethui and gethui()) or game:GetService("CoreGui")
+		local old = holder:FindFirstChild("EpicMinigamesClock")
+		if old then
+			old:Destroy()
+		end
+		local screen = Instance.new("ScreenGui")
+		screen.Name = "EpicMinigamesClock"
+		screen.ResetOnSpawn = false
+		screen.IgnoreGuiInset = true
+		screen.DisplayOrder = 50
+		screen.Parent = holder
+		local label = Instance.new("TextLabel")
+		label.AnchorPoint = Vector2.new(0.5, 0)
+		label.Position = UDim2.new(0.5, 0, 0.16, 0)
+		label.Size = UDim2.fromOffset(420, 96)
+		label.BackgroundColor3 = Color3.fromRGB(16, 21, 28)
+		label.BackgroundTransparency = 0.2
+		label.BorderSizePixel = 0
+		label.Font = Enum.Font.GothamBold
+		label.TextSize = 40
+		label.TextColor3 = Color3.fromRGB(233, 238, 240)
+		label.Text = "waiting for the clock"
+		label.Parent = screen
+		local corner = Instance.new("UICorner")
+		corner.CornerRadius = UDim.new(0, 10)
+		corner.Parent = label
+		local sub = Instance.new("TextLabel")
+		sub.AnchorPoint = Vector2.new(0.5, 1)
+		sub.Position = UDim2.new(0.5, 0, 1, -6)
+		sub.Size = UDim2.new(1, -12, 0, 18)
+		sub.BackgroundTransparency = 1
+		sub.Font = Enum.Font.Gotham
+		sub.TextSize = 14
+		sub.TextColor3 = Color3.fromRGB(141, 162, 174)
+		sub.Text = ""
+		sub.Parent = label
+		local pressedAt
+		local pressConnection = userInput.InputBegan:Connect(function(input, typing)
+			if not typing and (input.KeyCode == Enum.KeyCode.Space or input.KeyCode == Enum.KeyCode.ButtonA) then
+				pressedAt = tick()
+			end
+		end)
 		local goes, run = 0, 0
 		local connection = event.OnClientEvent:Connect(function(kind)
 			if kind ~= "go" then
@@ -1575,25 +1622,43 @@
 			run += 1
 			local mine = run
 			goes += 1
+			pressedAt = nil
 			local want
 			while round.live() and run == mine do
 				want = target() or want
-				if want and want > 0 and tick() - started >= want - 0.004 then
+				local elapsed = tick() - started
+				local yours = Config.EmTimestampSelf
+				label.Text = want and ("%.2f  /  %.1f"):format(elapsed, want) or ("%.2f"):format(elapsed)
+				label.TextColor3 = (want and math.abs(elapsed - want) <= 0.05) and Color3.fromRGB(70, 196, 126) or Color3.fromRGB(233, 238, 240)
+				sub.Text = yours and "press Space when the two match" or "pressed for you at the match"
+				if yours then
+					if pressedAt and pressedAt >= started then
+						local at = pressedAt - started
+						label.Text = want and ("%.3f  /  %.1f"):format(at, want) or ("%.3f"):format(at)
+						sub.Text = want and ("you stopped %+.3f s from the clock"):format(at - want) or "you stopped it"
+						log(("Timestamp Trace: the clock said %s, you stopped at %.3f"):format(want and ("%.1f"):format(want) or "?", at))
+						break
+					end
+				elseif want and want > 0 and elapsed >= want - 0.004 then
 					local now = tick()
 					event:FireServer("stop", now)
+					label.Text = ("%.3f  /  %.1f"):format(now - started, want)
+					sub.Text = "stopped for you"
 					log(("Timestamp Trace: the clock said %.1f, stopped at %.3f"):format(want, now - started))
 					break
 				end
-				if tick() - started > 60 then
+				if elapsed > 60 then
 					break
 				end
-				runService.Heartbeat:Wait()
+				runService.RenderStepped:Wait()
 			end
 		end)
 		while round.live() do
 			task.wait(0.2)
 		end
 		connection:Disconnect()
+		pressConnection:Disconnect()
+		screen:Destroy()
 		log(("Timestamp Trace: %d rounds timed"):format(goes))
 	end
 
@@ -2186,6 +2251,173 @@
 			task.wait(0.03)
 		end
 		log(("Crag Clamber: %d keys pressed, reached stone %d%s%s"):format(presses, highest, listener and "" or ", by real key presses", unknown > 20 and ", a stone's picture was not one I know" or ""))
+	end
+
+	-- Bullet Evasion. USER: "for this one stand in a spot the bullets aren't going to hit."
+	-- Everyone stands on a platform in the middle (about 55 studs across); turrets circling it
+	-- fire rows of bullets (`bullets` holds the live ones: 6x8x6 parts with a TouchInterest, at
+	-- `bulletspeed` studs a second, too tall to jump) straight across it, and a touch is out.
+	-- Every tick each bullet's line is worked out from how it has moved, every standable spot on
+	-- the platform is rated by how near any bullet will come to it from the moment you could be
+	-- standing there, and you walk to the best one, keeping to a spot that is still good.
+	EM.handlers["Bullet Evasion"] = function(round)
+		local model = round.model
+		local STEP, HORIZON, HIT = 3, 6, 5.2
+		local tracks = setmetatable({}, { __mode = "k" })
+		local cells, target
+		local moves, nearest = 0, math.huge
+		local function centre()
+			local rings = model:FindFirstChild("bulletrings")
+			local middle = rings and rings:FindFirstChild("middle", true)
+			return middle and middle:IsA("BasePart") and middle.Position or nil
+		end
+		---The ground that can be stood on: a grid over the platform you are on, edges left out.
+		local function survey(part)
+			local params = RaycastParams.new()
+			params.FilterType = Enum.RaycastFilterType.Exclude
+			local ignore = { localPlayer.Character }
+			for _, name in ipairs({ "bullets", "bulletrings" }) do
+				local found = model:FindFirstChild(name)
+				if found then
+					table.insert(ignore, found)
+				end
+			end
+			for _, player in ipairs(game:GetService("Players"):GetPlayers()) do
+				if player.Character then
+					table.insert(ignore, player.Character)
+				end
+			end
+			params.FilterDescendantsInstances = ignore
+			local feet = part.Position.Y - 3
+			local function ground(x, z)
+				local hit = workspace:Raycast(Vector3.new(x, feet + 6, z), Vector3.new(0, -9, 0), params)
+				return hit ~= nil and hit.Instance.CanCollide and math.abs(hit.Position.Y - feet) < 1.5
+			end
+			local middle = centre() or part.Position
+			local list = {}
+			for dx = -45, 45, STEP do
+				for dz = -45, 45, STEP do
+					local x, z = middle.X + dx, middle.Z + dz
+					if ground(x, z) and ground(x + 2.5, z) and ground(x - 2.5, z) and ground(x, z + 2.5) and ground(x, z - 2.5) then
+						table.insert(list, Vector3.new(x, part.Position.Y, z))
+					end
+				end
+			end
+			return list
+		end
+		while round.live() do
+			local part = root()
+			local human = humanoid()
+			local live = model:FindFirstChild("bullets")
+			if part and human and mine("inround") ~= false then
+				if not cells or #cells == 0 then
+					cells = survey(part)
+					if #cells > 0 then
+						log(("Bullet Evasion: %d spots to stand on"):format(#cells))
+					end
+				end
+				-- Where every bullet is and where it is going.
+				local now = os.clock()
+				local speed = tonumber(val("bulletspeed")) or (model:FindFirstChild("bulletspeed") and model.bulletspeed.Value) or 24
+				local middle = centre() or part.Position
+				local bullets = {}
+				for _, bullet in ipairs(live and live:GetChildren() or {}) do
+					if bullet:IsA("BasePart") then
+						local position = bullet.Position
+						local track = tracks[bullet]
+						local velocity = flat(bullet.AssemblyLinearVelocity)
+						if velocity.Magnitude < 1 then
+							velocity = nil
+						end
+						if not track then
+							track = { position = position, at = now }
+							tracks[bullet] = track
+						elseif now - track.at > 0.04 then
+							local measured = flat(position - track.position) / (now - track.at)
+							if measured.Magnitude > 1 then
+								track.velocity = track.velocity and track.velocity:Lerp(measured, 0.5) or measured
+							end
+							track.position, track.at = position, now
+						end
+						velocity = velocity or track.velocity
+						if not velocity then
+							-- Not seen moving yet: fired at the middle.
+							local toMiddle = flat(middle - position)
+							velocity = toMiddle.Magnitude > 1 and toMiddle.Unit * speed or Vector3.zero
+						end
+						local reach = math.max(bullet.Size.X, bullet.Size.Z) / 2
+						table.insert(bullets, { position = flat(position), velocity = velocity, reach = reach })
+						nearest = math.min(nearest, flat(position - part.Position).Magnitude - reach)
+					end
+				end
+				---How close any bullet comes to a point between two moments from now (studs from
+				---the bullet's side, so 0 is a touch on a point; a body needs about 2 more).
+				local function clearance(point, from, to)
+					local best = math.huge
+					for _, bullet in ipairs(bullets) do
+						local offset = bullet.position + bullet.velocity * from - point
+						local span = to - from
+						local along = 0
+						local vv = bullet.velocity:Dot(bullet.velocity)
+						if vv > 0.01 then
+							along = math.clamp(-offset:Dot(bullet.velocity) / vv, 0, span)
+						end
+						local distance = (offset + bullet.velocity * along).Magnitude - bullet.reach
+						if distance < best then
+							best = distance
+						end
+					end
+					return best
+				end
+				if #cells > 0 and #bullets > 0 then
+					local here = flat(part.Position)
+					local pace = math.max(human.WalkSpeed, 8)
+					local bestCell, bestScore, bestClear
+					for _, cell in ipairs(cells) do
+						local point = flat(cell)
+						local away = (point - here).Magnitude
+						local arrive = away / pace
+						local clear = clearance(point, arrive, HORIZON)
+						-- The way there has to be clear too: three points along it, each at the
+						-- moment you would be passing.
+						if clear > HIT - 2 and away > 3 then
+							for _, share in ipairs({ 0.25, 0.5, 0.75 }) do
+								local when = arrive * share
+								clear = math.min(clear, clearance(here:Lerp(point, share), when, when + 0.25))
+							end
+						end
+						local score = math.min(clear, 14) * 10 - away * 0.7
+						if clear < HIT - 2 then
+							score -= 1000
+						end
+						if target and (point - flat(target)).Magnitude < 2 then
+							score += 12
+						end
+						if not bestScore or score > bestScore then
+							bestCell, bestScore, bestClear = cell, score, clear
+						end
+					end
+					if bestCell then
+						if not target or (bestCell - target).Magnitude > 2 then
+							moves += 1
+						end
+						target = bestCell
+						local away = (flat(target) - here).Magnitude
+						round.detail = ("%d bullets; standing %s, nearest pass %.0f studs"):format(#bullets, away > 1.5 and ("%d studs from the spot"):format(away) or "on the spot", math.max(bestClear, 0))
+						if away > 1.2 then
+							Move.to(Vector3.new(target.X, part.Position.Y, target.Z))
+						else
+							Move.stop()
+						end
+					end
+				elseif #bullets == 0 then
+					round.detail = "no bullets in the air"
+				end
+			end
+			task.wait(0.05)
+		end
+		Move.stop()
+		log(("Bullet Evasion: changed spot %d times; the nearest a bullet came was %.1f studs"):format(moves, nearest == math.huge and -1 or nearest))
 	end
 
 	-- Hurdle Hurry. You are carried down your lane on your own (walk speed is 0, about 18 studs a
