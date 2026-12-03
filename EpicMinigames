@@ -15,7 +15,7 @@ if not shared then
 end
 loadstring("getfenv().LPH_NO_VIRTUALIZE = function(...) return ... end")()
 
-local BeyRivals = { connections = {}, toggleRefreshers = {}, segmentRefreshers = {}, VERSION = "em-44", alive = true }
+local BeyRivals = { connections = {}, toggleRefreshers = {}, segmentRefreshers = {}, VERSION = "em-45", alive = true }
 if shared.EpicMinigames then
 	pcall(shared.EpicMinigames.detach)
 end
@@ -5856,10 +5856,18 @@ local create, statusLabel, panel, nextOrder, makePage, rowBase, rowLabel, headin
 			human:MoveTo(part.Position)
 		end
 	end
+	---Make this humanoid jump now. Humanoid.Jump alone is not enough: the game's control
+	---script writes "not jumping" to it on every frame, and a jump asked for after the physics
+	---step can be wiped before it is read (em-45: Hurdle Hurry "jumped 50" yet ran into
+	---hurdles). Asking for the Jumping state as well takes off at once.
+	function Move.leap(human)
+		human.Jump = true
+		pcall(human.ChangeState, human, Enum.HumanoidStateType.Jumping)
+	end
 	function Move.jump()
 		local human = humanoid()
 		if human and not Move.yours() and human.FloorMaterial ~= Enum.Material.Air then
-			human.Jump = true
+			Move.leap(human)
 		end
 	end
 	---Walk to a place by a route the game's own pathfinder works out (round houses and fences,
@@ -6501,7 +6509,7 @@ local create, statusLabel, panel, nextOrder, makePage, rowBase, rowLabel, headin
 					local lead = 0.255 + 0.05
 					round.detail = ("bar in %.1fs, turning %d degrees a second, you are %d studs out, %d jumps"):format(eta, math.deg(math.abs(turn)), radius, jumps)
 					if eta <= lead and eta > lead - 0.16 and human.FloorMaterial ~= Enum.Material.Air and now - lastJump > 0.3 then
-						human.Jump = true
+						Move.leap(human)
 						jumps += 1
 						lastJump = now
 					end
@@ -6596,7 +6604,7 @@ local create, statusLabel, panel, nextOrder, makePage, rowBase, rowLabel, headin
 						local lead = 0.255 + 0.05
 						round.detail = ("rope in %.1fs, one turn every %.1fs, %d jumps"):format(eta, 2 * math.pi / math.abs(turn), jumps)
 						if eta <= lead and eta > lead - 0.18 and human.FloorMaterial ~= Enum.Material.Air and now - lastJump > 0.3 then
-							human.Jump = true
+							Move.leap(human)
 							jumps += 1
 							lastJump = now
 						end
@@ -6611,81 +6619,134 @@ local create, statusLabel, panel, nextOrder, makePage, rowBase, rowLabel, headin
 	end
 
 	-- Toxic Reactions. USER: "go to the platform with the right color". Four 20x20 platforms in a
-	-- row (models `red`, `blue`, `yellow`, `green`, each holding a part of the same name) sit
-	-- over acid; the sign (`sign.whatcolour`) has one part per colour and shows the safe one
-	-- (Transparency 0, the rest 1); the other three platforms then sink under the acid and come
-	-- back. So: walk onto the platform the sign is showing, and between calls wait at the join
-	-- in the middle of the row, where no platform is more than a platform and a half away.
+	-- row (models red, blue, yellow, green; Hearts, Spades, Diamonds, Clubs on the Gallery map)
+	-- sit over acid. From the game's client module: the server sends `platformevent`
+	-- (_, index 1-4, seconds); the sign shows that colour, the other three sink after
+	-- `seconds`, stay down 0.8 x seconds and are back up 2.2 x seconds after the call; the
+	-- seconds shrink as the round goes on (13.6 at first, 2.6 by the seventh call).
+	-- em-45. USER (out when red was called with 2.6 s to get there and 13 studs still to go):
+	-- "make it so that the handlers put me on the edge of the block. and if i'm going to fail
+	-- making it or just in general. jump at the end to get on the area." The sign keeps showing
+	-- the last colour on most maps, so the old version sat on that platform until the next
+	-- call, up to three platforms from the next one. Now it listens to the call itself; once
+	-- the other three are back up it waits on the edge nearest the middle of the row (never
+	-- more than a platform and a bit from any of them); when a colour is called it heads for
+	-- the nearest edge of that platform, 3 studs in, and jumps as it crosses onto it.
 	EM.handlers["Toxic Reactions"] = function(round)
 		local model = round.model
-		local COLOURS = { "red", "blue", "yellow", "green" }
-		local moves, lastSafe = 0, nil
+		local gallery = val("mapname", "") == "Gallery" or (model:FindFirstChild("mapn") and model.mapn.Value == "Gallery")
+		local NAMES = gallery and { "Hearts", "Spades", "Diamonds", "Clubs" } or { "red", "blue", "yellow", "green" }
+		local FACES = gallery and { "Heart", "Spade", "Diamond", "Club" } or NAMES
+		local moves, lastSafe, leapAt = 0, nil, 0
+		local call, sunkSeen, calledAt, sankNoted = nil, false, nil, false
+		local link
+		local event = model:FindFirstChild("platformevent")
+		if event and event:IsA("RemoteEvent") then
+			link = event.OnClientEvent:Connect(function(_, index, seconds)
+				if type(index) == "number" then
+					call = { index = math.clamp(index, 1, 4), at = os.clock(), allowed = tonumber(seconds) or 3 }
+					moves += 1
+					calledAt, sankNoted = os.clock(), false
+				end
+			end)
+		end
+		local function edgeOf(platform, toward, inset)
+			local reach = Vector3.new(math.max(platform.Size.X / 2 - inset, 0), 0, math.max(platform.Size.Z / 2 - inset, 0))
+			local offset = platform.CFrame:PointToObjectSpace(toward)
+			return platform.CFrame:PointToWorldSpace(Vector3.new(math.clamp(offset.X, -reach.X, reach.X), platform.Size.Y / 2, math.clamp(offset.Z, -reach.Z, reach.Z)))
+		end
 		while round.live() do
-			local part = root()
+			local part, human = root(), humanoid()
 			local sign = model:FindFirstChild("sign")
 			local board = sign and sign:FindFirstChild("whatcolour")
-			if part and board then
-				local safe
-				for _, colour in ipairs(COLOURS) do
-					local face = board:FindFirstChild(colour)
-					if face and face.Transparency < 0.5 then
-						safe = colour
+			if part and human then
+				local tops, count, sum = {}, 0, Vector3.zero
+				for index, name in ipairs(NAMES) do
+					local holder = model:FindFirstChild(name)
+					local top = holder and (holder:FindFirstChild(name) or (holder:IsA("Model") and holder.PrimaryPart))
+					if top and top:IsA("BasePart") then
+						tops[index] = top
+						count += 1
+						sum += top.Position
 					end
 				end
-				local tops = {}
-				for _, colour in ipairs(COLOURS) do
-					local holder = model:FindFirstChild(colour)
-					local top = holder and holder:FindFirstChild(colour)
-					if top and top:IsA("BasePart") then
-						tops[colour] = top
+				local safe, waiting = nil, false
+				if call then
+					safe = call.index
+					waiting = os.clock() - call.at > call.allowed * 2.2 + 0.15
+				elseif board then
+					-- (No call heard yet, e.g. the script loaded mid round: read the sign.)
+					for index, face in ipairs(FACES) do
+						local shown = board:FindFirstChild(face)
+						if shown and shown.Transparency < 0.5 then
+							safe = index
+						end
+					end
+					if safe ~= lastSafe then
+						lastSafe, sunkSeen = safe, false
+						if safe then
+							moves += 1
+							calledAt, sankNoted = os.clock(), false
+						end
 					end
 				end
 				local goal
-				if safe and tops[safe] then
-					if safe ~= lastSafe then
-						lastSafe = safe
-						moves += 1
-						round.calledAt, round.sankNoted = os.clock(), false
-					end
-					-- (How long the sign gives you before the others sink, for the log.)
-					if not round.sankNoted and round.calledAt then
-						for colour, other in pairs(tops) do
-							if colour ~= safe and tops[safe].Position.Y - other.Position.Y > 1 then
-								round.sankNoted = true
-								log(("Toxic Reactions: %s called, the others sank %.1fs later, you were %d studs from it"):format(safe, os.clock() - round.calledAt, flat(tops[safe].Position - part.Position).Magnitude))
-								break
-							end
+				local top = safe and tops[safe]
+				if top then
+					local allUp = true
+					for index, other in pairs(tops) do
+						if index ~= safe and top.Position.Y - other.Position.Y > 0.6 then
+							allUp = false
 						end
 					end
-					-- The nearest point that is well onto the safe platform.
-					local top = tops[safe]
-					local reach = Vector3.new(math.max(top.Size.X / 2 - 5, 0), 0, math.max(top.Size.Z / 2 - 5, 0))
-					local offset = top.CFrame:PointToObjectSpace(part.Position)
-					local inside = Vector3.new(math.clamp(offset.X, -reach.X, reach.X), top.Size.Y / 2, math.clamp(offset.Z, -reach.Z, reach.Z))
-					goal = top.CFrame:PointToWorldSpace(inside)
-					round.detail = ("%s is safe, %d studs to go"):format(safe, flat(goal - part.Position).Magnitude)
-					if top.Position.Y + top.Size.Y / 2 - (part.Position.Y - 3) > 1.2 and flat(goal - part.Position).Magnitude < 8 then
-						Move.jump()
+					if not allUp then
+						sunkSeen = true
+						-- (How long the call gave you, for the log.)
+						if not sankNoted and calledAt then
+							sankNoted = true
+							local offset = top.CFrame:PointToObjectSpace(part.Position)
+							local outside = math.max(math.abs(offset.X) - top.Size.X / 2, math.abs(offset.Z) - top.Size.Z / 2)
+							log(("Toxic Reactions: %s called, the others sank %.1fs later, you were %s"):format(NAMES[safe], os.clock() - calledAt, outside <= 0 and ("on it, %.0f studs in from its edge"):format(-outside) or ("%.0f studs short of it"):format(outside)))
+						end
 					end
-				else
-					lastSafe = nil
-					local sum, count = Vector3.zero, 0
-					for _, top in pairs(tops) do
-						sum += top.Position
-						count += 1
-					end
-					if count > 0 then
-						goal = sum / count
-						round.detail = "waiting in the middle for the next colour"
+					if not call then
+						waiting = sunkSeen and allUp
 					end
 				end
-				if goal and flat(goal - part.Position).Magnitude > 1.5 then
+				if count > 0 and (waiting or not top) then
+					local middle = sum / count
+					local nearest, gap
+					for _, other in pairs(tops) do
+						local away = flat(other.Position - middle).Magnitude
+						if not gap or away < gap then
+							nearest, gap = other, away
+						end
+					end
+					goal = edgeOf(nearest, middle, 2)
+					round.detail = "waiting on the middle edge for the next colour"
+				elseif top then
+					goal = edgeOf(top, part.Position, 3)
+					local offset = top.CFrame:PointToObjectSpace(part.Position)
+					local outside = math.max(math.abs(offset.X) - top.Size.X / 2, math.abs(offset.Z) - top.Size.Z / 2)
+					round.detail = ("%s is safe, %d studs to go%s"):format(NAMES[safe], flat(goal - part.Position).Magnitude, call and (", %.1fs left"):format(math.max(call.allowed - (os.clock() - call.at), 0)) or "")
+					local grounded = human.FloorMaterial ~= Enum.Material.Air
+					if outside > 0 and outside < 5 and grounded and os.clock() - leapAt > 0.6 then
+						leapAt = os.clock()
+						Move.jump()
+					elseif top.Position.Y + top.Size.Y / 2 - (part.Position.Y - 3) > 1.2 and flat(goal - part.Position).Magnitude < 8 then
+						Move.jump()
+					end
+				end
+				if goal and flat(goal - part.Position).Magnitude > 1 then
 					Move.to(Vector3.new(goal.X, part.Position.Y, goal.Z))
 				end
 			end
-			task.wait(0.05)
+			task.wait(0.03)
 		end
-		log("Toxic Reactions: followed " .. moves .. " colour calls")
+		if link then
+			link:Disconnect()
+		end
+		log(("Toxic Reactions: followed %d colour calls%s"):format(moves, call and "" or " (read from the sign; the call itself was never heard)"))
 	end
 
 	-- Balloon Platoon. USER: "make handler for this." Everyone stands in a room (E1, E2...,
@@ -8624,8 +8685,11 @@ local create, statusLabel, panel, nextOrder, makePage, rowBase, rowLabel, headin
 						end
 					end
 					round.detail = nearest and ("next hurdle in %d studs, %d jumped"):format(nearest, jumps) or (jumps .. " jumped, no hurdle ahead")
-					if nearest and nearest <= takeOff and nearest > takeOff - speed * 0.12 and human.FloorMaterial ~= Enum.Material.Air and os.clock() - lastJump > 0.3 then
-						human.Jump = true
+					-- (A late jump still clears: you are above the bar from 0.06 s after take-off.
+					-- The window used to close 0.12 s after it opened, so one slow frame or a
+					-- landing that ran long meant no jump at all.)
+					if nearest and nearest <= takeOff and nearest > speed * 0.07 + 0.8 and human.FloorMaterial ~= Enum.Material.Air and os.clock() - lastJump > 0.3 then
+						Move.leap(human)
 						jumps += 1
 						lastJump = os.clock()
 					end
@@ -8945,7 +9009,7 @@ end)()
 		toggle(page, "Play minigames for me", "EmAuto")
 		hint(page, "The main switch. Off: you play everything and it only records and collects rewards.")
 		toggle(page, "Minigames with their own handler", "EmSpecial")
-		hint(page, "Uses a handler written for that minigame when there is one. So far: Paint to Perfection (clicks your easel until it matches the board) Balloon Platoon (shoots the balloon of the called colour) Accurate Archery (shoots the targets, golden ones first) Eagle Observation (counts every eagle) Cannon Cooldown (steps on your team's pads until they are green) Timestamp Trace (shows the time, and stops your timer on the big clock's time unless you press it yourself) Bullet Evasion (stands where no bullet will pass) Crystal Clear (marks every crystal that is up, through walls; you fetch it) Battleship Skirmish (marks where to click for each enemy ship, led for its movement) Desert Dehydration (marks every Bloxy Cola through walls with a tall pillar; you fetch it) Rampant Rhythms (presses each lane on its beat) Blast Mining (swings at rocks, never at bombs) Rowing Rush (reads each fish and types the sequence back) Drawing the Line (moves your mouse so your pen copies the line; keep the Roblox window in front) Cube Factory (clicks your panel's squares until inner matches outer) Stallion Stampede (whips under the limit, jumps hurdles, steers to power-ups) Minefield March (shows the hidden mines; you walk) Pivot Paintings (turns every tile upright in the time you set) Crag Clamber (presses the key on the next stone) Hurdle Hurry (jumps each hurdle in your lane) Cake Delivery (walks your cake to the door with its number), Block Hunt (marks the other team's blocks through walls and walks to them; hiding is yours) Fishing Frenzy (moves your mouse onto the next fish and away from sharks) The Sweeper (walks you out to where the bar passes quickly, and jumps it each time it comes round) Just Jump (jumps the rope each turn) and Toxic Reactions (walks to the platform whose colour the sign shows). More are added from the recordings below.")
+		hint(page, "Uses a handler written for that minigame when there is one. So far: Paint to Perfection (clicks your easel until it matches the board) Balloon Platoon (shoots the balloon of the called colour) Accurate Archery (shoots the targets, golden ones first) Eagle Observation (counts every eagle) Cannon Cooldown (steps on your team's pads until they are green) Timestamp Trace (shows the time, and stops your timer on the big clock's time unless you press it yourself) Bullet Evasion (stands where no bullet will pass) Crystal Clear (marks every crystal that is up, through walls; you fetch it) Battleship Skirmish (marks where to click for each enemy ship, led for its movement) Desert Dehydration (marks every Bloxy Cola through walls with a tall pillar; you fetch it) Rampant Rhythms (presses each lane on its beat) Blast Mining (swings at rocks, never at bombs) Rowing Rush (reads each fish and types the sequence back) Drawing the Line (moves your mouse so your pen copies the line; keep the Roblox window in front) Cube Factory (clicks your panel's squares until inner matches outer) Stallion Stampede (whips under the limit, jumps hurdles, steers to power-ups) Minefield March (shows the hidden mines; you walk) Pivot Paintings (turns every tile upright in the time you set) Crag Clamber (presses the key on the next stone) Hurdle Hurry (jumps each hurdle in your lane) Cake Delivery (walks your cake to the door with its number), Block Hunt (marks the other team's blocks through walls and walks to them; hiding is yours) Fishing Frenzy (moves your mouse onto the next fish and away from sharks) The Sweeper (walks you out to where the bar passes quickly, and jumps it each time it comes round) Just Jump (jumps the rope each turn) and Toxic Reactions (waits on the middle edge, then walks and jumps onto the platform that is called). More are added from the recordings below.")
 		toggle(page, "Timestamp Trace: I press it", "EmTimestampSelf")
 		hint(page, "Timestamp Trace always shows the running time next to the time to match. On: nothing is pressed for you, you hit Space yourself. Off: it is stopped for you on the match.")
 		UI.slider(page, "Pivot Paintings time", "EmPaintSeconds", 0, 60, 1, function(v)
