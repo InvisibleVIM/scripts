@@ -2627,6 +2627,109 @@
 		log(("Battleship Skirmish: aim marks shown for %d enemy ships"):format(marked))
 	end
 
+	-- Desert Dehydration. USER: "esp the bloxy cola that falls in this map. make sure it's
+	-- easily visible." The colas are Tools named BloxyCola (a 1 stud Handle) dropped into
+	-- `bloxycolas` from high above. Each one gets an outline, a big box and a tall pillar that
+	-- all show through everything, with its distance over it. One somebody picked up leaves
+	-- the folder and loses its mark. You fetch and drink them yourself.
+	EM.handlers["Desert Dehydration"] = function(round)
+		local model = round.model
+		local holder = Instance.new("Folder")
+		holder.Name = "EpicMinigamesColas"
+		holder.Parent = EM.gui
+		local COLOR = Color3.fromRGB(255, 60, 200)
+		local marks = {}
+		local function unmark(handle)
+			local mark = marks[handle]
+			if mark then
+				for _, object in ipairs(mark) do
+					object:Destroy()
+				end
+				marks[handle] = nil
+			end
+		end
+		while round.live() do
+			local part = root()
+			local folder = model:FindFirstChild("bloxycolas", true)
+			local live, count, nearest, nearestGap = {}, 0, nil, math.huge
+			if folder then
+				for _, tool in ipairs(folder:GetChildren()) do
+					local handle = tool:IsA("Tool") and tool:FindFirstChild("Handle")
+					if handle and handle:IsA("BasePart") then
+						live[handle] = true
+						count += 1
+						if not marks[handle] then
+							local glow = Instance.new("Highlight")
+							glow.Adornee = handle
+							glow.DepthMode = Enum.HighlightDepthMode.AlwaysOnTop
+							glow.FillColor = COLOR
+							glow.FillTransparency = 0.2
+							glow.OutlineColor = Color3.fromRGB(255, 255, 255)
+							glow.Parent = holder
+							local box = Instance.new("BoxHandleAdornment")
+							box.Adornee = handle
+							box.Size = Vector3.new(4, 4, 4)
+							box.Color3 = COLOR
+							box.Transparency = 0.4
+							box.AlwaysOnTop = true
+							box.ZIndex = 5
+							box.Parent = holder
+							local pillar = Instance.new("CylinderHandleAdornment")
+							pillar.Adornee = handle
+							pillar.Radius = 0.6
+							pillar.Height = 60
+							pillar.Color3 = COLOR
+							pillar.Transparency = 0.5
+							pillar.AlwaysOnTop = true
+							pillar.ZIndex = 4
+							pillar.Parent = holder
+							local board = Instance.new("BillboardGui")
+							board.Adornee = handle
+							board.AlwaysOnTop = true
+							board.Size = UDim2.fromOffset(140, 30)
+							board.StudsOffsetWorldSpace = Vector3.new(0, 5, 0)
+							board.Parent = holder
+							local text = Instance.new("TextLabel")
+							text.BackgroundTransparency = 1
+							text.Size = UDim2.fromScale(1, 1)
+							text.Font = Enum.Font.GothamBold
+							text.TextSize = 20
+							text.TextColor3 = Color3.fromRGB(255, 255, 255)
+							text.TextStrokeTransparency = 0
+							text.Parent = board
+							marks[handle] = { glow, box, pillar, board, text }
+						end
+						-- The pillar must stand upright however the bottle tumbles.
+						marks[handle][3].CFrame = handle.CFrame.Rotation:Inverse() * CFrame.new(0, 30, 0) * CFrame.Angles(math.rad(90), 0, 0)
+						if part then
+							local gap = (handle.Position - part.Position).Magnitude
+							local rise = handle.Position.Y - part.Position.Y
+							marks[handle][5].Text = rise > 12 and ("COLA  %d  falling"):format(gap) or ("COLA  %d"):format(gap)
+							if gap < nearestGap then
+								nearest, nearestGap = handle, gap
+							end
+						end
+					end
+				end
+			end
+			for handle in pairs(marks) do
+				if not live[handle] or not handle.Parent then
+					unmark(handle)
+				end
+			end
+			if nearest then
+				round.detail = ("%d colas out; nearest %d studs away"):format(count, nearestGap)
+			else
+				round.detail = "no cola out right now"
+			end
+			task.wait(0.1)
+		end
+		for handle in pairs(marks) do
+			unmark(handle)
+		end
+		holder:Destroy()
+	end
+
 	-- Hurdle Hurry. You are carried down your lane on your own (walk speed is 0, about 18 studs a
 	-- second) and the only thing to do is jump. Each lane (`Lanes.L<n>`) holds its hurdles in
 	-- `Hurdles`; the bar is the 7-wide part and its top is level with your waist. A jump at the
