@@ -15,7 +15,7 @@ if not shared then
 end
 loadstring("getfenv().LPH_NO_VIRTUALIZE = function(...) return ... end")()
 
-local BeyRivals = { connections = {}, toggleRefreshers = {}, segmentRefreshers = {}, VERSION = "t21-42", alive = true }
+local BeyRivals = { connections = {}, toggleRefreshers = {}, segmentRefreshers = {}, VERSION = "t21-43", alive = true }
 if shared.TwentyOne then
 	pcall(shared.TwentyOne.detach)
 end
@@ -5631,7 +5631,11 @@ function Engine.utility(t)
 			lose = -0.05
 		end
 	end
-	if not t.blessed then
+	if t.plainWin then
+		if not t.blessed and myLeft - myBet <= 0 then
+			lose *= 3
+		end
+	elseif not t.blessed then
 		if theirLeft - theirBet <= 0 then
 			win *= 3
 		end
@@ -5933,10 +5937,13 @@ function Engine.rateTrumps(t)
 	local stake = math.max(worth.win, -worth.lose)
 	-- A loss that ends the game takes the cards with it: holding them back is worth little
 	-- then. (2 lives, bet 6, 16 against his 20: Remove stayed in hand and the match was lost.)
-	local fatal = not t.blessed and (t.myDistance or 99) - (t.myBet or 1) <= 0 and base.best.lose > 0.2
+	-- (First a flat x0.3, which made the cards nearly free: three Removes went in one round
+	-- at 20-30% to lose, on a hand of his that was still drawing. Now by the chance of
+	-- losing itself.)
+	local fatal = not t.blessed and (t.myDistance or 99) - (t.myBet or 1) <= 0
 	local function keep(share)
 		local cost = math.max(share * scale, 0.08 * stake)
-		return fatal and cost * 0.3 or cost
+		return fatal and cost * (1 - 0.8 * base.best.lose) or cost
 	end
 	-- (t21-6 held bet cards back until he had passed, on the belief that my pass would then
 	-- end the round. It does not: the card itself gives him another turn, so the wait bought
@@ -6013,7 +6020,11 @@ function Engine.rateTrumps(t)
 					why = ("puts my %d back"):format(t.mine[#t.mine])
 				end
 			elseif name == "Remove" then
-				if #t.theirs >= 1 then
+				-- Kept for a hand of his that is standing, or one that is beating me. While
+				-- he is still drawing, taking a card off him only makes him draw another.
+				-- (All three Removes went on his 12 and 13; he then reached 21 with none
+				-- left to answer it.)
+				if #t.theirs >= 1 and (t.theirPassed or base.best.lose >= 0.5) then
 					gain = value(with(t, { theirs = withoutLast(t.theirs) })) - baseValue - keep(0.3)
 					why = ("takes their %d away"):format(t.theirs[#t.theirs])
 				end
@@ -6103,7 +6114,11 @@ function Engine.rateTrumps(t)
 			elseif BET_UP[name] then
 				if passing and betsNow then
 					local up = BET_UP[name]
-					local raised = { theirBet = (t.theirBet or 1) + up }
+					-- (plainWin: a raise is not rated up for making the win end the game.
+					-- On 20 at "84%" it played Two-up against five trump cards because a
+					-- win at the higher bet would have been the last; he turned the round
+					-- and it cost 5 lives where it would have cost 3.)
+					local raised = { theirBet = (t.theirBet or 1) + up, plainWin = true }
 					if t.sharedBet then
 						raised.myBet = (t.myBet or 1) + up
 					end
