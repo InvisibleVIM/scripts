@@ -109,6 +109,12 @@
 			create("UIListLayout", { SortOrder = Enum.SortOrder.LayoutOrder, Padding = UDim.new(0, 5) }),
 		})
 		hint(page, "Click a match to pick it, double-click to open its play-by-play: every card dealt and drawn, every trump card you got and every one either of you played, each showdown and what the round cost.")
+		heading(page, "Session", "right", "The same figures from the moment you last reset them. Kept over a relaunch.")
+		local sinceLine = UI.infoLine(page, 20)
+		local runPlayed, runWon, runCash, runRate, runBest = UI.kv(page, "Matches"), UI.kv(page, "Won"), UI.kv(page, "Cash"), UI.kv(page, "Cash an hour"), UI.kv(page, "Best paid")
+		UI.button(page, "Reset the session", function()
+			T.resetSession()
+		end)
 		heading(page, "Totals", "right", "Over the matches in the log.")
 		local playedLine, wonLine, cashLine, bestLine = UI.kv(page, "Matches"), UI.kv(page, "Won"), UI.kv(page, "Cash"), UI.kv(page, "Best paid")
 		UI.callout(page, "The cash is what your balance moved by between the start of the match and a few seconds after its end, so it is the game's own figure, not an estimate.")
@@ -311,6 +317,17 @@
 				wonLine.Text = #list > 0 and ("%d (%d%%)"):format(won, math.floor(won / #list * 100 + 0.5)) or "0"
 				cashLine.Text = money(cash)
 				bestLine.Text = best and ("%s, %s"):format(money(best.cash), best.opponent) or "none"
+			end
+			local run = T.run
+			if run then
+				local passed = math.max(os.time() - (tonumber(run.since) or os.time()), 0)
+				local span = passed >= 3600 and ("%d h %02d min"):format(passed // 3600, passed % 3600 // 60) or ("%d min"):format(passed // 60)
+				sinceLine.Text = ("Since %s (%s ago)."):format(when(run.since), span)
+				runPlayed.Text = tostring(run.matches or 0)
+				runWon.Text = (run.matches or 0) > 0 and ("%d (%d%%)"):format(run.won or 0, math.floor((run.won or 0) / run.matches * 100 + 0.5)) or "0"
+				runCash.Text = money(run.cash or 0)
+				runRate.Text = passed >= 60 and (run.cash or 0) ~= 0 and money((run.cash or 0) / passed * 3600) or "not yet"
+				runBest.Text = run.best and ("%s, %s"):format(money(run.best), tostring(run.bestOpponent)) or "none"
 			end
 			local current = T.current
 			summary.Text = current and ("On the table now: against %s, %d lines written."):format(tostring(current.opponent), #current.lines) or "No match on the table."

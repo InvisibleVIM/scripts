@@ -71,6 +71,36 @@
 			end
 		end
 	end)
+	-- The running session: the same totals as the whole log, from a moment the user picks.
+	-- Counted as matches are filed (the log itself only keeps the last 60) and kept in a
+	-- file, so it carries over a relaunch until it is reset.
+	local SESSION_FILE = FOLDER .. "/session.json"
+	local function freshSession()
+		return { since = os.time(), matches = 0, won = 0, lost = 0, cash = 0, best = nil, bestOpponent = nil, seconds = 0 }
+	end
+	T.run = freshSession()
+	pcall(function()
+		if isfile(SESSION_FILE) then
+			local saved = game:GetService("HttpService"):JSONDecode(readfile(SESSION_FILE))
+			if type(saved) == "table" and tonumber(saved.since) then
+				for key, value in pairs(saved) do
+					T.run[key] = value
+				end
+			end
+		end
+	end)
+	local function saveSession()
+		pcall(function()
+			if not isfolder(FOLDER) then
+				makefolder(FOLDER)
+			end
+			writefile(SESSION_FILE, game:GetService("HttpService"):JSONEncode(T.run))
+		end)
+	end
+	function T.resetSession()
+		T.run = freshSession()
+		saveSession()
+	end
 	---Closes the record of a match and files it. result: "won", "lost" or nil when it is not known.
 	local function fileMatch(match, result, cash)
 		if not match or match.filed then
@@ -87,6 +117,16 @@
 			rounds = session.rounds - match.rounds, won = session.won - match.won, lost = session.lost - match.lost, tied = session.drawn - match.drawn,
 			seconds = math.floor(os.clock() - match.at + 0.5), lines = match.lines,
 		}
+		local run = T.run
+		run.matches += 1
+		run.won += entry.result == "won" and 1 or 0
+		run.lost += entry.result == "lost" and 1 or 0
+		run.cash += tonumber(entry.cash) or 0
+		run.seconds += entry.seconds or 0
+		if entry.cash and (not run.best or entry.cash > run.best) then
+			run.best, run.bestOpponent = entry.cash, entry.opponent
+		end
+		saveSession()
 		table.insert(T.matches, entry)
 		while #T.matches > 60 do
 			table.remove(T.matches, 1)
