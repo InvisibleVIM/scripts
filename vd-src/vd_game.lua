@@ -1,0 +1,274 @@
+-- ── Violence District: ESP and skill checks ───────────────────────────────────────────
+;(function()
+	local V = BeyRivals
+	local CollectionService = game:GetService("CollectionService")
+	local VirtualInputManager = game:GetService("VirtualInputManager")
+	local Players = game:GetService("Players")
+	local RunService = game:GetService("RunService")
+	local UserInputService = game:GetService("UserInputService")
+	-- The game's own zones, measured from Goal.Rotation (Skillcheck-gen / Skillcheck-player):
+	-- 102..116 is a great check, 116..159 a good one, anything else fails.
+	local GREAT_FROM, GREAT_TO, GOOD_TO = 102, 116, 159
+	local Colors = {
+		BLUE = Color3.fromHex("4FA3FF"), RED = Color3.fromHex("E5484D"), GREY = Color3.fromHex("B8C2C8"),
+		GOLD = Color3.fromHex("F2B33D"), GREEN = Color3.fromHex("46C47E"), VIOLET = Color3.fromHex("B48CFF"),
+	}
+	local LABEL_FONT = Font.new("rbxasset://fonts/families/TitilliumWeb.json", Enum.FontWeight.SemiBold)
+	local guiParent = (gethui and gethui()) or game:GetService("CoreGui")
+	for _, old in ipairs(guiParent:GetChildren()) do
+		if old.Name == "PotentViolenceDistrictESP" or old.Name == "PotentViolenceDistrict" then
+			old:Destroy()
+		end
+	end
+	local espFolder = Instance.new("Folder")
+	espFolder.Name = "PotentViolenceDistrictESP"
+	espFolder.Parent = guiParent
+	local tracked = {}
+	V.tracked, V.errors, V.skill = tracked, {}, { pressed = 0, great = 0, good = 0 }
+
+	local function anchorOf(instance)
+		if instance:IsA("BasePart") then
+			return instance
+		end
+		if instance:IsA("Model") then
+			return instance:FindFirstChild("HumanoidRootPart") or instance:FindFirstChild("HitBox") or instance:FindFirstChild("hitbox")
+				or instance.PrimaryPart or instance:FindFirstChildWhichIsA("BasePart", true)
+		end
+		return nil
+	end
+	local function track(instance, spec)
+		local entry = tracked[instance]
+		if not entry then
+			local anchor = anchorOf(instance)
+			if not anchor then
+				return
+			end
+			entry = { anchor = anchor }
+			if spec.outline then
+				local highlight = Instance.new("Highlight")
+				highlight.Adornee, highlight.DepthMode = instance, Enum.HighlightDepthMode.AlwaysOnTop
+				highlight.FillTransparency, highlight.OutlineTransparency = 0.75, 0
+				highlight.Parent = espFolder
+				entry.highlight = highlight
+			end
+			local billboard = Instance.new("BillboardGui")
+			billboard.Adornee, billboard.AlwaysOnTop, billboard.LightInfluence = anchor, true, 0
+			billboard.Size = UDim2.fromOffset(240, 36)
+			billboard.StudsOffsetWorldSpace = Vector3.new(0, spec.lift or 3.5, 0)
+			local label = Instance.new("TextLabel")
+			label.BackgroundTransparency, label.Size, label.FontFace = 1, UDim2.fromScale(1, 1), LABEL_FONT
+			label.TextSize, label.RichText, label.Text = spec.small and 12 or 14, true, ""
+			label.TextStrokeTransparency, label.TextStrokeColor3 = 0.3, Color3.new(0, 0, 0)
+			label.Parent = billboard
+			billboard.Parent = espFolder
+			entry.billboard, entry.label = billboard, label
+			tracked[instance] = entry
+		end
+		entry.seen = true
+		if entry.highlight then
+			entry.highlight.FillColor, entry.highlight.OutlineColor = spec.color, spec.color
+		end
+		entry.label.TextColor3 = spec.color
+		local text = spec.text
+		if Config.VDDistance then
+			local camera = workspace.CurrentCamera
+			if camera then
+				text ..= ("  <font transparency=\"0.35\">%dm</font>"):format((camera.CFrame.Position - entry.anchor.Position).Magnitude / 3.5)
+			end
+		end
+		entry.label.Text = text
+	end
+	local function untrack(instance)
+		local entry = tracked[instance]
+		if entry then
+			if entry.highlight then
+				entry.highlight:Destroy()
+			end
+			entry.billboard:Destroy()
+			tracked[instance] = nil
+		end
+	end
+
+	local TEAM_KEY = { Survivors = "VDSurvivors", Killer = "VDKiller", Spectator = "VDSpectators" }
+	local TEAM_COLOR = { Survivors = Colors.BLUE, Killer = Colors.RED, Spectator = Colors.GREY }
+	local function scanPlayers()
+		for _, player in ipairs(Players:GetPlayers()) do
+			local character = player.Character
+			local team = player.Team and player.Team.Name
+			local key = team and TEAM_KEY[team]
+			if player ~= localPlayer and character and character.Parent and key and Config[key] then
+				local humanoid = character:FindFirstChildOfClass("Humanoid")
+				local color = TEAM_COLOR[team]
+				local text = Config.VDNames and player.DisplayName or ""
+				if team == "Killer" then
+					local kind = character:GetAttribute("MorphedKiller")
+					text = (Config.VDNames and (player.DisplayName .. " · ") or "") .. "KILLER" .. (kind and (" (" .. tostring(kind) .. ")") or "")
+					if character:GetAttribute("ChaseTargetUserId") == localPlayer.UserId and character:GetAttribute("IsChasing") then
+						text ..= " · CHASING YOU"
+					end
+				elseif team == "Survivors" then
+					if CollectionService:HasTag(character, "Hooked") then
+						text ..= " · HOOKED"
+						color = Colors.GOLD
+					elseif character:GetAttribute("Knocked") or CollectionService:HasTag(character, "Knocked") then
+						text ..= " · DOWN"
+						color = Colors.GOLD
+					elseif humanoid and humanoid.Health < humanoid.MaxHealth then
+						text ..= " · hurt"
+					end
+					local hooks = character:GetAttribute("HookCount")
+					if type(hooks) == "number" and hooks > 0 then
+						text ..= (" · %d hook%s"):format(hooks, hooks == 1 and "" or "s")
+					end
+				end
+				track(character, { color = color, text = text, outline = true, lift = 3.6 })
+			end
+		end
+	end
+	V.generators = { done = 0, total = 0 }
+	local function scanGenerators()
+		local done, total = 0, 0
+		for _, generator in ipairs(CollectionService:GetTagged("Generator")) do
+			if generator:IsDescendantOf(workspace) then
+				local progress = tonumber(generator:GetAttribute("RepairProgress")) or 0
+				local finished = progress >= 100
+				total += 1
+				done += finished and 1 or 0
+				if Config.VDGenerators and not (finished and Config.VDHideDone) then
+					local color = finished and Colors.GREEN or Colors.RED:Lerp(Colors.GOLD, math.clamp(progress / 100, 0, 1))
+					local text = finished and "Generator · done" or ("Generator · %d%%"):format(progress)
+					local workers = tonumber(generator:GetAttribute("PlayersRepairingCount")) or 0
+					if workers > 0 and not finished then
+						text ..= (" · %d on it"):format(workers)
+					end
+					if generator:GetAttribute("ProgressPaused") and not finished then
+						text ..= " · paused"
+					end
+					track(generator, { color = color, text = text, outline = true, lift = 5 })
+				end
+			end
+		end
+		V.generators.done, V.generators.total = done, total
+	end
+	local function scanTagged(tag, configKey, text, color, outline)
+		if not Config[configKey] then
+			return
+		end
+		for _, instance in ipairs(CollectionService:GetTagged(tag)) do
+			if instance:IsDescendantOf(workspace) then
+				track(instance, { color = color, text = text, outline = outline, small = not outline, lift = outline and 5 or 2.5 })
+			end
+		end
+	end
+	local function scanPallets()
+		if not Config.VDPallets then
+			return
+		end
+		for _, pallet in ipairs(CollectionService:GetTagged("pallet")) do
+			if pallet:IsDescendantOf(workspace) then
+				-- (Only one still standing: a dropped or broken pallet is of no use to run to.)
+				local intact = pallet:FindFirstChild("Intact")
+				local part = intact and intact:FindFirstChildWhichIsA("BasePart", true)
+				if part and part.Transparency < 1 then
+					track(pallet, { color = Colors.GOLD, text = "Pallet", small = true, lift = 2.5 })
+				end
+			end
+		end
+	end
+	task.spawn(function()
+		while V.alive do
+			local ok, err = pcall(function()
+				for _, entry in pairs(tracked) do
+					entry.seen = false
+				end
+				scanPlayers()
+				scanGenerators()
+				scanTagged("Exit", "VDExits", "Exit lever", Colors.GREEN, true)
+				scanTagged("Spike", "VDHooks", "Hook", Colors.VIOLET, false)
+				scanTagged("window", "VDWindows", "Window", Colors.GREY, false)
+				scanPallets()
+				for instance, entry in pairs(tracked) do
+					if not entry.seen or not entry.anchor.Parent then
+						untrack(instance)
+					end
+				end
+			end)
+			if not ok then
+				V.errors.esp = tostring(err)
+			end
+			local team = localPlayer.Team and localPlayer.Team.Name or "No team"
+			V.status = V.generators.total > 0 and ("%s · generators %d of %d done"):format(team, V.generators.done, V.generators.total) or (team .. " · waiting for a round")
+			task.wait(0.2)
+		end
+		espFolder:Destroy()
+	end)
+
+	-- Skill checks. The game shows PlayerGui.SkillCheckPromptGui.Check, spins Line and reads
+	-- Line.Rotation against Goal.Rotation when the skill check key goes down. The script
+	-- presses that same key (real input, nothing sent to the server by hand) once the line
+	-- is inside the zone.
+	local state = { goal = nil, aim = nil, pressedGoal = nil, great = false }
+	local function pressKey()
+		local raw = tostring(localPlayer:GetAttribute("kb_skillcheck") or "Space")
+		local button = raw:match("^MouseButton(%d)$")
+		task.spawn(function()
+			if button then
+				local position = UserInputService:GetMouseLocation()
+				VirtualInputManager:SendMouseButtonEvent(position.X, position.Y, tonumber(button) - 1, true, game, 0)
+				task.wait(0.04)
+				VirtualInputManager:SendMouseButtonEvent(position.X, position.Y, tonumber(button) - 1, false, game, 0)
+			else
+				local ok, key = pcall(function()
+					return Enum.KeyCode[raw]
+				end)
+				key = ok and key or Enum.KeyCode.Space
+				VirtualInputManager:SendKeyEvent(true, key, false, game)
+				task.wait(0.04)
+				VirtualInputManager:SendKeyEvent(false, key, false, game)
+			end
+		end)
+	end
+	table.insert(V.connections, RunService.RenderStepped:Connect(function()
+		if not Config.VDAutoSkill then
+			return
+		end
+		local gui = localPlayer:FindFirstChild("PlayerGui")
+		gui = gui and gui:FindFirstChild("SkillCheckPromptGui")
+		local check = gui and gui:FindFirstChild("Check")
+		local line, goal = check and check:FindFirstChild("Line"), check and check:FindFirstChild("Goal")
+		if not (check and line and goal) or not check.Visible then
+			state.goal, state.aim, state.pressedGoal = nil, nil, nil
+			return
+		end
+		local trap = check:FindFirstChild("TrapGoal")
+		if trap and trap.Visible then
+			return
+		end
+		local goalAt, rotation = goal.Rotation, line.Rotation
+		if state.goal ~= goalAt then
+			-- A new check (or the next zone of a chained one): choose what to aim for.
+			state.goal = goalAt
+			state.great = Config.VDSkillMode == "Great" or (Config.VDSkillMode == "Mixed" and math.random(1, 100) <= Config.VDGreatChance)
+			if state.great then
+				state.aim = { GREAT_FROM + 1.5, GREAT_TO - 1 }
+			else
+				state.aim = { GREAT_TO + math.random(4, 22), GOOD_TO - 2 }
+			end
+		end
+		if state.pressedGoal == goalAt or rotation <= 0 then
+			return
+		end
+		local offset = rotation - goalAt
+		-- (Past the chosen window but still inside the good zone: take it rather than fail.)
+		if (offset >= state.aim[1] and offset <= state.aim[2]) or (offset > state.aim[2] and offset <= GOOD_TO - 2) then
+			state.pressedGoal = goalAt
+			V.skill.pressed += 1
+			if offset <= GREAT_TO then
+				V.skill.great += 1
+			else
+				V.skill.good += 1
+			end
+			pressKey()
+		end
+	end))
+end)()
