@@ -166,11 +166,22 @@
 		end
 		for _, pallet in ipairs(CollectionService:GetTagged("pallet")) do
 			if pallet:IsDescendantOf(workspace) then
-				-- (Only one still standing: a dropped or broken pallet is of no use to run to.)
-				local intact = pallet:FindFirstChild("Intact")
-				local part = intact and intact:FindFirstChildWhichIsA("BasePart", true)
-				if part and part.Transparency < 1 then
-					track(pallet, { color = Colors.GOLD, text = "Pallet", small = true, lift = 2.5 })
+				-- Standing and dropped pallets are both marked; a broken one is not. (USER: "it
+				-- should be standing and not standing ones. it just shouldn't esp broken ones".)
+				-- The Intact model holds invisible helper parts too, so the board itself is read:
+				-- broken = the board is hidden or a Broken piece is showing.
+				local intact, broken = pallet:FindFirstChild("Intact"), pallet:FindFirstChild("Broken")
+				local board = intact and (intact:FindFirstChild("Pallet", true) or intact:FindFirstChildWhichIsA("MeshPart", true))
+				local smashed = false
+				for _, piece in ipairs(broken and broken:GetDescendants() or {}) do
+					if piece:IsA("BasePart") and piece.Transparency < 1 then
+						smashed = true
+						break
+					end
+				end
+				if board and board:IsA("BasePart") and board.Transparency < 1 and not smashed then
+					local tilt = math.max(math.abs(board.Orientation.X), math.abs(board.Orientation.Z))
+					track(pallet, { color = Colors.GOLD, text = tilt >= 40 and "Pallet · down" or "Pallet", small = true, lift = 2.5 })
 				end
 			end
 		end

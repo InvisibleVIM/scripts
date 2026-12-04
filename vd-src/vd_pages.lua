@@ -43,7 +43,7 @@
 		toggle(page, "Hide finished generators", "VDHideDone")
 		toggle(page, "Exit levers", "VDExits", "The two gate levers, green.")
 		toggle(page, "Hooks", "VDHooks")
-		toggle(page, "Pallets", "VDPallets", "Only pallets still standing.")
+		toggle(page, "Pallets", "VDPallets", "Standing and dropped pallets. Broken ones are left out.")
 		toggle(page, "Windows", "VDWindows", "The windows you can vault.")
 	end
 end)()
