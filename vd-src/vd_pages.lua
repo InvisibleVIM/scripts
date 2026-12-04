@@ -20,14 +20,19 @@
 		UI.slider(page, "Mixed: out of", "VDGreatOutOf", 1, 20, 1, function(value)
 			return ("%d checks"):format(value)
 		end, "The size of each run. 7 of every 10 means exactly 7 great and 3 good in each 10 checks, in a random order.")
+		heading(page, "Parrying Dagger", "left", "Only does anything while you hold the Parrying Dagger and are not injured.")
+		toggle(page, "Parry for me", "VDAutoParry", "Presses your item key when the killer starts a lunge or a swing at you. It learns each killer's attack animations as rounds are played, so it gets better after the first hits it sees.")
+		UI.slider(page, "Parry within", "VDParryRange", 6, 24, 1, function(value)
+			return ("%d studs"):format(value)
+		end, "How close the killer must be when he starts his lunge. A plain swing uses three quarters of this.")
 		heading(page, "Now", "right")
-		local now = UI.infoLine(page, 60)
+		local now = UI.infoLine(page, 100)
 		live(function()
 			local count = 0
 			for _ in pairs(V.tracked) do
 				count += 1
 			end
-			now.Text = (V.status or "") .. ("\n%d things marked.\nSkill checks hit: %d (%d great, %d good)."):format(count, V.skill.pressed, V.skill.great, V.skill.good)
+			now.Text = (V.status or "") .. ("\n%d things marked.\nSkill checks hit: %d (%d great, %d good).\nParries: %d pressed, %d landed.\n%s"):format(count, V.skill.pressed, V.skill.great, V.skill.good, V.parry.pressed, V.parry.landed, V.parry.last)
 		end)
 	end
 	do

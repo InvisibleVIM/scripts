@@ -358,3 +358,209 @@
 		end
 	end))
 end)()
+
+-- ── Violence District: automatic parry (Parrying Dagger) ──────────────────────────────
+-- The dagger is used with the item key and guards for 0.8 s (ParryClient). The script
+-- presses that key when the killer starts an attack at you. Attack animations differ per
+-- killer and are not in the game files, so they are learned: an animation the killer
+-- started just before a survivor lost health is an attack, the one before it the lunge.
+;(function()
+	local V = BeyRivals
+	local Players = game:GetService("Players")
+	local RunService = game:GetService("RunService")
+	local HttpService = game:GetService("HttpService")
+	local VirtualInputManager = game:GetService("VirtualInputManager")
+	local UserInputService = game:GetService("UserInputService")
+	local FILE, LOG = "ViolenceDistrict/attacks.json", "ViolenceDistrict/parry.log"
+	-- (Slasher's own table, read from his Animations script.)
+	local known = { attack = { ["101636125032002"] = 5, ["77081789642514"] = 5 }, lunge = { ["125430111937587"] = 5 } }
+	pcall(function()
+		local saved = HttpService:JSONDecode(readfile(FILE))
+		for class, ids in pairs(saved) do
+			for id, count in pairs(ids) do
+				known[class] = known[class] or {}
+				known[class][id] = math.max(known[class][id] or 0, count)
+			end
+		end
+	end)
+	V.parry = { pressed = 0, landed = 0, known = known, last = "" }
+	local function note(text)
+		V.parry.last = text
+		pcall(function()
+			if not isfolder("ViolenceDistrict") then
+				makefolder("ViolenceDistrict")
+			end
+			appendfile(LOG, os.date("%H:%M:%S ") .. text .. "\n")
+		end)
+	end
+	local function save()
+		pcall(function()
+			writefile(FILE, HttpService:JSONEncode(known))
+		end)
+	end
+	local function killerCharacter()
+		for _, player in ipairs(Players:GetPlayers()) do
+			if player.Team and player.Team.Name == "Killer" and player.Character and player.Character.Parent then
+				return player.Character, player
+			end
+		end
+		return nil
+	end
+	local lastPress = 0
+	local function press(reason)
+		if os.clock() - lastPress < 1.2 then
+			return
+		end
+		lastPress = os.clock()
+		local raw = tostring(localPlayer:GetAttribute("kb_item") or "MouseButton2")
+		local button = raw:match("^MouseButton(%d)$")
+		task.spawn(function()
+			if button then
+				local position = UserInputService:GetMouseLocation()
+				VirtualInputManager:SendMouseButtonEvent(position.X, position.Y, tonumber(button) - 1, true, game, 0)
+				task.wait(0.05)
+				VirtualInputManager:SendMouseButtonEvent(position.X, position.Y, tonumber(button) - 1, false, game, 0)
+			else
+				local ok, key = pcall(function()
+					return Enum.KeyCode[raw]
+				end)
+				if ok and key then
+					VirtualInputManager:SendKeyEvent(true, key, false, game)
+					task.wait(0.05)
+					VirtualInputManager:SendKeyEvent(false, key, false, game)
+				end
+			end
+		end)
+		V.parry.pressed += 1
+		note("PRESS " .. reason)
+	end
+	---Whether a parry could do anything right now: healthy, on my feet, dagger in hand.
+	local function ready(character)
+		if not Config.VDAutoParry or not (localPlayer.Team and localPlayer.Team.Name == "Survivors") then
+			return false
+		end
+		local humanoid = character and character:FindFirstChildOfClass("Humanoid")
+		if not humanoid or humanoid.Health < humanoid.MaxHealth * 0.5 then
+			return false
+		end
+		if character:GetAttribute("IsCarried") or character:GetAttribute("IsHooked") or character:GetAttribute("Knocked") then
+			return false
+		end
+		return character:FindFirstChild("Parrying Dagger") ~= nil
+	end
+	---How far the killer is and whether he is turned towards me.
+	local function threat(killer)
+		local mine = localPlayer.Character and localPlayer.Character:FindFirstChild("HumanoidRootPart")
+		local his = killer:FindFirstChild("HumanoidRootPart")
+		if not (mine and his) then
+			return math.huge, false, 0
+		end
+		local offset = mine.Position - his.Position
+		local flat = Vector3.new(offset.X, 0, offset.Z)
+		local facing = flat.Magnitude < 1 or his.CFrame.LookVector:Dot(flat.Unit) > 0.5
+		local closing = flat.Magnitude > 0 and his.AssemblyLinearVelocity:Dot(flat.Unit) or 0
+		return offset.Magnitude, facing, closing
+	end
+
+	local recent = {}
+	local bound = {}
+	local function watchKiller(killer)
+		if bound[killer] then
+			return
+		end
+		bound[killer] = true
+		local humanoid = killer:WaitForChild("Humanoid", 10)
+		local animator = humanoid and humanoid:WaitForChild("Animator", 10)
+		if not animator then
+			return
+		end
+		table.insert(V.connections, animator.AnimationPlayed:Connect(function(track)
+			local priority = track.Priority.Name
+			if priority == "Core" or priority == "Idle" or priority == "Movement" then
+				return
+			end
+			local id = tostring(track.Animation and track.Animation.AnimationId):match("%d+")
+			if not id then
+				return
+			end
+			table.insert(recent, { id = id, at = os.clock() })
+			if #recent > 12 then
+				table.remove(recent, 1)
+			end
+			local distance, facing = threat(killer)
+			local isAttack, isLunge = (known.attack[id] or 0) >= 2, (known.lunge[id] or 0) >= 2
+			if (isAttack or isLunge) and facing and distance <= (isLunge and Config.VDParryRange or Config.VDParryRange * 0.75) and ready(localPlayer.Character) then
+				press(("%s %s at %.1f studs"):format(isLunge and "lunge" or "attack", id, distance))
+			end
+		end))
+	end
+	local function watchSurvivor(character)
+		if bound[character] then
+			return
+		end
+		bound[character] = true
+		local humanoid = character:WaitForChild("Humanoid", 10)
+		if not humanoid then
+			return
+		end
+		local last = humanoid.Health
+		table.insert(V.connections, humanoid.HealthChanged:Connect(function(health)
+			local lost = last - health
+			last = health
+			local killer = killerCharacter()
+			local root, his = character:FindFirstChild("HumanoidRootPart"), killer and killer:FindFirstChild("HumanoidRootPart")
+			if lost < 15 or not (root and his) or (root.Position - his.Position).Magnitude > 18 then
+				return
+			end
+			-- The swing is the last thing he started before the hit, the lunge what came before it.
+			local now = os.clock()
+			local swing, lunge
+			for index = #recent, 1, -1 do
+				local entry = recent[index]
+				if not swing then
+					if now - entry.at <= 1 then
+						swing = entry
+					end
+				elseif swing.at - entry.at <= 0.8 and entry.id ~= swing.id then
+					lunge = entry
+					break
+				end
+			end
+			if swing then
+				known.attack[swing.id] = (known.attack[swing.id] or 0) + 1
+				if lunge then
+					known.lunge[lunge.id] = (known.lunge[lunge.id] or 0) + 1
+				end
+				save()
+				note(("HIT on %s: swing %s (%.2fs before)%s, killer %s"):format(character.Name, swing.id, now - swing.at, lunge and (" lunge " .. lunge.id) or "", tostring(killer:GetAttribute("MorphedKiller"))))
+			end
+		end))
+	end
+	local lands = 0
+	table.insert(V.connections, RunService.Heartbeat:Connect(function()
+		local killer = killerCharacter()
+		if killer then
+			if not bound[killer] then
+				task.spawn(watchKiller, killer)
+			end
+			-- A lunge whose animation is not known yet still shows as a burst of speed at me.
+			local distance, facing, closing = threat(killer)
+			if facing and closing >= 24 and distance <= math.min(Config.VDParryRange, 10) and ready(localPlayer.Character) then
+				press(("speed %.0f at %.1f studs"):format(closing, distance))
+			end
+		end
+		for _, player in ipairs(Players:GetPlayers()) do
+			local character = player.Character
+			if character and not bound[character] and player.Team and player.Team.Name == "Survivors" then
+				task.spawn(watchSurvivor, character)
+			end
+		end
+		local mine = localPlayer.Character
+		local count = mine and tonumber(mine:GetAttribute("ParryLands")) or 0
+		if count > lands then
+			V.parry.landed += count - lands
+			note("PARRY LANDED")
+		end
+		lands = count
+	end))
+end)()
