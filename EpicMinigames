@@ -15,7 +15,7 @@ if not shared then
 end
 loadstring("getfenv().LPH_NO_VIRTUALIZE = function(...) return ... end")()
 
-local BeyRivals = { connections = {}, toggleRefreshers = {}, segmentRefreshers = {}, VERSION = "em-59", alive = true }
+local BeyRivals = { connections = {}, toggleRefreshers = {}, segmentRefreshers = {}, VERSION = "em-60", alive = true }
 if shared.EpicMinigames then
 	pcall(shared.EpicMinigames.detach)
 end
@@ -2405,7 +2405,7 @@ for key, value in pairs(PotentUniversal.DEFAULTS) do
 	Config[key] = value
 end
 -- Epic Minigames settings.
-for key, value in pairs({ EmAuto = true, EmRace = true, EmSurvive = true, EmSpecial = true, EmJoin = true, EmRecord = true, EmDaily = true, EmPlaytime = true, EmFistReach = 10, EmArcheryLimit = 100, EmPaintSeconds = 10, EmTimestampSelf = false, EmObbyCoin = false, EmCrusher = false }) do
+for key, value in pairs({ EmAuto = true, EmRace = true, EmSurvive = true, EmSpecial = true, EmJoin = true, EmRecord = true, EmDaily = true, EmPlaytime = true, EmFistReach = 10, EmArcheryLimit = 100, EmPaintSeconds = 10, EmTimestampSelf = false, EmObbyCoin = false, EmCrusher = false, EmItemEsp = true }) do
 	Config[key] = value
 end
 Config.AntiAfk = false
@@ -9811,6 +9811,91 @@ local create, statusLabel, panel, nextOrder, makePage, rowBase, rowLabel, headin
 	end)
 end)()
 
+-- ── Quest items in minigames (Pest Hammer and the like) ───────────────────────────────
+-- A quest item ("Find a Pest Hammer in minigames") appears in workspace.Stuff inside the
+-- game's _ItemSmall / _ItemBig carrier, the same one the obby coin uses. Whatever sits in a
+-- carrier that is not part of the empty carrier and not a coin is marked through walls.
+;(function()
+	local EM = BeyRivals
+	local drops = game:GetService("ReplicatedStorage"):FindFirstChild("Drops")
+	local guiParent = (gethui and gethui()) or game:GetService("CoreGui")
+	for _, old in ipairs(guiParent:GetChildren()) do
+		if old.Name == "PotentEpicItems" then
+			old:Destroy()
+		end
+	end
+	local folder = Instance.new("Folder")
+	folder.Name = "PotentEpicItems"
+	folder.Parent = guiParent
+	local GOLD = Color3.fromHex("F2B33D")
+	local marked = {}
+	EM.items = { marked = marked, seen = 0, last = "" }
+	local function itemIn(carrier)
+		local template = drops and drops:FindFirstChild(carrier.Name)
+		for _, child in ipairs(carrier:GetChildren()) do
+			local plain = template and template:FindFirstChild(child.Name)
+			if not plain and child.Name ~= "ObbyCoin" and (child:IsA("BasePart") or child:IsA("Model") or child:IsA("Tool")) then
+				return child
+			end
+		end
+		return nil
+	end
+	local function mark(carrier, item)
+		local anchor = carrier.PrimaryPart or carrier:FindFirstChildWhichIsA("BasePart", true)
+		if not anchor then
+			return
+		end
+		local glow = Instance.new("Highlight")
+		glow.Adornee, glow.DepthMode = carrier, Enum.HighlightDepthMode.AlwaysOnTop
+		glow.FillColor, glow.OutlineColor, glow.FillTransparency = GOLD, GOLD, 0.5
+		glow.Parent = folder
+		local board = Instance.new("BillboardGui")
+		board.Adornee, board.AlwaysOnTop, board.Size = anchor, true, UDim2.fromOffset(260, 40)
+		board.StudsOffsetWorldSpace = Vector3.new(0, 4, 0)
+		local label = Instance.new("TextLabel")
+		label.BackgroundTransparency, label.Size = 1, UDim2.fromScale(1, 1)
+		label.FontFace = Font.new("rbxasset://fonts/families/TitilliumWeb.json", Enum.FontWeight.Bold)
+		label.TextSize, label.TextColor3, label.TextStrokeTransparency = 18, GOLD, 0.2
+		label.Parent = board
+		board.Parent = folder
+		marked[carrier] = { glow = glow, board = board, label = label, anchor = anchor, name = item.Name }
+		EM.items.seen += 1
+		EM.items.last = item.Name
+		if UI.toast then
+			pcall(UI.toast, "Quest item", item.Name .. " is in this minigame. It is marked in gold.", 8)
+		end
+	end
+	task.spawn(function()
+		while EM.alive do
+			pcall(function()
+				local stuff = workspace:FindFirstChild("Stuff")
+				if Config.EmItemEsp and stuff then
+					for _, carrier in ipairs(stuff:GetChildren()) do
+						if (carrier.Name == "_ItemSmall" or carrier.Name == "_ItemBig") and not marked[carrier] then
+							local item = itemIn(carrier)
+							if item then
+								mark(carrier, item)
+							end
+						end
+					end
+				end
+				local camera = workspace.CurrentCamera
+				for carrier, entry in pairs(marked) do
+					if not Config.EmItemEsp or not carrier:IsDescendantOf(workspace) or not entry.anchor.Parent then
+						entry.glow:Destroy()
+						entry.board:Destroy()
+						marked[carrier] = nil
+					elseif camera then
+						entry.label.Text = ("%s  %dm"):format(entry.name, (camera.CFrame.Position - entry.anchor.Position).Magnitude / 3.5)
+					end
+				end
+			end)
+			task.wait(0.25)
+		end
+		folder:Destroy()
+	end)
+end)()
+
 -- Epic Minigames pages.
 ;(function()
 	local EM = BeyRivals
@@ -9873,6 +9958,8 @@ end)()
 		hint(page, "The game marks you AFK after a minute without input and stops putting you in minigames. This puts you back in.")
 		toggle(page, "The Crusher: go through the gaps", "EmCrusher")
 		hint(page, "Finds a safe way to the gap on each floor, keeping clear of spears, water, lava and anything else that kills on touch, and drops through. Every round is worked out afresh from what is there. It does not understand moving platforms. Off: you play The Crusher yourself.")
+		toggle(page, "Mark quest items", "EmItemEsp")
+		hint(page, "A quest item hidden in a minigame, such as the Pest Hammer for the Odd Old Man, is shown through walls in gold with its name and distance.")
 		toggle(page, "Grab the obby coin", "EmObbyCoin")
 		hint(page, "Takes the coin at the end of the lobby obby the moment it appears, from wherever you are: 3 coins about every 20 seconds. The wait is the game's. The game's glow and its trip back to the lobby spawn after each coin are undone.")
 		heading(page, "Learning", "right", "A minigame's map and scripts only exist while it is being played.")

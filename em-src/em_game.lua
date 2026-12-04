@@ -4413,3 +4413,88 @@
 		end
 	end)
 end)()
+
+-- ── Quest items in minigames (Pest Hammer and the like) ───────────────────────────────
+-- A quest item ("Find a Pest Hammer in minigames") appears in workspace.Stuff inside the
+-- game's _ItemSmall / _ItemBig carrier, the same one the obby coin uses. Whatever sits in a
+-- carrier that is not part of the empty carrier and not a coin is marked through walls.
+;(function()
+	local EM = BeyRivals
+	local drops = game:GetService("ReplicatedStorage"):FindFirstChild("Drops")
+	local guiParent = (gethui and gethui()) or game:GetService("CoreGui")
+	for _, old in ipairs(guiParent:GetChildren()) do
+		if old.Name == "PotentEpicItems" then
+			old:Destroy()
+		end
+	end
+	local folder = Instance.new("Folder")
+	folder.Name = "PotentEpicItems"
+	folder.Parent = guiParent
+	local GOLD = Color3.fromHex("F2B33D")
+	local marked = {}
+	EM.items = { marked = marked, seen = 0, last = "" }
+	local function itemIn(carrier)
+		local template = drops and drops:FindFirstChild(carrier.Name)
+		for _, child in ipairs(carrier:GetChildren()) do
+			local plain = template and template:FindFirstChild(child.Name)
+			if not plain and child.Name ~= "ObbyCoin" and (child:IsA("BasePart") or child:IsA("Model") or child:IsA("Tool")) then
+				return child
+			end
+		end
+		return nil
+	end
+	local function mark(carrier, item)
+		local anchor = carrier.PrimaryPart or carrier:FindFirstChildWhichIsA("BasePart", true)
+		if not anchor then
+			return
+		end
+		local glow = Instance.new("Highlight")
+		glow.Adornee, glow.DepthMode = carrier, Enum.HighlightDepthMode.AlwaysOnTop
+		glow.FillColor, glow.OutlineColor, glow.FillTransparency = GOLD, GOLD, 0.5
+		glow.Parent = folder
+		local board = Instance.new("BillboardGui")
+		board.Adornee, board.AlwaysOnTop, board.Size = anchor, true, UDim2.fromOffset(260, 40)
+		board.StudsOffsetWorldSpace = Vector3.new(0, 4, 0)
+		local label = Instance.new("TextLabel")
+		label.BackgroundTransparency, label.Size = 1, UDim2.fromScale(1, 1)
+		label.FontFace = Font.new("rbxasset://fonts/families/TitilliumWeb.json", Enum.FontWeight.Bold)
+		label.TextSize, label.TextColor3, label.TextStrokeTransparency = 18, GOLD, 0.2
+		label.Parent = board
+		board.Parent = folder
+		marked[carrier] = { glow = glow, board = board, label = label, anchor = anchor, name = item.Name }
+		EM.items.seen += 1
+		EM.items.last = item.Name
+		if UI.toast then
+			pcall(UI.toast, "Quest item", item.Name .. " is in this minigame. It is marked in gold.", 8)
+		end
+	end
+	task.spawn(function()
+		while EM.alive do
+			pcall(function()
+				local stuff = workspace:FindFirstChild("Stuff")
+				if Config.EmItemEsp and stuff then
+					for _, carrier in ipairs(stuff:GetChildren()) do
+						if (carrier.Name == "_ItemSmall" or carrier.Name == "_ItemBig") and not marked[carrier] then
+							local item = itemIn(carrier)
+							if item then
+								mark(carrier, item)
+							end
+						end
+					end
+				end
+				local camera = workspace.CurrentCamera
+				for carrier, entry in pairs(marked) do
+					if not Config.EmItemEsp or not carrier:IsDescendantOf(workspace) or not entry.anchor.Parent then
+						entry.glow:Destroy()
+						entry.board:Destroy()
+						marked[carrier] = nil
+					elseif camera then
+						entry.label.Text = ("%s  %dm"):format(entry.name, (camera.CFrame.Position - entry.anchor.Position).Magnitude / 3.5)
+					end
+				end
+			end)
+			task.wait(0.25)
+		end
+		folder:Destroy()
+	end)
+end)()
