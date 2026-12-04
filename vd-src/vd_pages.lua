@@ -39,7 +39,7 @@
 		end)
 	end
 	do
-		local page = makePage("ESP", "Who and what is marked through walls.", "Play")
+		local page = makePage("Game ESP", "Who and what is marked through walls in Violence District.", "Play")
 		heading(page, "ESP: players", "left", "Pick the teams to mark. You are never marked yourself.")
 		toggle(page, "Survivors", "VDSurvivors", "Blue. Turns gold when one is down or on a hook, and shows how many times they have been hooked.")
 		toggle(page, "Killer", "VDKiller", "Red, with which killer it is. Says so when the killer is chasing you.")
