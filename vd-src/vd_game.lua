@@ -46,7 +46,7 @@
 			entry = { anchor = anchor }
 			if spec.outline then
 				local highlight = Instance.new("Highlight")
-				highlight.Adornee, highlight.DepthMode = instance, Enum.HighlightDepthMode.AlwaysOnTop
+				highlight.Adornee, highlight.DepthMode = spec.adornee or instance, Enum.HighlightDepthMode.AlwaysOnTop
 				highlight.FillTransparency, highlight.OutlineTransparency = 0.75, 0
 				highlight.Parent = espFolder
 				entry.highlight = highlight
@@ -184,7 +184,7 @@
 				end
 				if board and board:IsA("BasePart") and board.Transparency < 1 and not smashed then
 					local tilt = math.max(math.abs(board.Orientation.X), math.abs(board.Orientation.Z))
-					track(pallet, { color = Colors.GOLD, text = tilt >= 40 and "Pallet · down" or "Pallet", small = true, lift = 2.5 })
+					track(pallet, { color = Colors.GOLD, text = tilt >= 40 and "Pallet · down" or "Pallet", small = true, lift = 2.5, outline = true, adornee = intact })
 				end
 			end
 		end
