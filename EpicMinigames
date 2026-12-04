@@ -15,7 +15,7 @@ if not shared then
 end
 loadstring("getfenv().LPH_NO_VIRTUALIZE = function(...) return ... end")()
 
-local BeyRivals = { connections = {}, toggleRefreshers = {}, segmentRefreshers = {}, VERSION = "em-63", alive = true }
+local BeyRivals = { connections = {}, toggleRefreshers = {}, segmentRefreshers = {}, VERSION = "em-64", alive = true }
 if shared.EpicMinigames then
 	pcall(shared.EpicMinigames.detach)
 end
@@ -6519,32 +6519,87 @@ local create, statusLabel, panel, nextOrder, makePage, rowBase, rowLabel, headin
 			end
 			return far
 		end
+		-- em-64. USER: "fix handler for that minigame" (the round before: 0 jumps, out in 13 s).
+		-- The game's client module turns the sweeper differently on each map: about a different
+		-- axis of `a`, and on one map `a` is only the hub and the arms are `b` and `c`. Reading
+		-- `a.RightVector` alone is right for one of those. So every long, level part of the
+		-- sweeper is now followed for itself: where each of its ends points from the middle,
+		-- how fast that turns, and when it reaches you. A late jump is taken rather than none
+		-- (the window used to shut 0.16 s after it opened), and every pass is written down with
+		-- whether a jump met it, so a miss can be read from the log.
+		local tracks = {}
+		local passes, missed, notes = 0, 0, 0
+		local lastEta
+		---The sweeping arms right now: for each, the angle it points at from the middle, how far
+		---out it reaches, and how fast it turns (radians a second, signed).
+		local function arms(centre, footY)
+			local list = {}
+			for _, piece in ipairs(sweeper:GetChildren()) do
+				if piece:IsA("BasePart") then
+					local size, frame = piece.Size, piece.CFrame
+					local long, direction = size.X, frame.RightVector
+					if size.Y > long then
+						long, direction = size.Y, frame.UpVector
+					end
+					if size.Z > long then
+						long, direction = size.Z, frame.LookVector
+					end
+					local low, high = piece.Position.Y - 3, piece.Position.Y + 3
+					if long >= 16 and math.abs(direction.Y) < 0.35 and high > footY - 1 and low < footY + 7 then
+						local angle = math.atan2(direction.Z, direction.X)
+						local track = tracks[piece]
+						local now = os.clock()
+						if not track then
+							track = { angle = angle, at = now, turn = 0 }
+							tracks[piece] = track
+						elseif now - track.at > 0.012 then
+							local change = (angle - track.angle + math.pi / 2) % math.pi - math.pi / 2
+							track.turn = track.turn * 0.6 + (change / (now - track.at)) * 0.4
+							track.angle, track.at = angle, now
+						end
+						for _, sign in ipairs({ 1, -1 }) do
+							local tip = flat(piece.Position + direction * (long / 2) * sign - centre)
+							if tip.Magnitude > 3 then
+								table.insert(list, { angle = math.atan2(tip.Z, tip.X), reach = tip.Magnitude, turn = track.turn })
+							end
+						end
+					end
+				end
+			end
+			return list
+		end
 		while round.live() do
 			local part, human = root(), humanoid()
 			if bar and bar.Parent and part and human then
-				local axis = bar.CFrame.RightVector
-				local angle = math.atan2(axis.Z, axis.X)
 				local now = os.clock()
-				if lastAngle then
-					local dt = now - lastTime
-					if dt > 0.012 then
-						-- (The bar looks the same every half turn, so the change is taken within a quarter turn either way.)
-						local change = (angle - lastAngle + math.pi / 2) % math.pi - math.pi / 2
-						turn = turn * 0.6 + (change / dt) * 0.4
-						lastAngle, lastTime = angle, now
-					end
-				else
-					lastAngle, lastTime = angle, now
-				end
 				local centre = Vector3.new(bar.Position.X, part.Position.Y, bar.Position.Z)
 				local out = flat(part.Position - bar.Position)
 				local radius = out.Magnitude
+				local footY = part.Position.Y - human.HipHeight - part.Size.Y / 2
+				local bearing = math.atan2(out.Z, out.X)
+				-- The arm that gets to me first.
+				local eta, turn = nil, 0
+				for _, arm in ipairs(arms(centre, footY)) do
+					if math.abs(arm.turn) > math.abs(turn) then
+						turn = arm.turn
+					end
+					if math.abs(arm.turn) > 0.05 and arm.reach >= radius - 1.5 then
+						local gap = (bearing - arm.angle) % (2 * math.pi)
+						if arm.turn < 0 then
+							gap = 2 * math.pi - gap
+						end
+						local time = gap / math.abs(arm.turn)
+						if not eta or time < eta then
+							eta = time
+						end
+					end
+				end
 				local rate = math.max(math.abs(turn), 0.5)
+				local grounded = human.FloorMaterial ~= Enum.Material.Air
 				-- Where to stand: far enough out for the bar to pass within a jump.
-				if radius > 1 and human.FloorMaterial ~= Enum.Material.Air then
+				if radius > 1 and grounded then
 					if now - edgeAt > 2 then
 						edgeAt = now
-						local footY = part.Position.Y - human.HipHeight - part.Size.Y / 2
 						local found = reach(centre, out.Unit, footY)
 						if found > 0 then
 							edge = found
@@ -6558,26 +6613,38 @@ local create, statusLabel, panel, nextOrder, makePage, rowBase, rowLabel, headin
 						Move.to(centre + out.Unit * want)
 					end
 				end
-				if math.abs(turn) > 0.05 and radius > 1 then
-					local ahead = (math.atan2(out.Z, out.X) - angle) % math.pi
-					if turn < 0 then
-						ahead = math.pi - ahead
-					end
-					local eta = ahead / math.abs(turn)
+				if eta and radius > 1 then
 					local lead = 0.255 + 0.05
 					round.detail = ("bar in %.1fs, turning %d degrees a second, you are %d studs out, %d jumps"):format(eta, math.deg(math.abs(turn)), radius, jumps)
-					if eta <= lead and eta > lead - 0.16 and human.FloorMaterial ~= Enum.Material.Air and now - lastJump > 0.3 then
+					-- (Any time from the right moment down to almost too late.)
+					if eta <= lead and eta > 0.03 and grounded and now - lastJump > 0.3 then
 						Move.leap(human)
 						jumps += 1
 						lastJump = now
 					end
+					-- The arm has just gone by when the time to it jumps back up.
+					if lastEta and lastEta < 0.25 and eta > lastEta + 0.5 then
+						passes += 1
+						if now - lastJump > 0.9 then
+							missed += 1
+							if notes < 6 then
+								notes += 1
+								log(("The Sweeper: NO JUMP for pass %d: %d studs out, turning %.2f rad/s, on the ground %s, last jump %.1fs ago"):format(passes, radius, turn, tostring(grounded), now - lastJump))
+							end
+						end
+					end
+					lastEta = eta
 				else
 					round.detail = "waiting for the bar to start"
 				end
 			end
 			runService.Heartbeat:Wait()
 		end
-		log(("The Sweeper: %d jumps, floor reaches %s studs out"):format(jumps, tostring(edge)))
+		local seen = 0
+		for _ in pairs(tracks) do
+			seen += 1
+		end
+		log(("The Sweeper: %d jumps for %d passes (%d not met), %d sweeping part%s followed, floor reaches %s studs out"):format(jumps, passes, missed, seen, seen == 1 and "" or "s", tostring(edge)))
 	end
 
 	-- Just Jump. USER: "jump over the rope". You cannot walk here (walk speed 0); a skipping rope
