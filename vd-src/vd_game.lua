@@ -44,12 +44,15 @@
 				return
 			end
 			entry = { anchor = anchor }
-			if spec.outline then
-				local highlight = Instance.new("Highlight")
-				highlight.Adornee, highlight.DepthMode = spec.adornee or instance, Enum.HighlightDepthMode.AlwaysOnTop
-				highlight.FillTransparency, highlight.OutlineTransparency = 0.75, 0
-				highlight.Parent = espFolder
-				entry.highlight = highlight
+			entry.adornee = spec.adornee or instance
+			if spec.box then
+				-- (A window is made of invisible parts, which a Highlight cannot draw: a box
+				-- the size of the opening is drawn instead.)
+				local box = Instance.new("BoxHandleAdornment")
+				box.Adornee, box.Size, box.AlwaysOnTop, box.ZIndex = anchor, anchor.Size, true, 1
+				box.Transparency = 0.6
+				box.Parent = espFolder
+				entry.box = box
 			end
 			local billboard = Instance.new("BillboardGui")
 			billboard.Adornee, billboard.AlwaysOnTop, billboard.LightInfluence = anchor, true, 0
@@ -65,8 +68,13 @@
 			tracked[instance] = entry
 		end
 		entry.seen = true
+		-- "always" glows whatever happens; "near" glows while there is room (see glowBudget).
+		entry.glow, entry.color = spec.outline == true and "always" or spec.outline or nil, spec.color
 		if entry.highlight then
 			entry.highlight.FillColor, entry.highlight.OutlineColor = spec.color, spec.color
+		end
+		if entry.box then
+			entry.box.Color3 = spec.color
 		end
 		entry.label.TextColor3 = spec.color
 		local text = spec.text
@@ -84,11 +92,52 @@
 			if entry.highlight then
 				entry.highlight:Destroy()
 			end
+			if entry.box then
+				entry.box:Destroy()
+			end
 			entry.billboard:Destroy()
 			tracked[instance] = nil
 		end
 	end
 
+	-- Roblox draws about 31 Highlights at once. Players, generators and exit levers always get
+	-- one; pallets and hooks share what is left, nearest first.
+	local GLOW_LIMIT = 30
+	local function setGlow(entry, on)
+		if on and not entry.highlight then
+			local highlight = Instance.new("Highlight")
+			highlight.Adornee, highlight.DepthMode = entry.adornee, Enum.HighlightDepthMode.AlwaysOnTop
+			highlight.FillTransparency, highlight.OutlineTransparency = 0.75, 0
+			highlight.FillColor, highlight.OutlineColor = entry.color, entry.color
+			highlight.Parent = espFolder
+			entry.highlight = highlight
+		elseif not on and entry.highlight then
+			entry.highlight:Destroy()
+			entry.highlight = nil
+		end
+	end
+	local function glowBudget()
+		local camera = workspace.CurrentCamera
+		local origin = camera and camera.CFrame.Position or Vector3.zero
+		local left, near = GLOW_LIMIT, {}
+		for _, entry in pairs(tracked) do
+			if entry.glow == "always" then
+				left -= 1
+				setGlow(entry, true)
+			elseif entry.glow == "near" then
+				entry.range = (entry.anchor.Position - origin).Magnitude
+				table.insert(near, entry)
+			else
+				setGlow(entry, false)
+			end
+		end
+		table.sort(near, function(a, b)
+			return a.range < b.range
+		end)
+		for index, entry in ipairs(near) do
+			setGlow(entry, index <= left)
+		end
+	end
 	local TEAM_KEY = { Survivors = "VDSurvivors", Killer = "VDKiller", Spectator = "VDSpectators" }
 	local TEAM_COLOR = { Survivors = Colors.BLUE, Killer = Colors.RED, Spectator = Colors.GREY }
 	local function scanPlayers()
@@ -153,13 +202,13 @@
 		end
 		V.generators.done, V.generators.total = done, total
 	end
-	local function scanTagged(tag, configKey, text, color, outline)
+	local function scanTagged(tag, configKey, text, color, outline, box)
 		if not Config[configKey] then
 			return
 		end
 		for _, instance in ipairs(CollectionService:GetTagged(tag)) do
 			if instance:IsDescendantOf(workspace) then
-				track(instance, { color = color, text = text, outline = outline, small = not outline, lift = outline and 5 or 2.5 })
+				track(instance, { color = color, text = text, outline = outline, box = box, small = outline ~= true, lift = outline == true and 5 or 2.5 })
 			end
 		end
 	end
@@ -184,7 +233,7 @@
 				end
 				if board and board:IsA("BasePart") and board.Transparency < 1 and not smashed then
 					local tilt = math.max(math.abs(board.Orientation.X), math.abs(board.Orientation.Z))
-					track(pallet, { color = Colors.GOLD, text = tilt >= 40 and "Pallet · down" or "Pallet", small = true, lift = 2.5, outline = true, adornee = intact })
+					track(pallet, { color = Colors.GOLD, text = tilt >= 40 and "Pallet · down" or "Pallet", small = true, lift = 2.5, outline = "near", adornee = intact })
 				end
 			end
 		end
@@ -198,14 +247,15 @@
 				scanPlayers()
 				scanGenerators()
 				scanTagged("Exit", "VDExits", "Exit lever", Colors.GREEN, true)
-				scanTagged("Spike", "VDHooks", "Hook", Colors.VIOLET, false)
-				scanTagged("window", "VDWindows", "Window", Colors.GREY, false)
+				scanTagged("Spike", "VDHooks", "Hook", Colors.VIOLET, "near")
+				scanTagged("window", "VDWindows", "Window", Colors.GREY, false, true)
 				scanPallets()
 				for instance, entry in pairs(tracked) do
 					if not entry.seen or not entry.anchor.Parent then
 						untrack(instance)
 					end
 				end
+				glowBudget()
 			end)
 			if not ok then
 				V.errors.esp = tostring(err)
