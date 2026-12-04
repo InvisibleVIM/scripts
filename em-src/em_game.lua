@@ -4344,6 +4344,76 @@
 		log(("Hurdle Hurry: %d jumps, %d of them over two or more hurdles at once, %d taken straight after landing"):format(jumps, pairsCleared, quick))
 	end
 
+	-- Compactor Crash. USER (out after 11 s with nothing playing it): "i just died for no
+	-- reason?". Watched live: it is musical chairs. While the crusher is up, a few tubes open
+	-- (`tubes.Part.tubescript.ready` goes true), fewer than there are players; a tube closes
+	-- the moment someone steps into it, and whoever is not in a tube when the crusher comes
+	-- down is out. So: the instant tubes open, walk to the open one you can reach before
+	-- anyone else, and switch if it is taken first.
+	EM.handlers["Compactor Crash"] = function(round)
+		local tubes = round.model:WaitForChild("tubes", 8)
+		local reached, cycles, switched = 0, 0, 0
+		local target, wasOpen, safe = nil, false, false
+		local function ready(tube)
+			local script = tube:FindFirstChild("tubescript")
+			local flag = script and script:FindFirstChild("ready")
+			return flag ~= nil and flag.Value == true
+		end
+		while round.live() do
+			local part = root()
+			if part and tubes then
+				local open = {}
+				for _, tube in ipairs(tubes:GetChildren()) do
+					if tube:IsA("BasePart") and ready(tube) then
+						table.insert(open, tube)
+					end
+				end
+				if #open > 0 and not wasOpen then
+					cycles += 1
+					safe, target = false, nil
+				end
+				wasOpen = #open > 0
+				-- In a tube already: the closed one I am standing in.
+				if not safe and target and not ready(target) and flat(target.Position - part.Position).Magnitude < 5 then
+					safe = true
+					reached += 1
+				end
+				if safe then
+					round.detail = ("in a tube (%d of %d rounds)"):format(reached, cycles)
+				elseif #open > 0 then
+					-- The open tube with the fewest players nearer to it than me, then the nearest.
+					local best, bestRivals, bestDistance
+					for _, tube in ipairs(open) do
+						local distance = flat(tube.Position - part.Position).Magnitude
+						local rivals = 0
+						for _, player in ipairs(playersService:GetPlayers()) do
+							local inRound = player:FindFirstChild("inround")
+							local body = player ~= localPlayer and player.Character
+							local torso = body and body:FindFirstChild("HumanoidRootPart")
+							local human = body and body:FindFirstChildOfClass("Humanoid")
+							if torso and human and human.Health > 0 and inRound and inRound.Value and flat(tube.Position - torso.Position).Magnitude < distance - 2 then
+								rivals += 1
+							end
+						end
+						if not best or rivals < bestRivals or (rivals == bestRivals and distance < bestDistance) then
+							best, bestRivals, bestDistance = tube, rivals, distance
+						end
+					end
+					if target and target ~= best then
+						switched += 1
+					end
+					target = best
+					Move.to(Vector3.new(best.Position.X, part.Position.Y, best.Position.Z))
+					round.detail = ("going to a free tube %d studs away, %d open"):format(bestDistance, #open)
+				else
+					round.detail = "waiting for the tubes to open"
+				end
+			end
+			runService.Heartbeat:Wait()
+		end
+		log(("Compactor Crash: got into a tube in %d of %d rounds, changed tube %d times"):format(reached, cycles, switched))
+	end
+
 	---Which brain plays this minigame, or nil when it is left to you.
 	function EM.pick(name)
 		if not Config.EmAuto then
