@@ -1952,6 +1952,17 @@
 		local total = 0
 		local bias, offset = 0, Vector2.zero
 		local samples, off, worst = 0, 0, 0
+		-- How well to copy it, picked afresh each round between the two settings. (USER: "add
+		-- a % i can set for the correctness. make it a random amount within 95-99.9% as the
+		-- default".) A point scores full marks within 0.07 studs and nothing beyond 1.43, so
+		-- a score of A needs the pen to sit 0.07 + (1 - A) * 1.36 studs off on average. The
+		-- pen is swayed about the line like an unsteady hand, and the sway is widened or
+		-- narrowed until the average really is that far off.
+		local low, high = math.min(Config.EmDrawMin, Config.EmDrawMax), math.max(Config.EmDrawMin, Config.EmDrawMax)
+		local accuracy = math.clamp(low + math.random() * (high - low), 0, 100)
+		local wantOff = 0.07 + (1 - accuracy / 100) * 1.36
+		local sway, phaseA, phaseB = 0, math.random() * 6.28, math.random() * 6.28
+		log(("Drawing the Line: aiming for %.1f%% (about %.2f studs off the line)"):format(accuracy, wantOff))
 		local function find()
 			local lanes = model:FindFirstChild("Lanes")
 			local body = character()
@@ -2022,7 +2033,12 @@
 						samples += 1
 						off += math.abs(miss)
 						worst = math.max(worst, math.abs(miss))
+						-- Widen the sway while the average is closer than wanted, narrow it when further.
+						sway = math.clamp(sway + (wantOff - off / samples) * 0.04, 0, 1.2)
 					end
+					-- (Steer for the swayed line; the score above is against the true one.)
+					target += sway * (0.7 * math.sin(step * 0.55 + phaseA) + 0.5 * math.sin(step * 1.37 + phaseB))
+					miss = target - place.X
 					if mousemoveabs and (not isrbxactive or isrbxactive()) then
 						bias = math.clamp(bias + miss * 0.12, -4, 4)
 						-- Mouse.Hit.X must be origin.X - v5. A spot on the ground, clear of the pen.
@@ -2039,7 +2055,7 @@
 								offset += slip
 							end
 						end
-						round.detail = ("point %d of %d, %.2f studs off"):format(math.clamp(math.floor(step), 0, total), total, math.abs(miss))
+						round.detail = ("point %d of %d, aiming for %.1f%%, %.2f studs off on average"):format(math.clamp(math.floor(step), 0, total), total, accuracy, samples > 0 and off / samples or 0)
 					else
 						round.detail = "click the Roblox window: the mouse is only moved while it is in front"
 					end
@@ -2050,7 +2066,7 @@
 		local screen = lane and lane:FindFirstChild("Parts") and lane.Parts:FindFirstChild("Screen")
 		local label = screen and screen:FindFirstChildWhichIsA("TextLabel", true)
 		if samples > 0 then
-			log(("Drawing the Line: on average %.2f studs off the line to copy, at worst %.1f, score %s"):format(off / samples, worst, label and label.Text or "?"))
+			log(("Drawing the Line: aimed for %.1f%%; on average %.2f studs off the line to copy (wanted %.2f), at worst %.1f, score %s"):format(accuracy, off / samples, wantOff, worst, label and label.Text or "?"))
 		end
 	end
 
