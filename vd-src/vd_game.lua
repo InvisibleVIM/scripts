@@ -249,10 +249,12 @@
 			-- A new check (or the next zone of a chained one): choose what to aim for.
 			state.goal = goalAt
 			state.great = Config.VDSkillMode == "Great" or (Config.VDSkillMode == "Mixed" and math.random(1, 100) <= Config.VDGreatChance)
+			-- A random point inside the zone each time, never its leading edge. (USER: "it
+			-- should be in the middle somewhere not instantly when it hits the area".)
 			if state.great then
-				state.aim = { GREAT_FROM + 1.5, GREAT_TO - 1 }
+				state.aim = { GREAT_FROM + 3 + math.random() * 6, GREAT_TO - 1 }
 			else
-				state.aim = { GREAT_TO + math.random(4, 22), GOOD_TO - 2 }
+				state.aim = { GREAT_TO + 6 + math.random() * 26, GOOD_TO - 2 }
 			end
 		end
 		if state.pressedGoal == goalAt or rotation <= 0 then
