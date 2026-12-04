@@ -4678,6 +4678,92 @@
 	end)
 end)()
 
+-- ── Why was I out? ────────────────────────────────────────────────────────────────────
+-- USER (out 11 to 13 s into four different minigames in half an hour): "i just died for no
+-- reason?". Nothing in the log could say why. This keeps the last few seconds of where you
+-- were, your health and what you touched, and writes them down whenever a round ends for
+-- you inside its first 30 seconds.
+;(function()
+	local EM = BeyRivals
+	local samples, touched = {}, {}
+	local startedAt, wasIn, bound = nil, false, nil
+	local function note(text)
+		pcall(function()
+			appendfile("EpicMinigames/log.txt", os.date("%H:%M:%S ") .. text .. "\n")
+		end)
+	end
+	local function watch(body)
+		if bound == body then
+			return
+		end
+		bound = body
+		for _, piece in ipairs(body:GetDescendants()) do
+			if piece:IsA("BasePart") then
+				table.insert(EM.connections, piece.Touched:Connect(function(hit)
+					if hit and not hit:IsDescendantOf(body) and hit.Parent then
+						local name = hit:GetFullName():gsub("^Workspace%.", "")
+						if touched[#touched] == nil or touched[#touched].name ~= name then
+							table.insert(touched, { name = name, at = os.clock() })
+							if #touched > 8 then
+								table.remove(touched, 1)
+							end
+						end
+					end
+				end))
+			end
+		end
+		local human = body:FindFirstChildOfClass("Humanoid")
+		if human then
+			table.insert(EM.connections, human.Died:Connect(function()
+				table.insert(touched, { name = "(Humanoid.Died fired)", at = os.clock() })
+			end))
+		end
+	end
+	task.spawn(function()
+		while EM.alive do
+			pcall(function()
+				local body = localPlayer.Character
+				local flag = localPlayer:FindFirstChild("inround")
+				local inRound = flag ~= nil and flag.Value == true
+				local part = body and body:FindFirstChild("HumanoidRootPart")
+				local human = body and body:FindFirstChildOfClass("Humanoid")
+				if body then
+					watch(body)
+				end
+				local now = os.clock()
+				if inRound and not wasIn then
+					startedAt, samples = now, {}
+				end
+				if inRound and part and human then
+					table.insert(samples, { at = now, position = part.Position, health = human.Health, state = human:GetState().Name, floor = human.FloorMaterial.Name, speed = part.AssemblyLinearVelocity.Magnitude })
+					if #samples > 40 then
+						table.remove(samples, 1)
+					end
+				end
+				if wasIn and not inRound and startedAt and now - startedAt < 30 and #samples > 2 then
+					local last, first = samples[#samples], samples[1]
+					local jump, lowest = 0, last.health
+					for index = 2, #samples do
+						jump = math.max(jump, (samples[index].position - samples[index - 1].position).Magnitude)
+						lowest = math.min(lowest, samples[index].health)
+					end
+					local recent = {}
+					for _, entry in ipairs(touched) do
+						if now - entry.at < 4 then
+							table.insert(recent, ("%s (%.1fs before)"):format(entry.name:sub(-70), now - entry.at))
+						end
+					end
+					local health = human and human.Health or -1
+					note(("OUT EARLY after %.1fs in %s: health %d at the end (lowest %d in the last %.1fs), biggest move between two looks %.1f studs, height %.1f -> %.1f, last seen %s on %s at %.0f studs/s. Touched: %s"):format(
+						now - startedAt, tostring(EM.status), health, lowest, last.at - first.at, jump, first.position.Y, last.position.Y, last.state, last.floor, last.speed, #recent > 0 and table.concat(recent, "; ") or "nothing"))
+				end
+				wasIn = inRound
+			end)
+			task.wait(0.1)
+		end
+	end)
+end)()
+
 -- ── Quest items in minigames (Pest Hammer and the like) ───────────────────────────────
 -- A quest item ("Find a Pest Hammer in minigames") appears in workspace.Stuff inside the
 -- game's _ItemSmall / _ItemBig carrier, the same one the obby coin uses. Whatever sits in a
