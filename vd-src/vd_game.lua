@@ -197,7 +197,8 @@
 				V.errors.esp = tostring(err)
 			end
 			local team = localPlayer.Team and localPlayer.Team.Name or "No team"
-			V.status = V.generators.total > 0 and ("%s · generators %d of %d done"):format(team, V.generators.done, V.generators.total) or (team .. " · waiting for a round")
+			local left = V.generators.total - V.generators.done
+			V.status = V.generators.total > 0 and ("%s · %d generator%s still to repair on the map"):format(team, left, left == 1 and "" or "s") or (team .. " · waiting for a round")
 			task.wait(0.2)
 		end
 		espFolder:Destroy()
@@ -208,6 +209,25 @@
 	-- presses that same key (real input, nothing sent to the server by hand) once the line
 	-- is inside the zone.
 	local state = { goal = nil, aim = nil, pressedGoal = nil, great = false }
+	-- Mixed: exactly "so many great out of so many" (USER: "let me pick how many times out
+	-- of how many it makes a perfect"), in a shuffled order so there is no rhythm to it.
+	local bag, bagKey = {}, ""
+	local function mixedGreat()
+		local outOf = math.max(1, math.floor(Config.VDGreatOutOf))
+		local count = math.clamp(math.floor(Config.VDGreatCount), 0, outOf)
+		local key = count .. "/" .. outOf
+		if #bag == 0 or bagKey ~= key then
+			bag, bagKey = {}, key
+			for index = 1, outOf do
+				bag[index] = index <= count
+			end
+			for index = outOf, 2, -1 do
+				local other = math.random(1, index)
+				bag[index], bag[other] = bag[other], bag[index]
+			end
+		end
+		return table.remove(bag)
+	end
 	local function pressKey()
 		local raw = tostring(localPlayer:GetAttribute("kb_skillcheck") or "Space")
 		local button = raw:match("^MouseButton(%d)$")
@@ -248,7 +268,7 @@
 		if state.goal ~= goalAt then
 			-- A new check (or the next zone of a chained one): choose what to aim for.
 			state.goal = goalAt
-			state.great = Config.VDSkillMode == "Great" or (Config.VDSkillMode == "Mixed" and math.random(1, 100) <= Config.VDGreatChance)
+			state.great = Config.VDSkillMode == "Great" or (Config.VDSkillMode == "Mixed" and mixedGreat())
 			-- A random point inside the zone each time, never its leading edge. (USER: "it
 			-- should be in the middle somewhere not instantly when it hits the area".)
 			if state.great then
