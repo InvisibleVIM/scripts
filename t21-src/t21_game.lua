@@ -797,9 +797,14 @@
 					-- He put his last card back: it had taken him over, and without it he is not.
 					-- (He drew a 9 on a shown 17, returned it and passed; the script gave my 18
 					-- an 84% chance against what could only be 20.)
+					-- 171 logged matches: the BOT returned a card 51 times, 49 of them from over
+					-- the target, so the hand he gave up was over it too.
+					local before = S.theirReturnFrom
 					for _, card in ipairs(unseenNow()) do
 						if total + card > S.target then
 							S.soft[card] = (S.soft[card] or 1) * 0.15
+						elseif before and before > total and before + card <= S.target then
+							S.soft[card] = (S.soft[card] or 1) * 0.1
 						end
 					end
 				end
@@ -1045,6 +1050,7 @@
 				end
 			elseif args[1] == "Return" then
 				S.theirReturn = os.clock()
+				S.theirReturnFrom = select(2, handText(S.them))
 			else
 				-- He picked this target, so his hand fits under it. (He played Go for 17
 				-- on a shown 13; the script still gave 42% that he was over 17 and advised
@@ -1056,6 +1062,35 @@
 						for _, card in ipairs(unseenNow()) do
 							if visible + card > goal then
 								S.soft[card] = (S.soft[card] or 1) * 0.05
+							end
+						end
+						S.version += 1
+					end
+				end
+				-- What the BOT's cards give away (171 logged matches, his hand read back at the
+				-- showdown). He raises the bet when he is on the target or just under it: 70
+				-- of 137 raises on it exactly, 127 within 3, and after a raise my "61% to win"
+				-- won 27%. He shields when he is over or has barely started, and plays a
+				-- number card to land on the target (24 of 43) or just under it.
+				local tell = opponentKind() == "bot" and Engine.BOT_TELL[args[1]]
+				local number = tonumber(tostring(args[1]):match("^(%d+)%-Card$"))
+				if opponentKind() == "bot" and (tell or number) and goal == nil then
+					local _, visible, hidden = handText(S.them)
+					local unseen = unseenNow()
+					if number then
+						if holds(S.them, number) then
+							tell = Engine.BOT_TELL.number
+						elseif table.find(unseen, number) then
+							visible += number
+							tell = Engine.BOT_TELL.number
+						end
+					end
+					if hidden == 1 and tell then
+						for _, card in ipairs(unseen) do
+							if card ~= number then
+								local room = S.target - (visible + card)
+								local weight = room < 0 and tell.over or tell[room] or (room >= 8 and tell.far) or tell.rest
+								S.soft[card] = (S.soft[card] or 1) * weight
 							end
 						end
 						S.version += 1

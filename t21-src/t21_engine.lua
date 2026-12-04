@@ -40,6 +40,17 @@ end
 
 ---How likely the opponent is to draw, holding `total`, with these cards (mask) still unseen
 ---by him. He draws when most of what is left is safe for him, and when he cannot bust.
+---How likely the BOT is to play a card with this much room left to the target, against the
+---likeliest case as 1 (from 171 logged matches). "over" is a hand past the target, "far" 8
+---or more short, "rest" anything not listed.
+local RAISE_TELL = { [0] = 1, 0.7, 0.5, 0.5, 0.2, 0.07, over = 0.05, far = 0.03, rest = 0.03 }
+local SHIELD_TELL = { over = 1, far = 0.15, rest = 0.05 }
+Engine.BOT_TELL = {
+	["One-up"] = RAISE_TELL, ["Two-up"] = RAISE_TELL, ["Bloodshed"] = RAISE_TELL,
+	["Shield"] = SHIELD_TELL, ["Shield+"] = SHIELD_TELL,
+	number = { [0] = 1, 0.4, 0.2, over = 0.02, far = 0.06, rest = 0.06 },
+}
+
 function Engine.opponentDraws(total, target, mask, cards)
 	if total > target then
 		return 0
