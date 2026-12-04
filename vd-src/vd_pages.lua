@@ -11,8 +11,6 @@
 	end
 	do
 		local page = makePage("Home", "What it is doing, and skill checks.", "Play")
-		heading(page, "Now", "left")
-		local now = UI.infoLine(page, 40)
 		heading(page, "Skill checks", "left", "The spinning prompt while repairing or healing.")
 		toggle(page, "Hit skill checks for me", "VDAutoSkill", "Presses your own skill check key when the line is inside the zone. Works on generators and on healing.")
 		UI.segmented(page, "Aim for", "VDSkillMode", { "Great", "Good", "Mixed" }, "Great always lands the small zone. Good always lands the normal zone. Mixed lands the small zone some of the time, which looks more like a person.")
@@ -22,20 +20,14 @@
 		UI.slider(page, "Mixed: out of", "VDGreatOutOf", 1, 20, 1, function(value)
 			return ("%d checks"):format(value)
 		end, "The size of each run. 7 of every 10 means exactly 7 great and 3 good in each 10 checks, in a random order.")
-		heading(page, "This session", "right")
-		local hits = UI.kv(page, "Checks hit")
-		local great = UI.kv(page, "Great")
-		local good = UI.kv(page, "Good")
-		UI.callout(page, "It only presses the key, the same as you would. Nothing is sent to the server by the script, and it never moves you or touches the generator.")
+		heading(page, "Now", "right")
+		local now = UI.infoLine(page, 60)
 		live(function()
 			local count = 0
 			for _ in pairs(V.tracked) do
 				count += 1
 			end
-			now.Text = (V.status or "") .. ("\n%d things marked."):format(count)
-			hits.Text = tostring(V.skill.pressed)
-			great.Text = tostring(V.skill.great)
-			good.Text = tostring(V.skill.good)
+			now.Text = (V.status or "") .. ("\n%d things marked.\nSkill checks hit: %d (%d great, %d good)."):format(count, V.skill.pressed, V.skill.great, V.skill.good)
 		end)
 	end
 	do
