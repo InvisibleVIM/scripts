@@ -278,22 +278,39 @@
 	local state = { goal = nil, aim = nil, pressedGoal = nil, great = false }
 	-- Mixed: exactly "so many great out of so many" (USER: "let me pick how many times out
 	-- of how many it makes a perfect"), in a shuffled order so there is no rhythm to it.
-	local bag, bagKey = {}, ""
+	-- King's Scourge (the killer perk: a run of 9 to 15 checks at 90%) has its own ratio.
+	-- (USER: "make it different during that. basically a separate mixed mode. default at
+	-- 2/10 are great".) The game announces the run on its own remotes.
+	local scourge = { on = false, seen = 0 }
+	pcall(function()
+		local folder = game:GetService("ReplicatedStorage").Remotes.KillerPerks.kingscourge
+		table.insert(V.connections, folder.KingScourgeStart.OnClientEvent:Connect(function()
+			scourge.on, scourge.seen = true, os.clock()
+		end))
+		table.insert(V.connections, folder.KingScourgeEnd.OnClientEvent:Connect(function()
+			scourge.on = false
+		end))
+	end)
+	V.scourge = scourge
+	local bags = {}
 	local function mixedGreat()
-		local outOf = math.max(1, math.floor(Config.VDGreatOutOf))
-		local count = math.clamp(math.floor(Config.VDGreatCount), 0, outOf)
-		local key = count .. "/" .. outOf
-		if #bag == 0 or bagKey ~= key then
-			bag, bagKey = {}, key
+		local run = scourge.on
+		local outOf = math.max(1, math.floor(run and Config.VDScourgeOutOf or Config.VDGreatOutOf))
+		local count = math.clamp(math.floor(run and Config.VDScourgeCount or Config.VDGreatCount), 0, outOf)
+		local key = (run and "run " or "") .. count .. "/" .. outOf
+		local bag = bags[run]
+		if not bag or #bag.list == 0 or bag.key ~= key then
+			bag = { key = key, list = {} }
+			bags[run] = bag
 			for index = 1, outOf do
-				bag[index] = index <= count
+				bag.list[index] = index <= count
 			end
 			for index = outOf, 2, -1 do
 				local other = math.random(1, index)
-				bag[index], bag[other] = bag[other], bag[index]
+				bag.list[index], bag.list[other] = bag.list[other], bag.list[index]
 			end
 		end
-		return table.remove(bag)
+		return table.remove(bag.list)
 	end
 	local function pressKey()
 		local raw = tostring(localPlayer:GetAttribute("kb_skillcheck") or "Space")
@@ -325,7 +342,14 @@
 		local line, goal = check and check:FindFirstChild("Line"), check and check:FindFirstChild("Goal")
 		if not (check and line and goal) or not check.Visible then
 			state.goal, state.aim, state.pressedGoal = nil, nil, nil
+			-- (In case the end of a run is never announced.)
+			if scourge.on and os.clock() - scourge.seen > 4 then
+				scourge.on = false
+			end
 			return
+		end
+		if scourge.on then
+			scourge.seen = os.clock()
 		end
 		local trap = check:FindFirstChild("TrapGoal")
 		if trap and trap.Visible then
