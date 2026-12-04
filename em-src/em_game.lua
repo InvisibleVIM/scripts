@@ -4480,6 +4480,92 @@
 		log(("Haunted Hallways: %d right doors marked (%d ghost doors left unmarked)"):format(count, ghosts))
 	end
 
+	-- Manic Mining. USER: "what about handler for this?" ("be one of the first 3 to mine a
+	-- hidden emerald"). The floor is 116 dirt tiles (`dirts`), and the hidden emeralds are not
+	-- hidden from the client at all: they are the parts named `emerald` straight under the
+	-- minigame's model (12 x 2 x 12, dressed as dirt), there from the start and removed as
+	-- they are found. So: mark every emerald through walls, walk to the nearest one, and
+	-- swing the pickaxe on it.
+	EM.handlers["Manic Mining"] = function(round)
+		local parent = (gethui and gethui()) or game:GetService("CoreGui")
+		local folder = Instance.new("Folder")
+		folder.Name = "PotentEpicEmeralds"
+		folder.Parent = parent
+		local GREEN = Color3.fromHex("46C47E")
+		local marked, seen, swings = {}, 0, 0
+		local lastSwing = 0
+		local function mark(emerald)
+			local glow = Instance.new("Highlight")
+			glow.Adornee, glow.DepthMode = emerald, Enum.HighlightDepthMode.AlwaysOnTop
+			glow.FillColor, glow.OutlineColor, glow.FillTransparency = GREEN, GREEN, 0.35
+			glow.Parent = folder
+			local board = Instance.new("BillboardGui")
+			board.Adornee, board.AlwaysOnTop, board.Size = emerald, true, UDim2.fromOffset(220, 40)
+			board.StudsOffsetWorldSpace = Vector3.new(0, 8, 0)
+			local label = Instance.new("TextLabel")
+			label.BackgroundTransparency, label.Size = 1, UDim2.fromScale(1, 1)
+			label.FontFace = Font.new("rbxasset://fonts/families/TitilliumWeb.json", Enum.FontWeight.Bold)
+			label.TextSize, label.TextColor3, label.TextStrokeTransparency = 20, GREEN, 0.2
+			label.Text = "EMERALD"
+			label.Parent = board
+			board.Parent = folder
+			marked[emerald] = { glow = glow, board = board, label = label }
+			seen += 1
+		end
+		while round.live() do
+			pcall(function()
+				local part, human = root(), humanoid()
+				local nearest, nearestAway
+				for _, child in ipairs(round.model:GetChildren()) do
+					if child.Name == "emerald" and child:IsA("BasePart") then
+						if not marked[child] then
+							mark(child)
+						end
+						if part then
+							local away = flat(child.Position - part.Position).Magnitude
+							marked[child].label.Text = ("EMERALD  %dm"):format(away / 3.5)
+							if not nearestAway or away < nearestAway then
+								nearest, nearestAway = child, away
+							end
+						end
+					end
+				end
+				for emerald, entry in pairs(marked) do
+					if not emerald.Parent or emerald.Parent ~= round.model then
+						entry.glow:Destroy()
+						entry.board:Destroy()
+						marked[emerald] = nil
+					end
+				end
+				if nearest and part and human then
+					round.detail = ("emerald %d studs away, %d swings"):format(nearestAway, swings)
+					if nearestAway > 3 then
+						Move.to(Vector3.new(nearest.Position.X, part.Position.Y, nearest.Position.Z))
+					end
+					if nearestAway < 9 and not Move.yours() then
+						local body = character()
+						local pick = body and body:FindFirstChild("Pickaxe")
+						if not pick then
+							local held = localPlayer.Backpack:FindFirstChild("Pickaxe")
+							if held then
+								human:EquipTool(held)
+							end
+						elseif os.clock() - lastSwing > 0.35 then
+							lastSwing = os.clock()
+							swings += 1
+							pick:Activate()
+						end
+					end
+				else
+					round.detail = seen > 0 and "no emerald left to mine" or "looking for the emeralds"
+				end
+			end)
+			task.wait(0.1)
+		end
+		folder:Destroy()
+		log(("Manic Mining: %d emeralds marked, %d swings"):format(seen, swings))
+	end
+
 	---Which brain plays this minigame, or nil when it is left to you.
 	function EM.pick(name)
 		if not Config.EmAuto then
