@@ -15,7 +15,7 @@ if not shared then
 end
 loadstring("getfenv().LPH_NO_VIRTUALIZE = function(...) return ... end")()
 
-local BeyRivals = { connections = {}, toggleRefreshers = {}, segmentRefreshers = {}, VERSION = "vd-14", alive = true }
+local BeyRivals = { connections = {}, toggleRefreshers = {}, segmentRefreshers = {}, VERSION = "vd-15", alive = true }
 if shared.ViolenceDistrict then
 	pcall(shared.ViolenceDistrict.detach)
 end
@@ -5593,7 +5593,10 @@ local create, statusLabel, panel, nextOrder, makePage, rowBase, rowLabel, headin
 					if generator:GetAttribute("ProgressPaused") and not finished then
 						text ..= " · paused"
 					end
-					track(generator, { color = color, text = text, outline = true, lift = 5 })
+					-- The game draws its own yellow aura on some generators (perks, spectating):
+					-- no second glow on those, only the label.
+					local own = generator:FindFirstChildWhichIsA("Highlight", true)
+					track(generator, { color = color, text = text, outline = not (own and own.Enabled), lift = 5 })
 				end
 			end
 		end

@@ -196,7 +196,10 @@
 					if generator:GetAttribute("ProgressPaused") and not finished then
 						text ..= " · paused"
 					end
-					track(generator, { color = color, text = text, outline = true, lift = 5 })
+					-- The game draws its own yellow aura on some generators (perks, spectating):
+					-- no second glow on those, only the label.
+					local own = generator:FindFirstChildWhichIsA("Highlight", true)
+					track(generator, { color = color, text = text, outline = not (own and own.Enabled), lift = 5 })
 				end
 			end
 		end
