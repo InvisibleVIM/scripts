@@ -253,6 +253,13 @@ local function hiddenWeight(t, card, fullMask)
 	if t.moves and #t.moves > 0 then
 		for _, move in ipairs(t.moves) do
 			if (move.hidden or 1) == 1 then
+				-- Nobody can draw once over the target, so a draw he chose rules out every
+				-- card that had him over it. (USER: "she drew which means she had to have
+				-- had a 1. since she couldn't have drawn with a 7 or 8". 1,116 draws of mine
+				-- in the log, none made from over the target.)
+				if move.action == "draw" and move.chosen and move.visible + card > move.target then
+					return 0.0005
+				end
 				local chance = Engine.opponentDraws(move.visible + card, move.target, hisView, t.cards)
 				weight *= 0.08 + 0.92 * (move.action == "pass" and (1 - chance) or chance)
 			end
@@ -286,6 +293,9 @@ local function pairWeight(t, a, b, fullMask)
 	local late, earlyA, earlyB = 1, 1, 1
 	for _, move in ipairs(t.moves) do
 		local function fits(total)
+			if move.action == "draw" and move.chosen and total > move.target then
+				return 0.0005
+			end
 			local chance = Engine.opponentDraws(total, move.target, hisView, t.cards)
 			return 0.08 + 0.92 * (move.action == "pass" and (1 - chance) or chance)
 		end

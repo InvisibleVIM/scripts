@@ -402,6 +402,7 @@
 		if index == S.me then
 			-- A trump of mine: he gets another turn even if he had passed.
 			S.reopened = true
+			S.lastTrumpAt = os.clock()
 		end
 		local number = tonumber(tostring(name):match("^(%d+)%-Card$"))
 		for _, entry in ipairs(S.pending) do
@@ -874,7 +875,8 @@
 		S.theirLast = action
 		local _, visible, hidden = handText(S.them)
 		if hidden >= 1 then
-			table.insert(S.theirMoves, { action = action, visible = visible, target = S.target, hidden = hidden })
+			-- (chosen: his own draw, not a card a trump card just handed him.)
+			table.insert(S.theirMoves, { action = action, visible = visible, target = S.target, hidden = hidden, chosen = os.clock() - (S.lastTrumpAt or 0) > 1.5 })
 		end
 	end)
 	on("AddingTrumpVisual", function(who)
@@ -1032,6 +1034,7 @@
 			end
 		end
 		if text:find("opponent used") and type(args) == "table" then
+			S.lastTrumpAt = os.clock()
 			if S.theirTrumps then
 				S.theirTrumps = math.max(0, S.theirTrumps - 1)
 			end
