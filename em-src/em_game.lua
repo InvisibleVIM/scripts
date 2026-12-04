@@ -3430,9 +3430,12 @@
 					skipped += 1
 					round.detail = ("saw %d of %d letters: this one is yours"):format(#answer, want)
 				end
-			elseif not open and wasOpen then
-				letters = {}
 			elseif not open and #letters > 0 then
+				-- (The letters are NOT wiped when the box closes: after a right answer the next
+				-- sequence starts at once, and its first fish was being thrown away with the old
+				-- ones, so every second sequence came up one short and was left to the user.
+				-- USER: "it did it one time and then didn't the next". They are taken when the
+				-- box opens, which is the only moment a sequence is complete.)
 				round.detail = "watching: " .. table.concat(letters, " ")
 			end
 			wasOpen = open
