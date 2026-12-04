@@ -1017,6 +1017,16 @@
 		local seen = {}
 		local catches, wasHooked = 0, false
 		local offset = Vector2.zero
+		-- em-69. USER: "handler for this isn't working right" (2 hooked in a round). It put the
+		-- pointer on the screen spot of the fish's height and trusted the hook to follow there,
+		-- with no check that it had: however the game maps the pointer to the hook, any offset
+		-- left the hook beside the fish every time. Now the hook's own height is read back and
+		-- the pointer is nudged until the hook really is at the wanted height (`lift`, in
+		-- pixels), the height aimed for is where the fish's hook point will be when it crosses
+		-- (it used the fish's middle, now), and how far off the hook was at each crossing is
+		-- logged.
+		local lift = 0
+		local crossings, offSum, lastTarget, lastEta = 0, 0, nil, nil
 		while round.live() do
 			local spot = spots and spots:FindFirstChild("Spot" .. tostring(mine("playernum", 0)))
 			local hook = spot and spot:FindFirstChild("Hook")
@@ -1029,8 +1039,13 @@
 				end
 				wasHooked = hooked and hooked.Value or false
 				local now = os.clock()
-				local best, bestScore
-				local sharks = {}
+				-- USER: "avoid the sharks, priority aim gold fishes, otherwise regular fishes".
+				-- Every fish on its way is listed with when it crosses the hook's line and at
+				-- what height; sharks likewise. The pick is the soonest gold fish that no shark
+				-- crosses beside, else the soonest plain fish that no shark crosses beside. With
+				-- nothing safe to go for, the hook is simply kept away from the sharks.
+				local best, bestEta
+				local sharks, fishList = {}, {}
 				for _, fish in ipairs(fishes:GetChildren()) do
 					if fish:IsA("BasePart") then
 						local record = seen[fish]
@@ -1043,34 +1058,70 @@
 						end
 						local run = flat(record.vel)
 						if run.Magnitude > 0.5 then
-							-- Seconds until this one crosses the hook's line.
+							-- Seconds until this one crosses the hook's line, and its height then.
 							local eta = flat(hook.Position - fish.Position):Dot(run.Unit) / run.Magnitude
+							local point = fish:FindFirstChild("HookPart")
+							local height = (point and point:IsA("BasePart") and point.Position.Y or fish.Position.Y) + record.vel.Y * math.clamp(eta, 0, 1.5)
 							if fish.Name:find("^Shark") then
-								if eta > -0.4 and eta < 1 then
-									table.insert(sharks, fish.Position.Y)
+								-- (A shark is 6 studs long: it is at the line for a while.)
+								if eta > -0.6 and eta < 4 then
+									table.insert(sharks, { eta = eta, height = height, span = 3.5 / run.Magnitude + 0.25 })
 								end
 							elseif eta > 0.12 and eta < 4 then
-								local score = eta - (fish.Name:find("Gold") and 1.5 or 0)
-								if not bestScore or score < bestScore then
-									best, bestScore = fish, score
-								end
+								table.insert(fishList, { fish = fish, eta = eta, height = height, gold = fish.Name:find("Gold") ~= nil })
 							end
 						end
 					end
 				end
-				local wantY = best and best.Position.Y or hook.Position.Y
-				for _, sharkY in ipairs(sharks) do
-					if math.abs(sharkY - wantY) < 2.5 then
-						-- A shark is about to pass at this height: get out of its way instead.
-						wantY = sharkY + (wantY >= sharkY and 3.5 or -3.5)
-						best = nil
+				local function sharkBeside(height, eta)
+					for _, shark in ipairs(sharks) do
+						if math.abs(shark.height - height) < 2.6 and math.abs(shark.eta - eta) < shark.span then
+							return shark
+						end
+					end
+					return nil
+				end
+				table.sort(fishList, function(one, two)
+					if one.gold ~= two.gold then
+						return one.gold
+					end
+					return one.eta < two.eta
+				end)
+				local wantY = hook.Position.Y
+				for _, entry in ipairs(fishList) do
+					if not sharkBeside(entry.height, entry.eta) then
+						best, bestEta, wantY = entry.fish, entry.eta, entry.height
+						break
 					end
 				end
-				round.detail = (best and ("lining up on " .. (best.Name:find("Gold") and "a gold fish" or "a fish")) or (#sharks > 0 and "keeping clear of a shark" or "waiting for a fish")) .. ", " .. catches .. " hooked"
+				local dodging = false
+				if not best then
+					-- Nothing safe to catch: stay clear of any shark about to pass the hook.
+					local near = sharkBeside(wantY, 0.2)
+					if near then
+						wantY = near.height + (wantY >= near.height and 3.6 or -3.6)
+						dodging = true
+					end
+				end
+				-- A fish that was being lined up has just gone by: how far off was the hook?
+				if lastTarget and lastEta and lastEta < 0.3 and (best ~= lastTarget) then
+					crossings += 1
+					offSum += math.abs(hook.Position.Y - (lastTarget.Parent and lastTarget.Position.Y or hook.Position.Y))
+				end
+				lastTarget, lastEta = best, bestEta
+				round.detail = (best and ("lining up on " .. (best.Name:find("Gold") and "a gold fish" or "a fish")) or (dodging and "keeping clear of a shark" or "waiting for a fish")) .. ", " .. catches .. " hooked"
 				if not (hooked and hooked.Value) then
 					local point, onScreen = camera:WorldToViewportPoint(Vector3.new(hook.Position.X, wantY, hook.Position.Z))
 					if onScreen then
-						local want = Vector2.new(point.X, point.Y)
+						-- Pixels to a stud at the hook, to turn its error in studs into a nudge.
+						local above = camera:WorldToViewportPoint(Vector3.new(hook.Position.X, wantY + 1, hook.Position.Z))
+						local scale = math.max(math.abs(above.Y - point.Y), 1)
+						local short = wantY - hook.Position.Y
+						if math.abs(short) < 12 then
+							-- (Up on screen is a smaller Y.)
+							lift = math.clamp(lift - short * scale * 0.25, -400, 400)
+						end
+						local want = Vector2.new(point.X, point.Y + lift)
 						mousemoveabs(want.X + offset.X, want.Y + offset.Y)
 						task.wait()
 						-- (Where the pointer really ended up tells how this executor counts the top bar.)
@@ -1086,7 +1137,7 @@
 			end
 			task.wait(0.03)
 		end
-		log("Fishing Frenzy: " .. catches .. " hooked")
+		log(("Fishing Frenzy: %d hooked; at %d crossings the hook was on average %.1f studs from the fish; pointer nudged %d px"):format(catches, crossings, crossings > 0 and offSum / crossings or 0, lift))
 	end
 
 	-- The Sweeper. USER: "jump over sweeper", then (em-44, out after 24 s with 3 jumps): "make
