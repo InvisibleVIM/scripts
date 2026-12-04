@@ -9,6 +9,7 @@ do
 	})
 	if okUniversal then
 		universalState = made
+		BeyRivals.universal = made
 	else
 		warn("[Potent Universal] " .. tostring(made))
 	end

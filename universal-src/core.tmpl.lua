@@ -1374,6 +1374,90 @@ function PotentUniversal.install(host)
 			end
 		end
 	end)
+	-- The flick. USER: "you know how to flick? ladder/truss flick. add that in the universal
+	-- script. make it keybinded. when i click the keybind it flicks." Worked out from the
+	-- user's own flicks, recorded frame by frame (my first guess, turn-jump-turn on a timer,
+	-- climbed slower than not flicking). What a flick does: a jump made while the humanoid is
+	-- in its Climbing state is a weak one (3.6 studs here). Turned sharply to one side, the
+	-- humanoid drops out of Climbing; perched on the top of a truss or ladder it then counts
+	-- as standing (Running), and a jump from there is the full one (8 studs). So: turn at
+	-- 1100 degrees a second, up to the Flick turn, pushing forward and to the side as W and A
+	-- would; the moment the humanoid is no longer Climbing, jump; then turn back and hand
+	-- the controls back. If it only falls (halfway up a tall truss there is nothing to stand
+	-- on) it turns back at once without jumping, so the truss is caught again.
+	local FLICK_STEP = "PotentUniversalFlick"
+	local FLICK_RATE = 1100
+	function U.flickOn(human, part, done)
+		local facing = part.CFrame.LookVector
+		local yaw0 = math.atan2(facing.X, facing.Z)
+		local wasAuto = human.AutoRotate
+		local turned, phase, began, fellAt, missed = 0, "out", os.clock(), nil, false
+		local last = os.clock()
+		local step = FLICK_STEP .. tostring(human:GetDebugId())
+		human.AutoRotate = false
+		local function finish()
+			pcall(function()
+				runService:UnbindFromRenderStep(step)
+			end)
+			if human.Parent then
+				human.AutoRotate = wasAuto
+			end
+			if done then
+				done()
+			end
+		end
+		runService:BindToRenderStep(step, Enum.RenderPriority.Camera.Value + 2, function()
+			if not human.Parent or not part.Parent or human.Health <= 0 then
+				finish()
+				return
+			end
+			local now = os.clock()
+			local dt = math.min(now - last, 0.05)
+			last = now
+			local state = human:GetState()
+			if phase == "out" then
+				turned = math.min(Config.UFlickTurn, turned + FLICK_RATE * dt)
+				if state == Enum.HumanoidStateType.Jumping or part.AssemblyLinearVelocity.Y > human.JumpPower * 0.8 then
+					phase = "back"
+				elseif state == Enum.HumanoidStateType.Freefall then
+					fellAt = fellAt or now
+					if now - fellAt > 0.06 then
+						phase, missed = "back", true
+					end
+				else
+					fellAt = nil
+				end
+				if now - began > 0.3 then
+					phase, missed = "back", true
+				end
+			else
+				turned = math.max(0, turned - FLICK_RATE * dt)
+				if missed then
+					-- Nothing to stand on: straight back at the truss to catch it again.
+					human:Move(Vector3.new(math.sin(yaw0), 0, math.cos(yaw0)), false)
+				end
+			end
+			local yaw = yaw0 + math.rad(turned)
+			part.CFrame = CFrame.new(part.Position) * CFrame.Angles(0, yaw + math.pi, 0)
+			if phase == "out" then
+				local push = yaw - math.rad(45)
+				human:Move(Vector3.new(math.sin(push), 0, math.cos(push)), false)
+				human.Jump = state ~= Enum.HumanoidStateType.Climbing
+			elseif turned <= 0 then
+				finish()
+			end
+		end)
+	end
+	function U.flick()
+		local human, part = humanoid(), root()
+		if not human or not part or U.flicking or human.Health <= 0 then
+			return
+		end
+		U.flicking = true
+		U.flickOn(human, part, function()
+			U.flicking = false
+		end)
+	end
 	local PANIC_KEEPS = { UAntiAfk = true, UEspChams = true, UEspNames = true, UEspDistance = true, UEspHealth = true, UEspTracers = true, UEspSkeleton = true, UEspTeam = true, UEspTeamCheck = true, UOffOnDeath = true }
 	function U.panic()
 		-- Turns every feature off and leaves Anti-AFK, the keys and the option switches (what ESP
@@ -1394,6 +1478,10 @@ function PotentUniversal.install(host)
 		if pressed.UserInputType == Enum.UserInputType.Keyboard and not typing() then
 			if pressed.KeyCode == keyOf(Config.UPanicKey) then
 				U.panic()
+				return
+			end
+			if pressed.KeyCode == keyOf(Config.UFlickKey) then
+				U.flick()
 				return
 			end
 			local changed = false
@@ -1582,6 +1670,11 @@ function PotentUniversal.install(host)
 		switch(page, "Bunny hop", "UBhop", "Jumps the moment you land while you are moving.")
 		switch(page, "Air walk", "UAirWalk", "A see-through slab under your feet at the height you switch it on.")
 		switch(page, "Float", "UFloat", "Holds your height; you can still move sideways.")
+		UI.keybind(page, "Flick key", "UFlickKey")
+		tip(page, "The ladder or truss flick. Press it while perched on the top of a truss or ladder: your character snaps to one side, jumps the moment it lets go, and snaps back, which gives the full jump where a jump off a climb is a weak one. Not set until you pick a key.")
+		slide(page, "Flick turn", "UFlickTurn", 30, 180, 5, function(value)
+			return string.format("%d degrees", value)
+		end, "The furthest it turns before turning back. It usually jumps well before this.")
 		UI.heading(page, "Walk and jump", "right")
 		switch(page, "Set walk speed", "USpeedOn", "On: your walk speed is held at the value below. Off: the game's own speed comes back.")
 		slide(page, "Walk speed", "USpeed", 0, 300, 1, whole, "Starts at this game's own walk speed; Reset movement values puts it back there.")
