@@ -113,13 +113,16 @@
 					elseif character:GetAttribute("Knocked") or CollectionService:HasTag(character, "Knocked") then
 						text ..= " · DOWN"
 						color = Colors.GOLD
-					elseif humanoid and humanoid.Health < humanoid.MaxHealth then
+					elseif humanoid and humanoid.Health < humanoid.MaxHealth and not Config.VDHealth then
 						text ..= " · hurt"
 					end
 					local hooks = character:GetAttribute("HookCount")
 					if type(hooks) == "number" and hooks > 0 then
 						text ..= (" · %d hook%s"):format(hooks, hooks == 1 and "" or "s")
 					end
+				end
+				if Config.VDHealth and humanoid then
+					text ..= (" · %d/%d HP"):format(math.floor(humanoid.Health + 0.5), math.floor(humanoid.MaxHealth + 0.5))
 				end
 				track(character, { color = color, text = text, outline = true, lift = 3.6 })
 			end

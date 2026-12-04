@@ -37,6 +37,7 @@
 		toggle(page, "Killer", "VDKiller", "Red, with which killer it is. Says so when the killer is chasing you.")
 		toggle(page, "Spectators", "VDSpectators", "Grey. People waiting in the lobby.")
 		toggle(page, "Show names", "VDNames")
+		toggle(page, "Show health", "VDHealth", "Health next to the name, for survivors and the killer.")
 		toggle(page, "Show distance", "VDDistance")
 		heading(page, "ESP: map", "right")
 		toggle(page, "Generators", "VDGenerators", "Red to gold as the repair goes up, with the percentage and how many survivors are on it.")
