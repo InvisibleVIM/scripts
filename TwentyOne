@@ -15,7 +15,7 @@ if not shared then
 end
 loadstring("getfenv().LPH_NO_VIRTUALIZE = function(...) return ... end")()
 
-local BeyRivals = { connections = {}, toggleRefreshers = {}, segmentRefreshers = {}, VERSION = "t21-50", alive = true }
+local BeyRivals = { connections = {}, toggleRefreshers = {}, segmentRefreshers = {}, VERSION = "t21-51", alive = true }
 if shared.TwentyOne then
 	pcall(shared.TwentyOne.detach)
 end
@@ -5900,6 +5900,8 @@ local function withoutLast(list)
 	return copy
 end
 
+---Cards that draw trump cards for me, and how many.
+Engine.DRAWS_TRUMP = { Bloodshed = 1, Reincarnation = 1, Friendship = 2 }
 local BET_UP = { ["One-up"] = 1, ["Two-up"] = 2, Bloodshed = 1 }
 local BET_DOWN = { Shield = 1, ["Shield+"] = 2 }
 local GO_FOR = { ["Go for 17"] = 17, ["Go for 24"] = 24, ["Go for 27"] = 27 }
@@ -6320,6 +6322,52 @@ function Engine.rateTrumps(t)
 				entry.gain -= first.value - baseValue
 			end
 			base = { move = "draw", pass = base.pass, draw = first, best = first, final = base.final, drawFirst = names }
+		end
+	end
+	-- Nothing to lose: the round ends the match as it stands and no card in hand changes
+	-- that, so a card that draws a new trump card is a free roll at one that does (Return,
+	-- Destroy, a Go for card, Refresh). The bet no longer matters. (USER, out on his last
+	-- life at 19 against a target of 17 holding Bloodshed, told to pass: "i could have used
+	-- bloodshed and gotten another trump card to maybe change the outcome?")
+	-- A raise is a bet on winning: never while I am not the favourite. (Any card of mine
+	-- gives him another turn, and a hand that might still draw and go over made a raise on
+	-- a round rated 0% to win look like a gain.)
+	if base.best.win < 0.5 then
+		for _, entry in ipairs(rated) do
+			if BET_UP[entry.name] then
+				entry.gain = math.min(entry.gain, -0.01)
+			end
+		end
+	end
+	if fatal and base.best.lose >= 0.85 then
+		local top, seen = 0, {}
+		-- Shields only count if all of them together bring the bet under what I have left.
+		local cut = 0
+		for _, name in ipairs(t.trumps or {}) do
+			cut += BET_DOWN[name] or 0
+		end
+		local saves = (t.myBet or 1) - cut < (t.myDistance or 99)
+		for _, entry in ipairs(rated) do
+			if BET_DOWN[entry.name] and not saves then
+				entry.gain = math.min(entry.gain, -0.01)
+			end
+			top = math.max(top, entry.gain)
+			seen[entry.name] = entry
+		end
+		if top <= 0 then
+			for _, name in ipairs(t.trumps or {}) do
+				local draws = Engine.DRAWS_TRUMP[name]
+				if draws then
+					local entry = seen[name]
+					if not entry then
+						entry = { name = name }
+						seen[name] = entry
+						table.insert(rated, entry)
+					end
+					entry.gain = 0.05 * draws
+					entry.why = "this round ends the match as it stands; a new trump card is the only way out"
+				end
+			end
 		end
 	end
 	table.sort(rated, function(a, b)
