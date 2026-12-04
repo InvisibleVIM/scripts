@@ -4128,37 +4128,145 @@
 			end
 			return bars[lane]
 		end
-		local jumps, lastJump = 0, 0
+		local jumps, lastJump, pairsCleared, quick = 0, 0, 0, 0
+		-- One jump: above the bar from RISE to FALL seconds after take-off, down again at AIR;
+		-- LAG is what the jump takes to start. USER: "it should jump over every hurdle.
+		-- sometimes hurdles are right next to each other so right after jumping one you have to
+		-- jump instantly again. make sure it accounts for that". So the take-off is no longer
+		-- timed for the nearest bar alone: every bar in the next 45 studs is planned for
+		-- together. Bars that fit under one arc are taken in one jump; a bar just past the
+		-- landing moves the jump before it earlier, so there is room to rise again, and that
+		-- next jump goes the moment the feet are down.
+		local RISE, FALL, AIR, LAG, MARGIN = 0.07, 0.44, 0.51, 0.05, 0.35
+		---Where to take off next so that the fewest bars ahead are hit. `at` is where I am along the
+		---lane, `bars` the bars' places along it (sorted), `speed` studs a second.
+		local function plan(at, bars, speed)
+			local lag, rise, fall, air = speed * LAG, speed * RISE, speed * FALL, speed * AIR
+			local offsets = {}
+			for offset = rise + MARGIN + 0.05, fall - MARGIN - 0.05, 0.6 do
+				table.insert(offsets, offset)
+			end
+			table.insert(offsets, fall - MARGIN - 0.05)
+			local function search(pos, first, depth)
+				-- (first: index of the first bar not yet behind me)
+				if not bars[first] or bars[first] - at > 45 then
+					return 0, nil
+				end
+				if depth > 5 then
+					-- Out of jumps to think about: whatever is left counts against this line.
+					local left = 0
+					for index = first, #bars do
+						if bars[index] - at <= 45 then
+							left += 1
+						end
+					end
+					return left * 60, nil
+				end
+				local best, bestAt
+				local tried = {}
+				local function try(q)
+					q = math.max(q, pos)
+					local key = math.floor(q * 20 + 0.5)
+					if tried[key] then
+						return
+					end
+					tried[key] = true
+					local cost, index = 0.2, first
+					-- Bars run into on the ground before the take-off.
+					while bars[index] and bars[index] <= q do
+						cost += 100
+						index += 1
+					end
+					local from, land = q + lag, q + lag + air
+					while bars[index] and bars[index] <= land do
+						local over = bars[index] - from
+						local slack = math.min(over - rise, fall - over)
+						if slack < 0 then
+							cost += 100
+						elseif slack < MARGIN then
+							cost += 30
+						else
+							cost += 1 / (slack + 0.5)
+						end
+						index += 1
+					end
+					if best and cost >= best then
+						return
+					end
+					local rest = search(land, index, depth + 1)
+					if not best or cost + rest < best then
+						best, bestAt = cost + rest, q
+					end
+				end
+				try(pos)
+				for target = first, math.min(first + 2, #bars) do
+					for _, offset in ipairs(offsets) do
+						try(bars[target] - lag - offset)
+					end
+				end
+				return best or 0, bestAt
+			end
+			local start = 1
+			while bars[start] and bars[start] <= at do
+				start += 1
+			end
+			local _, q = search(at, start, 1)
+			return q
+		end
+
+		local axis, target, plannedAt = nil, nil, 0
 		while round.live() do
 			local part, human = root(), humanoid()
 			if part and human and lanes then
 				local velocity = flat(part.AssemblyLinearVelocity)
 				local speed = velocity.Magnitude
 				if speed > 4 then
-					local heading = velocity.Unit
-					-- Take-off point: top of the arc over the bar, plus the time the jump takes to start.
-					local takeOff = speed * (0.255 + 0.05)
-					local nearest
-					-- (Every lane is looked at; only a bar straight ahead of you counts.)
+					axis = axis or velocity.Unit
+					local at = part.Position:Dot(axis)
+					-- Every bar straight ahead, by its place along the lane. (Every lane is looked
+					-- at; only a bar in line with you counts.)
+					local ahead = {}
 					for _, lane in ipairs(lanes:GetChildren()) do
 						for _, bar in ipairs(barsOf(lane)) do
 							if bar.Parent then
 								local to = flat(bar.Position - part.Position)
-								local ahead = to:Dot(heading)
-								if ahead > 0 and ahead < 60 and (to - heading * ahead).Magnitude < 4 and (not nearest or ahead < nearest) then
-									nearest = ahead
+								local distance = to:Dot(axis)
+								if distance > 0 and distance < 60 and (to - axis * distance).Magnitude < 4 then
+									table.insert(ahead, at + distance)
 								end
 							end
 						end
 					end
-					round.detail = nearest and ("next hurdle in %d studs, %d jumped"):format(nearest, jumps) or (jumps .. " jumped, no hurdle ahead")
-					-- (A late jump still clears: you are above the bar from 0.06 s after take-off.
-					-- The window used to close 0.12 s after it opened, so one slow frame or a
-					-- landing that ran long meant no jump at all.)
-					if nearest and nearest <= takeOff and nearest > speed * 0.07 + 0.8 and human.FloorMaterial ~= Enum.Material.Air and os.clock() - lastJump > 0.3 then
-						Move.leap(human)
-						jumps += 1
-						lastJump = os.clock()
+					table.sort(ahead)
+					local nearest = ahead[1]
+					round.detail = nearest and ("next hurdle in %d studs, %d jumps"):format(nearest - at, jumps) or (jumps .. " jumps, no hurdle ahead")
+					local grounded = human.FloorMaterial ~= Enum.Material.Air
+					if nearest and grounded and os.clock() - lastJump > 0.1 then
+						if not target or os.clock() - plannedAt > 0.15 then
+							target, plannedAt = plan(at, ahead, speed), os.clock()
+						end
+						if target and at >= target - speed / 120 then
+							-- (For the log: how many bars this jump is meant to carry, and whether it
+							-- came straight after the last landing.)
+							local from, carried = at + speed * LAG, 0
+							for _, bar in ipairs(ahead) do
+								if bar - from >= speed * RISE and bar - from <= speed * FALL then
+									carried += 1
+								end
+							end
+							if carried > 1 then
+								pairsCleared += 1
+							end
+							if os.clock() - lastJump < AIR + LAG + 0.15 then
+								quick += 1
+							end
+							Move.leap(human)
+							jumps += 1
+							lastJump = os.clock()
+							target = nil
+						end
+					elseif not grounded then
+						target = nil
 					end
 				else
 					round.detail = "waiting for the start"
@@ -4166,7 +4274,7 @@
 			end
 			runService.Heartbeat:Wait()
 		end
-		log("Hurdle Hurry: jumped " .. jumps .. " hurdles")
+		log(("Hurdle Hurry: %d jumps, %d of them over two or more hurdles at once, %d taken straight after landing"):format(jumps, pairsCleared, quick))
 	end
 
 	---Which brain plays this minigame, or nil when it is left to you.
