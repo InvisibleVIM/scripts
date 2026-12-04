@@ -4414,6 +4414,72 @@
 		log(("Compactor Crash: got into a tube in %d of %d rounds, changed tube %d times"):format(reached, cycles, switched))
 	end
 
+	-- Haunted Hallways. USER: "esp the ghosts and see if you can tell which doors are locked. if
+	-- you can tell both esp only the correct doors". The map is a run of `doorset` models,
+	-- each with five doors (doors.door1..5), and every door carries an IntValue `chosen`.
+	-- Read from two recordings of one round: in each set one door has chosen = 3, and that
+	-- was the door standing open later; one has chosen = 2 and a `ghost` part behind it; the
+	-- other three have chosen = 1 and never opened (locked). So the right door of every set
+	-- is known from the start: only those are marked, in green, through walls. You walk.
+	EM.handlers["Haunted Hallways"] = function(round)
+		local parent = (gethui and gethui()) or game:GetService("CoreGui")
+		local folder = Instance.new("Folder")
+		folder.Name = "PotentEpicDoors"
+		folder.Parent = parent
+		local GREEN = Color3.fromHex("46C47E")
+		local marked, count, ghosts = {}, 0, 0
+		local function mark(door)
+			local anchor = door:FindFirstChildWhichIsA("BasePart", true)
+			if not anchor then
+				return
+			end
+			local glow = Instance.new("Highlight")
+			glow.Adornee, glow.DepthMode = door, Enum.HighlightDepthMode.AlwaysOnTop
+			glow.FillColor, glow.OutlineColor, glow.FillTransparency = GREEN, GREEN, 0.45
+			glow.Parent = folder
+			local board = Instance.new("BillboardGui")
+			board.Adornee, board.AlwaysOnTop, board.Size = anchor, true, UDim2.fromOffset(220, 40)
+			board.StudsOffsetWorldSpace = Vector3.new(0, 9, 0)
+			local label = Instance.new("TextLabel")
+			label.BackgroundTransparency, label.Size = 1, UDim2.fromScale(1, 1)
+			label.FontFace = Font.new("rbxasset://fonts/families/TitilliumWeb.json", Enum.FontWeight.Bold)
+			label.TextSize, label.TextColor3, label.TextStrokeTransparency = 20, GREEN, 0.2
+			label.Text = "THIS DOOR"
+			label.Parent = board
+			board.Parent = folder
+			marked[door] = { anchor = anchor, label = label }
+			count += 1
+		end
+		while round.live() do
+			pcall(function()
+				for _, value in ipairs(round.model:GetDescendants()) do
+					if value.Name == "chosen" and value:IsA("IntValue") and value.Parent and value.Parent:IsA("Model") then
+						local door = value.Parent
+						if value.Value == 3 and not marked[door] then
+							mark(door)
+						elseif value.Value == 2 and marked[door] == nil then
+							marked[door] = false
+							ghosts += 1
+						end
+					end
+				end
+				local part = root()
+				local nearest
+				for _, entry in pairs(marked) do
+					if entry and entry.anchor.Parent and part then
+						local away = (entry.anchor.Position - part.Position).Magnitude
+						entry.label.Text = ("THIS DOOR  %dm"):format(away / 3.5)
+						nearest = math.min(nearest or away, away)
+					end
+				end
+				round.detail = count > 0 and ("%d right doors marked in green, nearest %d studs away"):format(count, nearest or 0) or "looking for the doors"
+			end)
+			task.wait(0.3)
+		end
+		folder:Destroy()
+		log(("Haunted Hallways: %d right doors marked (%d ghost doors left unmarked)"):format(count, ghosts))
+	end
+
 	---Which brain plays this minigame, or nil when it is left to you.
 	function EM.pick(name)
 		if not Config.EmAuto then
