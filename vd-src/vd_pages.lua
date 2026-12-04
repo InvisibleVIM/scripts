@@ -13,7 +13,7 @@
 		local page = makePage("Home", "What it is doing, and skill checks.", "Play")
 		heading(page, "Skill checks", "left", "The spinning prompt while repairing or healing.")
 		toggle(page, "Hit skill checks for me", "VDAutoSkill", "Presses your own skill check key when the line is inside the zone. Works on generators and on healing.")
-		UI.segmented(page, "Aim for", "VDSkillMode", { "Great", "Good", "Mixed" }, "Great always lands the small zone. Good always lands the normal zone. Mixed lands the small zone some of the time, which looks more like a person.")
+		UI.segmented(page, "Aim for", "VDSkillMode", { "Great", "Good", "Mixed" }, "Great always lands the small zone. Good always lands the normal zone. Mixed lands the small zone some of the time and just barely misses it the rest, which looks more like a person.")
 		UI.slider(page, "Mixed: great hits", "VDGreatCount", 0, 20, 1, function(value)
 			return ("%d of every %d"):format(math.min(value, Config.VDGreatOutOf), Config.VDGreatOutOf)
 		end, "How many checks land the small zone in Mixed.")

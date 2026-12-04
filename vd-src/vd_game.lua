@@ -337,6 +337,10 @@
 			-- should be in the middle somewhere not instantly when it hits the area".)
 			if state.great then
 				state.aim = { GREAT_FROM + 3 + math.random() * 6, GREAT_TO - 1 }
+			elseif Config.VDSkillMode == "Mixed" then
+				-- A near miss: the first moment past the great zone. (USER: "when it does good
+				-- it only ever just barely misses great/perfect".)
+				state.aim = { GREAT_TO + 0.6 + math.random() * 2.5, GOOD_TO - 2 }
 			else
 				state.aim = { GREAT_TO + 6 + math.random() * 26, GOOD_TO - 2 }
 			end

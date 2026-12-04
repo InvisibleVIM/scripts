@@ -15,7 +15,7 @@ if not shared then
 end
 loadstring("getfenv().LPH_NO_VIRTUALIZE = function(...) return ... end")()
 
-local BeyRivals = { connections = {}, toggleRefreshers = {}, segmentRefreshers = {}, VERSION = "vd-13", alive = true }
+local BeyRivals = { connections = {}, toggleRefreshers = {}, segmentRefreshers = {}, VERSION = "vd-14", alive = true }
 if shared.ViolenceDistrict then
 	pcall(shared.ViolenceDistrict.detach)
 end
@@ -5734,6 +5734,10 @@ local create, statusLabel, panel, nextOrder, makePage, rowBase, rowLabel, headin
 			-- should be in the middle somewhere not instantly when it hits the area".)
 			if state.great then
 				state.aim = { GREAT_FROM + 3 + math.random() * 6, GREAT_TO - 1 }
+			elseif Config.VDSkillMode == "Mixed" then
+				-- A near miss: the first moment past the great zone. (USER: "when it does good
+				-- it only ever just barely misses great/perfect".)
+				state.aim = { GREAT_TO + 0.6 + math.random() * 2.5, GOOD_TO - 2 }
 			else
 				state.aim = { GREAT_TO + 6 + math.random() * 26, GOOD_TO - 2 }
 			end
@@ -5976,7 +5980,7 @@ end)()
 		local page = makePage("Home", "What it is doing, and skill checks.", "Play")
 		heading(page, "Skill checks", "left", "The spinning prompt while repairing or healing.")
 		toggle(page, "Hit skill checks for me", "VDAutoSkill", "Presses your own skill check key when the line is inside the zone. Works on generators and on healing.")
-		UI.segmented(page, "Aim for", "VDSkillMode", { "Great", "Good", "Mixed" }, "Great always lands the small zone. Good always lands the normal zone. Mixed lands the small zone some of the time, which looks more like a person.")
+		UI.segmented(page, "Aim for", "VDSkillMode", { "Great", "Good", "Mixed" }, "Great always lands the small zone. Good always lands the normal zone. Mixed lands the small zone some of the time and just barely misses it the rest, which looks more like a person.")
 		UI.slider(page, "Mixed: great hits", "VDGreatCount", 0, 20, 1, function(value)
 			return ("%d of every %d"):format(math.min(value, Config.VDGreatOutOf), Config.VDGreatOutOf)
 		end, "How many checks land the small zone in Mixed.")
