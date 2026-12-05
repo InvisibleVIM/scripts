@@ -15,7 +15,7 @@ if not shared then
 end
 loadstring("getfenv().LPH_NO_VIRTUALIZE = function(...) return ... end")()
 
-local BeyRivals = { connections = {}, toggleRefreshers = {}, segmentRefreshers = {}, VERSION = "em-72", alive = true }
+local BeyRivals = { connections = {}, toggleRefreshers = {}, segmentRefreshers = {}, VERSION = "em-73", alive = true }
 if shared.EpicMinigames then
 	pcall(shared.EpicMinigames.detach)
 end
@@ -2405,7 +2405,7 @@ for key, value in pairs(PotentUniversal.DEFAULTS) do
 	Config[key] = value
 end
 -- Epic Minigames settings.
-for key, value in pairs({ EmAuto = true, EmRace = true, EmSurvive = true, EmSpecial = true, EmJoin = true, EmRecord = true, EmDaily = true, EmPlaytime = true, EmFistReach = 10, EmArcheryLimit = 100, EmPaintSeconds = 10, EmTimestampSelf = false, EmObbyCoin = false, EmCrusher = false, EmItemEsp = true, EmHideBlocks = true, EmDrawMin = 95, EmDrawMax = 99.9 }) do
+for key, value in pairs({ EmAuto = true, EmRace = true, EmSurvive = true, EmSpecial = true, EmJoin = true, EmRecord = true, EmDaily = true, EmPlaytime = true, EmFistReach = 10, EmArcheryLimit = 100, EmPaintSeconds = 10, EmTimestampSelf = false, EmObbyCoin = false, EmCrusher = false, EmItemEsp = true, EmHideBlocks = false, EmDrawMin = 95, EmDrawMax = 99.9 }) do
 	Config[key] = value
 end
 Config.AntiAfk = false
@@ -6352,6 +6352,13 @@ local create, statusLabel, panel, nextOrder, makePage, rowBase, rowLabel, headin
 		-- am put back. How the game's drop works could not be read (it is all on the server and
 		-- the round had ended when this was written), so every attempt is logged with what
 		-- happened, to be corrected from the first live round.
+		-- USER, a minute later: "it drops it by me clicking where i want it placed". So the
+		-- block goes where the mouse points, not where I stand, and moving me into a wall does
+		-- nothing useful. Switched off until the click can be read in a live round.
+		if not EM.hideChecked then
+			EM.hideChecked = true
+			Config.EmHideBlocks = false
+		end
 		local hidden, tried, home, spots = 0, 0, nil, nil
 		local lastTry = 0
 		local function hidingSpots(map, around)
@@ -6500,6 +6507,239 @@ local create, statusLabel, panel, nextOrder, makePage, rowBase, rowLabel, headin
 		end
 		for block in pairs(marks) do
 			unmark(block)
+		end
+	end
+
+	-- Balcony Bolt. USER: "if you can tell which doors lead to the balcony esp those. if not
+	-- make the handler show the paths i've already taken." Both can be told. The manor is 17
+	-- pairs of doors (`doorl` models, two doors each, each door with a `portal` part): walking
+	-- into one puts you out of its partner. Exactly one portal carries a `goal` script: that
+	-- is the door to the balcony. Which doors share a room is worked out by asking Roblox for
+	-- a walking route between them, and from that the chain of doors from where you stand to
+	-- the balcony door. The chain is numbered in green, the balcony door is gold, and doors
+	-- you have already been through turn red.
+	EM.handlers["Balcony Bolt"] = function(round)
+		local model = round.model
+		local Pathfinding = game:GetService("PathfindingService")
+		local portals, partner, goal = {}, {}, nil
+		local deadline = os.clock() + 6
+		repeat
+			portals, partner, goal = {}, {}, nil
+			for _, pair in ipairs(model:GetChildren()) do
+				if pair.Name == "doorl" then
+					local two = {}
+					for _, door in ipairs(pair:GetChildren()) do
+						local portal = door:FindFirstChild("portal")
+						if portal and portal:IsA("BasePart") then
+							table.insert(two, portal)
+							table.insert(portals, portal)
+							if portal:FindFirstChild("goal") then
+								goal = portal
+							end
+						end
+					end
+					if #two == 2 then
+						partner[two[1]], partner[two[2]] = two[2], two[1]
+					end
+				end
+			end
+			if not goal then
+				task.wait(0.3)
+			end
+		until goal or os.clock() > deadline or not round.live()
+		log(("Balcony Bolt: %d doors, balcony door %s"):format(#portals, goal and "found" or "NOT found"))
+
+		local floorParams = RaycastParams.new()
+		floorParams.FilterType = Enum.RaycastFilterType.Include
+		floorParams.FilterDescendantsInstances = { model }
+		---The spots just in front of and behind a door that have floor under them.
+		local sides = {}
+		local function standing(portal)
+			local known = sides[portal]
+			if known then
+				return known
+			end
+			known = {}
+			for _, sign in ipairs({ 1, -1 }) do
+				local point = portal.Position + portal.CFrame.LookVector * 3.5 * sign
+				local hit = workspace:Raycast(point, Vector3.new(0, -12, 0), floorParams)
+				if hit then
+					table.insert(known, Vector3.new(point.X, hit.Position.Y + 3, point.Z))
+				end
+			end
+			sides[portal] = known
+			return known
+		end
+		local function walkable(from, to)
+			local path = Pathfinding:CreatePath({ AgentRadius = 2, AgentHeight = 5, AgentCanJump = true })
+			local ok = pcall(function()
+				path:ComputeAsync(from, to)
+			end)
+			return ok and path.Status == Enum.PathStatus.Success
+		end
+		---Every door that can be walked to from that spot.
+		local function reach(from, skip)
+			local list = {}
+			for _, portal in ipairs(portals) do
+				if portal ~= skip and math.abs(portal.Position.Y - from.Y) < 30 and (portal.Position - from).Magnitude < 320 then
+					for _, point in ipairs(standing(portal)) do
+						if walkable(from, point) then
+							table.insert(list, portal)
+							break
+						end
+					end
+				end
+				if not round.live() then
+					break
+				end
+			end
+			return list
+		end
+		-- The room you come out into when you leave by a door, worked out once per door.
+		local beyond = {}
+		local function roomBehind(exit)
+			if beyond[exit] then
+				return beyond[exit]
+			end
+			local best = {}
+			for _, point in ipairs(standing(exit)) do
+				local found = reach(point, exit)
+				if #found > #best then
+					best = found
+				end
+			end
+			beyond[exit] = best
+			return best
+		end
+
+		local marks = {}
+		local used = {}
+		local route, routeFor = nil, nil
+		local function mark(portal)
+			if marks[portal] or not EM.gui then
+				return marks[portal]
+			end
+			local box = Instance.new("BoxHandleAdornment")
+			box.Adornee, box.Size, box.AlwaysOnTop, box.ZIndex = portal, Vector3.new(5.4, 8.4, 0.6), true, 5
+			box.Parent = EM.gui
+			local tag = Instance.new("BillboardGui")
+			tag.Adornee, tag.AlwaysOnTop, tag.Size, tag.StudsOffset = portal, true, UDim2.fromOffset(260, 44), Vector3.new(0, 6, 0)
+			local text = Instance.new("TextLabel")
+			text.BackgroundTransparency, text.Size, text.TextStrokeTransparency = 1, UDim2.fromScale(1, 1), 0
+			text.Font = Enum.Font.GothamBold
+			text.Parent = tag
+			tag.Parent = EM.gui
+			marks[portal] = { box = box, tag = tag, text = text }
+			return marks[portal]
+		end
+		local GOLD, GREEN, RED, GREY = Color3.fromRGB(255, 200, 40), Color3.fromRGB(60, 255, 120), Color3.fromRGB(255, 60, 60), Color3.fromRGB(190, 200, 210)
+
+		-- Working the route out takes a second or two, so it runs beside the drawing.
+		local planning = false
+		local function plan(from)
+			if planning or not goal then
+				return
+			end
+			planning = true
+			task.spawn(function()
+				local ok, err = pcall(function()
+					local first = reach(from, nil)
+					local seen, queue = {}, {}
+					for _, portal in ipairs(first) do
+						seen[portal] = true
+						table.insert(queue, { portal = portal, chain = { portal } })
+					end
+					local found
+					local head = 1
+					while queue[head] and not found and round.live() do
+						local item = queue[head]
+						head += 1
+						if item.portal == goal then
+							found = item.chain
+						else
+							local exit = partner[item.portal]
+							if exit then
+								for _, nextDoor in ipairs(roomBehind(exit)) do
+									if not seen[nextDoor] then
+										seen[nextDoor] = true
+										local chain = table.clone(item.chain)
+										table.insert(chain, nextDoor)
+										table.insert(queue, { portal = nextDoor, chain = chain })
+									end
+								end
+							end
+						end
+					end
+					route = found
+					routeFor = os.clock()
+					log(("Balcony Bolt: route %s (%d doors reachable from here)"):format(found and (#found .. " doors long") or "not found", #first))
+				end)
+				if not ok then
+					log("Balcony Bolt: planning failed, " .. tostring(err))
+				end
+				planning = false
+			end)
+		end
+
+		local last, lastPlan = nil, 0
+		while round.live() do
+			local part = root()
+			if part then
+				-- Going through a door shows as a sudden jump: the door nearest to where I was is
+				-- the one I took, and I came out of its partner.
+				if last and (part.Position - last).Magnitude > 25 then
+					local took, gap
+					for _, portal in ipairs(portals) do
+						local away = (portal.Position - last).Magnitude
+						if away < 14 and (not gap or away < gap) then
+							took, gap = portal, away
+						end
+					end
+					if took then
+						used[took] = true
+						if partner[took] then
+							used[partner[took]] = true
+						end
+					end
+					route = nil
+					lastPlan = 0
+				end
+				last = part.Position
+				if not route and os.clock() - lastPlan > 3 then
+					lastPlan = os.clock()
+					plan(part.Position)
+				end
+				local step = {}
+				for index, portal in ipairs(route or {}) do
+					step[portal] = index
+				end
+				for _, portal in ipairs(portals) do
+					local entry = mark(portal)
+					if entry then
+						local far = (portal.Position - part.Position).Magnitude
+						local colour, words, size, clear = GREY, "", 12, 0.85
+						if portal == goal then
+							colour, words, size, clear = GOLD, "BALCONY DOOR", 22, 0.25
+						end
+						if step[portal] and portal ~= goal then
+							colour, words, size, clear = GREEN, ("%d  GO THROUGH"):format(step[portal]), step[portal] == 1 and 24 or 18, step[portal] == 1 and 0.2 or 0.5
+						elseif step[portal] and portal == goal then
+							words = ("%d  BALCONY DOOR"):format(step[portal])
+						elseif used[portal] and portal ~= goal then
+							colour, words, size, clear = RED, "been through", 13, 0.6
+						end
+						entry.box.Color3, entry.box.Transparency = colour, clear
+						entry.text.TextColor3, entry.text.TextSize = colour, size
+						entry.text.Text = words ~= "" and ("%s  %d"):format(words, far) or ""
+					end
+				end
+				round.detail = route and ("%d doors to the balcony, follow the green numbers"):format(#route) or (planning and "working out the route" or "balcony door marked in gold, no route found yet")
+			end
+			task.wait(0.1)
+		end
+		for _, entry in pairs(marks) do
+			entry.box:Destroy()
+			entry.tag:Destroy()
 		end
 	end
 
