@@ -226,7 +226,10 @@
 					-- returns the ball as fast as one 15 studs off does at 130.
 					local clashRange = math.max(Config.BBSpamRange, speed * 0.13)
 					if Config.BBSpam and rival and rival <= clashRange and ball:GetAttribute("from") == localPlayer.Name then
-						if speed > 60 and (ball.Position - root.Position).Magnitude <= clashRange and rival / speed < 0.25 then
+						if speed > 60 and (ball.Position - root.Position).Magnitude <= clashRange and rival / speed < 0.12 then
+							-- Only when the return is a blink away. A press that meets no ball puts the
+							-- block on a 0.65 s cooldown (seen on the hotbar meter in the 20:25 film),
+							-- so guessing early against a player who is not that close loses the round.
 							B.parry.clash = true
 							hammer(now)
 						end
