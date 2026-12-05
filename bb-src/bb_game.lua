@@ -82,6 +82,13 @@
 	---closing speed is the ball's velocity towards you plus your own towards it. A ball that
 	---is curving is still counted as coming at half its speed at least, so a sudden turn in
 	---is not missed.
+	-- What is on screen is old: the ball is drawn about half the ping plus a smoothing delay
+	-- behind where the server has it, while my own character is drawn where it is right now.
+	-- Measured from the films of six outs: I went out with the ball still 5 to 29 studs away
+	-- on screen, 50 to 180 ms of travel. The worst case is walking away from a slow ball: the
+	-- gap on screen closes at a crawl, the real ball does not wait (out at 20:20 with it 13
+	-- studs off at 71 studs/s, the press only 145 ms before).
+	local SMOOTHING = 0.12
 	local function arrival(ball, root)
 		local offset = root.Position - ball.Position
 		local away = math.max(offset.Magnitude - 2.5, 0)
@@ -91,9 +98,15 @@
 			return math.huge, away, speed, 0
 		end
 		local toMe = offset.Unit
-		local closing = velocity:Dot(toMe) - root.AssemblyLinearVelocity:Dot(toMe)
-		closing = math.max(closing, speed * 0.5)
-		return away / closing, away, speed, closing
+		local half = Config.BBUsePing and ping() / 2 or 0
+		local toward = math.max(velocity:Dot(toMe), speed * 0.5)
+		local fleeing = root.AssemblyLinearVelocity:Dot(toMe)
+		-- Where the server has things: the ball further along, me where I was half a ping ago.
+		local gap = math.max(away - toward * (half + SMOOTHING) - fleeing * half, 0)
+		local closing = math.max(toward - fleeing, speed * 0.5)
+		-- Put back what the press test adds, so a ball flying straight at a standing player is
+		-- timed exactly as before (that was right 300 times out of 302).
+		return gap / closing + SMOOTHING + half, away, speed, closing, gap
 	end
 	local function balls()
 		local list = {}
@@ -231,7 +244,8 @@
 						-- rest get an honest human reaction time, which is usually too slow.
 						state.peak = peakSpeed[ball] or 0
 					end
-					local eta, away, speed, closing = arrival(ball, root)
+					local eta, away, speed, closing, gap = arrival(ball, root)
+					gap = gap or away
 					-- One of the three: the sender carries it, and the ball is suddenly far faster
 					-- than anything it did in the rally before (a launch, not a return). Being
 					-- merely fast and close is ordinary play and is not counted (bb-8 did, and
@@ -262,7 +276,7 @@
 						B.parry.clash = true
 						state.pressed = true
 						hammer(now)
-					elseif (eta <= state.lead + lag or away <= 10 + speed * lag) and (not state.pressed or now - lastPress > 0.6) then
+					elseif (eta <= state.lead + lag or gap <= 7) and (not state.pressed or now - lastPress > 0.6) then
 						-- The second test is plain nearness: a slow ball curling round right beside
 						-- me never gets a short arrival time, and it still kills (out at 20:13 with it
 						-- 10 studs off at 32 studs/s and no press made).
@@ -389,11 +403,33 @@
 		return list
 	end
 	B.move = { state = "off", jumps = 0 }
+	---Is there floor at that spot, at about my height, and nothing solid between here and there?
+	---The maps have wrecks, rocks and drops; walking into them is what a bot does.
+	local function walkable(root, point)
+		local params = RaycastParams.new()
+		params.FilterType = Enum.RaycastFilterType.Exclude
+		local skip = {}
+		for _, name in ipairs({ "Alive", "Dead", "Balls", "TrainingBalls", "Runtime", "Debris" }) do
+			local found = workspace:FindFirstChild(name)
+			if found then
+				table.insert(skip, found)
+			end
+		end
+		params.FilterDescendantsInstances = skip
+		local feet = root.Position.Y - 3
+		local floor = workspace:Raycast(Vector3.new(point.X, root.Position.Y + 25, point.Z), Vector3.new(0, -60, 0), params)
+		if not floor or math.abs(floor.Position.Y - feet) > 5 then
+			return false
+		end
+		local from = root.Position - Vector3.new(0, 1, 0)
+		local to = Vector3.new(point.X, from.Y, point.Z)
+		return workspace:Raycast(from, to - from, params) == nil
+	end
 	task.spawn(function()
 		local centre, reach
 		local goal, goalUntil, restUntil = nil, 0, 0
 		local stuckSince, nextHop, nextLobby = nil, os.clock() + 8, os.clock() + 15
-		local lastHop = 0
+		local lastHop, lastTurn = 0, 0
 		local wasIn = false
 		while B.alive do
 			task.wait(0.06)
@@ -462,6 +498,9 @@
 						local angle, far = math.random() * math.pi * 2, math.sqrt(math.random()) * reach * 0.8
 						local point = Vector3.new(centre.X + math.cos(angle) * far, 0, centre.Z + math.sin(angle) * far)
 						local score = math.min(spare(point), 45) - (point - flatAt).Magnitude * 0.15 + math.random() * 10
+						if not walkable(root, point) then
+							score -= 1000
+						end
 						if not bestScore or score > bestScore then
 							best, bestScore = point, score
 						end
@@ -498,11 +537,15 @@
 					stuckSince = nil
 				end
 				local grounded = human.FloorMaterial ~= Enum.Material.Air
-				local stuck = stuckSince ~= nil and now - stuckSince > 1
+				local stuck = stuckSince ~= nil and now - stuckSince > 0.6
+				if stuck and now - lastTurn > 4 then
+					-- Something is in the way: go somewhere else first, and only hop if that fails.
+					lastTurn, stuckSince, goal = now, nil, nil
+					stuck = false
+				end
 				if grounded and now - lastHop > 2.5 and (stuck or now >= nextHop) then
 					if stuck then
-						-- Something is in the way: hop it, and pick somewhere else to go.
-						goalUntil = now + 0.5
+						goal = nil
 					end
 					stuckSince = nil
 					lastHop = now
