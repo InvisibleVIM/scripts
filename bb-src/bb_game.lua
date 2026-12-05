@@ -67,10 +67,34 @@
 		local folder = workspace:FindFirstChild("Alive")
 		return body ~= nil and folder ~= nil and body.Parent == folder
 	end
-	local function ballSpeed(ball)
+	local function ballVelocity(ball)
 		local drive = ball:FindFirstChild("zoomies")
-		local speed = drive and drive:IsA("LinearVelocity") and drive.VectorVelocity.Magnitude or 0
-		return math.max(speed, ball.AssemblyLinearVelocity.Magnitude)
+		local pushed = drive and drive:IsA("LinearVelocity") and drive.VectorVelocity or Vector3.zero
+		local moving = ball.AssemblyLinearVelocity
+		return pushed.Magnitude >= moving.Magnitude and pushed or moving
+	end
+	local function ballSpeed(ball)
+		return ballVelocity(ball).Magnitude
+	end
+	---Seconds until the ball reaches me, from how fast the gap between us is really closing.
+	---USER: "it should account for movement? so if i'm moving towards the ball like i was in
+	---training once i shouldn't die?" It used distance / ball speed and nothing else, which is
+	---late when you run at the ball and early when the ball is curving round you. Now the
+	---closing speed is the ball's velocity towards you plus your own towards it. A ball that
+	---is curving is still counted as coming at half its speed at least, so a sudden turn in
+	---is not missed.
+	local function arrival(ball, root)
+		local offset = root.Position - ball.Position
+		local away = math.max(offset.Magnitude - 2.5, 0)
+		local velocity = ballVelocity(ball)
+		local speed = velocity.Magnitude
+		if speed <= 1 or offset.Magnitude < 0.1 then
+			return math.huge, away, speed, 0
+		end
+		local toMe = offset.Unit
+		local closing = velocity:Dot(toMe) - root.AssemblyLinearVelocity:Dot(toMe)
+		closing = math.max(closing, speed * 0.5)
+		return away / closing, away, speed, closing
 	end
 	local function balls()
 		local list = {}
@@ -110,6 +134,9 @@
 	-- is on screen is already old, and the press takes as long again to reach the server).
 	local incoming = {}
 	local lastPress, lastSpam = 0, 0
+	-- What the last ball aimed at me was doing, for the note written when I go out.
+	local watch = { at = 0, eta = 0, away = 0, speed = 0, closing = 0 }
+	B.parry.outs, B.parry.lastOut = 0, ""
 	local function hammer(now)
 		local gap = 1 / math.max(Config.BBSpamRate, 1)
 		if now - lastSpam >= gap * (0.85 + math.random() * 0.3) then
@@ -155,10 +182,9 @@
 						state = { lead = (low + math.random() * (high - low)) / 1000, pressed = false }
 						incoming[ball] = state
 					end
-					local speed = ballSpeed(ball)
-					local away = math.max((ball.Position - root.Position).Magnitude - 2.5, 0)
-					local eta = speed > 1 and away / speed or math.huge
+					local eta, away, speed, closing = arrival(ball, root)
 					B.parry.eta = eta
+					watch.at, watch.eta, watch.away, watch.speed, watch.closing = now, eta, away, speed, closing
 					-- Clash: someone right beside me is hitting it straight back. No single
 					-- well-timed press survives that, so the key is hammered, as players do.
 					if Config.BBSpam and rival ~= nil and rival <= Config.BBSpamRange and speed > 40 and away <= Config.BBSpamRange + 10 then
@@ -169,7 +195,7 @@
 						state.pressed = true
 						lastPress = now
 						B.parry.pressed += 1
-						B.parry.last = ("%.0f studs away at %.0f studs/s, %.0f ms before it arrived (ping %.0f ms)"):format(away, speed, eta * 1000, lag * 1000)
+						B.parry.last = ("%.0f studs away, ball %.0f studs/s, closing %.0f, %.0f ms before it arrived (ping %.0f ms)"):format(away, speed, closing, eta * 1000, lag * 1000)
 						press()
 					end
 				end
@@ -179,6 +205,34 @@
 			B.errors.parry = tostring(err)
 		end
 	end))
+	-- Every time I go out of a round, write down what the ball was doing and when the key had
+	-- last gone down, so a miss can be read afterwards instead of guessed at.
+	task.spawn(function()
+		local wasIn = false
+		while B.alive do
+			local isIn = inRound()
+			if wasIn and not isIn then
+				local now = os.clock()
+				B.parry.outs += 1
+				local line
+				if now - watch.at < 1.5 then
+					line = ("out with the ball %.0f studs away at %.0f studs/s (closing %.0f, %.0f ms from arriving); block last pressed %.0f ms before, %s"):format(
+						watch.away, watch.speed, watch.closing, watch.eta * 1000, (now - lastPress) * 1000, now - lastSpam < 0.5 and "in a clash" or "no clash")
+				else
+					line = "out with no ball aimed at me in the last second and a half (an ability, the round ending, or leaving)"
+				end
+				B.parry.lastOut = line
+				pcall(function()
+					if not isfolder("BladeBall") then
+						makefolder("BladeBall")
+					end
+					appendfile("BladeBall/outs.log", os.date("%H:%M:%S ") .. line .. "\n")
+				end)
+			end
+			wasIn = isIn
+			task.wait(0.05)
+		end
+	end)
 	task.spawn(function()
 		while B.alive do
 			local where = "In the lobby"

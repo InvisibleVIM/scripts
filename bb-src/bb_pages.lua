@@ -24,11 +24,11 @@
 	UI.segmented(page, "Press with", "BBInput", { "Keyboard", "Virtual" }, "Keyboard is a real key press through Windows, the same as your own keyboard, and needs the Roblox window in front. Virtual goes through Roblox's input service and works with the window behind.")
 	toggle(page, "Use Virtual when the window is behind", "BBFallback", "With Keyboard chosen and Roblox not in front, press through Roblox instead of not at all.")
 	heading(page, "Now", "right")
-	local now = UI.infoLine(page, 110)
+	local now = UI.infoLine(page, 190)
 	task.spawn(function()
 		while B.alive do
 			pcall(function()
-				now.Text = ("%s\nParries: %d pressed, %d sent the ball on.\nClash presses: %d.\nLast: %s"):format(B.status or "", B.parry.pressed, B.parry.landed, B.parry.spam, B.parry.last ~= "" and B.parry.last or "none yet")
+				now.Text = ("%s\nParries: %d pressed, %d sent the ball on. Out %d times.\nClash presses: %d.\nLast press: %s\nLast time out: %s"):format(B.status or "", B.parry.pressed, B.parry.landed, B.parry.outs or 0, B.parry.spam, B.parry.last ~= "" and B.parry.last or "none yet", (B.parry.lastOut or "") ~= "" and B.parry.lastOut or "not yet")
 			end)
 			task.wait(0.3)
 		end
