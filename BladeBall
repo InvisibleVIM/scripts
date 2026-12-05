@@ -15,7 +15,7 @@ if not getgenv then
 end
 loadstring("getfenv().LPH_NO_VIRTUALIZE = function(...) return ... end")()
 
-local BeyRivals = { connections = {}, toggleRefreshers = {}, segmentRefreshers = {}, VERSION = "bb-13", alive = true }
+local BeyRivals = { connections = {}, toggleRefreshers = {}, segmentRefreshers = {}, VERSION = "bb-14", alive = true }
 if getgenv().PotentBladeBall then
 	pcall(getgenv().PotentBladeBall.detach)
 end
@@ -5494,11 +5494,14 @@ local create, statusLabel, panel, nextOrder, makePage, rowBase, rowLabel, headin
 		end
 		local toMe = offset.Unit
 		local half = Config.BBUsePing and ping() / 2 or 0
-		local toward = math.max(velocity:Dot(toMe), speed * 0.5)
+		-- A curving ball counts as coming at a third of its speed at least. Half was too much:
+		-- in a clash at 20:41 a ball circling 30 studs out was pressed for early, the press met
+		-- nothing, and the cooldown lost the round.
+		local toward = math.max(velocity:Dot(toMe), speed * 0.35)
 		local fleeing = root.AssemblyLinearVelocity:Dot(toMe)
 		-- Where the server has things: the ball further along, me where I was half a ping ago.
 		local gap = math.max(away - toward * (half + SMOOTHING) - fleeing * half, 0)
-		local closing = math.max(toward - fleeing, speed * 0.5)
+		local closing = math.max(toward - fleeing, speed * 0.35)
 		-- Put back what the press test adds, so a ball flying straight at a standing player is
 		-- timed exactly as before (that was right 300 times out of 302).
 		return gap / closing + SMOOTHING + half, away, speed, closing, gap
