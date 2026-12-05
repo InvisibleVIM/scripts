@@ -11,6 +11,13 @@
 	local GuiService = game:GetService("GuiService")
 	B.aim = { state = "off", target = "", part = "", locks = 0 }
 	B.errors = {}
+	-- USER (kat-2): "Make this a toggle. by default it's off. so it does hit players behind
+	-- walls." It was a switch already, on by default; anyone who had it saved as on from
+	-- kat-1 is moved to off once.
+	if not Config.KATWallsMoved then
+		Config.KATWallsMoved = true
+		Config.KATWallCheck = false
+	end
 	local PARTS = { "Head", "Torso", "Left Arm", "Right Arm", "Left Leg", "Right Leg" }
 
 	---Where I am aiming, in screen pixels: the cursor, or the middle when the mouse is locked.
@@ -193,6 +200,114 @@
 		pcall(function()
 			ring:Remove()
 		end)
+	end)
+	-- ── ESP ────────────────────────────────────────────────────────────────────────────
+	-- Drawn with the executor's own overlay (Drawing), so nothing is added to the game.
+	B.esp = { shown = 0 }
+	local marks = {}
+	local function mark(player)
+		local set = marks[player]
+		if set then
+			return set
+		end
+		set = {}
+		pcall(function()
+			set.box = Drawing.new("Square")
+			set.box.Thickness = 1
+			set.box.Filled = false
+			set.name = Drawing.new("Text")
+			set.name.Size = 13
+			set.name.Center = true
+			set.name.Outline = true
+			set.bar = Drawing.new("Line")
+			set.bar.Thickness = 2
+		end)
+		marks[player] = set
+		return set
+	end
+	local function hide(set)
+		for _, item in pairs(set) do
+			item.Visible = false
+		end
+	end
+	local function drop(player)
+		local set = marks[player]
+		if set then
+			for _, item in pairs(set) do
+				pcall(function()
+					item:Remove()
+				end)
+			end
+			marks[player] = nil
+		end
+	end
+	local GOLD, RED, WHITE = Color3.fromRGB(242, 179, 61), Color3.fromRGB(229, 72, 77), Color3.fromRGB(233, 238, 240)
+	table.insert(B.connections, RunService.PreRender:Connect(function()
+		local ok, err = pcall(function()
+			local camera = workspace.CurrentCamera
+			local mine = localPlayer.Character and localPlayer.Character:FindFirstChild("HumanoidRootPart")
+			local shown = 0
+			for player in pairs(marks) do
+				if player.Parent ~= Players then
+					drop(player)
+				end
+			end
+			for _, player in ipairs(Players:GetPlayers()) do
+				if player ~= localPlayer then
+					local set = mark(player)
+					local body = player.Character
+					local root = body and body:FindFirstChild("HumanoidRootPart")
+					local human = body and body:FindFirstChildOfClass("Humanoid")
+					local draw = Config.KATEsp and root and human and human.Health > 0 and (Config.KATEspMates or enemy(player))
+					local top, bottom, seen
+					if draw then
+						top = camera:WorldToViewportPoint(root.Position + Vector3.new(0, 3.1, 0))
+						bottom, seen = camera:WorldToViewportPoint(root.Position - Vector3.new(0, 3.1, 0))
+						draw = seen and top.Z > 0 and bottom.Z > 0 and bottom.Z <= Config.KATEspRange
+					end
+					if not draw or not set.box then
+						hide(set)
+					else
+						shown += 1
+						local tall = math.abs(bottom.Y - top.Y)
+						local wide = tall * 0.55
+						local middle = (top.X + bottom.X) / 2
+						local colour = (B.aim.target == player.Name and B.aim.state:sub(1, 3) == "on ") and RED or (enemy(player) and GOLD or WHITE)
+						set.box.Visible = Config.KATEspBoxes
+						set.box.Color = colour
+						set.box.Size = Vector2.new(wide, tall)
+						set.box.Position = Vector2.new(middle - wide / 2, math.min(top.Y, bottom.Y))
+						local label = Config.KATEspNames and player.Name or ""
+						if Config.KATEspDistance and mine then
+							label ..= (label ~= "" and "  " or "") .. ("%d"):format((root.Position - mine.Position).Magnitude)
+						end
+						set.name.Visible = label ~= ""
+						set.name.Text = label
+						set.name.Color = colour
+						set.name.Position = Vector2.new(middle, math.min(top.Y, bottom.Y) - 15)
+						local health = math.clamp(human.Health / math.max(human.MaxHealth, 1), 0, 1)
+						set.bar.Visible = Config.KATEspHealth
+						set.bar.Color = Color3.fromRGB(229, 72, 77):Lerp(Color3.fromRGB(70, 196, 126), health)
+						local left = middle - wide / 2 - 4
+						local low = math.max(top.Y, bottom.Y)
+						set.bar.From = Vector2.new(left, low)
+						set.bar.To = Vector2.new(left, low - tall * health)
+					end
+				end
+			end
+			B.esp.shown = shown
+		end)
+		if not ok then
+			B.errors.esp = tostring(err)
+		end
+	end))
+	task.spawn(function()
+		while B.alive do
+			task.wait(0.3)
+		end
+		for player in pairs(marks) do
+			drop(player)
+		end
 	end)
 	task.spawn(function()
 		while B.alive do
