@@ -15,7 +15,7 @@ if not getgenv then
 end
 loadstring("getfenv().LPH_NO_VIRTUALIZE = function(...) return ... end")()
 
-local BeyRivals = { connections = {}, toggleRefreshers = {}, segmentRefreshers = {}, VERSION = "bb-18", alive = true }
+local BeyRivals = { connections = {}, toggleRefreshers = {}, segmentRefreshers = {}, VERSION = "bb-19", alive = true }
 if getgenv().PotentBladeBall then
 	pcall(getgenv().PotentBladeBall.detach)
 end
@@ -5659,6 +5659,12 @@ local create, statusLabel, panel, nextOrder, makePage, rowBase, rowLabel, headin
 					if (straight or 1) < 0.8 then
 						lead = math.min(Config.BBLeadMin, Config.BBLeadMax) / 1000
 					end
+					-- The game only counts a block when the ball is near, in studs, not in time.
+					-- At 600 to 1000 studs/s an ordinary lead is 70 to 200 studs out: three outs
+					-- (22:00, 22:08, 22:18) with the press met by nothing and the block cooling
+					-- down as the ball landed. So the faster the ball, the later the press: never
+					-- with the ball more than about 40 studs out where the server has it.
+					lead = math.min(lead, SMOOTHING + math.max(0.03, 40 / math.max(speed, 1)))
 					-- One of the three: the sender carries it, and the ball is suddenly far faster
 					-- than anything it did in the rally before (a launch, not a return). Being
 					-- merely fast and close is ordinary play and is not counted (bb-8 did, and
