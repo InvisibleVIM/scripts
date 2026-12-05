@@ -17,6 +17,11 @@
 	local Stats = game:GetService("Stats")
 	B.parry = { pressed = 0, landed = 0, spam = 0, last = "", clash = false, eta = nil }
 	B.errors = {}
+	-- 2026-12-04 22:37: the first block made through the game's own BLOCK listener (window
+	-- behind) was answered at once with "An unexpected error has occured [CODE HSH-2]" and a
+	-- kick. The game checks that a block came from real input. The whole background mode is
+	-- therefore forced off, whatever the saved settings say, and its switch is gone.
+	Config.BBBackground = false
 
 	local function blockKeyName()
 		local raw = "F"

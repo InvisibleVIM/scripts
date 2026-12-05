@@ -15,7 +15,7 @@ if not getgenv then
 end
 loadstring("getfenv().LPH_NO_VIRTUALIZE = function(...) return ... end")()
 
-local BeyRivals = { connections = {}, toggleRefreshers = {}, segmentRefreshers = {}, VERSION = "bb-24", alive = true }
+local BeyRivals = { connections = {}, toggleRefreshers = {}, segmentRefreshers = {}, VERSION = "bb-25", alive = true }
 if getgenv().PotentBladeBall then
 	pcall(getgenv().PotentBladeBall.detach)
 end
@@ -5412,6 +5412,11 @@ local create, statusLabel, panel, nextOrder, makePage, rowBase, rowLabel, headin
 	local Stats = game:GetService("Stats")
 	B.parry = { pressed = 0, landed = 0, spam = 0, last = "", clash = false, eta = nil }
 	B.errors = {}
+	-- 2026-12-04 22:37: the first block made through the game's own BLOCK listener (window
+	-- behind) was answered at once with "An unexpected error has occured [CODE HSH-2]" and a
+	-- kick. The game checks that a block came from real input. The whole background mode is
+	-- therefore forced off, whatever the saved settings say, and its switch is gone.
+	Config.BBBackground = false
 
 	local function blockKeyName()
 		local raw = "F"
@@ -6242,7 +6247,7 @@ end)()
 	toggle(page, "Move for me", "BBAutoMove", "Walks about the arena with your own W A S D keys, keeps away from other players and jumps now and then. Leave the keyboard alone while it is on.")
 	toggle(page, "Use my ability", "BBAutoAbility", "Presses your ability key at a sensible moment. Knows Forcefield (thrown up when the block is on cooldown or a clash is too fast), Dash (away from a player who closes in, with Move for me on), Hell Hook and Absolute Confidence.")
 	heading(page, "Now", "right")
-	toggle(page, "Block with the window behind", "BBBackground", "With Roblox in front the block is always a real key press. With it behind, this calls the game's own on-screen BLOCK button instead. Untested against the anti-cheat: the first parry made this way will show whether it kicks. The ability is used the same way, through its own on-screen button. Moving carries on too, walked by script instead of by keys.")
+	hint(page, "Blocks are real key presses, so they only happen while the Roblox window is in front. Blocking any other way gets the account kicked.")
 	local now = UI.infoLine(page, 240)
 	task.spawn(function()
 		while B.alive do
