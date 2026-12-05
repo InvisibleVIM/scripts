@@ -15,7 +15,7 @@ if not getgenv then
 end
 loadstring("getfenv().LPH_NO_VIRTUALIZE = function(...) return ... end")()
 
-local BeyRivals = { connections = {}, toggleRefreshers = {}, segmentRefreshers = {}, VERSION = "bb-15", alive = true }
+local BeyRivals = { connections = {}, toggleRefreshers = {}, segmentRefreshers = {}, VERSION = "bb-16", alive = true }
 if getgenv().PotentBladeBall then
 	pcall(getgenv().PotentBladeBall.detach)
 end
@@ -5497,14 +5497,15 @@ local create, statusLabel, panel, nextOrder, makePage, rowBase, rowLabel, headin
 		-- A curving ball counts as coming at a third of its speed at least. Half was too much:
 		-- in a clash at 20:41 a ball circling 30 studs out was pressed for early, the press met
 		-- nothing, and the cooldown lost the round.
-		local toward = math.max(velocity:Dot(toMe), speed * 0.35)
+		local toward = math.max(velocity:Dot(toMe), speed * 0.2)
 		local fleeing = root.AssemblyLinearVelocity:Dot(toMe)
 		-- Where the server has things: the ball further along, me where I was half a ping ago.
 		local gap = math.max(away - toward * (half + SMOOTHING) - fleeing * half, 0)
-		local closing = math.max(toward - fleeing, speed * 0.35)
+		local closing = math.max(toward - fleeing, speed * 0.2)
 		-- Put back what the press test adds, so a ball flying straight at a standing player is
 		-- timed exactly as before (that was right 300 times out of 302).
-		return gap / closing + SMOOTHING + half, away, speed, closing, gap
+		-- Last value: how straight it is coming (1 = dead on, small = swinging round me).
+		return gap / closing + SMOOTHING + half, away, speed, closing, gap, velocity:Dot(toMe) / speed
 	end
 	local function balls()
 		local list = {}
@@ -5645,8 +5646,16 @@ local create, statusLabel, panel, nextOrder, makePage, rowBase, rowLabel, headin
 						-- rest get an honest human reaction time, which is usually too slow.
 						state.peak = peakSpeed[ball] or 0
 					end
-					local eta, away, speed, closing, gap = arrival(ball, root)
+					local eta, away, speed, closing, gap, straight = arrival(ball, root)
 					gap = gap or away
+					-- A ball swinging round takes longer than its speed says, and a press that
+					-- meets nothing costs the block for 0.65 s. Three outs that way (20:41, 21:09,
+					-- 21:20), each with the key down about 140 ms too soon. So a curving ball is
+					-- always given the latest press, never an early one.
+					local lead = state.lead
+					if (straight or 1) < 0.8 then
+						lead = math.min(Config.BBLeadMin, Config.BBLeadMax) / 1000
+					end
 					-- One of the three: the sender carries it, and the ball is suddenly far faster
 					-- than anything it did in the rally before (a launch, not a return). Being
 					-- merely fast and close is ordinary play and is not counted (bb-8 did, and
@@ -5673,11 +5682,11 @@ local create, statusLabel, panel, nextOrder, makePage, rowBase, rowLabel, headin
 					-- on cooldown and the ball arrives while it is still down.
 					if now - state.born < state.react then
 						-- Still "seeing" it.
-					elseif Config.BBSpam and rival ~= nil and rival <= math.max(Config.BBSpamRange, speed * 0.13) and speed > 40 and eta <= state.lead + lag + 0.03 then
+					elseif Config.BBSpam and rival ~= nil and rival <= math.max(Config.BBSpamRange, speed * 0.13) and speed > 40 and eta <= lead + lag + 0.03 then
 						B.parry.clash = true
 						state.pressed = true
 						hammer(now)
-					elseif (eta <= state.lead + lag or gap <= 7) and (not state.pressed or now - lastPress > 0.6) then
+					elseif (eta <= lead + lag or gap <= 7) and (not state.pressed or now - lastPress > 0.6) then
 						-- The second test is plain nearness: a slow ball curling round right beside
 						-- me never gets a short arrival time, and it still kills (out at 20:13 with it
 						-- 10 studs off at 32 studs/s and no press made).
