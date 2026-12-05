@@ -15,7 +15,7 @@ if not shared then
 end
 loadstring("getfenv().LPH_NO_VIRTUALIZE = function(...) return ... end")()
 
-local BeyRivals = { connections = {}, toggleRefreshers = {}, segmentRefreshers = {}, VERSION = "bp-3", alive = true }
+local BeyRivals = { connections = {}, toggleRefreshers = {}, segmentRefreshers = {}, VERSION = "bp-4", alive = true }
 if shared.BIGPaintball then
 	pcall(shared.BIGPaintball.detach)
 end
@@ -2405,7 +2405,7 @@ for key, value in pairs(PotentUniversal.DEFAULTS) do
 	Config[key] = value
 end
 -- BIG Paintball settings.
-for key, value in pairs({ BPAim = true, BPFov = 320, BPShowFov = true, BPHead = 75, BPThroughWalls = true, BPLeftToo = true, BPTeamCheck = true, BPRange = 600, BPDrop = 100, BPLead = 100, BPSpeed = 0, BPStrength = 100, BPSmooth = 45, BPReact = 40, BPEsp = true, BPEspBoxes = true, BPEspNames = true, BPEspDistance = true, BPEspHealth = true, BPEspMates = false, BPEspRange = 1000 }) do
+for key, value in pairs({ BPAim = true, BPFov = 320, BPShowFov = true, BPHead = 85, BPThroughWalls = true, BPLeftToo = true, BPGadgets = true, BPEspGadgets = true, BPTeamCheck = true, BPRange = 600, BPDrop = 100, BPLead = 100, BPSpeed = 0, BPStrength = 100, BPSmooth = 45, BPReact = 40, BPEsp = true, BPEspBoxes = true, BPEspNames = true, BPEspDistance = true, BPEspHealth = true, BPEspMates = false, BPEspRange = 1000 }) do
 	Config[key] = value
 end
 Config.AntiAfk = false
@@ -5412,6 +5412,11 @@ local create, statusLabel, panel, nextOrder, makePage, rowBase, rowLabel, headin
 	local GuiService = game:GetService("GuiService")
 	B.aim = { state = "off", target = "", part = "", locks = 0, speed = 235, measured = 0 }
 	B.errors = {}
+	-- USER (bp-4): "head and torso mainly. 85% should be head." Anyone still on the first
+	-- default of 75 is moved up.
+	if Config.BPHead == 75 then
+		Config.BPHead = 85
+	end
 	if Config.BPWallCheck ~= nil then
 		Config.BPWallCheck = nil
 	end
@@ -5545,29 +5550,81 @@ local create, statusLabel, panel, nextOrder, makePage, rowBase, rowLabel, headin
 		end
 		return nil
 	end
+	-- Sentries and drones: models in workspace.__THINGS named after the player who owns them,
+	-- each with a Health value.
+	local GADGETS = { ["Sentries"] = "Sentry", ["Mini Sentries"] = "Mini sentry", ["Armored Sentries"] = "Armored sentry", ["Dark Matter Sentries"] = "Dark matter sentry", ["Drones"] = "Drone" }
+	local function gadgetPart(model)
+		local hitbox = model:FindFirstChild("Hitbox")
+		if hitbox and hitbox:IsA("BasePart") then
+			return hitbox
+		end
+		local top = model:FindFirstChild("Top")
+		local part = top and (top:IsA("Model") and top.PrimaryPart or top:FindFirstChildWhichIsA("BasePart", true))
+		return part or model.PrimaryPart or model:FindFirstChildWhichIsA("BasePart", true)
+	end
+	---Every enemy sentry and drone: { model, part, label, health }.
+	local function gadgets()
+		local list = {}
+		local things = workspace:FindFirstChild("__THINGS")
+		for folderName, label in pairs(GADGETS) do
+			local folder = things and things:FindFirstChild(folderName)
+			for _, model in ipairs(folder and folder:GetChildren() or {}) do
+				local owner = Players:FindFirstChild(model.Name)
+				local health = model:FindFirstChild("Health")
+				local part = gadgetPart(model)
+				if part and owner ~= localPlayer and (owner == nil or enemy(owner)) and (not health or health.Value > 0) then
+					table.insert(list, { model = model, part = part, label = label, health = health and health.Value or nil, owner = model.Name })
+				end
+			end
+		end
+		return list
+	end
+	B.gadgets = gadgets
+
+	---USER (bp-4): "players i can see have priority over players behind walls. players closer
+	---to me have priority over players further away. being able to see them is first though."
+	---So: everything inside the circle is sorted by can-be-hit first, then by distance from me.
 	local function pick(camera, at, keepBody)
-		local bestBody, bestAway
+		local from = camera.CFrame.Position
+		local best
+		local function consider(body, part, hidden, name)
+			if not part then
+				return
+			end
+			local far = (part.Position - from).Magnitude
+			-- Whoever is already being followed is kept unless someone is clearly closer.
+			local rank = (hidden and 100000 or 0) + far * (body == keepBody and 0.8 or 1)
+			if not best or rank < best.rank then
+				best = { rank = rank, part = part, body = body, name = name }
+			end
+		end
+		local function inCircle(position)
+			local screen, shown = camera:WorldToViewportPoint(position)
+			return shown and screen.Z > 0 and screen.Z <= Config.BPRange and (Vector2.new(screen.X, screen.Y) - at).Magnitude <= Config.BPFov
+		end
 		for _, player in ipairs(Players:GetPlayers()) do
 			local body = player.Character
 			local human = body and body:FindFirstChildOfClass("Humanoid")
 			local root = body and body:FindFirstChild("HumanoidRootPart")
-			if root and human and human.Health > 0 and enemy(player) and not body:FindFirstChildOfClass("ForceField") then
-				local screen, shown = camera:WorldToViewportPoint(root.Position)
-				if shown and screen.Z > 0 and screen.Z <= Config.BPRange then
-					local away = (Vector2.new(screen.X, screen.Y) - at).Magnitude
-					if body == keepBody then
-						away -= 40
-					end
-					if away <= Config.BPFov and (not bestAway or away < bestAway) then
-						bestBody, bestAway = body, away
+			if root and human and human.Health > 0 and enemy(player) and not body:FindFirstChildOfClass("ForceField") and inCircle(root.Position) then
+				local part, hidden = partOf(camera, body)
+				consider(body, part, hidden, player.Name)
+			end
+		end
+		if Config.BPGadgets then
+			for _, item in ipairs(gadgets()) do
+				if inCircle(item.part.Position) then
+					local hidden = not inSight(camera, item.part.Position, item.model)
+					if not hidden or Config.BPThroughWalls then
+						consider(item.model, item.part, hidden, item.owner .. "'s " .. item.label:lower())
 					end
 				end
 			end
 		end
-		if not bestBody then
+		if not best then
 			return nil
 		end
-		return partOf(camera, bestBody), bestBody
+		return best.part, best.body, best.name
 	end
 
 	local ring
@@ -5621,7 +5678,7 @@ local create, statusLabel, panel, nextOrder, makePage, rowBase, rowLabel, headin
 			-- Choosing costs a few raycasts, so it is done several times a second, not every frame.
 			if now >= recheck or not current or not current.Parent then
 				recheck = now + 0.08
-				local part, owner = pick(camera, at, currentBody)
+				local part, owner, ownerName = pick(camera, at, currentBody)
 				if not part then
 					current, currentBody, lastError = nil, nil, nil
 					B.aim.state = "nobody to hit in the circle"
@@ -5637,7 +5694,7 @@ local create, statusLabel, panel, nextOrder, makePage, rowBase, rowLabel, headin
 						carryX, carryY = 0, 0
 						B.aim.locks += 1
 					end
-					B.aim.target, B.aim.part = owner.Name, part.Name
+					B.aim.target, B.aim.part = ownerName or owner.Name, part.Name
 				end
 			end
 			if now - since < react then
@@ -5653,7 +5710,7 @@ local create, statusLabel, panel, nextOrder, makePage, rowBase, rowLabel, headin
 			end
 			local error = Vector2.new(screen.X, screen.Y) - at
 			local far = error.Magnitude
-			B.aim.state = ("on %s's %s (%.2fs flight, gun %.0f studs/s)"):format(B.aim.target, B.aim.part, flight, Config.BPSpeed > 0 and Config.BPSpeed or B.aim.speed)
+			B.aim.state = ("on %s, %s (%.2fs flight, gun %.0f studs/s)"):format(B.aim.target, B.aim.part, flight, Config.BPSpeed > 0 and Config.BPSpeed or B.aim.speed)
 			-- Learn the sensitivity: how much of the last movement showed up as less error.
 			if lastError and lastMove and lastMove.Magnitude >= 2 then
 				local done = (lastError - error):Dot(lastMove.Unit) / lastMove.Magnitude
@@ -5743,7 +5800,7 @@ local create, statusLabel, panel, nextOrder, makePage, rowBase, rowLabel, headin
 			local mine = localPlayer.Character and localPlayer.Character:FindFirstChild("HumanoidRootPart")
 			local shown = 0
 			for player in pairs(marks) do
-				if player.Parent ~= Players then
+				if player:IsA("Player") and player.Parent ~= Players then
 					drop(player)
 				end
 			end
@@ -5790,6 +5847,41 @@ local create, statusLabel, panel, nextOrder, makePage, rowBase, rowLabel, headin
 					end
 				end
 			end
+			-- Sentries and drones.
+			local live = {}
+			if Config.BPEsp and Config.BPEspGadgets then
+				for _, item in ipairs(gadgets()) do
+					local set = mark(item.model)
+					live[item.model] = true
+					local size = item.model:GetExtentsSize()
+					local centre = item.part.Position
+					local top = camera:WorldToViewportPoint(centre + Vector3.new(0, size.Y / 2, 0))
+					local bottom, seen = camera:WorldToViewportPoint(centre - Vector3.new(0, size.Y / 2, 0))
+					if not set.box or not seen or top.Z <= 0 or bottom.Z <= 0 or bottom.Z > Config.BPEspRange then
+						hide(set)
+					else
+						shown += 1
+						local tall = math.max(math.abs(bottom.Y - top.Y), 6)
+						local wide = tall * math.clamp(math.max(size.X, size.Z) / math.max(size.Y, 0.1), 0.5, 2)
+						local middle = (top.X + bottom.X) / 2
+						local colour = item.model == B.aim.body and RED or GOLD
+						set.box.Visible = Config.BPEspBoxes
+						set.box.Color = colour
+						set.box.Size = Vector2.new(wide, tall)
+						set.box.Position = Vector2.new(middle - wide / 2, math.min(top.Y, bottom.Y))
+						set.name.Visible = true
+						set.name.Text = item.label .. (item.health and ("  %d hp"):format(item.health) or "")
+						set.name.Color = colour
+						set.name.Position = Vector2.new(middle, math.min(top.Y, bottom.Y) - 15)
+						set.bar.Visible = false
+					end
+				end
+			end
+			for key in pairs(marks) do
+				if typeof(key) == "Instance" and not key:IsA("Player") and not live[key] then
+					drop(key)
+				end
+			end
 			B.esp.shown = shown
 		end)
 		if not ok then
@@ -5826,7 +5918,9 @@ end)()
 		return ("%d in 100"):format(value)
 	end, "How many players get aimed at the head; the rest get the body. If neither can be hit, it goes for a leg or an arm that can.")
 	toggle(page, "Players behind walls too", "BPThroughWalls", "A body part that can be hit always comes first. With this on, a player who is fully behind cover is still aimed at, ready for when they step out.")
+	toggle(page, "Sentries and drones too", "BPGadgets", "Enemy sentries and drones are aimed at like players.")
 	toggle(page, "Leave team mates alone", "BPTeamCheck")
+	hint(page, "Inside the circle, anything that can be hit comes before anything behind cover, and nearer comes before further.")
 	UI.slider(page, "Furthest", "BPRange", 50, 1500, 25, function(value)
 		return ("%d studs"):format(value)
 	end)
@@ -5867,6 +5961,7 @@ end)()
 	toggle(see, "Names", "BPEspNames")
 	toggle(see, "Distance", "BPEspDistance")
 	toggle(see, "Health bar", "BPEspHealth")
+	toggle(see, "Sentries and drones", "BPEspGadgets", "Enemy ones only, with their health.")
 	toggle(see, "Team mates too", "BPEspMates", "Team mates are white, enemies gold, the player being aimed at red.")
 	UI.slider(see, "Furthest", "BPEspRange", 50, 2000, 50, function(value)
 		return ("%d studs"):format(value)
