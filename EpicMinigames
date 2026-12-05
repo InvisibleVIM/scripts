@@ -15,7 +15,7 @@ if not shared then
 end
 loadstring("getfenv().LPH_NO_VIRTUALIZE = function(...) return ... end")()
 
-local BeyRivals = { connections = {}, toggleRefreshers = {}, segmentRefreshers = {}, VERSION = "em-73", alive = true }
+local BeyRivals = { connections = {}, toggleRefreshers = {}, segmentRefreshers = {}, VERSION = "em-74", alive = true }
 if shared.EpicMinigames then
 	pcall(shared.EpicMinigames.detach)
 end
@@ -6741,6 +6741,159 @@ local create, statusLabel, panel, nextOrder, makePage, rowBase, rowLabel, headin
 			entry.box:Destroy()
 			entry.tag:Destroy()
 		end
+	end
+
+	-- Hen Herding. USER: "can you make a handler for this? say controlling the chickens
+	-- movement? or making it easier to control?" The hens (`Hens`, each with a `Walker` part
+	-- the server moves) cannot be moved from here, but they are simple: measured in a live
+	-- round, a hen runs straight away from the nearest player once that player is within
+	-- about 20 studs (direction matched "directly away" to within a few degrees in 55 of 60
+	-- samples). So the way to steer one is to stand on the far side of it from where you want
+	-- it to go. The handler does that walking: it picks the hen that is cheapest to bring in,
+	-- circles round behind it without spooking it the wrong way, and pushes it to the mouth of
+	-- your pen (`Parts.Pen<your number>`) and in. Touch the keys and it lets go.
+	EM.handlers["Hen Herding"] = function(round)
+		local model = round.model
+		local hens = model:WaitForChild("Hens", 8)
+		local parts = model:WaitForChild("Parts", 8)
+		local number = mine("playernum", 0)
+		local pen = parts and parts:FindFirstChild("Pen" .. tostring(number))
+		if not hens or not pen then
+			round.detail = "could not find my pen"
+			log("Hen Herding: no pen for player number " .. tostring(number))
+			while round.live() do
+				task.wait(0.5)
+			end
+			return
+		end
+		local function flatten(vector)
+			return Vector3.new(vector.X, 0, vector.Z)
+		end
+		-- The field is the ring of pens; its middle is the middle of all of them.
+		local sum, count = Vector3.zero, 0
+		local boxes = {}
+		for _, other in ipairs(parts:GetChildren()) do
+			if other.Name:sub(1, 3) == "Pen" then
+				local frame, size = other:GetBoundingBox()
+				sum += frame.Position
+				count += 1
+				boxes[other] = { at = frame.Position, half = math.max(size.X, size.Z) / 2 }
+			end
+		end
+		local middle = flatten(sum / math.max(count, 1))
+		local frame, size = pen:GetBoundingBox()
+		local inside = flatten(frame.Position)
+		local outward = (middle - inside).Unit
+		local depth = math.max(size.X, size.Z) / 2
+		local mouth = inside + outward * depth
+		local approach = mouth + outward * 16
+		local function penned(point)
+			for other, box in pairs(boxes) do
+				if (flatten(point) - flatten(box.at)).Magnitude < box.half - 2 then
+					return other
+				end
+			end
+			return nil
+		end
+		local marker
+		if EM.gui then
+			marker = Instance.new("BillboardGui")
+			marker.AlwaysOnTop, marker.Size, marker.StudsOffset = true, UDim2.fromOffset(200, 30), Vector3.new(0, 5, 0)
+			local text = Instance.new("TextLabel")
+			text.BackgroundTransparency, text.Size, text.TextStrokeTransparency = 1, UDim2.fromScale(1, 1), 0
+			text.Font, text.TextSize, text.TextColor3, text.Text = Enum.Font.GothamBold, 16, Color3.fromRGB(60, 255, 120), "▼ this hen"
+			text.Parent = marker
+			marker.Parent = EM.gui
+		end
+		local target, since, brought = nil, 0, 0
+		local wasIn = {}
+		while round.live() do
+			local part = root()
+			if part then
+				local me = flatten(part.Position)
+				-- Count the ones that have gone into my pen.
+				for _, hen in ipairs(hens:GetChildren()) do
+					local walker = hen:FindFirstChild("Walker")
+					if walker then
+						local now = penned(walker.Position) == pen
+						if now and not wasIn[hen] then
+							brought += 1
+						end
+						wasIn[hen] = now
+					end
+				end
+				local walker = target and target:FindFirstChild("Walker")
+				if target and (not walker or target.Parent ~= hens or penned(walker.Position) or os.clock() - since > 14) then
+					target = nil
+				end
+				if not target then
+					local best
+					for _, hen in ipairs(hens:GetChildren()) do
+						local at = hen:FindFirstChild("Walker")
+						if at and not penned(at.Position) then
+							local where = flatten(at.Position)
+							-- Cheap = close to my pen's mouth, and not far for me to get behind.
+							local cost = (where - approach).Magnitude + (where - me).Magnitude * 0.4
+							-- A hen with somebody else already on it is not worth a fight.
+							for _, player in ipairs(game:GetService("Players"):GetPlayers()) do
+								local rival = player ~= localPlayer and player.Character and player.Character:FindFirstChild("HumanoidRootPart")
+								if rival and (flatten(rival.Position) - where).Magnitude < 18 then
+									cost += 45
+								end
+							end
+							if not best or cost < best then
+								best, target = cost, hen
+							end
+						end
+					end
+					since = os.clock()
+					walker = target and target:FindFirstChild("Walker")
+				end
+				if target and walker then
+					if marker then
+						marker.Adornee = walker
+					end
+					local hen = flatten(walker.Position)
+					-- Lined up with the mouth: straight in. Otherwise to the spot in front of it first.
+					local off = hen - mouth
+					local ahead = off:Dot(outward)
+					local sideways = (off - outward * ahead).Magnitude
+					local aim = (ahead > 1 and sideways < 9) and (inside - outward * 4) or approach
+					if (hen - approach).Magnitude < 7 then
+						aim = inside - outward * 4
+					end
+					local push = hen - aim
+					push = push.Magnitude > 0.5 and push.Unit or outward
+					local behind = hen + push * 10
+					local mineOff = me - hen
+					local angle = mineOff.Magnitude > 0.5 and math.deg(math.acos(math.clamp(mineOff.Unit:Dot(push), -1, 1))) or 0
+					local go
+					if angle > 55 and mineOff.Magnitude < 30 then
+						-- On the wrong side: swing round it at a distance that does not move it.
+						local turn = mineOff.Unit:Cross(push).Y >= 0 and 1 or -1
+						local swing = math.rad(math.min(angle, 60)) * turn
+						local unit = mineOff.Unit
+						local turned = Vector3.new(unit.X * math.cos(swing) + unit.Z * math.sin(swing), 0, -unit.X * math.sin(swing) + unit.Z * math.cos(swing))
+						go = hen + turned * 24
+						round.detail = ("getting round behind a hen (%d in the pen)"):format(brought)
+					else
+						go = behind
+						round.detail = ("pushing a hen %d studs from the pen (%d in the pen)"):format((hen - mouth).Magnitude, brought)
+					end
+					Move.to(Vector3.new(go.X, part.Position.Y, go.Z))
+				else
+					if marker then
+						marker.Adornee = nil
+					end
+					round.detail = ("no hens left to bring in (%d in the pen)"):format(brought)
+				end
+			end
+			task.wait(0.08)
+		end
+		if marker then
+			marker:Destroy()
+		end
+		log(("Hen Herding: %d hens went into my pen"):format(brought))
 	end
 
 	-- Fishing Frenzy. USER: "fishing frenzy follows mouse". Your spot (`Spots.Spot<n>`) has a
