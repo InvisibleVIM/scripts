@@ -15,7 +15,7 @@ if not shared then
 end
 loadstring("getfenv().LPH_NO_VIRTUALIZE = function(...) return ... end")()
 
-local BeyRivals = { connections = {}, toggleRefreshers = {}, segmentRefreshers = {}, VERSION = "em-69", alive = true }
+local BeyRivals = { connections = {}, toggleRefreshers = {}, segmentRefreshers = {}, VERSION = "em-70", alive = true }
 if shared.EpicMinigames then
 	pcall(shared.EpicMinigames.detach)
 end
@@ -10394,7 +10394,7 @@ end)()
 		return nil
 	end
 	local function mark(carrier, item)
-		local anchor = carrier.PrimaryPart or carrier:FindFirstChildWhichIsA("BasePart", true)
+		local anchor = carrier:IsA("BasePart") and carrier or (carrier:IsA("Model") and carrier.PrimaryPart) or carrier:FindFirstChildWhichIsA("BasePart", true)
 		if not anchor then
 			return
 		end
@@ -10415,7 +10415,11 @@ end)()
 		EM.items.seen += 1
 		EM.items.last = item.Name
 		if UI.toast then
-			pcall(UI.toast, "Quest item", item.Name .. " is in this minigame. It is marked in gold.", 8)
+			if typeof(item) == "Instance" then
+				pcall(UI.toast, "Quest item", item.Name .. " is in this minigame. It is marked in gold.", 8)
+			else
+				pcall(UI.toast, "Quest", item.Name .. " is marked in gold in the lobby.", 8)
+			end
 		end
 	end
 	task.spawn(function()
@@ -10432,9 +10436,27 @@ end)()
 						end
 					end
 				end
+				-- Places a quest sends you to. USER (em-70): "esp the beehive", for the Odd
+				-- Treasure Hunt step "Find 1 Bottle of Honey": the hive in the lobby with the
+				-- "Take honey" prompt. Marked only while the quest list asks for honey.
+				local wantsHoney = false
+				pcall(function()
+					for _, label in ipairs(localPlayer.PlayerGui.GameGui.Objectives.ScrollingFrame:GetDescendants()) do
+						if label:IsA("TextLabel") and label.Text:find("Honey", 1, true) then
+							wantsHoney = true
+						end
+					end
+				end)
+				local hive
+				pcall(function()
+					hive = workspace.Lobby.QuestStuff.Sets.Beehive.beehive
+				end)
+				if hive and Config.EmItemEsp and wantsHoney and not marked[hive] then
+					mark(hive, { Name = "Beehive (take honey)" })
+				end
 				local camera = workspace.CurrentCamera
 				for carrier, entry in pairs(marked) do
-					if not Config.EmItemEsp or not carrier:IsDescendantOf(workspace) or not entry.anchor.Parent then
+					if not Config.EmItemEsp or not carrier:IsDescendantOf(workspace) or not entry.anchor.Parent or (carrier == hive and not wantsHoney) then
 						entry.glow:Destroy()
 						entry.board:Destroy()
 						marked[carrier] = nil
