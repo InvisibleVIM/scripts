@@ -140,7 +140,7 @@
 	B.parry.threats = 0
 	local film = {}
 	local THREATS = { ["Dribble"] = true, ["Slashes of Fury"] = true, ["Infinity"] = true }
-	local seenSpeed = setmetatable({}, { __mode = "k" })
+	local peakSpeed = setmetatable({}, { __mode = "k" })
 	local function note(file, line)
 		pcall(function()
 			if not isfolder("BladeBall") then
@@ -204,12 +204,16 @@
 						B.parry.landed += 1
 					end
 					incoming[ball] = nil
-					seenSpeed[ball] = ballSpeed(ball)
+					-- The fastest the ball has gone lately, fading, to tell a launch from a return.
+					peakSpeed[ball] = math.max((peakSpeed[ball] or 0) * 0.997, ballSpeed(ball))
 					-- Keep hammering through a clash while the ball is on its way to the player
 					-- beside me and about to come straight back.
-					if Config.BBSpam and rival and rival <= Config.BBSpamRange and ball:GetAttribute("from") == localPlayer.Name then
-						local speed = ballSpeed(ball)
-						if speed > 60 and (ball.Position - root.Position).Magnitude <= Config.BBSpamRange and rival / speed < 0.25 then
+					local speed = ballSpeed(ball)
+					-- A clash is about time, not distance: at 350 studs/s a player 40 studs off
+					-- returns the ball as fast as one 15 studs off does at 130.
+					local clashRange = math.max(Config.BBSpamRange, speed * 0.13)
+					if Config.BBSpam and rival and rival <= clashRange and ball:GetAttribute("from") == localPlayer.Name then
+						if speed > 60 and (ball.Position - root.Position).Magnitude <= clashRange and rival / speed < 0.25 then
 							B.parry.clash = true
 							hammer(now)
 						end
@@ -225,21 +229,25 @@
 						-- carrying one of those, arriving suddenly (little time, or much faster than
 						-- it was), is treated as one of those hits. Some are parried as usual; the
 						-- rest get an honest human reaction time, which is usually too slow.
-						local eta0, _, speed0 = arrival(ball, root)
-						local sender = Players:FindFirstChild(tostring(ball:GetAttribute("from") or ""))
-						local carried = sender and sender ~= localPlayer and sender:GetAttribute("CurrentlyEquippedAbility")
-						local before = seenSpeed[ball] or speed0
-						if carried and THREATS[carried] and (eta0 < 0.5 or speed0 > before * 1.4 + 10) then
-							local roll = math.random() * 100
-							state.threat = carried
-							if Config.BBThreat and roll >= Config.BBThreatRate then
-								state.react = 0.2 + math.random() * 0.14
-							end
-							B.parry.threats += 1
-							note("threats.log", ("%s from %s: %.0f ms away at %.0f studs/s (was %.0f); %s"):format(carried, sender.Name, eta0 * 1000, speed0, before, state.react > 0 and ("reacting in %.0f ms"):format(state.react * 1000) or "parrying as usual"))
-						end
+						state.peak = peakSpeed[ball] or 0
 					end
 					local eta, away, speed, closing = arrival(ball, root)
+					-- One of the three: the sender carries it, and the ball is suddenly far faster
+					-- than anything it did in the rally before (a launch, not a return). Being
+					-- merely fast and close is ordinary play and is not counted (bb-8 did, and
+					-- flagged plain volleys from a Dribble player).
+					if not state.threat and now - state.born < 0.25 and state.peak > 0 and speed > state.peak * 1.35 + 15 then
+						local sender = Players:FindFirstChild(tostring(ball:GetAttribute("from") or ""))
+						local carried = sender and sender ~= localPlayer and sender:GetAttribute("CurrentlyEquippedAbility")
+						if carried and THREATS[carried] then
+							state.threat = carried
+							if Config.BBThreat and not state.pressed and math.random() * 100 >= Config.BBThreatRate then
+								state.react = (now - state.born) + 0.2 + math.random() * 0.14
+							end
+							B.parry.threats += 1
+							note("threats.log", ("%s from %s: %.0f ms away at %.0f studs/s (rally peak %.0f); %s"):format(carried, sender.Name, eta * 1000, speed, state.peak, state.react > 0 and "reacting like a person" or "parrying as usual"))
+						end
+					end
 					B.parry.eta = eta
 					watch.at, watch.eta, watch.away, watch.speed, watch.closing, watch.rival = now, eta, away, speed, closing, rival
 					watch.threat = state.threat and (state.threat .. (state.react > 0 and " (let through)" or " (tried)")) or nil
@@ -250,7 +258,7 @@
 					-- on cooldown and the ball arrives while it is still down.
 					if now - state.born < state.react then
 						-- Still "seeing" it.
-					elseif Config.BBSpam and rival ~= nil and rival <= Config.BBSpamRange and speed > 40 and eta <= state.lead + lag + 0.03 then
+					elseif Config.BBSpam and rival ~= nil and rival <= math.max(Config.BBSpamRange, speed * 0.13) and speed > 40 and eta <= state.lead + lag + 0.03 then
 						B.parry.clash = true
 						state.pressed = true
 						hammer(now)
@@ -490,7 +498,7 @@
 					stuckSince = nil
 				end
 				local grounded = human.FloorMaterial ~= Enum.Material.Air
-				local stuck = stuckSince ~= nil and now - stuckSince > 0.7
+				local stuck = stuckSince ~= nil and now - stuckSince > 1
 				if grounded and now - lastHop > 2.5 and (stuck or now >= nextHop) then
 					if stuck then
 						-- Something is in the way: hop it, and pick somewhere else to go.
@@ -498,7 +506,8 @@
 					end
 					stuckSince = nil
 					lastHop = now
-					nextHop = now + 7 + math.random() * 12
+					nextHop = now + 12 + math.random() * 20
+					B.move.why = stuck and "stuck" or "whim"
 					B.move.jumps += 1
 					tap(KEY.Space, 0.05 + math.random() * 0.05)
 				end
