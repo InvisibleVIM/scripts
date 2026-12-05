@@ -15,7 +15,7 @@ if not getgenv then
 end
 loadstring("getfenv().LPH_NO_VIRTUALIZE = function(...) return ... end")()
 
-local BeyRivals = { connections = {}, toggleRefreshers = {}, segmentRefreshers = {}, VERSION = "bb-21", alive = true }
+local BeyRivals = { connections = {}, toggleRefreshers = {}, segmentRefreshers = {}, VERSION = "bb-22", alive = true }
 if getgenv().PotentBladeBall then
 	pcall(getgenv().PotentBladeBall.detach)
 end
@@ -2403,7 +2403,7 @@ for key, value in pairs(PotentUniversal.DEFAULTS) do
 	Config[key] = value
 end
 -- Blade Ball settings.
-for key, value in pairs({ BBAutoParry = true, BBLeadMin = 130, BBLeadMax = 230, BBUsePing = true, BBTraining = false, BBSpam = true, BBSpamRange = 28, BBSpamRate = 16, BBThreat = true, BBThreatRate = 45, BBAutoMove = true, BBAutoAbility = true }) do
+for key, value in pairs({ BBAutoParry = true, BBLeadMin = 130, BBLeadMax = 230, BBUsePing = true, BBTraining = false, BBSpam = true, BBSpamRange = 28, BBSpamRate = 16, BBThreat = true, BBThreatRate = 45, BBAutoMove = true, BBAutoAbility = true, BBBackground = false }) do
 	Config[key] = value
 end
 Config.AntiAfk = false
@@ -5426,6 +5426,7 @@ local create, statusLabel, panel, nextOrder, makePage, rowBase, rowLabel, headin
 	-- "Keyboard" is a real key press made through the operating system (the executor's
 	-- keypress), the same thing your keyboard does; it needs the Roblox window in front.
 	-- "Virtual" goes through Roblox's own input service and works with the window behind.
+	local backgroundBlock
 	local function press()
 		local name = blockKeyName()
 		local hold = 0.02 + math.random() * 0.03
@@ -5445,6 +5446,43 @@ local create, statusLabel, panel, nextOrder, makePage, rowBase, rowLabel, headin
 				task.wait(hold)
 				keyrelease(code)
 			end)
+		elseif Config.BBBackground and not focused then
+			-- USER: "is there anything you can do about playing while roblox isn't focused?"
+			-- No key can reach a window that is behind, and Roblox's virtual input got the
+			-- account kicked. What is left is the game's own block button: its Activated signal
+			-- has a listener from the game's SwordsController, the same code a click on the
+			-- on-screen BLOCK button runs. That one function is called and nothing else. Off
+			-- unless switched on; whether the anti-cheat minds is not known.
+			local ok, err = pcall(function()
+				if not backgroundBlock then
+					local button = localPlayer.PlayerGui.Hotbar.Block
+					for _, connection in ipairs(getconnections(button.Activated)) do
+						local fn = connection.Function
+						local found, source = pcall(debug.info, fn, "s")
+						if fn and found and tostring(source):find("SwordsController", 1, true) then
+							backgroundBlock = fn
+						end
+					end
+				end
+				if not backgroundBlock then
+					error("the game's block listener was not found")
+				end
+				B.parry.background = (B.parry.background or 0) + 1
+				task.spawn(function()
+					local identity = getthreadidentity and getthreadidentity() or 8
+					setthreadidentity(2)
+					local fine, problem = pcall(backgroundBlock)
+					setthreadidentity(identity)
+					if not fine then
+						B.errors.background = tostring(problem)
+					end
+				end)
+			end)
+			if not ok then
+				B.errors.background = tostring(err)
+				B.parry.skipped = (B.parry.skipped or 0) + 1
+				B.parry.skippedAt = os.clock()
+			end
 		else
 			B.parry.skipped = (B.parry.skipped or 0) + 1
 			B.parry.skippedAt = os.clock()
@@ -5744,8 +5782,11 @@ local create, statusLabel, panel, nextOrder, makePage, rowBase, rowLabel, headin
 				if watch.threat then
 					line ..= "; hit came from " .. watch.threat
 				end
-				if now - (B.parry.skippedAt or 0) < 1.5 or (isrbxactive and not isrbxactive()) then
+				local behind = isrbxactive ~= nil and not isrbxactive()
+				if now - (B.parry.skippedAt or 0) < 1.5 or (behind and not Config.BBBackground) then
 					line = "WINDOW BEHIND, nothing was pressed. " .. line
+				elseif behind then
+					line = "window behind, blocks made through the game's button. " .. line
 				end
 				-- ms before going out : studs away / speed / m when aimed at me / block meter / K when the key went down in that frame / animation
 				local frames, lastKey, step = {}, nil, 0
@@ -6133,7 +6174,7 @@ end)()
 	toggle(page, "Move for me", "BBAutoMove", "Walks about the arena with your own W A S D keys, keeps away from other players and jumps now and then. Leave the keyboard alone while it is on.")
 	toggle(page, "Use my ability", "BBAutoAbility", "Presses your ability key at a sensible moment. Knows Forcefield (thrown up when the block is on cooldown or a clash is too fast), Dash (away from a player who closes in, with Move for me on), Hell Hook and Absolute Confidence.")
 	heading(page, "Now", "right")
-	hint(page, "Blocks are real key presses, so they only happen while the Roblox window is in front. Tab out mid-round and you are on your own.")
+	toggle(page, "Block with the window behind", "BBBackground", "With Roblox in front the block is always a real key press. With it behind, this calls the game's own on-screen BLOCK button instead. Untested against the anti-cheat: the first parry made this way will show whether it kicks. Moving and the ability still need the window in front.")
 	local now = UI.infoLine(page, 240)
 	task.spawn(function()
 		while B.alive do

@@ -28,7 +28,7 @@
 	toggle(page, "Move for me", "BBAutoMove", "Walks about the arena with your own W A S D keys, keeps away from other players and jumps now and then. Leave the keyboard alone while it is on.")
 	toggle(page, "Use my ability", "BBAutoAbility", "Presses your ability key at a sensible moment. Knows Forcefield (thrown up when the block is on cooldown or a clash is too fast), Dash (away from a player who closes in, with Move for me on), Hell Hook and Absolute Confidence.")
 	heading(page, "Now", "right")
-	hint(page, "Blocks are real key presses, so they only happen while the Roblox window is in front. Tab out mid-round and you are on your own.")
+	toggle(page, "Block with the window behind", "BBBackground", "With Roblox in front the block is always a real key press. With it behind, this calls the game's own on-screen BLOCK button instead. Untested against the anti-cheat: the first parry made this way will show whether it kicks. Moving and the ability still need the window in front.")
 	local now = UI.infoLine(page, 240)
 	task.spawn(function()
 		while B.alive do

@@ -31,6 +31,7 @@
 	-- "Keyboard" is a real key press made through the operating system (the executor's
 	-- keypress), the same thing your keyboard does; it needs the Roblox window in front.
 	-- "Virtual" goes through Roblox's own input service and works with the window behind.
+	local backgroundBlock
 	local function press()
 		local name = blockKeyName()
 		local hold = 0.02 + math.random() * 0.03
@@ -50,6 +51,43 @@
 				task.wait(hold)
 				keyrelease(code)
 			end)
+		elseif Config.BBBackground and not focused then
+			-- USER: "is there anything you can do about playing while roblox isn't focused?"
+			-- No key can reach a window that is behind, and Roblox's virtual input got the
+			-- account kicked. What is left is the game's own block button: its Activated signal
+			-- has a listener from the game's SwordsController, the same code a click on the
+			-- on-screen BLOCK button runs. That one function is called and nothing else. Off
+			-- unless switched on; whether the anti-cheat minds is not known.
+			local ok, err = pcall(function()
+				if not backgroundBlock then
+					local button = localPlayer.PlayerGui.Hotbar.Block
+					for _, connection in ipairs(getconnections(button.Activated)) do
+						local fn = connection.Function
+						local found, source = pcall(debug.info, fn, "s")
+						if fn and found and tostring(source):find("SwordsController", 1, true) then
+							backgroundBlock = fn
+						end
+					end
+				end
+				if not backgroundBlock then
+					error("the game's block listener was not found")
+				end
+				B.parry.background = (B.parry.background or 0) + 1
+				task.spawn(function()
+					local identity = getthreadidentity and getthreadidentity() or 8
+					setthreadidentity(2)
+					local fine, problem = pcall(backgroundBlock)
+					setthreadidentity(identity)
+					if not fine then
+						B.errors.background = tostring(problem)
+					end
+				end)
+			end)
+			if not ok then
+				B.errors.background = tostring(err)
+				B.parry.skipped = (B.parry.skipped or 0) + 1
+				B.parry.skippedAt = os.clock()
+			end
 		else
 			B.parry.skipped = (B.parry.skipped or 0) + 1
 			B.parry.skippedAt = os.clock()
@@ -349,8 +387,11 @@
 				if watch.threat then
 					line ..= "; hit came from " .. watch.threat
 				end
-				if now - (B.parry.skippedAt or 0) < 1.5 or (isrbxactive and not isrbxactive()) then
+				local behind = isrbxactive ~= nil and not isrbxactive()
+				if now - (B.parry.skippedAt or 0) < 1.5 or (behind and not Config.BBBackground) then
 					line = "WINDOW BEHIND, nothing was pressed. " .. line
+				elseif behind then
+					line = "window behind, blocks made through the game's button. " .. line
 				end
 				-- ms before going out : studs away / speed / m when aimed at me / block meter / K when the key went down in that frame / animation
 				local frames, lastKey, step = {}, nil, 0
