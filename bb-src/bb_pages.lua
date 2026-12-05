@@ -26,7 +26,7 @@
 		return ("%d in 100"):format(value)
 	end)
 	toggle(page, "Move for me", "BBAutoMove", "Walks about the arena with your own W A S D keys, keeps away from other players and jumps now and then. Leave the keyboard alone while it is on.")
-	toggle(page, "Use my ability", "BBAutoAbility", "Presses your ability key at a sensible moment. Knows Hell Hook and Absolute Confidence.")
+	toggle(page, "Use my ability", "BBAutoAbility", "Presses your ability key at a sensible moment. Knows Forcefield (thrown up when the block is on cooldown or a clash is too fast), Hell Hook and Absolute Confidence.")
 	heading(page, "Now", "right")
 	hint(page, "Blocks are real key presses, so they only happen while the Roblox window is in front. Tab out mid-round and you are on your own.")
 	local now = UI.infoLine(page, 240)

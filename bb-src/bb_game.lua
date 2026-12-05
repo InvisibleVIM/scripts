@@ -635,8 +635,25 @@
 					local far = part and (part.Position - root.Position).Magnitude
 					local speed = ballSpeed(ball)
 					local due = part and speed > 35 and (part.Position - ball.Position).Magnitude / speed
-					if far and far > 25 and far < 80 and due and due > 0.12 and due < 0.4 then
-						reason = ("hooked %s, %.0f studs off, %.0f ms before the ball reached them"):format(target, far, due * 1000)
+					-- USER: "still just died after using hell hook." The film of 21:45:58 shows why:
+					-- throwing the hook locks my own block for over a second (the hotbar meter
+					-- drops to -0.5 and climbs back), and the hooked player lands beside me. If
+					-- they parry, the ball is back before I can block. So the hook is only thrown
+					-- when the ball needs more than that second and a half to reach them.
+					if far and far > 25 and far < 80 and due and due > 1.5 and due < 4 then
+						reason = ("hooked %s, %.0f studs off, with the ball %.1f s from them"):format(target, far, due)
+					end
+				elseif mine == "Forcefield" then
+					-- The shield is the answer to what a press cannot save: the block still on
+					-- cooldown with the ball arriving, or a clash too fast for this ping.
+					if target == localPlayer.Name then
+						local eta, _, speed = arrival(ball, root)
+						local rival = rivalDistance(root)
+						local down = blockMeter() < 0.45
+						local fast = speed > 260 and rival ~= nil and rival < math.max(30, speed * 0.13)
+						if eta < 0.4 and (down or fast) then
+							reason = down and ("shield up, block on cooldown with the ball %.0f ms away"):format(eta * 1000) or ("shield up in a clash at %.0f studs/s"):format(speed)
+						end
 					end
 				elseif mine == "Absolute Confidence" then
 					-- Call the ball over while it is far away and busy with someone else.
@@ -651,13 +668,13 @@
 				end
 				if not armedAt then
 					-- A person needs a moment to decide.
-					armedAt, armedFor = now + (mine == "Hell Hook" and 0 or 0.12 + math.random() * 0.25), reason
+					armedAt, armedFor = now + (mine == "Absolute Confidence" and 0.12 + math.random() * 0.25 or 0), reason
 					return
 				end
 				if now >= armedAt then
 					armedAt = nil
 					lastTry = now
-					if math.random() < 0.85 then
+					if mine == "Forcefield" or math.random() < 0.85 then
 						B.ability.used += 1
 						B.ability.last = armedFor
 						tap(string.byte(abilityKey()))
