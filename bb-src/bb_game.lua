@@ -34,25 +34,19 @@
 	local function press()
 		local name = blockKeyName()
 		local hold = 0.02 + math.random() * 0.03
+		-- Only ever a real key press through Windows. Roblox's VirtualInputManager got the
+		-- account kicked on the first press it made (three kicks, each with the window behind),
+		-- so with Roblox not in front nothing is pressed at all.
 		local focused = (not isrbxactive) or isrbxactive()
-		if Config.BBInput == "Keyboard" and keypress and keyrelease and focused then
+		if keypress and keyrelease and focused then
 			local code = string.byte(name)
 			task.spawn(function()
 				keypress(code)
 				task.wait(hold)
 				keyrelease(code)
 			end)
-		elseif Config.BBInput ~= "Keyboard" or Config.BBFallback then
-			local ok, key = pcall(function()
-				return Enum.KeyCode[name]
-			end)
-			key = ok and key or Enum.KeyCode.F
-			local virtual = game:GetService("VirtualInputManager")
-			task.spawn(function()
-				virtual:SendKeyEvent(true, key, false, game)
-				task.wait(hold)
-				virtual:SendKeyEvent(false, key, false, game)
-			end)
+		else
+			B.parry.skipped = (B.parry.skipped or 0) + 1
 		end
 	end
 	local function ping()

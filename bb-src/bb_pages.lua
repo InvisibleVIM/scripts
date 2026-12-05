@@ -20,10 +20,8 @@
 	UI.slider(page, "Presses a second", "BBSpamRate", 6, 30, 1, function(value)
 		return tostring(value)
 	end)
-	heading(page, "How the key is pressed", "right")
-	UI.segmented(page, "Press with", "BBInput", { "Keyboard", "Virtual" }, "Keyboard is a real key press through Windows, the same as your own keyboard, and needs the Roblox window in front. Virtual goes through Roblox's input service and works with the window behind.")
-	toggle(page, "Use Virtual when the window is behind", "BBFallback", "With Keyboard chosen and Roblox not in front, press through Roblox instead of not at all.")
 	heading(page, "Now", "right")
+	hint(page, "Blocks are real key presses, so they only happen while the Roblox window is in front. Tab out mid-round and you are on your own.")
 	local now = UI.infoLine(page, 190)
 	task.spawn(function()
 		while B.alive do
