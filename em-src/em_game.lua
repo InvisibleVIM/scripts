@@ -919,7 +919,6 @@
 	-- and a block is found by walking into it. The other team's dropped blocks are ordinary
 	-- parts in `DroppedBlueBlocks` / `DroppedRedBlocks`: each gets a box and a distance tag you
 	-- can see through walls, and the nearest is walked to by a worked-out route, then the next.
-	-- Hiding is not done here.
 	EM.handlers["Block Hunt"] = function(round)
 		local model = round.model
 		local given, marks = {}, {}
@@ -948,6 +947,106 @@
 			text.Parent = tag
 			tag.Parent = EM.gui
 			marks[block] = { box = box, tag = tag, text = text }
+		end
+		-- The hiding half (em-72). USER: "for this minigame hide my blocks in impossible to find
+		-- places". A block is found by walking into it, so the place nobody can find one is a
+		-- place nobody can walk: the middle of a big solid piece of my own map, or failing
+		-- that well under its floor. I am put there for a moment, the block is dropped, and I
+		-- am put back. How the game's drop works could not be read (it is all on the server and
+		-- the round had ended when this was written), so every attempt is logged with what
+		-- happened, to be corrected from the first live round.
+		local hidden, tried, home, spots = 0, 0, nil, nil
+		local lastTry = 0
+		local function hidingSpots(map, around)
+			local list = {}
+			for _, part in ipairs(map:GetDescendants()) do
+				if part:IsA("BasePart") and part.CanCollide and part.Transparency < 0.5 then
+					local size = part.Size
+					if size.X >= 8 and size.Y >= 8 and size.Z >= 8 and (part.Position - around).Magnitude < 260 then
+						table.insert(list, { at = part.Position, deep = math.min(size.X, size.Y, size.Z), how = ("inside a %d x %d x %d %s"):format(size.X, size.Y, size.Z, part.Name) })
+					end
+				end
+			end
+			-- Deepest inside first: the bigger the smallest side, the further from any face.
+			table.sort(list, function(one, two)
+				return one.deep > two.deep
+			end)
+			if #list < 6 then
+				-- Under the floor: straight down from spots around where I stand.
+				local params = RaycastParams.new()
+				params.FilterType = Enum.RaycastFilterType.Include
+				params.FilterDescendantsInstances = { map }
+				for index = 1, 12 do
+					local angle = index / 12 * math.pi * 2
+					local from = around + Vector3.new(math.cos(angle) * (25 + index * 6), 30, math.sin(angle) * (25 + index * 6))
+					local hit = workspace:Raycast(from, Vector3.new(0, -120, 0), params)
+					if hit then
+						table.insert(list, { at = hit.Position - Vector3.new(0, 9, 0), how = "9 studs under the floor" })
+					end
+				end
+			end
+			return list
+		end
+		local function hide()
+			local dropping = model:FindFirstChild("wedroppinbois")
+			local team = mine("team", "") == "red" and "Red" or "Blue"
+			local map = model:FindFirstChild(team .. "Map")
+			local folder = model:FindFirstChild("Dropped" .. team .. "Blocks")
+			local part, body, human = root(), character(), humanoid()
+			if not Config.EmHideBlocks or not (dropping and dropping.Value) or not map or not folder or not part or not human then
+				round.detail = Config.EmHideBlocks and "waiting for the hiding to start" or "hiding the blocks is left to you"
+				return
+			end
+			local tool = body:FindFirstChild(team .. "Block") or localPlayer.Backpack:FindFirstChild(team .. "Block")
+			if not tool then
+				round.detail = ("%d blocks hidden, none left to hide"):format(hidden)
+				return
+			end
+			if os.clock() - lastTry < 1.2 then
+				return
+			end
+			lastTry = os.clock()
+			home = home or part.CFrame
+			spots = spots or hidingSpots(map, part.Position)
+			tried += 1
+			local spot = spots[((tried - 1) % math.max(#spots, 1)) + 1]
+			if not spot then
+				round.detail = "no hiding place found in this map; hiding is left to you"
+				return
+			end
+			local before = {}
+			for _, block in ipairs(folder:GetChildren()) do
+				before[block] = true
+			end
+			if tool.Parent ~= body then
+				human:EquipTool(tool)
+				task.wait(0.15)
+			end
+			part.AssemblyLinearVelocity = Vector3.zero
+			part.CFrame = CFrame.new(spot.at)
+			task.wait(0.12)
+			tool:Activate()
+			local landed
+			local until_ = os.clock() + 0.7
+			while os.clock() < until_ and not landed do
+				part.AssemblyLinearVelocity = Vector3.zero
+				part.CFrame = CFrame.new(spot.at)
+				for _, block in ipairs(folder:GetChildren()) do
+					if not before[block] and block:IsA("BasePart") then
+						landed = block
+					end
+				end
+				task.wait(0.05)
+			end
+			part.AssemblyLinearVelocity = Vector3.zero
+			part.CFrame = home
+			if landed then
+				hidden += 1
+				log(("Block Hunt: hid a block %s; it landed %.1f studs from where I stood"):format(spot.how, (landed.Position - spot.at).Magnitude))
+			else
+				log(("Block Hunt: tried to drop a block %s and nothing appeared (tool %s, still held: %s)"):format(spot.how, tool.Name, tostring(tool.Parent == body)))
+			end
+			round.detail = ("%d blocks hidden, last one %s"):format(hidden, spot.how)
 		end
 		while round.live() do
 			local collecting = model:FindFirstChild("collecting")
@@ -998,7 +1097,7 @@
 				end
 			else
 				target = nil
-				round.detail = "hiding the blocks is left to you"
+				hide()
 			end
 			task.wait(0.1)
 		end
