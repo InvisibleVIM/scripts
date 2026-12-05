@@ -451,10 +451,25 @@
 			keyrelease(KEY[name])
 		end
 	end
+	-- USER: "and you're sure movement outside roblox being focused is impossible?" It is not.
+	-- Keys cannot reach a window that is behind, but the character can be walked the way the
+	-- game's own control script walks it: Player:Move, once a frame, right after that script
+	-- has had its turn. Only used with the window behind and the background switch on.
+	local scripted
+	local stepName = "Step" .. tostring(math.random(100000, 999999))
+	RunService:BindToRenderStep(stepName, Enum.RenderPriority.Input.Value + 1, function()
+		if scripted then
+			pcall(localPlayer.Move, localPlayer, scripted, false)
+		end
+	end)
 	local function letGo()
 		for name in pairs(held) do
 			held[name] = nil
 			pcall(keyrelease, KEY[name])
+		end
+		if scripted then
+			scripted = nil
+			pcall(localPlayer.Move, localPlayer, Vector3.zero, false)
 		end
 	end
 	B.letGo = letGo
@@ -512,9 +527,14 @@
 				local root = body and body:FindFirstChild("HumanoidRootPart")
 				local human = body and body:FindFirstChildOfClass("Humanoid")
 				local now = os.clock()
-				if not Config.BBAutoMove or not root or not human or not usable() then
+				local behind = Config.BBBackground and isrbxactive ~= nil and not isrbxactive()
+				if not Config.BBAutoMove or not root or not human or not (usable() or behind) then
 					if not usable() then
 						held = {}
+						if scripted then
+							scripted = nil
+							pcall(localPlayer.Move, localPlayer, Vector3.zero, false)
+						end
 					else
 						letGo()
 					end
@@ -528,7 +548,7 @@
 					wasIn = false
 					B.move.state = "lobby"
 					-- A nudge now and then so the game does not mark me as away.
-					if now >= nextLobby and body.Parent ~= workspace:FindFirstChild("Dead") then
+					if now >= nextLobby and body.Parent ~= workspace:FindFirstChild("Dead") and not behind then
 						nextLobby = now + 14 + math.random() * 12
 						local names = { "W", "A", "S", "D" }
 						tap(KEY[names[math.random(#names)]], 0.25 + math.random() * 0.3)
@@ -598,10 +618,20 @@
 				forward = forward.Magnitude > 0.01 and forward.Unit or Vector3.new(0, 0, -1)
 				local right = Vector3.new(-forward.Z, 0, forward.X)
 				local alongF, alongR = want:Dot(forward), want:Dot(right)
-				hold("W", alongF > 0.38)
-				hold("S", alongF < -0.38)
-				hold("D", alongR > 0.38)
-				hold("A", alongR < -0.38)
+				if behind then
+					-- The same eight directions the keys would give, so it walks the same way.
+					held = {}
+					local step = forward * ((alongF > 0.38 and 1 or 0) - (alongF < -0.38 and 1 or 0)) + right * ((alongR > 0.38 and 1 or 0) - (alongR < -0.38 and 1 or 0))
+					scripted = step.Magnitude > 0.01 and step.Unit or nil
+				else
+					if scripted then
+						scripted = nil
+					end
+					hold("W", alongF > 0.38)
+					hold("S", alongF < -0.38)
+					hold("D", alongR > 0.38)
+					hold("A", alongR < -0.38)
+				end
 				B.move.state = crowded and "getting clear of a player" or "walking"
 				-- Jump when walking gets nowhere, and once in a while for no reason, as people do.
 				local flatSpeed = Vector3.new(root.AssemblyLinearVelocity.X, 0, root.AssemblyLinearVelocity.Z).Magnitude
@@ -626,7 +656,11 @@
 					nextHop = now + 12 + math.random() * 20
 					B.move.why = stuck and "stuck" or "whim"
 					B.move.jumps += 1
-					tap(KEY.Space, 0.05 + math.random() * 0.05)
+					if behind then
+						human.Jump = true
+					else
+						tap(KEY.Space, 0.05 + math.random() * 0.05)
+					end
 				end
 			end)
 			if not ok then
@@ -634,6 +668,9 @@
 			end
 		end
 		letGo()
+		pcall(function()
+			RunService:UnbindFromRenderStep(stepName)
+		end)
 	end)
 
 	local function abilityKey()
