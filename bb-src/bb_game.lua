@@ -52,6 +52,7 @@
 			end)
 		else
 			B.parry.skipped = (B.parry.skipped or 0) + 1
+			B.parry.skippedAt = os.clock()
 		end
 	end
 	local function ping()
@@ -188,7 +189,7 @@
 			press()
 		end
 	end
-	table.insert(B.connections, RunService.PreRender:Connect(function()
+	table.insert(B.connections, RunService.PreRender:Connect(function(frameTime)
 		local ok, err = pcall(function()
 			B.parry.clash, B.parry.eta = false, nil
 			if not Config.BBAutoParry then
@@ -200,7 +201,9 @@
 				return
 			end
 			local now = os.clock()
-			local lag = Config.BBUsePing and ping() or 0
+			-- The next chance to press is a whole frame away, so that frame is counted as lag.
+			local lag = (Config.BBUsePing and ping() or 0) + math.clamp(frameTime or 0, 0, 0.1)
+			B.parry.fps = 1 / math.max(frameTime or 0.001, 0.001)
 			local rival = rivalDistance(root)
 			-- A short film of the ball for the note written when I go out.
 			do
@@ -333,6 +336,9 @@
 				end
 				if watch.threat then
 					line ..= "; hit came from " .. watch.threat
+				end
+				if now - (B.parry.skippedAt or 0) < 1.5 or (isrbxactive and not isrbxactive()) then
+					line = "WINDOW BEHIND, nothing was pressed. " .. line
 				end
 				-- ms before going out : studs away / speed / m when aimed at me / block meter / K when the key went down in that frame / animation
 				local frames, lastKey, step = {}, nil, 0
