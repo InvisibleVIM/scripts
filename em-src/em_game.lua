@@ -3206,18 +3206,31 @@
 			end
 			params.FilterDescendantsInstances = ignore
 			local feet = part.Position.Y - 3
-			local function ground(x, z)
-				local hit = workspace:Raycast(Vector3.new(x, feet + 6, z), Vector3.new(0, -9, 0), params)
-				return hit ~= nil and hit.Instance.CanCollide and math.abs(hit.Position.Y - feet) < 1.5
+			-- em-76. USER: "it just walked into a rocket ... and just walked into another", on
+			-- the Stronghold map, where the log shows only 10 spots were found to stand on: the
+			-- floor there is not one flat slab at foot height, and the test for "ground" threw
+			-- nearly all of it away. With ten spots there is nowhere good to go and it walked
+			-- through the fire to reach the least bad one. The test is looser now (ground within
+			-- 4 studs of my feet), and looser again if that still finds few.
+			local function ground(x, z, slack)
+				local hit = workspace:Raycast(Vector3.new(x, feet + 8, z), Vector3.new(0, -16, 0), params)
+				return hit ~= nil and hit.Instance.CanCollide and math.abs(hit.Position.Y - feet) < slack
 			end
 			local middle = centre() or part.Position
 			local list = {}
-			for dx = -45, 45, STEP do
-				for dz = -45, 45, STEP do
-					local x, z = middle.X + dx, middle.Z + dz
-					if ground(x, z) and ground(x + 2.5, z) and ground(x - 2.5, z) and ground(x, z + 2.5) and ground(x, z - 2.5) then
-						table.insert(list, Vector3.new(x, part.Position.Y, z))
+			for _, try in ipairs({ { slack = 2, edge = 2.5 }, { slack = 4, edge = 2 }, { slack = 6, edge = 0 } }) do
+				list = {}
+				for dx = -48, 48, STEP do
+					for dz = -48, 48, STEP do
+						local x, z = middle.X + dx, middle.Z + dz
+						local edge, slack = try.edge, try.slack
+						if ground(x, z, slack) and (edge == 0 or (ground(x + edge, z, slack) and ground(x - edge, z, slack) and ground(x, z + edge, slack) and ground(x, z - edge, slack))) then
+							table.insert(list, Vector3.new(x, part.Position.Y, z))
+						end
 					end
+				end
+				if #list >= 60 then
+					break
 				end
 			end
 			return list
@@ -3238,8 +3251,10 @@
 				local speed = tonumber(val("bulletspeed")) or (model:FindFirstChild("bulletspeed") and model.bulletspeed.Value) or 24
 				local middle = centre() or part.Position
 				local bullets = {}
-				for _, bullet in ipairs(live and live:GetChildren() or {}) do
-					if bullet:IsA("BasePart") then
+				for _, thing in ipairs(live and live:GetChildren() or {}) do
+					-- A bullet may be a part or (rockets) a model.
+					local bullet = thing:IsA("BasePart") and thing or (thing:IsA("Model") and (thing.PrimaryPart or thing:FindFirstChildWhichIsA("BasePart", true))) or nil
+					if bullet then
 						local position = bullet.Position
 						local track = tracks[bullet]
 						local velocity = flat(bullet.AssemblyLinearVelocity)
@@ -3263,6 +3278,10 @@
 							velocity = toMiddle.Magnitude > 1 and toMiddle.Unit * speed or Vector3.zero
 						end
 						local reach = math.max(bullet.Size.X, bullet.Size.Z) / 2
+						if thing:IsA("Model") then
+							local size = thing:GetExtentsSize()
+							reach = math.max(reach, math.max(size.X, size.Z) / 2)
+						end
 						table.insert(bullets, { position = flat(position), velocity = velocity, reach = reach })
 						nearest = math.min(nearest, flat(position - part.Position).Magnitude - reach)
 					end
@@ -3290,22 +3309,28 @@
 					local here = flat(part.Position)
 					local pace = math.max(human.WalkSpeed, 8)
 					local bestCell, bestScore, bestClear
-					for _, cell in ipairs(cells) do
+					-- Where I am now is always one of the choices: staying put is often right.
+					local choices = table.clone(cells)
+					table.insert(choices, Vector3.new(part.Position.X, part.Position.Y, part.Position.Z))
+					for _, cell in ipairs(choices) do
 						local point = flat(cell)
 						local away = (point - here).Magnitude
 						local arrive = away / pace
-						local clear = clearance(point, arrive, HORIZON)
+						-- The next few seconds matter most; what comes after can be dealt with then.
+						local clear = clearance(point, arrive, arrive + 2.5)
+						local later = clearance(point, arrive + 2.5, HORIZON)
 						-- The way there has to be clear too: three points along it, each at the
 						-- moment you would be passing.
 						if clear > HIT - 2 and away > 3 then
-							for _, share in ipairs({ 0.25, 0.5, 0.75 }) do
+							for _, share in ipairs({ 0.1, 0.25, 0.4, 0.55, 0.7, 0.85 }) do
 								local when = arrive * share
-								clear = math.min(clear, clearance(here:Lerp(point, share), when, when + 0.25))
+								clear = math.min(clear, clearance(here:Lerp(point, share), math.max(when - 0.1, 0), when + 0.3))
 							end
 						end
-						local score = math.min(clear, 14) * 10 - away * 0.7
+						local score = math.min(clear, 14) * 10 + math.min(later, 14) * 3 - away * 0.7
 						if clear < HIT - 2 then
-							score -= 1000
+							-- Would be hit there, or on the way: worse the nearer the miss.
+							score -= 1000 + (HIT - 2 - clear) * 100
 						end
 						if target and (point - flat(target)).Magnitude < 2 then
 							score += 12
