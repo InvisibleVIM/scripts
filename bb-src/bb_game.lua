@@ -494,8 +494,8 @@
 					end
 					return best
 				end
-				local crowded = spare(flatAt) < 18
-				if not goal or now >= goalUntil or (goal - flatAt).Magnitude < 4 or (crowded and spare(goal) < 22) then
+				local crowded = spare(flatAt) < 30
+				if not goal or now >= goalUntil or (goal - flatAt).Magnitude < 4 or (crowded and spare(goal) < 34) then
 					if goal and (goal - flatAt).Magnitude < 4 and not crowded and math.random() < 0.55 then
 						restUntil = now + 0.3 + math.random() * 1.4
 					end
@@ -612,12 +612,16 @@
 				local target = tostring(ball:GetAttribute("target") or "")
 				local reason
 				if mine == "Hell Hook" then
-					-- Best right after my own hit: the player it is flying at gets dragged into it.
-					local victim = target ~= localPlayer.Name and ball:GetAttribute("from") == localPlayer.Name and workspace.Alive:FindFirstChild(target)
+					-- Hook a player just as the ball is about to reach them, so the yank spoils their
+					-- parry. Hooking as my hit set off (bb-7 to bb-14) dragged them next to me with
+					-- the ball still alive: 9 hooks and 5 lost close clashes in eight minutes.
+					local victim = target ~= localPlayer.Name and workspace.Alive:FindFirstChild(target)
 					local part = victim and victim:FindFirstChild("HumanoidRootPart")
 					local far = part and (part.Position - root.Position).Magnitude
-					if far and far > 14 and far < 75 and ballSpeed(ball) > 35 then
-						reason = ("hooked %s, %.0f studs off, as my hit flew at them"):format(target, far)
+					local speed = ballSpeed(ball)
+					local due = part and speed > 35 and (part.Position - ball.Position).Magnitude / speed
+					if far and far > 25 and far < 80 and due and due > 0.12 and due < 0.4 then
+						reason = ("hooked %s, %.0f studs off, %.0f ms before the ball reached them"):format(target, far, due * 1000)
 					end
 				elseif mine == "Absolute Confidence" then
 					-- Call the ball over while it is far away and busy with someone else.
@@ -632,7 +636,7 @@
 				end
 				if not armedAt then
 					-- A person needs a moment to decide.
-					armedAt, armedFor = now + 0.12 + math.random() * 0.25, reason
+					armedAt, armedFor = now + (mine == "Hell Hook" and 0 or 0.12 + math.random() * 0.25), reason
 					return
 				end
 				if now >= armedAt then
