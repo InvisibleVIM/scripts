@@ -13,8 +13,11 @@
 	local RunService = game:GetService("RunService")
 	local UserInputService = game:GetService("UserInputService")
 	local GuiService = game:GetService("GuiService")
-	B.aim = { state = "off", target = "", part = "", locks = 0, speed = 250 }
+	B.aim = { state = "off", target = "", part = "", locks = 0, speed = 235, measured = 0 }
 	B.errors = {}
+	if Config.BPWallCheck ~= nil then
+		Config.BPWallCheck = nil
+	end
 	local DROP = 46.2
 	local HEAD, BODY = { "Head" }, { "UpperTorso", "LowerTorso" }
 	local LIMBS = { "LeftUpperLeg", "RightUpperLeg", "LeftLowerLeg", "RightLowerLeg", "LeftUpperArm", "RightUpperArm", "LeftLowerArm", "RightLowerArm", "LeftFoot", "RightFoot", "LeftHand", "RightHand" }
@@ -54,7 +57,11 @@
 	task.spawn(function()
 		local seen = setmetatable({}, { __mode = "k" })
 		local recent = {}
+		local clickedAt = 0
 		while B.alive do
+			if UserInputService:IsMouseButtonPressed(Enum.UserInputType.MouseButton1) then
+				clickedAt = os.clock()
+			end
 			pcall(function()
 				local folder = workspace.__DEBRIS.Projectiles
 				local camera = workspace.CurrentCamera
@@ -63,18 +70,32 @@
 					if ball:IsA("BasePart") then
 						local note = seen[ball]
 						if not note then
-							seen[ball] = { at = now, from = ball.Position, mine = (ball.Position - camera.CFrame.Position).Magnitude < 9 }
-						elseif note.mine and not note.done and now - note.at > 0.12 then
-							note.done = true
-							local speed = (ball.Position - note.from).Magnitude / (now - note.at)
-							if speed > 80 and speed < 1500 then
+							-- Mine only if it appears at my own gun, with Roblox in front, while I am
+							-- clicking. Anything else passing close by is someone else's (bp-2 read
+							-- 153 studs/s with the window behind, from other players' shots).
+							local gun = workspace.__DEBRIS.Guns:FindFirstChild(localPlayer.Name)
+							local handle = gun and gun:FindFirstChild("Handle")
+							local firing = ((not isrbxactive) or isrbxactive()) and now - clickedAt < 0.25
+							seen[ball] = { at = now, mine = firing and handle ~= nil and (ball.Position - handle.Position).Magnitude < 7 }
+						elseif note.mine and not note.done then
+							-- Timed over a stretch of its flight, not from the moment it appears: the
+							-- first frame or two it has not started moving (bp-1 read the starter gun
+							-- as 120 studs/s when it is 235).
+							if not note.from and now - note.at > 0.05 then
+								note.from, note.fromAt = ball.Position, now
+							elseif note.from and now - note.fromAt > 0.12 then
+								note.done = true
+								local speed = (ball.Position - note.from).Magnitude / (now - note.fromAt)
+								if speed > 80 and speed < 1500 then
+								B.aim.measured += 1
 								table.insert(recent, speed)
 								if #recent > 9 then
 									table.remove(recent, 1)
 								end
 								local sorted = table.clone(recent)
 								table.sort(sorted)
-								B.aim.speed = sorted[math.ceil(#sorted / 2)]
+									B.aim.speed = sorted[math.ceil(#sorted / 2)]
+								end
 							end
 						end
 					end
@@ -106,11 +127,22 @@
 			first = math.random(100) <= Config.BPHead
 			favourite[body] = first
 		end
-		for _, names in ipairs(first and { HEAD, BODY, LIMBS } or { BODY, HEAD, LIMBS }) do
+		local order = first and { HEAD, BODY, LIMBS } or { BODY, HEAD, LIMBS }
+		for _, names in ipairs(order) do
 			for _, name in ipairs(names) do
 				local part = body:FindFirstChild(name)
-				if part and part:IsA("BasePart") and (not Config.BPWallCheck or inSight(camera, part.Position, body)) then
+				if part and part:IsA("BasePart") and inSight(camera, part.Position, body) then
 					return part
+				end
+			end
+		end
+		-- Nothing of them can be hit. USER (bp-2): "make it do the same for people behind
+		-- walls", so the aim still goes to the head or body, ready for when they step out.
+		if Config.BPThroughWalls then
+			for _, name in ipairs(order[1]) do
+				local part = body:FindFirstChild(name)
+				if part and part:IsA("BasePart") then
+					return part, true
 				end
 			end
 		end
@@ -157,10 +189,12 @@
 	local current, currentBody, since, react, pace, carryX, carryY = nil, nil, 0, 0, 0.05, 0, 0
 	local gain, lastError, lastMove = 1, nil, nil
 	local recheck = 0
+	local heldAt = 0
 	table.insert(B.connections, RunService.PreRender:Connect(function(frameTime)
 		local ok, err = pcall(function()
 			local camera = workspace.CurrentCamera
 			local at = aimPoint(camera)
+			B.aim.body = nil
 			if ring then
 				ring.Visible = Config.BPAim and Config.BPShowFov
 				ring.Radius = Config.BPFov
@@ -174,9 +208,16 @@
 				B.aim.state = Config.BPAim and (focused and "waiting" or "window behind") or "off"
 				return
 			end
-			if not UserInputService:IsMouseButtonPressed(Enum.UserInputType.MouseButton2) then
+			-- USER (bp-2): "i'm going to just auto click make it so that left click also
+			-- aimbots same as right click."
+			local held = UserInputService:IsMouseButtonPressed(Enum.UserInputType.MouseButton2) or (Config.BPLeftToo and UserInputService:IsMouseButtonPressed(Enum.UserInputType.MouseButton1))
+			-- An auto clicker lets go between clicks, so the hold is remembered for a moment.
+			if held then
+				heldAt = os.clock()
+			end
+			if os.clock() - heldAt > 0.3 then
 				current, currentBody, lastError = nil, nil, nil
-				B.aim.state = "ready (hold right click)"
+				B.aim.state = "ready (hold a mouse button)"
 				return
 			end
 			local now = os.clock()
@@ -204,8 +245,10 @@
 			end
 			if now - since < react then
 				B.aim.state = "noticed " .. B.aim.target
+				B.aim.body = currentBody
 				return
 			end
+			B.aim.body = currentBody
 			local goal, flight = solve(camera, current)
 			local screen = camera:WorldToViewportPoint(goal)
 			if screen.Z <= 0 then
@@ -327,7 +370,7 @@
 						local tall = math.abs(bottom.Y - top.Y)
 						local wide = tall * 0.55
 						local middle = (top.X + bottom.X) / 2
-						local colour = (B.aim.target == player.Name and B.aim.state:sub(1, 3) == "on ") and RED or (enemy(player) and GOLD or WHITE)
+						local colour = (body == B.aim.body) and RED or (enemy(player) and GOLD or WHITE)
 						set.box.Visible = Config.BPEspBoxes
 						set.box.Color = colour
 						set.box.Size = Vector2.new(wide, tall)
