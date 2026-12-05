@@ -4996,35 +4996,65 @@ end)()
 		end
 		return nil
 	end
+	local PINK = Color3.fromRGB(255, 40, 170)
+	local function isBone(item)
+		return typeof(item) == "Instance" and item.Name:sub(1, 13) == "Skeleton Limb"
+	end
 	local function mark(carrier, item)
 		local anchor = carrier:IsA("BasePart") and carrier or (carrier:IsA("Model") and carrier.PrimaryPart) or carrier:FindFirstChildWhichIsA("BasePart", true)
 		if not anchor then
 			return
 		end
+		-- USER (em-71): "esp the hidden bones within the minigames. make sure they're very
+		-- visible". The bones are the drops called Skeleton Limb1 to Skeleton Limb5. They get
+		-- a solid hot-pink glow, a much bigger label and an arrow over them.
+		local bone = isBone(item)
+		local colour = bone and PINK or GOLD
 		local glow = Instance.new("Highlight")
 		glow.Adornee, glow.DepthMode = carrier, Enum.HighlightDepthMode.AlwaysOnTop
-		glow.FillColor, glow.OutlineColor, glow.FillTransparency = GOLD, GOLD, 0.5
+		glow.FillColor, glow.OutlineColor, glow.FillTransparency = colour, bone and Color3.new(1, 1, 1) or colour, bone and 0.1 or 0.5
 		glow.Parent = folder
 		local board = Instance.new("BillboardGui")
-		board.Adornee, board.AlwaysOnTop, board.Size = anchor, true, UDim2.fromOffset(260, 40)
-		board.StudsOffsetWorldSpace = Vector3.new(0, 4, 0)
+		board.Adornee, board.AlwaysOnTop, board.Size = anchor, true, bone and UDim2.fromOffset(420, 110) or UDim2.fromOffset(260, 40)
+		board.StudsOffsetWorldSpace = Vector3.new(0, bone and 6 or 4, 0)
 		local label = Instance.new("TextLabel")
-		label.BackgroundTransparency, label.Size = 1, UDim2.fromScale(1, 1)
+		label.BackgroundTransparency, label.Size = 1, bone and UDim2.new(1, 0, 0.45, 0) or UDim2.fromScale(1, 1)
 		label.FontFace = Font.new("rbxasset://fonts/families/TitilliumWeb.json", Enum.FontWeight.Bold)
-		label.TextSize, label.TextColor3, label.TextStrokeTransparency = 18, GOLD, 0.2
+		label.TextSize, label.TextColor3, label.TextStrokeTransparency = bone and 30 or 18, colour, bone and 0 or 0.2
 		label.Parent = board
+		if bone then
+			local arrow = Instance.new("TextLabel")
+			arrow.BackgroundTransparency, arrow.Size, arrow.Position = 1, UDim2.new(1, 0, 0.55, 0), UDim2.new(0, 0, 0.45, 0)
+			arrow.FontFace = label.FontFace
+			arrow.Text, arrow.TextSize, arrow.TextColor3, arrow.TextStrokeTransparency = "▼", 54, colour, 0
+			arrow.Parent = board
+		end
 		board.Parent = folder
-		marked[carrier] = { glow = glow, board = board, label = label, anchor = anchor, name = item.Name }
+		marked[carrier] = { glow = glow, board = board, label = label, anchor = anchor, name = bone and "HIDDEN BONE" or item.Name }
 		EM.items.seen += 1
 		EM.items.last = item.Name
 		if UI.toast then
-			if typeof(item) == "Instance" then
+			if isBone(item) then
+				pcall(UI.toast, "Hidden bone", "One is in this minigame. Look for the pink arrow.", 10)
+			elseif typeof(item) == "Instance" then
 				pcall(UI.toast, "Quest item", item.Name .. " is in this minigame. It is marked in gold.", 8)
 			else
 				pcall(UI.toast, "Quest", item.Name .. " is marked in gold in the lobby.", 8)
 			end
 		end
 	end
+	local looseBones = {}
+	local function noteBone(thing)
+		if thing.Name:sub(1, 13) == "Skeleton Limb" and (thing:IsA("BasePart") or thing:IsA("Model") or thing:IsA("Tool")) then
+			looseBones[thing] = true
+		end
+	end
+	table.insert(EM.connections, workspace.DescendantAdded:Connect(noteBone))
+	task.spawn(function()
+		for _, thing in ipairs(workspace:GetDescendants()) do
+			noteBone(thing)
+		end
+	end)
 	task.spawn(function()
 		while EM.alive do
 			pcall(function()
@@ -5036,6 +5066,20 @@ end)()
 							if item then
 								mark(carrier, item)
 							end
+						end
+					end
+				end
+				-- A bone lying in the map by itself, not in a carrier.
+				if Config.EmItemEsp then
+					for bone in pairs(looseBones) do
+						if bone:IsDescendantOf(workspace) then
+							local holder = bone.Parent
+							local inCarrier = holder and (holder.Name == "_ItemSmall" or holder.Name == "_ItemBig")
+							if not inCarrier and not marked[bone] and (bone:IsA("BasePart") or bone:FindFirstChildWhichIsA("BasePart", true)) then
+								mark(bone, bone)
+							end
+						else
+							looseBones[bone] = nil
 						end
 					end
 				end
