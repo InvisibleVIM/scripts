@@ -649,6 +649,14 @@
 					if far and far > 25 and far < 80 and due and due > 1.5 and due < 4 then
 						reason = ("hooked %s, %.0f studs off, with the ball %.1f s from them"):format(target, far, due)
 					end
+				elseif mine == "Dash" then
+					-- Out of a clash before it starts: someone has closed in, I am already walking
+					-- away from them, and the ball is not about to land on me.
+					local rival = rivalDistance(root)
+					local eta = target == localPlayer.Name and arrival(ball, root) or math.huge
+					if rival and rival < 16 and B.move.state == "getting clear of a player" and eta > 0.6 then
+						reason = ("dashed away from a player %.0f studs off"):format(rival)
+					end
 				elseif mine == "Forcefield" then
 					-- The shield is the answer to what a press cannot save: the block still on
 					-- cooldown with the ball arriving, or a clash too fast for this ping.
