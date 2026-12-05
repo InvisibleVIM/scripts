@@ -15,7 +15,7 @@ if not shared then
 end
 loadstring("getfenv().LPH_NO_VIRTUALIZE = function(...) return ... end")()
 
-local BeyRivals = { connections = {}, toggleRefreshers = {}, segmentRefreshers = {}, VERSION = "bp-4", alive = true }
+local BeyRivals = { connections = {}, toggleRefreshers = {}, segmentRefreshers = {}, VERSION = "bp-5", alive = true }
 if shared.BIGPaintball then
 	pcall(shared.BIGPaintball.detach)
 end
@@ -2405,7 +2405,7 @@ for key, value in pairs(PotentUniversal.DEFAULTS) do
 	Config[key] = value
 end
 -- BIG Paintball settings.
-for key, value in pairs({ BPAim = true, BPFov = 320, BPShowFov = true, BPHead = 85, BPThroughWalls = true, BPLeftToo = true, BPGadgets = true, BPEspGadgets = true, BPTeamCheck = true, BPRange = 600, BPDrop = 100, BPLead = 100, BPSpeed = 0, BPStrength = 100, BPSmooth = 45, BPReact = 40, BPEsp = true, BPEspBoxes = true, BPEspNames = true, BPEspDistance = true, BPEspHealth = true, BPEspMates = false, BPEspRange = 1000 }) do
+for key, value in pairs({ BPAim = true, BPFov = 320, BPShowFov = true, BPHead = 85, BPThroughWalls = true, BPLeftToo = true, BPGadgets = true, BPEspGadgets = true, BPTeamCheck = true, BPRange = 600, BPDrop = 100, BPLead = 100, BPSpeed = 0, BPStrength = 100, BPSmooth = 45, BPReact = 40, BPEsp = true, BPEspGlow = true, BPEspFill = 50, BPEspTeamGadgets = true, BPEspNames = true, BPEspDistance = true, BPEspHealth = true, BPEspMates = false, BPEspRange = 1000 }) do
 	Config[key] = value
 end
 Config.AntiAfk = false
@@ -5563,7 +5563,7 @@ local create, statusLabel, panel, nextOrder, makePage, rowBase, rowLabel, headin
 		return part or model.PrimaryPart or model:FindFirstChildWhichIsA("BasePart", true)
 	end
 	---Every enemy sentry and drone: { model, part, label, health }.
-	local function gadgets()
+	local function gadgets(everyones)
 		local list = {}
 		local things = workspace:FindFirstChild("__THINGS")
 		for folderName, label in pairs(GADGETS) do
@@ -5572,8 +5572,9 @@ local create, statusLabel, panel, nextOrder, makePage, rowBase, rowLabel, headin
 				local owner = Players:FindFirstChild(model.Name)
 				local health = model:FindFirstChild("Health")
 				local part = gadgetPart(model)
-				if part and owner ~= localPlayer and (owner == nil or enemy(owner)) and (not health or health.Value > 0) then
-					table.insert(list, { model = model, part = part, label = label, health = health and health.Value or nil, owner = model.Name })
+				local friendly = owner == localPlayer or (owner ~= nil and not enemy(owner))
+				if part and (everyones or not friendly) and (not health or health.Value > 0) then
+					table.insert(list, { model = model, part = part, label = label, health = health and health.Value or nil, owner = model.Name, friendly = friendly })
 				end
 			end
 		end
@@ -5581,43 +5582,43 @@ local create, statusLabel, panel, nextOrder, makePage, rowBase, rowLabel, headin
 	end
 	B.gadgets = gadgets
 
-	---USER (bp-4): "players i can see have priority over players behind walls. players closer
-	---to me have priority over players further away. being able to see them is first though."
-	---So: everything inside the circle is sorted by can-be-hit first, then by distance from me.
+	---USER (bp-5): "scratch the priority listing stuff. priority is by who my cursor is closest
+	---to when i first start autoclicking or holding rightclick." So: whoever is nearest the
+	---cursor when the button goes down, and it stays on them for as long as they are a target
+	---and the button is held. When they are gone, the nearest to the cursor again.
 	local function pick(camera, at, keepBody)
-		local from = camera.CFrame.Position
 		local best
-		local function consider(body, part, hidden, name)
+		local function consider(body, part, name, away)
 			if not part then
 				return
 			end
-			local far = (part.Position - from).Magnitude
-			-- Whoever is already being followed is kept unless someone is clearly closer.
-			local rank = (hidden and 100000 or 0) + far * (body == keepBody and 0.8 or 1)
+			local rank = body == keepBody and -1 or away
 			if not best or rank < best.rank then
 				best = { rank = rank, part = part, body = body, name = name }
 			end
 		end
 		local function inCircle(position)
 			local screen, shown = camera:WorldToViewportPoint(position)
-			return shown and screen.Z > 0 and screen.Z <= Config.BPRange and (Vector2.new(screen.X, screen.Y) - at).Magnitude <= Config.BPFov
+			if not shown or screen.Z <= 0 or screen.Z > Config.BPRange then
+				return nil
+			end
+			local away = (Vector2.new(screen.X, screen.Y) - at).Magnitude
+			return away <= Config.BPFov and away or nil
 		end
 		for _, player in ipairs(Players:GetPlayers()) do
 			local body = player.Character
 			local human = body and body:FindFirstChildOfClass("Humanoid")
 			local root = body and body:FindFirstChild("HumanoidRootPart")
-			if root and human and human.Health > 0 and enemy(player) and not body:FindFirstChildOfClass("ForceField") and inCircle(root.Position) then
-				local part, hidden = partOf(camera, body)
-				consider(body, part, hidden, player.Name)
+			local away = root and human and human.Health > 0 and enemy(player) and not body:FindFirstChildOfClass("ForceField") and inCircle(root.Position)
+			if away then
+				consider(body, (partOf(camera, body)), player.Name, away)
 			end
 		end
 		if Config.BPGadgets then
 			for _, item in ipairs(gadgets()) do
-				if inCircle(item.part.Position) then
-					local hidden = not inSight(camera, item.part.Position, item.model)
-					if not hidden or Config.BPThroughWalls then
-						consider(item.model, item.part, hidden, item.owner .. "'s " .. item.label:lower())
-					end
+				local away = inCircle(item.part.Position)
+				if away and (Config.BPThroughWalls or inSight(camera, item.part.Position, item.model)) then
+					consider(item.model, item.part, item.owner .. "'s " .. item.label:lower(), away)
 				end
 			end
 		end
@@ -5768,7 +5769,7 @@ local create, statusLabel, panel, nextOrder, makePage, rowBase, rowLabel, headin
 			set.box.Thickness = 1
 			set.box.Filled = false
 			set.name = Drawing.new("Text")
-			set.name.Size = 13
+			set.name.Size = 15
 			set.name.Center = true
 			set.name.Outline = true
 			set.bar = Drawing.new("Line")
@@ -5793,12 +5794,40 @@ local create, statusLabel, panel, nextOrder, makePage, rowBase, rowLabel, headin
 			marks[player] = nil
 		end
 	end
-	local GOLD, RED, WHITE = Color3.fromRGB(242, 179, 61), Color3.fromRGB(229, 72, 77), Color3.fromRGB(233, 238, 240)
+	-- USER (bp-5): "make the esp better and as highlights around the players and sentries
+	-- instead of boxes. make it more easily visible. show my team sentries too. different
+	-- color. show sentries and people in different colors."
+	local RED = Color3.fromRGB(255, 45, 45)
+	local GOLD = Color3.fromRGB(255, 150, 30) -- enemy players
+	local WHITE = Color3.fromRGB(80, 235, 130) -- team mates
+	local VIOLET = Color3.fromRGB(225, 70, 255) -- enemy sentries and drones
+	local CYAN = Color3.fromRGB(40, 205, 255) -- my team's sentries and drones
+	-- The glow is a Highlight kept in the executor's own gui container and only pointed at the
+	-- character, so nothing is added to the character or the map. Roblox shows 31 at most, so
+	-- the nearest ones get them.
+	local glowHome = Instance.new("Folder")
+	glowHome.Name = "Glow" .. tostring(math.random(100000, 999999))
+	glowHome.Parent = (gethui and gethui()) or game:GetService("CoreGui")
+	local glows = {}
+	local function glowFor(model)
+		local glow = glows[model]
+		if not glow then
+			glow = Instance.new("Highlight")
+			glow.DepthMode = Enum.HighlightDepthMode.AlwaysOnTop
+			glow.FillTransparency = 0.55
+			glow.OutlineTransparency = 0
+			glow.Adornee = model
+			glow.Parent = glowHome
+			glows[model] = glow
+		end
+		return glow
+	end
 	table.insert(B.connections, RunService.PreRender:Connect(function()
 		local ok, err = pcall(function()
 			local camera = workspace.CurrentCamera
 			local mine = localPlayer.Character and localPlayer.Character:FindFirstChild("HumanoidRootPart")
 			local shown = 0
+			local lit = {}
 			for player in pairs(marks) do
 				if player:IsA("Player") and player.Parent ~= Players then
 					drop(player)
@@ -5811,6 +5840,12 @@ local create, statusLabel, panel, nextOrder, makePage, rowBase, rowLabel, headin
 					local root = body and body:FindFirstChild("HumanoidRootPart")
 					local human = body and body:FindFirstChildOfClass("Humanoid")
 					local draw = Config.BPEsp and root and human and human.Health > 0 and (Config.BPEspMates or enemy(player))
+					if draw then
+						local far = (root.Position - camera.CFrame.Position).Magnitude
+						if far <= Config.BPEspRange then
+							table.insert(lit, { model = body, far = far, colour = (body == B.aim.body) and RED or (enemy(player) and GOLD or WHITE) })
+						end
+					end
 					local top, bottom, seen
 					if draw then
 						top = camera:WorldToViewportPoint(root.Position + Vector3.new(0, 3, 0))
@@ -5825,10 +5860,7 @@ local create, statusLabel, panel, nextOrder, makePage, rowBase, rowLabel, headin
 						local wide = tall * 0.55
 						local middle = (top.X + bottom.X) / 2
 						local colour = (body == B.aim.body) and RED or (enemy(player) and GOLD or WHITE)
-						set.box.Visible = Config.BPEspBoxes
-						set.box.Color = colour
-						set.box.Size = Vector2.new(wide, tall)
-						set.box.Position = Vector2.new(middle - wide / 2, math.min(top.Y, bottom.Y))
+						set.box.Visible = false
 						local label = Config.BPEspNames and player.Name or ""
 						if Config.BPEspDistance and mine then
 							label ..= (label ~= "" and "  " or "") .. ("%d"):format((root.Position - mine.Position).Magnitude)
@@ -5850,36 +5882,60 @@ local create, statusLabel, panel, nextOrder, makePage, rowBase, rowLabel, headin
 			-- Sentries and drones.
 			local live = {}
 			if Config.BPEsp and Config.BPEspGadgets then
-				for _, item in ipairs(gadgets()) do
-					local set = mark(item.model)
-					live[item.model] = true
-					local size = item.model:GetExtentsSize()
-					local centre = item.part.Position
-					local top = camera:WorldToViewportPoint(centre + Vector3.new(0, size.Y / 2, 0))
-					local bottom, seen = camera:WorldToViewportPoint(centre - Vector3.new(0, size.Y / 2, 0))
-					if not set.box or not seen or top.Z <= 0 or bottom.Z <= 0 or bottom.Z > Config.BPEspRange then
-						hide(set)
-					else
-						shown += 1
-						local tall = math.max(math.abs(bottom.Y - top.Y), 6)
-						local wide = tall * math.clamp(math.max(size.X, size.Z) / math.max(size.Y, 0.1), 0.5, 2)
-						local middle = (top.X + bottom.X) / 2
-						local colour = item.model == B.aim.body and RED or GOLD
-						set.box.Visible = Config.BPEspBoxes
-						set.box.Color = colour
-						set.box.Size = Vector2.new(wide, tall)
-						set.box.Position = Vector2.new(middle - wide / 2, math.min(top.Y, bottom.Y))
-						set.name.Visible = true
-						set.name.Text = item.label .. (item.health and ("  %d hp"):format(item.health) or "")
-						set.name.Color = colour
-						set.name.Position = Vector2.new(middle, math.min(top.Y, bottom.Y) - 15)
-						set.bar.Visible = false
+				for _, item in ipairs(gadgets(true)) do
+					if not item.friendly or Config.BPEspTeamGadgets then
+						local set = mark(item.model)
+						live[item.model] = true
+						local colour = item.model == B.aim.body and RED or (item.friendly and CYAN or VIOLET)
+						local far = (item.part.Position - camera.CFrame.Position).Magnitude
+						if far <= Config.BPEspRange then
+							table.insert(lit, { model = item.model, far = far, colour = colour })
+						end
+						local size = item.model:GetExtentsSize()
+						local top, seen = camera:WorldToViewportPoint(item.part.Position + Vector3.new(0, size.Y / 2 + 0.5, 0))
+						if not set.name or not seen or top.Z <= 0 or top.Z > Config.BPEspRange then
+							hide(set)
+						else
+							shown += 1
+							set.box.Visible = false
+							set.bar.Visible = false
+							set.name.Visible = Config.BPEspNames
+							set.name.Text = (item.friendly and "Team " or "") .. item.label .. (item.health and ("  %d hp"):format(item.health) or "")
+							set.name.Color = colour
+							set.name.Position = Vector2.new(top.X, top.Y - 15)
+						end
 					end
 				end
 			end
 			for key in pairs(marks) do
 				if typeof(key) == "Instance" and not key:IsA("Player") and not live[key] then
 					drop(key)
+				end
+			end
+			-- The glows: nearest first, thirty at most.
+			table.sort(lit, function(one, two)
+				return one.far < two.far
+			end)
+			local wanted = {}
+			for index, entry in ipairs(lit) do
+				if index > 30 or not Config.BPEspGlow then
+					break
+				end
+				wanted[entry.model] = true
+				local glow = glowFor(entry.model)
+				glow.FillColor = entry.colour
+				glow.OutlineColor = entry.colour
+				glow.FillTransparency = 1 - Config.BPEspFill / 100
+				glow.Enabled = true
+			end
+			for model, glow in pairs(glows) do
+				if not wanted[model] then
+					if model.Parent == nil then
+						glow:Destroy()
+						glows[model] = nil
+					else
+						glow.Enabled = false
+					end
 				end
 			end
 			B.esp.shown = shown
@@ -5895,6 +5951,9 @@ local create, statusLabel, panel, nextOrder, makePage, rowBase, rowLabel, headin
 		for player in pairs(marks) do
 			drop(player)
 		end
+		pcall(function()
+			glowHome:Destroy()
+		end)
 	end)
 	task.spawn(function()
 		while B.alive do
@@ -5920,7 +5979,7 @@ end)()
 	toggle(page, "Players behind walls too", "BPThroughWalls", "A body part that can be hit always comes first. With this on, a player who is fully behind cover is still aimed at, ready for when they step out.")
 	toggle(page, "Sentries and drones too", "BPGadgets", "Enemy sentries and drones are aimed at like players.")
 	toggle(page, "Leave team mates alone", "BPTeamCheck")
-	hint(page, "Inside the circle, anything that can be hit comes before anything behind cover, and nearer comes before further.")
+	hint(page, "It goes for whoever is nearest your cursor when you start clicking, and stays on them until they are down or you let go.")
 	UI.slider(page, "Furthest", "BPRange", 50, 1500, 25, function(value)
 		return ("%d studs"):format(value)
 	end)
@@ -5957,12 +6016,16 @@ end)()
 	local see = makePage("Game ESP", "See players through walls.", "Play")
 	heading(see, "Players", "left", "Drawn over the game by the executor; nothing is added to the game itself.")
 	toggle(see, "Show players", "BPEsp")
-	toggle(see, "Boxes", "BPEspBoxes")
+	toggle(see, "Glow", "BPEspGlow", "A solid coloured glow over each one, seen through walls. Orange: enemy players. Violet: enemy sentries and drones. Blue: your team's sentries and drones. Green: team mates. Red: whoever is being aimed at.")
+	UI.slider(see, "Glow strength", "BPEspFill", 10, 100, 5, function(value)
+		return ("%d%%"):format(value)
+	end)
 	toggle(see, "Names", "BPEspNames")
 	toggle(see, "Distance", "BPEspDistance")
 	toggle(see, "Health bar", "BPEspHealth")
-	toggle(see, "Sentries and drones", "BPEspGadgets", "Enemy ones only, with their health.")
-	toggle(see, "Team mates too", "BPEspMates", "Team mates are white, enemies gold, the player being aimed at red.")
+	toggle(see, "Sentries and drones", "BPEspGadgets", "With their health.")
+	toggle(see, "My team's sentries too", "BPEspTeamGadgets")
+	toggle(see, "Team mates too", "BPEspMates", "Shown in green.")
 	UI.slider(see, "Furthest", "BPEspRange", 50, 2000, 50, function(value)
 		return ("%d studs"):format(value)
 	end)
