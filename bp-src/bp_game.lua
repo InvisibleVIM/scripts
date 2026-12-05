@@ -47,7 +47,15 @@
 	local params = RaycastParams.new()
 	params.FilterType = Enum.RaycastFilterType.Exclude
 	local function inSight(camera, point, body)
-		local skip = { body, localPlayer.Character, camera }
+		-- Every character is left out, not only the target: each one carries a big invisible
+		-- Hitbox (4.5 x 6.5 x 2.5 and up), and a team mate standing anywhere near the line made
+		-- a perfectly open enemy count as "behind cover" (bp-1 to bp-5).
+		local skip = { body, camera }
+		for _, player in ipairs(Players:GetPlayers()) do
+			if player.Character then
+				table.insert(skip, player.Character)
+			end
+		end
 		local debris = workspace:FindFirstChild("__DEBRIS")
 		if debris then
 			table.insert(skip, debris)
@@ -111,22 +119,41 @@
 	end)
 
 	---Where to point so a paintball fired now lands on that part: ahead of it and above it.
+	local Stats = game:GetService("Stats")
+	local function latency()
+		local value = 0.1
+		pcall(function()
+			value = Stats.Network.ServerStatsItem["Data Ping"]:GetValue() / 1000
+		end)
+		return math.clamp(value, 0, 0.5)
+	end
 	local function solve(camera, part)
 		local from = camera.CFrame.Position
 		local speed = math.max(Config.BPSpeed > 0 and Config.BPSpeed or B.aim.speed, 60)
 		local velocity = part.AssemblyLinearVelocity
+		-- Players jump; following every hop throws the aim up and down. Sideways movement is
+		-- led in full, up-and-down only a little.
+		velocity = Vector3.new(velocity.X, velocity.Y * 0.25, velocity.Z)
+		-- Where I see them is already old (about my ping), and my shot takes the trip back to
+		-- count, so they are led by that too, not only by the paintball's flight.
+		local behind = Config.BPPing and latency() or 0
 		local point = part.Position
 		local time = 0
 		for _ = 1, 3 do
 			time = (point - from).Magnitude / speed
-			point = part.Position + velocity * time * (Config.BPLead / 100)
+			point = part.Position + velocity * (time + behind) * (Config.BPLead / 100)
 		end
-		return point + Vector3.new(0, 0.5 * DROP * time * time * (Config.BPDrop / 100), 0), time
+		return point + Vector3.new(0, 0.5 * DROP * time * time * (Config.BPDrop / 100), 0), time, velocity
 	end
 
 	---Head most of the time and the body otherwise; if neither can be hit, a leg or an arm.
 	local favourite = setmetatable({}, { __mode = "k" })
-	local function partOf(camera, body)
+	local function partOf(camera, body, keepPart)
+		-- Stay on the part already being followed while it can still be hit: hopping between
+		-- head and chest as cover comes and goes is what made the aim twitch.
+		if keepPart and keepPart.Parent == body and inSight(camera, keepPart.Position, body) then
+			return keepPart
+		end
 		local first = favourite[body]
 		if first == nil then
 			first = math.random(100) <= Config.BPHead
@@ -185,21 +212,20 @@
 	end
 	B.gadgets = gadgets
 
-	---USER (bp-5): "scratch the priority listing stuff. priority is by who my cursor is closest
-	---to when i first start autoclicking or holding rightclick." So: whoever is nearest the
-	---cursor when the button goes down, and it stays on them for as long as they are a target
-	---and the button is held. When they are gone, the nearest to the cursor again.
-	local function pick(camera, at, keepBody)
-		local best
-		local function consider(body, part, name, away)
-			if not part then
-				return
-			end
-			local rank = body == keepBody and -1 or away
-			if not best or rank < best.rank then
-				best = { rank = rank, part = part, body = body, name = name }
-			end
-		end
+	---Who to aim at. USER (bp-5): "priority is by who my cursor is closest to when i first
+	---start autoclicking or holding rightclick." USER (bp-6): "something feels off ... the
+	---priorities and stuff." What was off, as far as I can work out:
+	---  * it locked on and never let go, so with an auto clicker running it could sit on a
+	---    player behind a wall while an open one stood next to them;
+	---  * the ten enemy sentries on the map were treated like players, and are bigger targets
+	---    on screen, so they kept winning;
+	---  * a team mate anywhere near the line made an open enemy count as hidden.
+	---Now: among those that can be hit, the nearest to the cursor, players a little before
+	---sentries. It stays on them while they can be hit. Someone behind cover is only aimed at
+	---when nobody in the circle can be hit, and is dropped the moment somebody can.
+	local lostAt
+	local function pick(camera, at, keepBody, keepPart)
+		local list = {}
 		local function inCircle(position)
 			local screen, shown = camera:WorldToViewportPoint(position)
 			if not shown or screen.Z <= 0 or screen.Z > Config.BPRange then
@@ -214,21 +240,60 @@
 			local root = body and body:FindFirstChild("HumanoidRootPart")
 			local away = root and human and human.Health > 0 and enemy(player) and not body:FindFirstChildOfClass("ForceField") and inCircle(root.Position)
 			if away then
-				consider(body, (partOf(camera, body)), player.Name, away)
+				local part, hidden = partOf(camera, body, body == keepBody and keepPart or nil)
+				if part then
+					table.insert(list, { body = body, part = part, hidden = hidden == true, away = away, name = player.Name })
+				end
 			end
 		end
 		if Config.BPGadgets then
 			for _, item in ipairs(gadgets()) do
 				local away = inCircle(item.part.Position)
-				if away and (Config.BPThroughWalls or inSight(camera, item.part.Position, item.model)) then
-					consider(item.model, item.part, item.owner .. "'s " .. item.label:lower(), away)
+				if away then
+					local hidden = not inSight(camera, item.part.Position, item.model)
+					if not hidden or Config.BPThroughWalls then
+						-- Players come a little before sentries and drones.
+						table.insert(list, { body = item.model, part = item.part, hidden = hidden, away = away * 1.5 + 50, name = item.owner .. "'s " .. item.label:lower() })
+					end
 				end
 			end
 		end
-		if not best then
+		local kept, bestOpen, bestHidden
+		for _, entry in ipairs(list) do
+			if entry.body == keepBody then
+				kept = entry
+			end
+			if entry.hidden then
+				if not bestHidden or entry.away < bestHidden.away then
+					bestHidden = entry
+				end
+			elseif not bestOpen or entry.away < bestOpen.away then
+				bestOpen = entry
+			end
+		end
+		local now = os.clock()
+		local choice
+		if kept and not kept.hidden then
+			lostAt = nil
+			choice = kept
+		elseif kept and kept.hidden then
+			-- They ducked behind something. Give them a moment before moving on.
+			lostAt = lostAt or now
+			if bestOpen and now - lostAt > 0.25 then
+				choice = bestOpen
+			else
+				choice = kept
+			end
+		else
+			choice = bestOpen or bestHidden
+		end
+		if choice ~= kept then
+			lostAt = nil
+		end
+		if not choice then
 			return nil
 		end
-		return best.part, best.body, best.name
+		return choice.part, choice.body, choice.name, choice.hidden
 	end
 
 	local ring
@@ -282,7 +347,8 @@
 			-- Choosing costs a few raycasts, so it is done several times a second, not every frame.
 			if now >= recheck or not current or not current.Parent then
 				recheck = now + 0.08
-				local part, owner, ownerName = pick(camera, at, currentBody)
+				local part, owner, ownerName, hidden = pick(camera, at, currentBody, current)
+				B.aim.hidden = hidden
 				if not part then
 					current, currentBody, lastError = nil, nil, nil
 					B.aim.state = "nobody to hit in the circle"
@@ -307,29 +373,52 @@
 				return
 			end
 			B.aim.body = currentBody
-			local goal, flight = solve(camera, current)
+			local goal, flight, moving = solve(camera, current)
 			local screen = camera:WorldToViewportPoint(goal)
 			if screen.Z <= 0 then
 				return
 			end
 			local error = Vector2.new(screen.X, screen.Y) - at
 			local far = error.Magnitude
-			B.aim.state = ("on %s, %s (%.2fs flight, gun %.0f studs/s)"):format(B.aim.target, B.aim.part, flight, Config.BPSpeed > 0 and Config.BPSpeed or B.aim.speed)
-			-- Learn the sensitivity: how much of the last movement showed up as less error.
-			if lastError and lastMove and lastMove.Magnitude >= 2 then
+			B.aim.state = ("on %s, %s%s (%.2fs flight, gun %.0f studs/s)"):format(B.aim.target, B.aim.part, B.aim.hidden and ", behind cover" or "", flight, Config.BPSpeed > 0 and Config.BPSpeed or B.aim.speed)
+			B.aim.miss = (B.aim.miss or far) * 0.97 + far * 0.03
+			-- Learn the sensitivity: how much of the last movement showed up as less error. Only
+			-- from decent-sized movements, and never by much at once, or a target changing
+			-- direction gets mistaken for the mouse.
+			if lastError and lastMove and lastMove.Magnitude >= 4 then
 				local done = (lastError - error):Dot(lastMove.Unit) / lastMove.Magnitude
-				if done > 0.05 and done < 20 then
-					gain += (done - gain) * 0.15
+				if done > 0.1 and done < 15 then
+					gain += (math.clamp(done, gain * 0.5, gain * 2) - gain) * 0.08
 				end
 			end
+			B.aim.gain = gain
 			lastError, lastMove = error, nil
-			if far < 2 then
+			-- Keeping up with a moving target: a pull towards where they are always trails a
+			-- runner by a fixed distance. So how far the aim point will slide across the screen
+			-- in the next frame (from their speed and mine, not from the camera turning) is
+			-- added on top, and the pull only has to deal with what is left.
+			local mine = body:FindFirstChild("HumanoidRootPart")
+			local slide = Vector2.zero
+			if mine then
+				local nextPoint = goal + (moving - mine.AssemblyLinearVelocity) * frameTime
+				local nextScreen = camera:WorldToViewportPoint(nextPoint)
+				if nextScreen.Z > 0 then
+					slide = Vector2.new(nextScreen.X - screen.X, nextScreen.Y - screen.Y)
+					if slide.Magnitude > 40 then
+						slide = Vector2.zero
+					end
+				end
+			end
+			if far < 1.5 and slide.Magnitude < 0.2 then
 				return
 			end
-			local share = 1 - math.exp(-math.clamp(frameTime, 0, 0.05) / math.max(pace, 0.008))
-			share *= Config.BPStrength / 100
-			local step = error * share / math.clamp(gain, 0.2, 12)
-			local cap = 5000 * frameTime
+			-- A big gap is closed fast (a flick), a small one gently, so it lands without wobble.
+			local quick = pace * (far > 80 and 0.55 or (far > 25 and 0.8 or 1.15))
+			local share = 1 - math.exp(-math.clamp(frameTime, 0, 0.05) / math.max(quick, 0.008))
+			share = math.min(share, 0.7) * Config.BPStrength / 100
+			local scale = math.clamp(gain, 0.2, 12)
+			local step = (error * share + slide * (Config.BPStrength / 100)) / scale
+			local cap = 6000 * frameTime
 			if step.Magnitude > cap then
 				step = step.Unit * cap
 			end

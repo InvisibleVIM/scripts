@@ -15,7 +15,7 @@
 	toggle(page, "Players behind walls too", "BPThroughWalls", "A body part that can be hit always comes first. With this on, a player who is fully behind cover is still aimed at, ready for when they step out.")
 	toggle(page, "Sentries and drones too", "BPGadgets", "Enemy sentries and drones are aimed at like players.")
 	toggle(page, "Leave team mates alone", "BPTeamCheck")
-	hint(page, "It goes for whoever is nearest your cursor when you start clicking, and stays on them until they are down or you let go.")
+	hint(page, "It goes for whoever is nearest your cursor among those that can be hit, players a little before sentries, and stays on them while they can be hit. Someone behind cover is only aimed at when nobody else can be hit.")
 	UI.slider(page, "Furthest", "BPRange", 50, 1500, 25, function(value)
 		return ("%d studs"):format(value)
 	end)
@@ -26,6 +26,7 @@
 	UI.slider(page, "Lead", "BPLead", 0, 150, 5, function(value)
 		return ("%d%%"):format(value)
 	end, "100% aims where a moving player will be when the paintball gets there.")
+	toggle(page, "Allow for my ping", "BPPing", "What you see of other players is a little old. With this on a runner is led by that much more.")
 	UI.slider(page, "Gun speed", "BPSpeed", 0, 1000, 5, function(value)
 		return value == 0 and "measured" or ("%d studs/s"):format(value)
 	end, "Leave on measured: it is read from your own paintballs after the first few shots.")
@@ -44,7 +45,7 @@
 	task.spawn(function()
 		while B.alive do
 			pcall(function()
-				now.Text = ("%s\nTargets followed: %d. Players marked: %d%s"):format(B.status or "", B.aim.locks, B.esp and B.esp.shown or 0, (B.errors.aim or B.errors.esp) and ("\nProblem: " .. tostring(B.errors.aim or B.errors.esp)) or "")
+				now.Text = ("%s\nTargets followed: %d. Off target by %d px on average. Marked: %d%s"):format(B.status or "", B.aim.locks, B.aim.miss or 0, B.esp and B.esp.shown or 0, (B.errors.aim or B.errors.esp) and ("\nProblem: " .. tostring(B.errors.aim or B.errors.esp)) or "")
 			end)
 			task.wait(0.3)
 		end
