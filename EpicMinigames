@@ -15,7 +15,7 @@ if not shared then
 end
 loadstring("getfenv().LPH_NO_VIRTUALIZE = function(...) return ... end")()
 
-local BeyRivals = { connections = {}, toggleRefreshers = {}, segmentRefreshers = {}, VERSION = "em-74", alive = true }
+local BeyRivals = { connections = {}, toggleRefreshers = {}, segmentRefreshers = {}, VERSION = "em-75", alive = true }
 if shared.EpicMinigames then
 	pcall(shared.EpicMinigames.detach)
 end
@@ -6758,6 +6758,34 @@ local create, statusLabel, panel, nextOrder, makePage, rowBase, rowLabel, headin
 		local parts = model:WaitForChild("Parts", 8)
 		local number = mine("playernum", 0)
 		local pen = parts and parts:FindFirstChild("Pen" .. tostring(number))
+		-- USER (em-75): "make sure the script knows which pen is mine." Two things say which:
+		-- my player number (Pen<number>), and the glowing floor the game lays under my own pen
+		-- (`ffx` / `FXFloor`). They agreed in the round this was measured in (number 1, glow at
+		-- Pen1). If they ever disagree the glow wins, because that is what the game shows me.
+		local glow = model:FindFirstChild("ffx") or model:FindFirstChild("FXFloor")
+		local waited = os.clock()
+		while not glow and os.clock() - waited < 3 and round.live() do
+			task.wait(0.2)
+			glow = model:FindFirstChild("ffx") or model:FindFirstChild("FXFloor")
+		end
+		if glow and glow:IsA("BasePart") and parts then
+			local nearest, gap
+			for _, other in ipairs(parts:GetChildren()) do
+				if other.Name:sub(1, 3) == "Pen" then
+					local away = (other:GetBoundingBox().Position - glow.Position).Magnitude
+					if not gap or away < gap then
+						nearest, gap = other, away
+					end
+				end
+			end
+			if nearest and gap < 30 then
+				if nearest ~= pen then
+					log(("Hen Herding: my number says %s but the glowing floor is at %s; using the glow"):format(pen and pen.Name or "no pen", nearest.Name))
+				end
+				pen = nearest
+			end
+		end
+		log(("Hen Herding: my pen is %s (player number %s, glow %s)"):format(pen and pen.Name or "?", tostring(number), glow and "found" or "not found"))
 		if not hens or not pen then
 			round.detail = "could not find my pen"
 			log("Hen Herding: no pen for player number " .. tostring(number))
@@ -6802,10 +6830,11 @@ local create, statusLabel, panel, nextOrder, makePage, rowBase, rowLabel, headin
 			local text = Instance.new("TextLabel")
 			text.BackgroundTransparency, text.Size, text.TextStrokeTransparency = 1, UDim2.fromScale(1, 1), 0
 			text.Font, text.TextSize, text.TextColor3, text.Text = Enum.Font.GothamBold, 16, Color3.fromRGB(60, 255, 120), "▼ this hen"
+			marker.Name = "HenMarker"
 			text.Parent = marker
 			marker.Parent = EM.gui
 		end
-		local target, since, brought = nil, 0, 0
+		local target, since, brought, points = nil, 0, 0, 0
 		local wasIn = {}
 		while round.live() do
 			local part = root()
@@ -6818,6 +6847,7 @@ local create, statusLabel, panel, nextOrder, makePage, rowBase, rowLabel, headin
 						local now = penned(walker.Position) == pen
 						if now and not wasIn[hen] then
 							brought += 1
+							points += hen.Name == "dhen" and 3 or 1
 						end
 						wasIn[hen] = now
 					end
@@ -6833,13 +6863,18 @@ local create, statusLabel, panel, nextOrder, makePage, rowBase, rowLabel, headin
 						if at and not penned(at.Position) then
 							local where = flatten(at.Position)
 							-- Cheap = close to my pen's mouth, and not far for me to get behind.
-							local cost = (where - approach).Magnitude + (where - me).Magnitude * 0.4
+							local cost = (where - approach).Magnitude + (where - me).Magnitude * 0.4 + 12
 							-- A hen with somebody else already on it is not worth a fight.
 							for _, player in ipairs(game:GetService("Players"):GetPlayers()) do
 								local rival = player ~= localPlayer and player.Character and player.Character:FindFirstChild("HumanoidRootPart")
 								if rival and (flatten(rival.Position) - where).Magnitude < 18 then
 									cost += 45
 								end
+							end
+							-- USER (em-75): "diamond ones are worth 3 points. regular ones are worth
+							-- 1." (`dhen` is the diamond one.) Worth three times the walk.
+							if hen.Name == "dhen" then
+								cost /= 3
 							end
 							if not best or cost < best then
 								best, target = cost, hen
@@ -6852,6 +6887,7 @@ local create, statusLabel, panel, nextOrder, makePage, rowBase, rowLabel, headin
 				if target and walker then
 					if marker then
 						marker.Adornee = walker
+						marker:FindFirstChildOfClass("TextLabel").Text = target.Name == "dhen" and "▼ DIAMOND hen (3)" or "▼ this hen"
 					end
 					local hen = flatten(walker.Position)
 					-- Lined up with the mouth: straight in. Otherwise to the spot in front of it first.
@@ -6875,10 +6911,10 @@ local create, statusLabel, panel, nextOrder, makePage, rowBase, rowLabel, headin
 						local unit = mineOff.Unit
 						local turned = Vector3.new(unit.X * math.cos(swing) + unit.Z * math.sin(swing), 0, -unit.X * math.sin(swing) + unit.Z * math.cos(swing))
 						go = hen + turned * 24
-						round.detail = ("getting round behind a hen (%d in the pen)"):format(brought)
+						round.detail = ("getting round behind a %shen (%d in the pen, %d points)"):format(target.Name == "dhen" and "diamond " or "", brought, points)
 					else
 						go = behind
-						round.detail = ("pushing a hen %d studs from the pen (%d in the pen)"):format((hen - mouth).Magnitude, brought)
+						round.detail = ("pushing a %shen %d studs from the pen (%d in the pen, %d points)"):format(target.Name == "dhen" and "diamond " or "", (hen - mouth).Magnitude, brought, points)
 					end
 					Move.to(Vector3.new(go.X, part.Position.Y, go.Z))
 				else
@@ -6893,7 +6929,7 @@ local create, statusLabel, panel, nextOrder, makePage, rowBase, rowLabel, headin
 		if marker then
 			marker:Destroy()
 		end
-		log(("Hen Herding: %d hens went into my pen"):format(brought))
+		log(("Hen Herding: %d hens went into my pen, %d points"):format(brought, points))
 	end
 
 	-- Fishing Frenzy. USER: "fishing frenzy follows mouse". Your spot (`Spots.Spot<n>`) has a
