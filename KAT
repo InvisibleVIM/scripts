@@ -1,5 +1,5 @@
 -- Potent: KAT. Right Ctrl shows and hides the menu.
--- Settings and the play-by-play log are kept in the executor's workspace/KAT.
+-- Settings are kept in the executor's workspace/KAT.
 local loadToken = {}
 getgenv().KATLoadToken = loadToken
 if not game:IsLoaded() then
@@ -10,16 +10,18 @@ task.wait(3)
 if getgenv().KATLoadToken ~= loadToken then
 	return
 end
-if not getgenv then
-	return
+if not shared then
+	return warn("No shared, no script.")
 end
 loadstring("getfenv().LPH_NO_VIRTUALIZE = function(...) return ... end")()
 
-local BeyRivals = { connections = {}, toggleRefreshers = {}, segmentRefreshers = {}, VERSION = "kat-2", alive = true }
-if getgenv().PotentKAT then
-	pcall(getgenv().PotentKAT.detach)
+local BeyRivals = { connections = {}, toggleRefreshers = {}, segmentRefreshers = {}, VERSION = "kat-3", alive = true }
+if shared.KAT then
+	pcall(shared.KAT.detach)
 end
-
+if shared.PotentUniversal then
+	pcall(shared.PotentUniversal.detach)
+end
 
 -- Services.
 
@@ -4937,7 +4939,7 @@ BeyRivals.ui = UI
 
 	local function soundObject()
 		if not (Player.sound and Player.sound.Parent) then
-			Player.sound = create("Sound", { Name = "PotentMyMusic", Looped = false, Parent = BeyRivals.gui or game:GetService("SoundService") })
+			Player.sound = create("Sound", { Name = "PotentMyMusic", Looped = false, Parent = game:GetService("SoundService") })
 			Player.sound.Ended:Connect(function()
 				task.defer(Player.next, 1)
 			end)
@@ -5783,6 +5785,19 @@ do
 end
 end
 
+do
+	local okUniversal, made = pcall(PotentUniversal.install, {
+		UI = UI, Config = Config, connections = BeyRivals.connections, gui = BeyRivals.gui,
+		alive = function()
+			return BeyRivals.alive
+		end,
+	})
+	if okUniversal then
+		BeyRivals.universal = made
+	else
+		warn("[KAT] Universal tools: " .. tostring(made))
+	end
+end
 UI.finish("Home")
 
 -- Autosave whenever a setting changes.
@@ -5819,14 +5834,14 @@ function BeyRivals.detach()
 	if BeyRivals.gui then
 		BeyRivals.gui:Destroy()
 	end
-	if getgenv().PotentKAT == BeyRivals then
-		getgenv().PotentKAT = nil
+	if shared.KAT == BeyRivals then
+		shared.KAT = nil
 	end
 end
-getgenv().PotentKAT = BeyRivals
+shared.KAT = BeyRivals
 getgenv().KATConfig = Config
 table.insert(BeyRivals.connections, runService.Heartbeat:Connect(function()
-	if getgenv().PotentKAT ~= BeyRivals then
+	if shared.KAT ~= BeyRivals then
 		BeyRivals.detach()
 	end
 end))
