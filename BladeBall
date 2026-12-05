@@ -15,7 +15,7 @@ if not getgenv then
 end
 loadstring("getfenv().LPH_NO_VIRTUALIZE = function(...) return ... end")()
 
-local BeyRivals = { connections = {}, toggleRefreshers = {}, segmentRefreshers = {}, VERSION = "bb-20", alive = true }
+local BeyRivals = { connections = {}, toggleRefreshers = {}, segmentRefreshers = {}, VERSION = "bb-21", alive = true }
 if getgenv().PotentBladeBall then
 	pcall(getgenv().PotentBladeBall.detach)
 end
@@ -5554,6 +5554,7 @@ local create, statusLabel, panel, nextOrder, makePage, rowBase, rowLabel, headin
 	local film = {}
 	local THREATS = { ["Dribble"] = true, ["Slashes of Fury"] = true, ["Infinity"] = true }
 	local peakSpeed = setmetatable({}, { __mode = "k" })
+	local sentAt = setmetatable({}, { __mode = "k" })
 	local function note(file, line)
 		pcall(function()
 			if not isfolder("BladeBall") then
@@ -5617,21 +5618,26 @@ local create, statusLabel, panel, nextOrder, makePage, rowBase, rowLabel, headin
 					if state and state.pressed then
 						-- It was coming at me, a press went out, and now it is someone else's.
 						B.parry.landed += 1
+						sentAt[ball] = now
 					end
 					incoming[ball] = nil
 					-- The fastest the ball has gone lately, fading, to tell a launch from a return.
 					peakSpeed[ball] = math.max((peakSpeed[ball] or 0) * 0.997, ballSpeed(ball))
-					-- Keep hammering through a clash while the ball is on its way to the player
-					-- beside me and about to come straight back.
+					-- A clash: my hit is on its way to a player close enough that it is back
+					-- before I could see it coming (what is on screen is ~180 ms old and the press
+					-- takes another 60 to arrive). The return time is known, there and back, so
+					-- the key goes down for the moment the ball is due, and keeps going briefly.
+					-- USER: "i just died to that guy" (22:25:51, a slow clash 26 studs apart: it
+					-- only pressed after seeing each return and was a few ms late on the eighth).
 					local speed = ballSpeed(ball)
-					-- A clash is about time, not distance: at 350 studs/s a player 40 studs off
-					-- returns the ball as fast as one 15 studs off does at 130.
-					local clashRange = math.max(Config.BBSpamRange, speed * 0.13)
-					if Config.BBSpam and rival and rival <= clashRange and ball:GetAttribute("from") == localPlayer.Name then
-						if speed > 60 and (ball.Position - root.Position).Magnitude <= clashRange and rival / speed < 0.12 then
-							-- Only when the return is a blink away. A press that meets no ball puts the
-							-- block on a 0.65 s cooldown (seen on the hotbar meter in the 20:25 film),
-							-- so guessing early against a player who is not that close loses the round.
+					local holder = workspace.Alive:FindFirstChild(tostring(ball:GetAttribute("target") or ""))
+					local part = holder and holder:FindFirstChild("HumanoidRootPart")
+					local apart = part and (part.Position - root.Position).Magnitude
+					local sent = sentAt[ball]
+					if Config.BBSpam and sent and apart and speed > 40 and ball:GetAttribute("from") == localPlayer.Name then
+						local round = 2 * apart / speed
+						local due = sent + math.max(0, round - ping() - 0.06)
+						if round < 0.6 and now >= due and now - due < 0.3 then
 							B.parry.clash = true
 							hammer(now)
 						end
