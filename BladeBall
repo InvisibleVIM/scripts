@@ -15,7 +15,7 @@ if not getgenv then
 end
 loadstring("getfenv().LPH_NO_VIRTUALIZE = function(...) return ... end")()
 
-local BeyRivals = { connections = {}, toggleRefreshers = {}, segmentRefreshers = {}, VERSION = "bb-22", alive = true }
+local BeyRivals = { connections = {}, toggleRefreshers = {}, segmentRefreshers = {}, VERSION = "bb-23", alive = true }
 if getgenv().PotentBladeBall then
 	pcall(getgenv().PotentBladeBall.detach)
 end
@@ -6051,6 +6051,7 @@ local create, statusLabel, panel, nextOrder, makePage, rowBase, rowLabel, headin
 		return ready
 	end
 	B.ability = { used = 0, last = "" }
+	local backgroundAbility
 	task.spawn(function()
 		local lastTry, armedAt, armedFor = 0, nil, nil
 		while B.alive do
@@ -6058,7 +6059,8 @@ local create, statusLabel, panel, nextOrder, makePage, rowBase, rowLabel, headin
 			local ok, err = pcall(function()
 				local body = localPlayer.Character
 				local root = body and body:FindFirstChild("HumanoidRootPart")
-				if not Config.BBAutoAbility or not root or not inRound() or not usable() then
+				local behind = Config.BBBackground and isrbxactive ~= nil and not isrbxactive()
+				if not Config.BBAutoAbility or not root or not inRound() or not (usable() or behind) then
 					armedAt = nil
 					return
 				end
@@ -6133,7 +6135,36 @@ local create, statusLabel, panel, nextOrder, makePage, rowBase, rowLabel, headin
 					if mine == "Forcefield" or math.random() < 0.85 then
 						B.ability.used += 1
 						B.ability.last = armedFor
-						tap(string.byte(abilityKey()))
+						if behind then
+							-- USER: "the ability doesn't have a listen from the games own code?" It
+							-- does: the on-screen ABILITY button's own script. Called like the block.
+							local okay, problem = pcall(function()
+								if not backgroundAbility then
+									for _, connection in ipairs(getconnections(localPlayer.PlayerGui.Hotbar.Ability.Activated)) do
+										local fn = connection.Function
+										local found, source = pcall(debug.info, fn, "s")
+										if fn and found and tostring(source):find("Hotbar.Ability", 1, true) then
+											backgroundAbility = fn
+										end
+									end
+								end
+								if not backgroundAbility then
+									error("the game's ability listener was not found")
+								end
+								local identity = getthreadidentity and getthreadidentity() or 8
+								setthreadidentity(2)
+								local fine, why = pcall(backgroundAbility)
+								setthreadidentity(identity)
+								if not fine then
+									error(why)
+								end
+							end)
+							if not okay then
+								B.errors.backgroundAbility = tostring(problem)
+							end
+						else
+							tap(string.byte(abilityKey()))
+						end
 						note("ability.log", mine .. ": " .. armedFor)
 					end
 				end
@@ -6174,7 +6205,7 @@ end)()
 	toggle(page, "Move for me", "BBAutoMove", "Walks about the arena with your own W A S D keys, keeps away from other players and jumps now and then. Leave the keyboard alone while it is on.")
 	toggle(page, "Use my ability", "BBAutoAbility", "Presses your ability key at a sensible moment. Knows Forcefield (thrown up when the block is on cooldown or a clash is too fast), Dash (away from a player who closes in, with Move for me on), Hell Hook and Absolute Confidence.")
 	heading(page, "Now", "right")
-	toggle(page, "Block with the window behind", "BBBackground", "With Roblox in front the block is always a real key press. With it behind, this calls the game's own on-screen BLOCK button instead. Untested against the anti-cheat: the first parry made this way will show whether it kicks. Moving and the ability still need the window in front.")
+	toggle(page, "Block with the window behind", "BBBackground", "With Roblox in front the block is always a real key press. With it behind, this calls the game's own on-screen BLOCK button instead. Untested against the anti-cheat: the first parry made this way will show whether it kicks. The ability is used the same way, through its own on-screen button. Moving still needs the window in front.")
 	local now = UI.infoLine(page, 240)
 	task.spawn(function()
 		while B.alive do

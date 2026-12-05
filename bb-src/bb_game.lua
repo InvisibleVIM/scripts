@@ -656,6 +656,7 @@
 		return ready
 	end
 	B.ability = { used = 0, last = "" }
+	local backgroundAbility
 	task.spawn(function()
 		local lastTry, armedAt, armedFor = 0, nil, nil
 		while B.alive do
@@ -663,7 +664,8 @@
 			local ok, err = pcall(function()
 				local body = localPlayer.Character
 				local root = body and body:FindFirstChild("HumanoidRootPart")
-				if not Config.BBAutoAbility or not root or not inRound() or not usable() then
+				local behind = Config.BBBackground and isrbxactive ~= nil and not isrbxactive()
+				if not Config.BBAutoAbility or not root or not inRound() or not (usable() or behind) then
 					armedAt = nil
 					return
 				end
@@ -738,7 +740,36 @@
 					if mine == "Forcefield" or math.random() < 0.85 then
 						B.ability.used += 1
 						B.ability.last = armedFor
-						tap(string.byte(abilityKey()))
+						if behind then
+							-- USER: "the ability doesn't have a listen from the games own code?" It
+							-- does: the on-screen ABILITY button's own script. Called like the block.
+							local okay, problem = pcall(function()
+								if not backgroundAbility then
+									for _, connection in ipairs(getconnections(localPlayer.PlayerGui.Hotbar.Ability.Activated)) do
+										local fn = connection.Function
+										local found, source = pcall(debug.info, fn, "s")
+										if fn and found and tostring(source):find("Hotbar.Ability", 1, true) then
+											backgroundAbility = fn
+										end
+									end
+								end
+								if not backgroundAbility then
+									error("the game's ability listener was not found")
+								end
+								local identity = getthreadidentity and getthreadidentity() or 8
+								setthreadidentity(2)
+								local fine, why = pcall(backgroundAbility)
+								setthreadidentity(identity)
+								if not fine then
+									error(why)
+								end
+							end)
+							if not okay then
+								B.errors.backgroundAbility = tostring(problem)
+							end
+						else
+							tap(string.byte(abilityKey()))
+						end
 						note("ability.log", mine .. ": " .. armedFor)
 					end
 				end
