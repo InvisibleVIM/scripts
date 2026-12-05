@@ -137,6 +137,24 @@
 	local watch = { at = 0, eta = 0, away = 0, speed = 0, closing = 0 }
 	B.parry.outs, B.parry.lastOut = 0, ""
 	B.parry.keys, B.parry.keyAt = {}, 0
+	B.parry.threats = 0
+	local film = {}
+	local THREATS = { ["Dribble"] = true, ["Slashes of Fury"] = true, ["Infinity"] = true }
+	local seenSpeed = setmetatable({}, { __mode = "k" })
+	local function note(file, line)
+		pcall(function()
+			if not isfolder("BladeBall") then
+				makefolder("BladeBall")
+			end
+			local text = os.date("%H:%M:%S ") .. line .. "\n"
+			if isfile("BladeBall/" .. file) then
+				appendfile("BladeBall/" .. file, text)
+			else
+				writefile("BladeBall/" .. file, text)
+			end
+		end)
+	end
+	B.note = note
 	---How far the block button's own cooldown sweep is (0.5 when it is ready to use).
 	local function blockMeter()
 		local value = -1
@@ -167,6 +185,17 @@
 			local now = os.clock()
 			local lag = Config.BBUsePing and ping() or 0
 			local rival = rivalDistance(root)
+			-- A short film of the ball for the note written when I go out.
+			do
+				local ball = balls()[1]
+				if ball and inRound() then
+					local eta, away, speed = arrival(ball, root)
+					table.insert(film, { now, away, speed, ball:GetAttribute("target") == localPlayer.Name, blockMeter(), B.parry.keyAt, tostring(body:GetAttribute("CurrentlyPlayingAnimation")) })
+					if #film > 70 then
+						table.remove(film, 1)
+					end
+				end
+			end
 			for _, ball in ipairs(balls()) do
 				local state = incoming[ball]
 				if ball:GetAttribute("target") ~= localPlayer.Name then
@@ -175,6 +204,7 @@
 						B.parry.landed += 1
 					end
 					incoming[ball] = nil
+					seenSpeed[ball] = ballSpeed(ball)
 					-- Keep hammering through a clash while the ball is on its way to the player
 					-- beside me and about to come straight back.
 					if Config.BBSpam and rival and rival <= Config.BBSpamRange and ball:GetAttribute("from") == localPlayer.Name then
@@ -187,22 +217,47 @@
 				else
 					if not state then
 						local low, high = math.min(Config.BBLeadMin, Config.BBLeadMax), math.max(Config.BBLeadMin, Config.BBLeadMax)
-						state = { lead = (low + math.random() * (high - low)) / 1000, pressed = false }
+						state = { lead = (low + math.random() * (high - low)) / 1000, pressed = false, born = now, react = 0 }
 						incoming[ball] = state
+						-- USER: "dribble, slashes of fury, and infinity ... it's typically next to
+						-- impossible to parry those. so if i manage to do it consecutively it's
+						-- obvious ... do it sometimes but not all the time". A ball sent by someone
+						-- carrying one of those, arriving suddenly (little time, or much faster than
+						-- it was), is treated as one of those hits. Some are parried as usual; the
+						-- rest get an honest human reaction time, which is usually too slow.
+						local eta0, _, speed0 = arrival(ball, root)
+						local sender = Players:FindFirstChild(tostring(ball:GetAttribute("from") or ""))
+						local carried = sender and sender ~= localPlayer and sender:GetAttribute("CurrentlyEquippedAbility")
+						local before = seenSpeed[ball] or speed0
+						if carried and THREATS[carried] and (eta0 < 0.5 or speed0 > before * 1.4 + 10) then
+							local roll = math.random() * 100
+							state.threat = carried
+							if Config.BBThreat and roll >= Config.BBThreatRate then
+								state.react = 0.2 + math.random() * 0.14
+							end
+							B.parry.threats += 1
+							note("threats.log", ("%s from %s: %.0f ms away at %.0f studs/s (was %.0f); %s"):format(carried, sender.Name, eta0 * 1000, speed0, before, state.react > 0 and ("reacting in %.0f ms"):format(state.react * 1000) or "parrying as usual"))
+						end
 					end
 					local eta, away, speed, closing = arrival(ball, root)
 					B.parry.eta = eta
 					watch.at, watch.eta, watch.away, watch.speed, watch.closing, watch.rival = now, eta, away, speed, closing, rival
+					watch.threat = state.threat and (state.threat .. (state.react > 0 and " (let through)" or " (tried)")) or nil
 					-- Clash: someone right beside me is hitting it straight back. No single
 					-- well-timed press survives that, so the key is hammered, as players do.
 					-- The hammering only starts once the ball is as close as a timed press would
 					-- wait for. Started earlier, the first press swings at nothing, the block goes
 					-- on cooldown and the ball arrives while it is still down.
-					if Config.BBSpam and rival ~= nil and rival <= Config.BBSpamRange and speed > 40 and eta <= state.lead + lag + 0.03 then
+					if now - state.born < state.react then
+						-- Still "seeing" it.
+					elseif Config.BBSpam and rival ~= nil and rival <= Config.BBSpamRange and speed > 40 and eta <= state.lead + lag + 0.03 then
 						B.parry.clash = true
 						state.pressed = true
 						hammer(now)
-					elseif eta <= state.lead + lag and (not state.pressed or now - lastPress > 0.6) then
+					elseif (eta <= state.lead + lag or away <= 10 + speed * lag) and (not state.pressed or now - lastPress > 0.6) then
+						-- The second test is plain nearness: a slow ball curling round right beside
+						-- me never gets a short arrival time, and it still kills (out at 20:13 with it
+						-- 10 studs off at 32 studs/s and no press made).
 						state.pressed = true
 						lastPress = now
 						B.parry.pressed += 1
@@ -239,6 +294,22 @@
 				else
 					line = "out with no ball aimed at me in the last second and a half (an ability, the round ending, or leaving)"
 				end
+				if watch.threat then
+					line ..= "; hit came from " .. watch.threat
+				end
+				-- ms before going out : studs away / speed / m when aimed at me / block meter / K when the key went down in that frame / animation
+				local frames, lastKey, step = {}, nil, 0
+				for _, frame in ipairs(film) do
+					if now - frame[1] <= 0.75 then
+						step += 1
+						local key = frame[6] ~= lastKey and lastKey ~= nil
+						if step % 2 == 0 or key then
+							table.insert(frames, ("%.0f:%.0f/%.0f%s/%.2f%s/%s"):format((now - frame[1]) * 1000, frame[2], frame[3], frame[4] and "m" or "", frame[5], key and "K" or "", frame[7]:sub(1, 6)))
+						end
+					end
+					lastKey = frame[6]
+				end
+				line ..= "\n    film " .. table.concat(frames, " ")
 				B.parry.lastOut = line
 				pcall(function()
 					if not isfolder("BladeBall") then
@@ -264,6 +335,262 @@
 			end
 			B.status = where
 			task.wait(0.1)
+		end
+	end)
+	-- ── Moving about, and the ability key ──────────────────────────────────────────────
+	-- Everything here is a real key press through Windows, like the block: W A S D, space and
+	-- the ability key from the hotbar. Nothing of the game's is called or fired.
+	local UserInputService = game:GetService("UserInputService")
+	local KEY = { W = 0x57, A = 0x41, S = 0x53, D = 0x44, Space = 0x20 }
+	local held = {}
+	local function usable()
+		return keypress ~= nil and keyrelease ~= nil and ((not isrbxactive) or isrbxactive()) and UserInputService:GetFocusedTextBox() == nil
+	end
+	local function hold(name, down)
+		if down and not held[name] then
+			held[name] = true
+			keypress(KEY[name])
+		elseif not down and held[name] then
+			held[name] = nil
+			keyrelease(KEY[name])
+		end
+	end
+	local function letGo()
+		for name in pairs(held) do
+			held[name] = nil
+			pcall(keyrelease, KEY[name])
+		end
+	end
+	B.letGo = letGo
+	local function tap(code, time)
+		task.spawn(function()
+			keypress(code)
+			task.wait(time or (0.03 + math.random() * 0.04))
+			keyrelease(code)
+		end)
+	end
+	local function others(root)
+		local list = {}
+		local folder = workspace:FindFirstChild("Alive")
+		for _, body in ipairs(folder and folder:GetChildren() or {}) do
+			local part = body ~= localPlayer.Character and body:FindFirstChild("HumanoidRootPart")
+			if part then
+				table.insert(list, part)
+			end
+		end
+		return list
+	end
+	B.move = { state = "off", jumps = 0 }
+	task.spawn(function()
+		local centre, reach
+		local goal, goalUntil, restUntil = nil, 0, 0
+		local stuckSince, nextHop, nextLobby = nil, os.clock() + 8, os.clock() + 15
+		local lastHop = 0
+		local wasIn = false
+		while B.alive do
+			task.wait(0.06)
+			local ok, err = pcall(function()
+				local body = localPlayer.Character
+				local root = body and body:FindFirstChild("HumanoidRootPart")
+				local human = body and body:FindFirstChildOfClass("Humanoid")
+				local now = os.clock()
+				if not Config.BBAutoMove or not root or not human or not usable() then
+					if not usable() then
+						held = {}
+					else
+						letGo()
+					end
+					B.move.state = Config.BBAutoMove and "waiting for the window" or "off"
+					wasIn = false
+					return
+				end
+				local playing = inRound()
+				if not playing then
+					letGo()
+					wasIn = false
+					B.move.state = "lobby"
+					-- A nudge now and then so the game does not mark me as away.
+					if now >= nextLobby and body.Parent ~= workspace:FindFirstChild("Dead") then
+						nextLobby = now + 14 + math.random() * 12
+						local names = { "W", "A", "S", "D" }
+						tap(KEY[names[math.random(#names)]], 0.25 + math.random() * 0.3)
+					elseif now >= nextLobby then
+						nextLobby = now + 5
+					end
+					return
+				end
+				local rivals = others(root)
+				if not wasIn then
+					-- The round starts with everyone in a ring: its middle is the arena's middle.
+					wasIn = true
+					local sum, count = root.Position, 1
+					for _, part in ipairs(rivals) do
+						sum += part.Position
+						count += 1
+					end
+					centre = sum / count
+					reach = 20
+					for _, part in ipairs(rivals) do
+						reach = math.max(reach, (part.Position - centre).Magnitude)
+					end
+					reach = math.clamp(reach, 25, 90)
+					goal, restUntil = nil, now + 0.4 + math.random() * 0.8
+				end
+				local flatAt = Vector3.new(root.Position.X, 0, root.Position.Z)
+				local function spare(point)
+					local best = math.huge
+					for _, part in ipairs(rivals) do
+						best = math.min(best, (Vector3.new(part.Position.X, 0, part.Position.Z) - point).Magnitude)
+					end
+					return best
+				end
+				local crowded = spare(flatAt) < 18
+				if not goal or now >= goalUntil or (goal - flatAt).Magnitude < 4 or (crowded and spare(goal) < 22) then
+					if goal and (goal - flatAt).Magnitude < 4 and not crowded and math.random() < 0.55 then
+						restUntil = now + 0.3 + math.random() * 1.4
+					end
+					local best, bestScore
+					for _ = 1, 14 do
+						local angle, far = math.random() * math.pi * 2, math.sqrt(math.random()) * reach * 0.8
+						local point = Vector3.new(centre.X + math.cos(angle) * far, 0, centre.Z + math.sin(angle) * far)
+						local score = math.min(spare(point), 45) - (point - flatAt).Magnitude * 0.15 + math.random() * 10
+						if not bestScore or score > bestScore then
+							best, bestScore = point, score
+						end
+					end
+					goal, goalUntil = best, now + 2 + math.random() * 3
+				end
+				if now < restUntil and not crowded then
+					letGo()
+					B.move.state = "standing"
+					stuckSince = nil
+					return
+				end
+				local want = goal - flatAt
+				if want.Magnitude < 1 then
+					letGo()
+					return
+				end
+				want = want.Unit
+				local look = workspace.CurrentCamera.CFrame.LookVector
+				local forward = Vector3.new(look.X, 0, look.Z)
+				forward = forward.Magnitude > 0.01 and forward.Unit or Vector3.new(0, 0, -1)
+				local right = Vector3.new(-forward.Z, 0, forward.X)
+				local alongF, alongR = want:Dot(forward), want:Dot(right)
+				hold("W", alongF > 0.38)
+				hold("S", alongF < -0.38)
+				hold("D", alongR > 0.38)
+				hold("A", alongR < -0.38)
+				B.move.state = crowded and "getting clear of a player" or "walking"
+				-- Jump when walking gets nowhere, and once in a while for no reason, as people do.
+				local flatSpeed = Vector3.new(root.AssemblyLinearVelocity.X, 0, root.AssemblyLinearVelocity.Z).Magnitude
+				if flatSpeed < 3 then
+					stuckSince = stuckSince or now
+				else
+					stuckSince = nil
+				end
+				local grounded = human.FloorMaterial ~= Enum.Material.Air
+				local stuck = stuckSince ~= nil and now - stuckSince > 0.7
+				if grounded and now - lastHop > 2.5 and (stuck or now >= nextHop) then
+					if stuck then
+						-- Something is in the way: hop it, and pick somewhere else to go.
+						goalUntil = now + 0.5
+					end
+					stuckSince = nil
+					lastHop = now
+					nextHop = now + 7 + math.random() * 12
+					B.move.jumps += 1
+					tap(KEY.Space, 0.05 + math.random() * 0.05)
+				end
+			end)
+			if not ok then
+				B.errors.move = tostring(err)
+			end
+		end
+		letGo()
+	end)
+
+	local function abilityKey()
+		local raw = "Q"
+		pcall(function()
+			for _, label in ipairs(localPlayer.PlayerGui.Hotbar.Ability.HotkeyFrame:GetChildren()) do
+				if label:IsA("TextLabel") and label.Visible and #label.Text == 1 then
+					raw = label.Text:upper()
+				end
+			end
+		end)
+		return raw
+	end
+	local function abilityReady()
+		local ready = false
+		pcall(function()
+			local button = localPlayer.PlayerGui.Hotbar.Ability
+			ready = button.Visible and button.ready.Visible and not button.Red.Visible and math.abs(button.UIGradient.Offset.Y - 0.5) < 0.01
+		end)
+		return ready
+	end
+	B.ability = { used = 0, last = "" }
+	task.spawn(function()
+		local lastTry, armedAt, armedFor = 0, nil, nil
+		while B.alive do
+			task.wait(0.05)
+			local ok, err = pcall(function()
+				local body = localPlayer.Character
+				local root = body and body:FindFirstChild("HumanoidRootPart")
+				if not Config.BBAutoAbility or not root or not inRound() or not usable() then
+					armedAt = nil
+					return
+				end
+				local now = os.clock()
+				if now - lastTry < 2.5 or not abilityReady() then
+					armedAt = nil
+					return
+				end
+				local mine = localPlayer:GetAttribute("CurrentlyEquippedAbility")
+				local ball = balls()[1]
+				if not ball then
+					return
+				end
+				local target = tostring(ball:GetAttribute("target") or "")
+				local reason
+				if mine == "Hell Hook" then
+					-- Best right after my own hit: the player it is flying at gets dragged into it.
+					local victim = target ~= localPlayer.Name and ball:GetAttribute("from") == localPlayer.Name and workspace.Alive:FindFirstChild(target)
+					local part = victim and victim:FindFirstChild("HumanoidRootPart")
+					local far = part and (part.Position - root.Position).Magnitude
+					if far and far > 14 and far < 75 and ballSpeed(ball) > 35 then
+						reason = ("hooked %s, %.0f studs off, as my hit flew at them"):format(target, far)
+					end
+				elseif mine == "Absolute Confidence" then
+					-- Call the ball over while it is far away and busy with someone else.
+					local far = (ball.Position - root.Position).Magnitude
+					if target ~= localPlayer.Name and far > 45 and #others(root) >= 2 then
+						reason = ("taunted with the ball %.0f studs off"):format(far)
+					end
+				end
+				if not reason then
+					armedAt = nil
+					return
+				end
+				if not armedAt then
+					-- A person needs a moment to decide.
+					armedAt, armedFor = now + 0.12 + math.random() * 0.25, reason
+					return
+				end
+				if now >= armedAt then
+					armedAt = nil
+					lastTry = now
+					if math.random() < 0.85 then
+						B.ability.used += 1
+						B.ability.last = armedFor
+						tap(string.byte(abilityKey()))
+						note("ability.log", mine .. ": " .. armedFor)
+					end
+				end
+			end)
+			if not ok then
+				B.errors.ability = tostring(err)
+			end
 		end
 	end)
 end)()
