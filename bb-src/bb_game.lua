@@ -38,6 +38,11 @@
 		-- account kicked on the first press it made (three kicks, each with the window behind),
 		-- so with Roblox not in front nothing is pressed at all.
 		local focused = (not isrbxactive) or isrbxactive()
+		B.parry.keyAt = os.clock()
+		table.insert(B.parry.keys, B.parry.keyAt)
+		if #B.parry.keys > 40 then
+			table.remove(B.parry.keys, 1)
+		end
 		if keypress and keyrelease and focused then
 			local code = string.byte(name)
 			task.spawn(function()
@@ -131,6 +136,15 @@
 	-- What the last ball aimed at me was doing, for the note written when I go out.
 	local watch = { at = 0, eta = 0, away = 0, speed = 0, closing = 0 }
 	B.parry.outs, B.parry.lastOut = 0, ""
+	B.parry.keys, B.parry.keyAt = {}, 0
+	---How far the block button's own cooldown sweep is (0.5 when it is ready to use).
+	local function blockMeter()
+		local value = -1
+		pcall(function()
+			value = localPlayer.PlayerGui.Hotbar.Block.UIGradient.Offset.Y
+		end)
+		return value
+	end
 	local function hammer(now)
 		local gap = 1 / math.max(Config.BBSpamRate, 1)
 		if now - lastSpam >= gap * (0.85 + math.random() * 0.3) then
@@ -178,10 +192,13 @@
 					end
 					local eta, away, speed, closing = arrival(ball, root)
 					B.parry.eta = eta
-					watch.at, watch.eta, watch.away, watch.speed, watch.closing = now, eta, away, speed, closing
+					watch.at, watch.eta, watch.away, watch.speed, watch.closing, watch.rival = now, eta, away, speed, closing, rival
 					-- Clash: someone right beside me is hitting it straight back. No single
 					-- well-timed press survives that, so the key is hammered, as players do.
-					if Config.BBSpam and rival ~= nil and rival <= Config.BBSpamRange and speed > 40 and away <= Config.BBSpamRange + 10 then
+					-- The hammering only starts once the ball is as close as a timed press would
+					-- wait for. Started earlier, the first press swings at nothing, the block goes
+					-- on cooldown and the ball arrives while it is still down.
+					if Config.BBSpam and rival ~= nil and rival <= Config.BBSpamRange and speed > 40 and eta <= state.lead + lag + 0.03 then
 						B.parry.clash = true
 						state.pressed = true
 						hammer(now)
@@ -210,8 +227,15 @@
 				B.parry.outs += 1
 				local line
 				if now - watch.at < 1.5 then
-					line = ("out with the ball %.0f studs away at %.0f studs/s (closing %.0f, %.0f ms from arriving); block last pressed %.0f ms before, %s"):format(
-						watch.away, watch.speed, watch.closing, watch.eta * 1000, (now - lastPress) * 1000, now - lastSpam < 0.5 and "in a clash" or "no clash")
+					local recent, gaps = 0, {}
+					for index, at in ipairs(B.parry.keys) do
+						if now - at <= 1.5 then
+							recent += 1
+							table.insert(gaps, ("%.0f"):format((now - at) * 1000))
+						end
+					end
+					line = ("out with the ball %.0f studs away at %.0f studs/s (closing %.0f, %.0f ms from arriving); key went down %d times in the last 1.5 s, at %s ms before; %s; block meter %.2f; rival %.0f studs"):format(
+						watch.away, watch.speed, watch.closing, watch.eta * 1000, recent, recent > 0 and table.concat(gaps, " ") or "-", now - lastSpam < 0.5 and "in a clash" or "no clash", blockMeter(), watch.rival or -1)
 				else
 					line = "out with no ball aimed at me in the last second and a half (an ability, the round ending, or leaving)"
 				end
@@ -220,7 +244,12 @@
 					if not isfolder("BladeBall") then
 						makefolder("BladeBall")
 					end
-					appendfile("BladeBall/outs.log", os.date("%H:%M:%S ") .. line .. "\n")
+					local text = os.date("%H:%M:%S ") .. line .. "\n"
+					if isfile("BladeBall/outs.log") then
+						appendfile("BladeBall/outs.log", text)
+					else
+						writefile("BladeBall/outs.log", text)
+					end
 				end)
 			end
 			wasIn = isIn
