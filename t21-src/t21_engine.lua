@@ -729,7 +729,18 @@ function Engine.rateTrumps(t)
 					if t.sharedBet then
 						raised.myBet = (t.myBet or 1) + up
 					end
-					gain = value(with(t, raised)) - baseValue - 0.6 * up + (name == "Bloodshed" and 0.1 or 0)
+					-- t21-52. USER, after the review of 382 matches: "against the bot it should go
+					-- for money. against anyone else it should go for the win". The logs: 924 raise
+					-- cards dealt, 91 played; and at every pass made at a stated 90%+ the round
+					-- was then lost only 6% of the time (80-89%: 12%), three to six times less
+					-- often than the doubt below assumes. But a won match against the bot pays by
+					-- how long it lasts (about 4.66$ a second less 287$), so ending it sooner
+					-- earns less: against the bot nothing changes. Against a person (t.forWin)
+					-- the raise costs less to spend and the doubt is cut to what the logs show.
+					-- Those rates were measured against the bot; a person may turn rounds round
+					-- more often, so this is the first setting, to be checked against real games.
+					local spend = t.forWin and 0.25 or 0.6
+					gain = value(with(t, raised)) - baseValue - spend * up + (name == "Bloodshed" and 0.1 or 0)
 					-- The cards' own chance leaves out his trump cards, and a raise is the bet
 					-- that they stay unused. He always gets a turn after a card of mine, so take
 					-- off the wins he can turn round. A player who is over the target uses whatever he holds.
@@ -760,7 +771,7 @@ function Engine.rateTrumps(t)
 						share /= all
 						local has = 1 - (1 - share) ^ math.min(held, 10)
 						local turned = held <= 0 and 0 or (over and has or 0.4 * has)
-						gain -= (t.sharedBet and 2 or 1) * up * turned * base.best.win * (Engine.BET_DOUBT or 1)
+						gain -= (t.sharedBet and 2 or 1) * up * turned * base.best.win * (Engine.BET_DOUBT or 1) * (t.forWin and 0.3 or 1)
 					end
 					why = ("I win this %d%% of the time; their bet goes up by %d"):format(base.best.win * 100 + 0.5, BET_UP[name])
 				end

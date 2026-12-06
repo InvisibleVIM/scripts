@@ -561,6 +561,8 @@
 			trumps = S.trumps, tableTheirs = S.onTable[S.them],
 			pairRules = S.pairRules,
 			sharedBet = S.sharedBet or (S.sharedBet == nil and S.bets[1] == S.bets[2] and S.distances[1] ~= S.distances[2] and S.distances[1] + S.distances[2] == 14) or false,
+			-- Against the bot the aim is cash; against a person it is the win (see the raise rule).
+			forWin = S.opponent ~= "BOT" and S.opponent ~= "?",
 			blessed = (table.find(S.onTable[1], "Bless") or table.find(S.onTable[2], "Bless")) and true or false,
 		}
 		-- Cards his face-down one cannot be, from what he has done this round.
