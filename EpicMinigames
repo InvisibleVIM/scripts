@@ -15,7 +15,7 @@ if not shared then
 end
 loadstring("getfenv().LPH_NO_VIRTUALIZE = function(...) return ... end")()
 
-local BeyRivals = { connections = {}, toggleRefreshers = {}, segmentRefreshers = {}, VERSION = "em-77", alive = true }
+local BeyRivals = { connections = {}, toggleRefreshers = {}, segmentRefreshers = {}, VERSION = "em-78", alive = true }
 if shared.EpicMinigames then
 	pcall(shared.EpicMinigames.detach)
 end
@@ -6930,6 +6930,103 @@ local create, statusLabel, panel, nextOrder, makePage, rowBase, rowLabel, headin
 			marker:Destroy()
 		end
 		log(("Hen Herding: %d hens went into my pen, %d points"):format(brought, points))
+	end
+
+	-- Only One Path. USER: "for this minigame show me the path the whole time. esp it." The
+	-- floor is map.tiles, 83 slabs named row + column ("7e"). Seen live with the path lit: 13
+	-- of the tiles had no Script child and the rest had one, and those 13 (1e, 2c-2e, 3c, 4c,
+	-- 5c, 7c, 7e, 8e, 9e, 10c, 13d among the ones listed) run from one side to the other, so
+	-- the Script is what drops a wrong tile and a tile without one is the path. Those are
+	-- boxed in green for the whole round. As a second opinion every tile seen lit while the
+	-- path is being shown is remembered too, and used if a map has no such difference.
+	EM.handlers["Only One Path"] = function(round)
+		local model = round.model
+		local map = model:WaitForChild("map", 8)
+		local tiles = map and map:WaitForChild("tiles", 8)
+		if not tiles then
+			round.detail = "could not find the tiles"
+			while round.live() do
+				task.wait(0.5)
+			end
+			return
+		end
+		local marks, lit = {}, {}
+		local GREEN, AMBER = Color3.fromRGB(60, 255, 120), Color3.fromRGB(255, 200, 40)
+		local function mark(tile, colour)
+			local entry = marks[tile]
+			if not entry and EM.gui then
+				local box = Instance.new("BoxHandleAdornment")
+				box.Adornee, box.AlwaysOnTop, box.ZIndex, box.Transparency = tile, true, 5, 0.45
+				box.Size = tile.Size + Vector3.new(0.3, 0.3, 0.3)
+				box.Parent = EM.gui
+				entry = { box = box }
+				marks[tile] = entry
+			end
+			if entry then
+				entry.box.Color3 = colour
+			end
+		end
+		local logged = false
+		while round.live() do
+			local plain, total = {}, 0
+			for _, tile in ipairs(tiles:GetChildren()) do
+				if tile:IsA("BasePart") then
+					total += 1
+					if not tile:FindFirstChildOfClass("Script") then
+						table.insert(plain, tile)
+					end
+					local light = tile:FindFirstChildOfClass("SurfaceLight")
+					if light and light.Enabled and light.Brightness > 0 then
+						lit[tile] = true
+					end
+				end
+			end
+			-- "No script" only means something when it picks out a path, not every tile or none.
+			local byScript = #plain >= 5 and #plain <= total * 0.5
+			local shown = 0
+			local wanted = {}
+			if byScript then
+				for _, tile in ipairs(plain) do
+					wanted[tile] = GREEN
+				end
+			else
+				for tile in pairs(lit) do
+					if tile.Parent then
+						wanted[tile] = AMBER
+					end
+				end
+			end
+			for tile, colour in pairs(wanted) do
+				mark(tile, colour)
+				shown += 1
+			end
+			for tile, entry in pairs(marks) do
+				if not wanted[tile] or not tile.Parent then
+					entry.box:Destroy()
+					marks[tile] = nil
+				end
+			end
+			if not logged and shown > 0 then
+				logged = true
+				local names = {}
+				for tile in pairs(wanted) do
+					table.insert(names, tile.Name)
+				end
+				table.sort(names, function(a, b)
+					local one, two = tonumber(a:match("%d+")) or 0, tonumber(b:match("%d+")) or 0
+					if one ~= two then
+						return one < two
+					end
+					return a < b
+				end)
+				log(("Only One Path: %d of %d tiles marked (%s): %s"):format(shown, total, byScript and "tiles with no drop script" or "tiles seen lit", table.concat(names, " ")))
+			end
+			round.detail = shown > 0 and ("%d path tiles boxed in %s"):format(shown, byScript and "green" or "amber (seen lit)") or "watching for the path"
+			task.wait(0.2)
+		end
+		for _, entry in pairs(marks) do
+			entry.box:Destroy()
+		end
 	end
 
 	-- Fishing Frenzy. USER: "fishing frenzy follows mouse". Your spot (`Spots.Spot<n>`) has a
