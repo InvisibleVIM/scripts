@@ -1641,8 +1641,10 @@
 	-- speed is measured, so it is known when it reaches the sheet and where; the rings are
 	-- chained by what can be swum to in time (gold counts five whites) and mines are kept
 	-- SAFE studs away at the moment they pass. Written from the recorder's notes of one round:
-	-- how the swimmer is steered was not seen, so it tries the humanoid's own up/down first
-	-- and the "forward is up" way if the first does nothing, and the log says which worked.
+	-- USER (em-80): "for ring diver movement is through WASD" (W up, S down). Steering way 1
+	-- holds the same directions on the humanoid as those keys would; way 2 is the humanoid's
+	-- own up/down; way 3 is real key presses. It moves on to the next when asked to go up or
+	-- down for a second and nothing happened, and the log says which worked.
 	EM.handlers["Ring Diver"] = function(round)
 		local model = round.model
 		local folder = model:WaitForChild("Rings", 8)
@@ -1661,7 +1663,10 @@
 		local taken, missed = { gold = 0, white = 0 }, { gold = 0, white = 0 }
 		local nearestMine, mineCount = math.huge, 0
 		local low, high
-		local previous = os.clock()
+		local previous, lastKeys = os.clock(), 0
+		-- The camera looks along Z: when it looks towards +Z, D is -X on screen.
+		local camera = workspace.CurrentCamera
+		local sideFlip = camera ~= nil and camera.CFrame.RightVector.X < 0
 		local centre = model:FindFirstChild("Centre")
 		local DIRECTIONS = {}
 		for step = 0, 15 do
@@ -1831,20 +1836,36 @@
 					end
 				end
 				local direction = chosen.direction
-				if Move.yours() then
+				if mode == 3 then
+					-- Real key presses, a tenth of a second at a time.
+					Move.steer(nil)
+					if now - lastKeys >= 0.1 and direction.Magnitude > 0.1 then
+						lastKeys = now
+						if direction.Y > 0.38 then
+							Move.key(Enum.KeyCode.W, 0.12)
+						elseif direction.Y < -0.38 then
+							Move.key(Enum.KeyCode.S, 0.12)
+						end
+						if direction.X > 0.38 then
+							Move.key(sideFlip and Enum.KeyCode.A or Enum.KeyCode.D, 0.12)
+						elseif direction.X < -0.38 then
+							Move.key(sideFlip and Enum.KeyCode.D or Enum.KeyCode.A, 0.12)
+						end
+					end
+				elseif Move.yours() then
 					asked, askedFrom = 0, nil
 				elseif direction.Magnitude < 0.1 then
 					Move.steer(nil)
 					asked, askedFrom = 0, nil
 				else
-					Move.steer(mode == 1 and Vector3.new(direction.X, direction.Y, 0) or Vector3.new(direction.X, 0, -direction.Y))
+					Move.steer(mode == 1 and Vector3.new(direction.X, 0, -direction.Y) or Vector3.new(direction.X, direction.Y, 0))
 					-- Asked to go up or down for a second and did not: the other way of steering.
 					if math.abs(direction.Y) > 0.6 then
 						askedFrom = askedFrom or here.Y
 						asked += dt
 						if asked > 1 then
-							if math.abs(here.Y - askedFrom) < 1 and switches < 6 then
-								mode = mode == 1 and 2 or 1
+							if math.abs(here.Y - askedFrom) < 1 and switches < 2 then
+								mode += 1
 								switches += 1
 								log(("Ring Diver: asked to go %s for a second and moved %.1f studs; steering way %d now"):format(direction.Y > 0 and "up" or "down", math.abs(here.Y - askedFrom), mode))
 							end
@@ -3106,6 +3127,7 @@
 	EM.handlers["Cube Factory"] = function(round)
 		local model = round.model
 		local clicks, codes, wasDone = 0, 0, false
+		local boxes, restUntil = 0, 0
 		local function panel()
 			local number = mine("playernum", 0)
 			for _, child in ipairs(model:GetChildren()) do
@@ -3119,7 +3141,21 @@
 		while round.live() do
 			local mineIs = panel()
 			local done = mineIs ~= nil
-			if mineIs and fireclickdetector then
+			-- USER (em-80): "add a delay per box made and a limit/max boxes for me to make. delay
+			-- per box is 0.5 seconds and max is 75 by default."
+			local limit = Config.EmCubeMax or 75
+			local wrong = 0
+			if mineIs then
+				for index = 1, 4 do
+					local button = mineIs:FindFirstChild("button" .. index)
+					local glow = button and button:FindFirstChild("glow")
+					if button and glow and button.BrickColor ~= glow.BrickColor then
+						wrong += 1
+					end
+				end
+			end
+			round.detail = boxes >= limit and ("made %d boxes, the most you set; stopped"):format(boxes) or ("%d of %d boxes made"):format(boxes, limit)
+			if mineIs and fireclickdetector and boxes < limit and os.clock() >= restUntil then
 				for index = 1, 4 do
 					local button = mineIs:FindFirstChild("button" .. index)
 					local glow = button and button:FindFirstChild("glow")
@@ -3134,6 +3170,11 @@
 						while os.clock() < deadline and button.BrickColor == before and round.live() do
 							task.wait(0.03)
 						end
+						-- The last square that differed: that click made a box.
+						if wrong == 1 then
+							boxes += 1
+							restUntil = os.clock() + (Config.EmCubeDelay or 0.5)
+						end
 						break
 					end
 				end
@@ -3144,7 +3185,7 @@
 			wasDone = done
 			task.wait(done and 0.03 or 0.06)
 		end
-		log(("Cube Factory: %d clicks, about %d codes matched"):format(clicks, codes))
+		log(("Cube Factory: %d clicks, %d boxes made (limit %d, %.2fs between boxes)"):format(clicks, boxes, Config.EmCubeMax or 75, Config.EmCubeDelay or 0.5))
 	end
 
 	-- Stallion Stampede. USER: "clicking whips the horse. don't let the meter go to max or the
