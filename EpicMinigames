@@ -15,7 +15,7 @@ if not shared then
 end
 loadstring("getfenv().LPH_NO_VIRTUALIZE = function(...) return ... end")()
 
-local BeyRivals = { connections = {}, toggleRefreshers = {}, segmentRefreshers = {}, VERSION = "em-88", alive = true }
+local BeyRivals = { connections = {}, toggleRefreshers = {}, segmentRefreshers = {}, VERSION = "em-89", alive = true }
 if shared.EpicMinigames then
 	pcall(shared.EpicMinigames.detach)
 end
@@ -6785,7 +6785,7 @@ local create, statusLabel, panel, nextOrder, makePage, rowBase, rowLabel, headin
 				pen = nearest
 			end
 		end
-		-- em-88: every pen's `Floor` carries an `owner` (the player) and `number` (hens in it,
+		-- em-89: every pen's `Floor` carries an `owner` (the player) and `number` (hens in it,
 		-- counted by the server). The owner settles whose pen it is.
 		for _, other in ipairs(parts and parts:GetChildren() or {}) do
 			local floor = other.Name:sub(1, 3) == "Pen" and other:FindFirstChild("Floor")
@@ -6809,7 +6809,7 @@ local create, statusLabel, panel, nextOrder, makePage, rowBase, rowLabel, headin
 		local function flatten(vector)
 			return Vector3.new(vector.X, 0, vector.Z)
 		end
-		-- em-88. USER: "make sure the chickens/hens actually go into the pen. also if someone
+		-- em-89. USER: "make sure the chickens/hens actually go into the pen. also if someone
 		-- is already chasing a hen it's only going to run from them. not from me too." Why they
 		-- did not go in: the pen was measured by the box round the whole model, which includes
 		-- the two fence wings beside the gate (27 x 49), so "in the pen" was anything within 22
@@ -7136,7 +7136,7 @@ local create, statusLabel, panel, nextOrder, makePage, rowBase, rowLabel, headin
 	-- speed is measured, so it is known when it reaches the sheet and where; the rings are
 	-- chained by what can be swum to in time (gold counts five whites) and mines are kept
 	-- SAFE studs away at the moment they pass. Written from the recorder's notes of one round:
-	-- USER (em-88): "for ring diver movement is through WASD" (W up, S down). Steering way 1
+	-- USER (em-89): "for ring diver movement is through WASD" (W up, S down). Steering way 1
 	-- holds the same directions on the humanoid as those keys would; way 2 is the humanoid's
 	-- own up/down; way 3 is real key presses. It moves on to the next when asked to go up or
 	-- down for a second and nothing happened, and the log says which worked.
@@ -7654,6 +7654,212 @@ local create, statusLabel, panel, nextOrder, makePage, rowBase, rowLabel, headin
 		log(("Big Bomb Boom: %d presses recorded to bigbomb.csv (%d bangs); my turns %d, picked for you %d; D goes %s"):format(written, blew, turns, picked, keyOf[1] == Enum.KeyCode.D and "up the numbers" or keyOf[-1] == Enum.KeyCode.D and "down the numbers" or "unknown"))
 	end
 
+	-- Mower Mania (team). USER: "make a handler for this. it should move me and mow the grass.
+	-- make sure to move in between 2 grass sqaures so it mows both at the same time." Each
+	-- team has a garden (`Red` / `Blue`) whose `Grasses` are tufts on a 4-stud grid; a mown
+	-- tuft is renamed "a" and hidden. Your mower (`Mowers.<you>`, a 3-stud-wide `Hitbox`) is
+	-- pushed in front of you and mows what it touches. The rows are taken two at a time: a
+	-- lane is the line midway between two neighbouring rows, and walking along it puts the
+	-- mower over both. It walks to the nearer end of the nearest lane that still has grass,
+	-- mows to the other end, and takes the next; lanes a team-mate is working are left for
+	-- last. Only walking, by Humanoid:MoveTo. Written from the recorder's notes of two rounds
+	-- (the grid, the names), not yet watched live: the log says how it went.
+	EM.handlers["Mower Mania"] = function(round)
+		local model = round.model
+		local function garden()
+			local team = tostring(mine("team", ""))
+			local named = model:FindFirstChild(team:sub(1, 1):upper() .. team:sub(2))
+			if named and named:FindFirstChild("Grasses") then
+				return named
+			end
+			-- Failing the name: the garden I am standing in.
+			local part = root()
+			local nearest, gap
+			for _, child in ipairs(model:GetChildren()) do
+				if child:IsA("Model") and child:FindFirstChild("Grasses") then
+					local away = part and flat(child:GetBoundingBox().Position - part.Position).Magnitude or 0
+					if not gap or away < gap then
+						nearest, gap = child, away
+					end
+				end
+			end
+			return nearest
+		end
+		local mineIs
+		local waited = os.clock()
+		while round.live() and not mineIs and os.clock() - waited < 10 do
+			mineIs = garden()
+			if not mineIs then
+				task.wait(0.3)
+			end
+		end
+		local grasses = mineIs and mineIs:FindFirstChild("Grasses")
+		if not grasses then
+			round.detail = "could not find my team's grass"
+			log("Mower Mania: no garden found for team " .. tostring(mine("team", "?")))
+			while round.live() do
+				task.wait(0.5)
+			end
+			return
+		end
+		-- The grid: where the rows are (along Z) and how far apart.
+		local tufts = {}
+		local lowZ, spacing = math.huge, nil
+		local seenZ = {}
+		for _, tuft in ipairs(grasses:GetChildren()) do
+			if tuft:IsA("BasePart") then
+				table.insert(tufts, tuft)
+				lowZ = math.min(lowZ, tuft.Position.Z)
+				seenZ[math.floor(tuft.Position.Z * 2 + 0.5) / 2] = true
+			end
+		end
+		local levels = {}
+		for z in pairs(seenZ) do
+			table.insert(levels, z)
+		end
+		table.sort(levels)
+		for index = 2, #levels do
+			local step = levels[index] - levels[index - 1]
+			if step > 1.5 and (not spacing or step < spacing) then
+				spacing = step
+			end
+		end
+		spacing = spacing or 4
+		local startCount = 0
+		for _, tuft in ipairs(tufts) do
+			if tuft.Name == "Grass" then
+				startCount += 1
+			end
+		end
+		log(("Mower Mania: garden %s, %d tufts (%d unmown), rows %.1f studs apart"):format(mineIs.Name, #tufts, startCount, spacing))
+		local function laneOf(z)
+			return math.floor(math.floor((z - lowZ) / spacing + 0.5) / 2)
+		end
+		local function laneZ(lane)
+			return lowZ + (lane * 2 + 0.5) * spacing
+		end
+		local current, direction, entered
+		local blocked = {}
+		local lanesDone, stuckCount = 0, 0
+		local lastSpot, lastMoved = nil, os.clock()
+		while round.live() do
+			local part, human = root(), humanoid()
+			if part and human and human.Health > 0 then
+				local me = part.Position
+				local now = os.clock()
+				-- What is left, lane by lane.
+				local lanes, left = {}, 0
+				for _, tuft in ipairs(tufts) do
+					if tuft.Parent and tuft.Name == "Grass" then
+						left += 1
+						local at = tuft.Position
+						local lane = laneOf(at.Z)
+						local entry = lanes[lane]
+						if not entry then
+							entry = { low = at.X, high = at.X, count = 0, xs = {} }
+							lanes[lane] = entry
+						end
+						entry.low, entry.high = math.min(entry.low, at.X), math.max(entry.high, at.X)
+						entry.count += 1
+						table.insert(entry.xs, at.X)
+					end
+				end
+				-- Stuck against something in the garden: leave this lane alone for a while.
+				if not lastSpot or flat(me - lastSpot).Magnitude > 1.2 then
+					lastSpot, lastMoved = me, now
+				elseif human.WalkSpeed < 1 or part.Anchored then
+					-- (Held on the start pad: not stuck.)
+					lastMoved = now
+				elseif current and now - lastMoved > 1.3 and not Move.yours() then
+					blocked[current] = now + 8
+					stuckCount += 1
+					current, lastMoved = nil, now
+				end
+				local lane = current and lanes[current]
+				if lane and entered then
+					-- Anything still ahead of me on this lane?
+					local ahead = false
+					for _, x in ipairs(lane.xs) do
+						if (x - me.X) * direction > -1.5 then
+							ahead = true
+							break
+						end
+					end
+					if not ahead then
+						lanesDone += 1
+						current = nil
+					end
+				elseif current and not lane then
+					lanesDone += entered and 1 or 0
+					current = nil
+				end
+				if not current then
+					local mates = {}
+					for _, player in ipairs(playersService:GetPlayers()) do
+						local body = player ~= localPlayer and player.Character and player.Character:FindFirstChild("HumanoidRootPart")
+						local team = player:FindFirstChild("team")
+						if body and team and team.Value == mine("team", "") then
+							table.insert(mates, body.Position)
+						end
+					end
+					local best
+					for index, entry in pairs(lanes) do
+						if not (blocked[index] and blocked[index] > now) then
+							local z = laneZ(index)
+							local nearEnd = math.abs(me.X - entry.low) <= math.abs(me.X - entry.high) and entry.low or entry.high
+							local cost = math.abs(me.X - nearEnd) + math.abs(me.Z - z) - math.min(entry.count, 30) * 0.4
+							for _, mate in ipairs(mates) do
+								if math.abs(mate.Z - z) < spacing * 1.2 and mate.X > entry.low - 6 and mate.X < entry.high + 6 then
+									cost += 60
+								end
+							end
+							if not best or cost < best then
+								best, current = cost, index
+								direction = nearEnd == entry.low and 1 or -1
+							end
+						end
+					end
+					entered = false
+					lane = current and lanes[current]
+				end
+				if current and lane then
+					local z = laneZ(current)
+					local from = direction == 1 and lane.low or lane.high
+					local to = direction == 1 and lane.high or lane.low
+					local goal
+					if not entered then
+						-- To the start of the lane, a little before its first tuft, squarely on the line.
+						local start = Vector3.new(from - direction * 2.5, me.Y, z)
+						if flat(start - me).Magnitude < 1.4 or (math.abs(me.Z - z) < 0.7 and (me.X - from) * direction < 1 and (me.X - from) * direction > -6) then
+							entered = true
+						else
+							goal = start
+						end
+					end
+					if entered then
+						-- Along the line: aim a few studs ahead on it, so any drift sideways is taken out.
+						local reach = math.min(math.abs(to + direction * 2 - me.X), 8)
+						goal = Vector3.new(me.X + direction * reach, me.Y, z)
+					end
+					Move.to(goal)
+					round.detail = ("%s lane %d (%d tufts on it), %d left in the garden, %d lanes done"):format(entered and "mowing" or "walking to", current, lane.count, left, lanesDone)
+				else
+					Move.stop()
+					round.detail = left == 0 and "all mown" or ("%d tufts left, none I can get to just now"):format(left)
+				end
+			end
+			task.wait(0.06)
+		end
+		Move.stop()
+		local remaining = 0
+		for _, tuft in ipairs(tufts) do
+			if tuft.Parent and tuft.Name == "Grass" then
+				remaining += 1
+			end
+		end
+		log(("Mower Mania: %d of %d tufts mown by the team while it ran, %d lanes finished by me, stuck %d times"):format(startCount - remaining, startCount, lanesDone, stuckCount))
+	end
+
 	-- Fishing Frenzy. USER: "fishing frenzy follows mouse". Your spot (`Spots.Spot<n>`) has a
 	-- `Hook` that follows the mouse up and down, and fish swim past it in `LiveFish`: Fish,
 	-- FishGold (worth more) and Shark (to be avoided). The code that moves the hook could not
@@ -7674,7 +7880,7 @@ local create, statusLabel, panel, nextOrder, makePage, rowBase, rowLabel, headin
 		-- logged.
 		local lift = 0
 		local crossings, offSum, lastTarget, lastEta = 0, 0, nil, nil
-		-- em-88. USER: "fishing frenzy still isn't right. when the fish is on the hook it needs
+		-- em-89. USER: "fishing frenzy still isn't right. when the fish is on the hook it needs
 		-- to pull it all the way up (move mouse to the top) then go back down (move mouse down
 		-- to another fish) for another (prioritize golden fish). avoid sharks. the hook only
 		-- goes down the center of the screen. so go for fish in the middle/where the hook is
@@ -8643,7 +8849,7 @@ local create, statusLabel, panel, nextOrder, makePage, rowBase, rowLabel, headin
 			goes += 1
 			pressedAt = nil
 			local want
-			-- USER (em-88): "add a range for when to press the button. do it between -0.2 and
+			-- USER (em-89): "add a range for when to press the button. do it between -0.2 and
 			-- + 0.2 of the exact time by default." One point in that range is picked for each go.
 			local early, late = tonumber(Config.EmTimestampMin) or -0.2, tonumber(Config.EmTimestampMax) or 0.2
 			if early > late then
@@ -8958,8 +9164,8 @@ local create, statusLabel, panel, nextOrder, makePage, rowBase, rowLabel, headin
 		while round.live() do
 			local mineIs = panel()
 			local done = mineIs ~= nil
-			-- USER (em-88): "add a delay per box made and a limit/max boxes for me to make. delay
-			-- per box is 0.5 seconds and max is 75 by default." (em-88): "don't wait 0.5 seconds
+			-- USER (em-89): "add a delay per box made and a limit/max boxes for me to make. delay
+			-- per box is 0.5 seconds and max is 75 by default." (em-89): "don't wait 0.5 seconds
 			-- after each. just take 0.5 seconds to make the box." So the clicks a code needs are
 			-- spread evenly over that time, the last one landing at the end of it.
 			local limit = Config.EmCubeMax or 75
@@ -9230,7 +9436,7 @@ local create, statusLabel, panel, nextOrder, makePage, rowBase, rowLabel, headin
 		local holder = Instance.new("Folder")
 		holder.Name = "EpicMinigamesMines"
 		holder.Parent = EM.gui
-		-- em-88. USER: "make the esp for mines better." The slab was drawn in the mine's own
+		-- em-89. USER: "make the esp for mines better." The slab was drawn in the mine's own
 		-- axes, and `main` is a cylinder lying on its side (8 long, 6 across, turned so the 8 is
 		-- upright): every mark came out as a thin upright sheet instead of lying on the ground.
 		-- Now each hidden mine gets, in the world's axes: a solid red disc on the ground the
@@ -11508,7 +11714,7 @@ local create, statusLabel, panel, nextOrder, makePage, rowBase, rowLabel, headin
 	local function begin(name, model)
 		local part = root()
 		local round = { name = name, model = model, t0 = os.clock(), category = EM.category(name), origin = part and part.Position or Vector3.zero, wins = wins(), detail = "" }
-		-- em-88. USER: "after the match has ended the handler should stop. match ends soon as
+		-- em-89. USER: "after the match has ended the handler should stop. match ends soon as
 		-- winners are declared at the top of my screen." The game sets WorkspaceVals.roundended
 		-- then, a few seconds before it takes you out of the round (`inround`), and the handlers
 		-- kept playing through those seconds. A round is over the moment that flag comes on
@@ -12089,7 +12295,7 @@ end)()
 		toggle(page, "Claim the community chest", "EmGroupChest", "The hourly chest in the lobby: claimed the moment its timer runs out. You are never moved to it.")
 		toggle(page, "Grab the obby coin", "EmObbyCoin")
 		hint(page, "Takes the coin at the end of the lobby obby the moment it appears, from wherever you are: 3 coins about every 20 seconds. The wait is the game's. The game's glow and its trip back to the lobby spawn after each coin are undone.")
-		-- em-88. USER: "add a toggle to spam my third emote. add a keybind for it." The third
+		-- em-89. USER: "add a toggle to spam my third emote. add a keybind for it." The third
 		-- emote is slot 3 of the emote wheel (the avatar's equipped emotes); it is started
 		-- over and over with the humanoid's own PlayEmote, the same call the wheel makes.
 		toggle(page, "Spam my third emote", "EmEmoteSpam", "Plays the emote in slot 3 of your emote wheel again and again until switched off.")
