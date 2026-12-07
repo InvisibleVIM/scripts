@@ -958,7 +958,7 @@
 		-- USER, a minute later: "it drops it by me clicking where i want it placed". So the
 		-- block goes where the mouse points, not where I stand, and moving me into a wall does
 		-- nothing useful. Switched off until the click can be read in a live round.
-		-- (em-98: no longer forced off; the new way only uses the mouse. Switched on once,
+		-- (em-99: no longer forced off; the new way only uses the mouse. Switched on once,
 		-- because the user asked for it; after that the toggle is the user's.)
 		if not Config.EmHideLegit then
 			Config.EmHideLegit = true
@@ -1015,7 +1015,7 @@
 				round.detail = ("%d blocks hidden, none left to hide"):format(hidden)
 				return
 			end
-			-- em-98. USER: "make it so that it doesn't teleport me or do something blatant. it
+			-- em-99. USER: "make it so that it doesn't teleport me or do something blatant. it
 			-- should place the blocks in impossible or just very hard to find places though.
 			-- blocks are placed through my cursor and clicking." So it is done the way you do
 			-- it, with the real mouse: nothing moves you and nothing is sent to the game.
@@ -3200,6 +3200,196 @@
 		end
 		Move.stop()
 		log(("Lava Forecast: %d blobs landed, the nearest %.1f studs from me (it reaches about 9.5); changed spot %d times"):format(landed, nearest == math.huge and -1 or nearest, moves))
+	end
+
+	-- Avalanche. USER: "make a handler for that last minigame to jump over the avalanche
+	-- stuff". The avalanche is the parts named `snowball` straight under the minigame's
+	-- model: flat discs 20 across and 5 high that slide down the slope through the ledge you
+	-- stand on and kill on touch. Each one's path is read from how it is moving. Two things
+	-- are done with that: (1) you are kept on the part of the ledge that the discs about to
+	-- arrive will pass furthest from, and (2) whenever one is still going to pass under you,
+	-- you jump so that the top of the jump is the moment its middle is under you. A jump
+	-- clears 5 studs for only about a quarter of a second, so on a slow disc stepping aside
+	-- is what saves you and the jump is the backstop. Written from the recorder's notes, not
+	-- watched live: the log says how near each one came and whether you were in the air.
+	EM.handlers["Avalanche"] = function(round)
+		local model = round.model
+		local STEP = 3
+		local cells
+		local tracks = {}
+		local target
+		local jumps, passes, underfoot, closest = 0, 0, 0, math.huge
+		local function survey(part)
+			local starting = model:FindFirstChild("starting")
+			local starts = starting and (starting:FindFirstChild("starts") or starting:FindFirstChild("nstarts"))
+			local frame, size
+			if starts and #starts:GetChildren() >= 3 then
+				frame, size = starts:GetBoundingBox()
+			else
+				frame, size = CFrame.new(part.Position), Vector3.new(40, 6, 16)
+			end
+			local params = RaycastParams.new()
+			params.FilterType = Enum.RaycastFilterType.Exclude
+			local ignore = { localPlayer.Character }
+			for _, child in ipairs(model:GetChildren()) do
+				if child.Name == "snowball" or child.Name == "starting" or child.Name == "eggos" or child.Name == "avabar" then
+					table.insert(ignore, child)
+				end
+			end
+			for _, player in ipairs(playersService:GetPlayers()) do
+				if player.Character then
+					table.insert(ignore, player.Character)
+				end
+			end
+			params.FilterDescendantsInstances = ignore
+			local function floorAt(x, z)
+				local hit = workspace:Raycast(Vector3.new(x, frame.Position.Y + size.Y / 2 + 10, z), Vector3.new(0, -(size.Y + 24), 0), params)
+				return hit and hit.Instance.CanCollide and hit.Normal.Y > 0.5 and hit.Position or nil
+			end
+			local found = {}
+			local halfX, halfZ = size.X / 2 + 4, size.Z / 2 + 4
+			for x = -halfX, halfX, STEP do
+				for z = -halfZ, halfZ, STEP do
+					local wx, wz = frame.Position.X + x, frame.Position.Z + z
+					local at = floorAt(wx, wz)
+					if at and floorAt(wx + 2.5, wz) and floorAt(wx - 2.5, wz) and floorAt(wx, wz + 2.5) and floorAt(wx, wz - 2.5) then
+						table.insert(found, at)
+					end
+				end
+			end
+			return found
+		end
+		while round.live() do
+			local part, human = root(), humanoid()
+			local now = os.clock()
+			if part and human and human.Health > 0 then
+				if not cells then
+					cells = survey(part)
+					log(("Avalanche: %d places to stand found on the ledge"):format(#cells))
+				end
+				local here = flat(part.Position)
+				local airborne = human.FloorMaterial == Enum.Material.Air
+				-- Every disc on its way: where it is, which way and how fast, how wide.
+				local balls = {}
+				local alive = {}
+				for _, child in ipairs(model:GetChildren()) do
+					if child.Name == "snowball" and child:IsA("BasePart") then
+						alive[child] = true
+						local track = tracks[child]
+						local position = flat(child.Position)
+						if not track then
+							track = { pos = position, t = now, vel = flat(child.AssemblyLinearVelocity), nearest = math.huge }
+							tracks[child] = track
+						elseif now - track.t > 0.06 then
+							local measured = (position - track.pos) / (now - track.t)
+							track.vel = track.vel * 0.4 + measured * 0.6
+							track.pos, track.t = position, now
+						end
+						local speed = track.vel.Magnitude
+						local radius = math.max(child.Size.X, child.Size.Z) / 2
+						local to = here - position
+						local gap = to.Magnitude
+						track.nearest = math.min(track.nearest, gap)
+						if gap < radius + 1 and not track.over then
+							track.over = true
+							underfoot += 1
+							track.air = airborne
+						end
+						if speed > 3 then
+							local heading = track.vel.Unit
+							local along = to:Dot(heading)
+							if along > -radius - 2 then
+								table.insert(balls, { pos = position, heading = heading, speed = speed, radius = radius, level = child.Position.Y })
+							end
+						end
+					end
+				end
+				for child, track in pairs(tracks) do
+					if not alive[child] or (track.over and (flat(child.Position) - here).Magnitude > 40) then
+						if track.nearest < 60 and not track.counted then
+							track.counted = true
+							passes += 1
+							closest = math.min(closest, track.nearest)
+							if track.over then
+								log(("Avalanche: a disc went under me while I was %s"):format(track.air and "in the air" or "ON THE GROUND"))
+							end
+						end
+						if not alive[child] then
+							tracks[child] = nil
+						end
+					end
+				end
+				---How far to the side of a point each disc will pass; only discs that get there within `soon` seconds.
+				local function clearance(point, soon)
+					local best = math.huge
+					for _, ball in ipairs(balls) do
+						local to = point - ball.pos
+						local along = to:Dot(ball.heading)
+						if along > -ball.radius and (along - ball.radius) / ball.speed < soon then
+							local side = (to - ball.heading * along).Magnitude
+							best = math.min(best, side - ball.radius - 2.5)
+						end
+					end
+					return best
+				end
+				if #balls > 0 and #cells > 0 then
+					local pace = math.max(human.WalkSpeed, 8)
+					local choices = table.clone(cells)
+					table.insert(choices, part.Position)
+					local bestCell, bestScore, bestClear
+					for _, cell in ipairs(choices) do
+						local point = flat(cell)
+						local away = (point - here).Magnitude
+						local clear = clearance(point, 3)
+						-- Getting there has to be possible before the disc does.
+						local soonest = clearance(here:Lerp(point, 0.5), away / pace * 0.6)
+						local score = math.min(clear, 14) * 10 - away * 0.9
+						if clear < 0 then
+							score -= 500 + -clear * 40
+						end
+						if soonest < 0 and away > 3 then
+							score -= 150
+						end
+						if target and (point - flat(target)).Magnitude < 2 then
+							score += 12
+						end
+						if not bestScore or score > bestScore then
+							bestCell, bestScore, bestClear = cell, score, clear
+						end
+					end
+					if bestCell then
+						target = bestCell
+						local away = (flat(target) - here).Magnitude
+						if away > 1.3 then
+							Move.to(Vector3.new(target.X, part.Position.Y, target.Z))
+						else
+							Move.stop()
+						end
+						round.detail = ("%d discs coming; %s; %d jumps"):format(#balls, bestClear > 0 and ("standing %d studs clear of their paths"):format(math.min(bestClear, 99)) or "cannot get clear: jumping them", jumps)
+					end
+					-- The jump: for any disc that is going to pass under me, be at the top as its middle arrives.
+					local rise = human.UseJumpPower and human.JumpPower / workspace.Gravity or math.sqrt(2 * human.JumpHeight / workspace.Gravity)
+					for _, ball in ipairs(balls) do
+						local to = here - ball.pos
+						local along = to:Dot(ball.heading)
+						local side = (to - ball.heading * along).Magnitude
+						if side < ball.radius + 1.5 and along > 0 then
+							local arrives = along / ball.speed
+							if arrives <= rise + 0.03 and arrives > rise - 0.12 and not airborne and not Move.yours() then
+								Move.leap(human)
+								jumps += 1
+								break
+							end
+						end
+					end
+				else
+					round.detail = #cells == 0 and "no ledge found to stand on; left to you" or ("no disc on its way (%d passed)"):format(passes)
+				end
+			end
+			task.wait(0.03)
+		end
+		Move.stop()
+		log(("Avalanche: %d discs passed, %d went under me, nearest %.1f studs from its middle (it is 10 wide each way); %d jumps"):format(passes, underfoot, closest == math.huge and -1 or closest, jumps))
 	end
 
 	-- Fishing Frenzy. USER: "fishing frenzy follows mouse". Your spot (`Spots.Spot<n>`) has a
