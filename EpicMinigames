@@ -15,7 +15,7 @@ if not shared then
 end
 loadstring("getfenv().LPH_NO_VIRTUALIZE = function(...) return ... end")()
 
-local BeyRivals = { connections = {}, toggleRefreshers = {}, segmentRefreshers = {}, VERSION = "em-83", alive = true }
+local BeyRivals = { connections = {}, toggleRefreshers = {}, segmentRefreshers = {}, VERSION = "em-84", alive = true }
 if shared.EpicMinigames then
 	pcall(shared.EpicMinigames.detach)
 end
@@ -6785,6 +6785,18 @@ local create, statusLabel, panel, nextOrder, makePage, rowBase, rowLabel, headin
 				pen = nearest
 			end
 		end
+		-- em-84: every pen's `Floor` carries an `owner` (the player) and `number` (hens in it,
+		-- counted by the server). The owner settles whose pen it is.
+		for _, other in ipairs(parts and parts:GetChildren() or {}) do
+			local floor = other.Name:sub(1, 3) == "Pen" and other:FindFirstChild("Floor")
+			local owner = floor and floor:FindFirstChild("owner")
+			if owner and owner.Value == localPlayer then
+				if other ~= pen then
+					log(("Hen Herding: the floor that names me as owner is %s, not %s; using it"):format(other.Name, pen and pen.Name or "no pen"))
+				end
+				pen = other
+			end
+		end
 		log(("Hen Herding: my pen is %s (player number %s, glow %s)"):format(pen and pen.Name or "?", tostring(number), glow and "found" or "not found"))
 		if not hens or not pen then
 			round.detail = "could not find my pen"
@@ -6797,31 +6809,105 @@ local create, statusLabel, panel, nextOrder, makePage, rowBase, rowLabel, headin
 		local function flatten(vector)
 			return Vector3.new(vector.X, 0, vector.Z)
 		end
-		-- The field is the ring of pens; its middle is the middle of all of them.
-		local sum, count = Vector3.zero, 0
+		-- em-84. USER: "make sure the chickens/hens actually go into the pen. also if someone
+		-- is already chasing a hen it's only going to run from them. not from me too." Why they
+		-- did not go in: the pen was measured by the box round the whole model, which includes
+		-- the two fence wings beside the gate (27 x 49), so "in the pen" was anything within 22
+		-- studs of its middle and the hen was dropped while still outside, and the gate was put
+		-- 11 studs out from where it is. The real pen is its `Floor` (23 x 23), fenced on three
+		-- sides (`Bound`); the fourth side has a gate about 9 studs wide in its middle (between
+		-- `AA` and `CC`). So: in the pen = on the floor, the gate is the middle of the open side,
+		-- and a hen is walked to a point straight out from the gate and then straight in.
 		local boxes = {}
 		for _, other in ipairs(parts:GetChildren()) do
 			if other.Name:sub(1, 3) == "Pen" then
-				local frame, size = other:GetBoundingBox()
-				sum += frame.Position
-				count += 1
-				boxes[other] = { at = frame.Position, half = math.max(size.X, size.Z) / 2 }
+				local floor = other:FindFirstChild("Floor")
+				if floor and floor:IsA("BasePart") then
+					boxes[other] = { floor = floor }
+				else
+					local frame, size = other:GetBoundingBox()
+					boxes[other] = { at = frame.Position, half = math.min(size.X, size.Z) / 2 }
+				end
 			end
 		end
-		local middle = flatten(sum / math.max(count, 1))
-		local frame, size = pen:GetBoundingBox()
-		local inside = flatten(frame.Position)
-		local outward = (middle - inside).Unit
-		local depth = math.max(size.X, size.Z) / 2
-		local mouth = inside + outward * depth
-		local approach = mouth + outward * 16
 		local function penned(point)
 			for other, box in pairs(boxes) do
-				if (flatten(point) - flatten(box.at)).Magnitude < box.half - 2 then
+				if box.floor then
+					local at = box.floor.CFrame:PointToObjectSpace(point)
+					if math.abs(at.X) < box.floor.Size.X / 2 - 0.5 and math.abs(at.Z) < box.floor.Size.Z / 2 - 0.5 then
+						return other
+					end
+				elseif (flatten(point) - flatten(box.at)).Magnitude < box.half - 2 then
 					return other
 				end
 			end
 			return nil
+		end
+		local floor = pen:FindFirstChild("Floor")
+		local inside, depth, outward
+		if floor and floor:IsA("BasePart") then
+			inside = flatten(floor.Position)
+			depth = math.min(floor.Size.X, floor.Size.Z) / 2
+			-- The three fences: two face each other, the third is the back. The gate is opposite it.
+			local back = Vector3.zero
+			for _, bound in ipairs(pen:GetChildren()) do
+				if bound.Name == "Bound" and bound:IsA("BasePart") then
+					back += flatten(bound.Position) - inside
+				end
+			end
+			if back.Magnitude > 3 then
+				outward = -back.Unit
+				-- Square to the floor: whichever of its four sides that points nearest to.
+				local best
+				for _, side in ipairs({ floor.CFrame.RightVector, -floor.CFrame.RightVector, floor.CFrame.LookVector, -floor.CFrame.LookVector }) do
+					local level = flatten(side)
+					if level.Magnitude > 0.5 and (not best or level.Unit:Dot(outward) > best:Dot(outward)) then
+						best = level.Unit
+					end
+				end
+				outward = best or outward
+			end
+		end
+		if not outward then
+			local sum, count = Vector3.zero, 0
+			for _, other in ipairs(parts:GetChildren()) do
+				if other.Name:sub(1, 3) == "Pen" then
+					sum += other:GetBoundingBox().Position
+					count += 1
+				end
+			end
+			local frame, size = pen:GetBoundingBox()
+			inside = inside or flatten(frame.Position)
+			depth = depth or math.min(size.X, size.Z) / 2
+			outward = (flatten(sum / math.max(count, 1)) - inside).Unit
+		end
+		local mouth = inside + outward * depth
+		local approach = mouth + outward * 12
+		log(("Hen Herding: floor %s, gate at %d, %d facing %.1f, %.1f"):format(floor and "found" or "NOT found", mouth.X, mouth.Z, outward.X, outward.Z))
+		-- Who each hen is running from: the first player to come within range holds it until
+		-- they are well away again.
+		local chaser = {}
+		local function chasers()
+			for _, hen in ipairs(hens:GetChildren()) do
+				local at = hen:FindFirstChild("Walker")
+				if at then
+					local where = flatten(at.Position)
+					local holder = chaser[hen]
+					local holderPart = holder and holder.Character and holder.Character:FindFirstChild("HumanoidRootPart")
+					if not holderPart or (flatten(holderPart.Position) - where).Magnitude > 26 then
+						holder = nil
+						local nearest = 20
+						for _, player in ipairs(playersService:GetPlayers()) do
+							local body = player.Character and player.Character:FindFirstChild("HumanoidRootPart")
+							local away = body and (flatten(body.Position) - where).Magnitude
+							if away and away < nearest then
+								holder, nearest = player, away
+							end
+						end
+					end
+					chaser[hen] = holder
+				end
+			end
 		end
 		local marker
 		if EM.gui then
@@ -6835,6 +6921,7 @@ local create, statusLabel, panel, nextOrder, makePage, rowBase, rowLabel, headin
 			marker.Parent = EM.gui
 		end
 		local target, since, brought, points = nil, 0, 0, 0
+		local lost = 0
 		local wasIn = {}
 		while round.live() do
 			local part = root()
@@ -6852,23 +6939,29 @@ local create, statusLabel, panel, nextOrder, makePage, rowBase, rowLabel, headin
 						wasIn[hen] = now
 					end
 				end
+				chasers()
 				local walker = target and target:FindFirstChild("Walker")
-				if target and (not walker or target.Parent ~= hens or penned(walker.Position) or os.clock() - since > 14) then
+				local theirs = target and chaser[target] ~= nil and chaser[target] ~= localPlayer
+				if target and (not walker or target.Parent ~= hens or penned(walker.Position) or theirs or os.clock() - since > 25) then
+					if theirs then
+						lost += 1
+					end
 					target = nil
 				end
 				if not target then
 					local best
 					for _, hen in ipairs(hens:GetChildren()) do
 						local at = hen:FindFirstChild("Walker")
-						if at and not penned(at.Position) then
+						-- Somebody else's hen runs from them only: not mine to move.
+						if at and not penned(at.Position) and (chaser[hen] == nil or chaser[hen] == localPlayer) then
 							local where = flatten(at.Position)
 							-- Cheap = close to my pen's mouth, and not far for me to get behind.
 							local cost = (where - approach).Magnitude + (where - me).Magnitude * 0.4 + 12
 							-- A hen with somebody else already on it is not worth a fight.
 							for _, player in ipairs(game:GetService("Players"):GetPlayers()) do
 								local rival = player ~= localPlayer and player.Character and player.Character:FindFirstChild("HumanoidRootPart")
-								if rival and (flatten(rival.Position) - where).Magnitude < 18 then
-									cost += 45
+								if rival and (flatten(rival.Position) - where).Magnitude < 32 then
+									cost += 25
 								end
 							end
 							-- USER (em-75): "diamond ones are worth 3 points. regular ones are worth
@@ -6894,13 +6987,17 @@ local create, statusLabel, panel, nextOrder, makePage, rowBase, rowLabel, headin
 					local off = hen - mouth
 					local ahead = off:Dot(outward)
 					local sideways = (off - outward * ahead).Magnitude
-					local aim = (ahead > 1 and sideways < 9) and (inside - outward * 4) or approach
-					if (hen - approach).Magnitude < 7 then
-						aim = inside - outward * 4
+					-- In front of the gate and inside a narrow funnel to it: straight in, to the
+					-- back of the floor. Anywhere else: first to the point straight out from the gate.
+					local lined = ahead > -1 and sideways < 2.5 + math.max(ahead, 0) * 0.15
+					local aim = (lined or (hen - approach).Magnitude < 3.5) and (inside - outward * (depth - 4)) or approach
+					if ahead < 3 and sideways > 4 then
+						-- Beside the gate against the fence: out to the front again.
+						aim = approach
 					end
 					local push = hen - aim
 					push = push.Magnitude > 0.5 and push.Unit or outward
-					local behind = hen + push * 10
+					local behind = hen + push * (lined and 7 or 10)
 					local mineOff = me - hen
 					local angle = mineOff.Magnitude > 0.5 and math.deg(math.acos(math.clamp(mineOff.Unit:Dot(push), -1, 1))) or 0
 					local go
@@ -6929,7 +7026,8 @@ local create, statusLabel, panel, nextOrder, makePage, rowBase, rowLabel, headin
 		if marker then
 			marker:Destroy()
 		end
-		log(("Hen Herding: %d hens went into my pen, %d points"):format(brought, points))
+		local counted = floor and floor:FindFirstChild("number")
+		log(("Hen Herding: %d hens went onto my floor, %d points; the game counts %s in my pen; gave up %d hens to other players"):format(brought, points, counted and tostring(counted.Value) or "?", lost))
 	end
 
 	-- Only One Path. USER: "for this minigame show me the path the whole time. esp it." The
@@ -7038,7 +7136,7 @@ local create, statusLabel, panel, nextOrder, makePage, rowBase, rowLabel, headin
 	-- speed is measured, so it is known when it reaches the sheet and where; the rings are
 	-- chained by what can be swum to in time (gold counts five whites) and mines are kept
 	-- SAFE studs away at the moment they pass. Written from the recorder's notes of one round:
-	-- USER (em-83): "for ring diver movement is through WASD" (W up, S down). Steering way 1
+	-- USER (em-84): "for ring diver movement is through WASD" (W up, S down). Steering way 1
 	-- holds the same directions on the humanoid as those keys would; way 2 is the humanoid's
 	-- own up/down; way 3 is real key presses. It moves on to the next when asked to go up or
 	-- down for a second and nothing happened, and the log says which worked.
@@ -7379,7 +7477,7 @@ local create, statusLabel, panel, nextOrder, makePage, rowBase, rowLabel, headin
 		-- logged.
 		local lift = 0
 		local crossings, offSum, lastTarget, lastEta = 0, 0, nil, nil
-		-- em-83. USER: "fishing frenzy still isn't right. when the fish is on the hook it needs
+		-- em-84. USER: "fishing frenzy still isn't right. when the fish is on the hook it needs
 		-- to pull it all the way up (move mouse to the top) then go back down (move mouse down
 		-- to another fish) for another (prioritize golden fish). avoid sharks. the hook only
 		-- goes down the center of the screen. so go for fish in the middle/where the hook is
@@ -8348,7 +8446,7 @@ local create, statusLabel, panel, nextOrder, makePage, rowBase, rowLabel, headin
 			goes += 1
 			pressedAt = nil
 			local want
-			-- USER (em-83): "add a range for when to press the button. do it between -0.2 and
+			-- USER (em-84): "add a range for when to press the button. do it between -0.2 and
 			-- + 0.2 of the exact time by default." One point in that range is picked for each go.
 			local early, late = tonumber(Config.EmTimestampMin) or -0.2, tonumber(Config.EmTimestampMax) or 0.2
 			if early > late then
@@ -8663,8 +8761,8 @@ local create, statusLabel, panel, nextOrder, makePage, rowBase, rowLabel, headin
 		while round.live() do
 			local mineIs = panel()
 			local done = mineIs ~= nil
-			-- USER (em-83): "add a delay per box made and a limit/max boxes for me to make. delay
-			-- per box is 0.5 seconds and max is 75 by default." (em-83): "don't wait 0.5 seconds
+			-- USER (em-84): "add a delay per box made and a limit/max boxes for me to make. delay
+			-- per box is 0.5 seconds and max is 75 by default." (em-84): "don't wait 0.5 seconds
 			-- after each. just take 0.5 seconds to make the box." So the clicks a code needs are
 			-- spread evenly over that time, the last one landing at the end of it.
 			local limit = Config.EmCubeMax or 75
@@ -8935,7 +9033,7 @@ local create, statusLabel, panel, nextOrder, makePage, rowBase, rowLabel, headin
 		local holder = Instance.new("Folder")
 		holder.Name = "EpicMinigamesMines"
 		holder.Parent = EM.gui
-		-- em-83. USER: "make the esp for mines better." The slab was drawn in the mine's own
+		-- em-84. USER: "make the esp for mines better." The slab was drawn in the mine's own
 		-- axes, and `main` is a cylinder lying on its side (8 long, 6 across, turned so the 8 is
 		-- upright): every mark came out as a thin upright sheet instead of lying on the ground.
 		-- Now each hidden mine gets, in the world's axes: a solid red disc on the ground the
