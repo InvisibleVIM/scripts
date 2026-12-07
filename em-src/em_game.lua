@@ -4141,6 +4141,248 @@
 		log(("Bowling Bustle: %d balls bowled, stepped aside %d times; the nearest the ball's middle came was %.1f studs (it reaches about 5.5)"):format(balls, dodges, closest == math.huge and -1 or closest))
 	end
 
+	-- Lane Jumping (racing). USER: "make a handler for this. get to the other end of the map
+	-- and avoid getting hit by the cars". A road-crossing game: `carspawns` holds a
+	-- `carspawn` part at the side of every lane (where that lane's cars come from) and the
+	-- cars themselves (`car1`..`car6`, 10 x 6 x 14, moved by their own script, deadly to
+	-- touch); `Goal` is the far end. From those: the way to go (start to goal), each lane's
+	-- place and width, the kerbs between lanes where it is safe to stand, and for every car
+	-- its speed (measured as it moves). You wait on a kerb and cross the next lane (or run
+	-- of lanes with no kerb between) only when, for the whole time you would be in each lane,
+	-- no car in it will be within reach of where you are crossing - and a car that could
+	-- appear at the spawn this instant could not get to you either. While waiting it walks
+	-- along the kerb to the end furthest from where the cars come from, which gives the
+	-- longest warning. Written from the recorder's notes of two maps, not watched live.
+	EM.handlers["Lane Jumping"] = function(round)
+		local model = round.model
+		local spawns = model:WaitForChild("carspawns", 8)
+		local goalModel = model:WaitForChild("Goal", 5)
+		local goal = goalModel and (goalModel:IsA("BasePart") and goalModel or goalModel:FindFirstChildWhichIsA("BasePart", true))
+		local part0 = root()
+		if not (spawns and goal and part0) then
+			round.detail = "could not find the road"
+			log("Lane Jumping: carspawns " .. tostring(spawns ~= nil) .. ", goal " .. tostring(goal ~= nil))
+			while round.live() do
+				task.wait(0.5)
+			end
+			return
+		end
+		local origin = flat(part0.Position)
+		local forward = flat(goal.Position) - origin
+		-- (The road runs square to the world: straighten the way to go onto X or Z.)
+		forward = math.abs(forward.X) > math.abs(forward.Z) and Vector3.new(forward.X > 0 and 1 or -1, 0, 0) or Vector3.new(0, 0, forward.Z > 0 and 1 or -1)
+		local side = Vector3.new(-forward.Z, 0, forward.X)
+		local function spread(item, axis)
+			local frame, size = item.CFrame, item.Size
+			return math.abs(frame.RightVector:Dot(axis)) * size.X + math.abs(frame.UpVector:Dot(axis)) * size.Y + math.abs(frame.LookVector:Dot(axis)) * size.Z
+		end
+		local function alongOf(position)
+			return (flat(position) - origin):Dot(forward)
+		end
+		local function acrossOf(position)
+			return (flat(position) - origin):Dot(side)
+		end
+		local goalAlong = alongOf(goal.Position) - spread(goal, forward) / 2 + 3
+		local lowSide = acrossOf(goal.Position) - spread(goal, side) / 2 + 4
+		local highSide = acrossOf(goal.Position) + spread(goal, side) / 2 - 4
+		-- The lanes: one for every spawn point.
+		local lanes = {}
+		for _, item in ipairs(spawns:GetChildren()) do
+			if item:IsA("BasePart") and item.Name == "carspawn" then
+				local along = alongOf(item.Position)
+				local found
+				for _, lane in ipairs(lanes) do
+					if math.abs(lane.along - along) < 4 then
+						found = lane
+					end
+				end
+				if not found then
+					table.insert(lanes, { along = along, half = spread(item, forward) / 2, spawn = acrossOf(item.Position), cars = {}, speed = nil })
+				end
+			end
+		end
+		table.sort(lanes, function(a, b)
+			return a.along < b.along
+		end)
+		local BODY = 2.2
+		-- Runs of lanes with no kerb to stand on between them are crossed in one go.
+		local runs = {}
+		for _, lane in ipairs(lanes) do
+			local last = runs[#runs]
+			local from, to = lane.along - lane.half - BODY, lane.along + lane.half + BODY
+			lane.from, lane.to = from, to
+			if last and from - last.to < 3.5 then
+				last.to = to
+				table.insert(last.lanes, lane)
+			else
+				table.insert(runs, { from = from, to = to, lanes = { lane } })
+			end
+		end
+		log(("Lane Jumping: %d lanes in %d runs between me and the goal, %.0f studs away; crossing room %.0f studs wide"):format(#lanes, #runs, goalAlong, highSide - lowSide))
+		local tracks = {}
+		local anySpeed = 60
+		local committed, crossed, waits, closest, topPace = nil, 0, 0, math.huge, 0
+		local lastSpot, lastSpotAt = nil, os.clock()
+		local function walk(point, from, human)
+			if human.WalkSpeed >= 1 then
+				Move.to(point)
+			else
+				local offset = flat(point - from)
+				Move.steer(offset.Magnitude > 0.5 and offset.Unit or nil)
+			end
+		end
+		while round.live() do
+			local part, human = root(), humanoid()
+			local now = os.clock()
+			if part and human and human.Health > 0 then
+				local me = part.Position
+				local mineAlong, mineAcross = alongOf(me), acrossOf(me)
+				if lastSpot and now - lastSpotAt > 0.2 then
+					local pace = flat(me - lastSpot).Magnitude / (now - lastSpotAt)
+					if pace > topPace and pace < 60 then
+						topPace = pace
+					end
+				end
+				if not lastSpot or now - lastSpotAt > 0.2 then
+					lastSpot, lastSpotAt = me, now
+				end
+				local pace = (topPace > 6 and topPace or math.max(human.WalkSpeed, 14)) * 0.9
+				-- The cars: which lane, where across, how fast.
+				for _, lane in ipairs(lanes) do
+					table.clear(lane.cars)
+				end
+				local alive = {}
+				for _, item in ipairs(spawns:GetChildren()) do
+					if item:IsA("BasePart") and item.Name:match("^car%d") then
+						alive[item] = true
+						local track = tracks[item]
+						local across = acrossOf(item.Position)
+						if not track then
+							track = { across = across, t = now, speed = nil }
+							tracks[item] = track
+						elseif now - track.t > 0.08 then
+							local speed = (across - track.across) / (now - track.t)
+							if math.abs(speed) < 400 then
+								track.speed = track.speed and (track.speed * 0.5 + speed * 0.5) or speed
+							end
+							track.across, track.t = across, now
+						end
+						local along = alongOf(item.Position)
+						for _, lane in ipairs(lanes) do
+							if math.abs(lane.along - along) < lane.half + 2 then
+								local speed = track.speed
+								if speed and math.abs(speed) > 2 then
+									lane.speed = math.max(lane.speed or 0, math.abs(speed))
+									lane.way = speed > 0 and 1 or -1
+									anySpeed = math.max(anySpeed * 0.999, math.abs(speed))
+								end
+								-- (A car just seen has no measured speed yet: take the lane's.)
+								table.insert(lane.cars, { across = across, speed = speed or ((lane.speed or anySpeed) * (lane.way or 1)), half = spread(item, side) / 2 })
+								if math.abs(along - mineAlong) < lane.half + BODY then
+									closest = math.min(closest, math.abs(across - mineAcross))
+								end
+								break
+							end
+						end
+					end
+				end
+				for item in pairs(tracks) do
+					if not alive[item] then
+						tracks[item] = nil
+					end
+				end
+				---Could I start across this run now, at this place across, and not meet a car?
+				local function clear(run, at, startAlong)
+					for _, lane in ipairs(run.lanes) do
+						local enter = math.max(lane.from - startAlong, 0) / pace - 0.15
+						local leave = math.max(lane.to - startAlong, 0) / pace + 0.2
+						for _, car in ipairs(lane.cars) do
+							local reach = car.half + BODY + 1.5
+							for _, share in ipairs({ 0, 0.25, 0.5, 0.75, 1 }) do
+								local when = math.max(enter + (leave - enter) * share, 0)
+								if math.abs(at - (car.across + car.speed * when)) < reach then
+									return false
+								end
+							end
+							-- (Passing over my line between two of those moments.)
+							local first, last = car.across + car.speed * math.max(enter, 0), car.across + car.speed * leave
+							if (first - at) * (last - at) < 0 then
+								return false
+							end
+						end
+						-- A car that comes out of the spawn this very moment must not reach me either.
+						local speed = lane.speed or anySpeed
+						local way = lane.way or (lane.spawn < (lowSide + highSide) / 2 and 1 or -1)
+						-- (At the far end of the kerb that is as much warning as there is: there it
+						-- goes on the cars it can see.)
+						local farEnd = way > 0 and highSide or lowSide
+						local need = math.min(speed * leave + 10, (farEnd - lane.spawn) * way - 3)
+						if (at - lane.spawn) * way < need then
+							return false
+						end
+					end
+					return true
+				end
+				-- Where am I: on a kerb before a run, or in the middle of one?
+				local nextRun, inside
+				for _, run in ipairs(runs) do
+					if mineAlong < run.from - 0.3 then
+						nextRun = nextRun or run
+					elseif mineAlong <= run.to then
+						inside = run
+					end
+				end
+				local goalPoint
+				if inside or committed then
+					local run = inside or committed
+					if not inside and mineAlong > run.to then
+						committed = nil
+						crossed += 1
+					else
+						-- In the road: straight on to the far kerb, no stopping.
+						goalPoint = origin + forward * (run.to + 2.5) + side * mineAcross
+						round.detail = ("crossing (%d runs done of %d)"):format(crossed, #runs)
+					end
+				end
+				if not goalPoint then
+					if nextRun then
+						local kerb = nextRun.from - 1.6
+						if mineAlong < kerb - 1.5 then
+							-- Up to the kerb first.
+							goalPoint = origin + forward * kerb + side * math.clamp(mineAcross, lowSide, highSide)
+							round.detail = ("walking up to the next road (%d of %d crossed)"):format(crossed, #runs)
+						elseif clear(nextRun, mineAcross, mineAlong) then
+							committed = nextRun
+							goalPoint = origin + forward * (nextRun.to + 2.5) + side * mineAcross
+							round.detail = "clear: crossing now"
+						else
+							waits += 1
+							-- Along the kerb to the end the cars reach last.
+							local lane = nextRun.lanes[1]
+							local way = lane.way or (lane.spawn < (lowSide + highSide) / 2 and 1 or -1)
+							local best = way > 0 and highSide or lowSide
+							goalPoint = origin + forward * kerb + side * best
+							round.detail = ("waiting for a gap (%d of %d crossed)"):format(crossed, #runs)
+						end
+					else
+						goalPoint = origin + forward * (goalAlong + 4) + side * math.clamp(mineAcross, lowSide, highSide)
+						round.detail = "past the last road: to the goal"
+					end
+				end
+				if flat(goalPoint - me).Magnitude > 1 then
+					walk(Vector3.new(goalPoint.X, me.Y, goalPoint.Z), me, human)
+				else
+					Move.steer(nil)
+					Move.stop()
+				end
+			end
+			task.wait(0.03)
+		end
+		Move.steer(nil)
+		Move.stop()
+		log(("Lane Jumping: crossed %d of %d runs of lanes; waited %.0f s for gaps; the nearest a car's middle came while I was in its lane was %.1f studs (it reaches about 9); my pace %.0f, fastest car %.0f studs/s"):format(crossed, #runs, waits * 0.03, closest == math.huge and -1 or closest, topPace, anySpeed))
+	end
+
 	-- Fishing Frenzy. USER: "fishing frenzy follows mouse". Your spot (`Spots.Spot<n>`) has a
 	-- `Hook` that follows the mouse up and down, and fish swim past it in `LiveFish`: Fish,
 	-- FishGold (worth more) and Shark (to be avoided). The code that moves the hook could not
