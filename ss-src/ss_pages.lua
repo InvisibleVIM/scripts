@@ -28,7 +28,11 @@
 	-- keybind for the toggle." Every ProximityPrompt's HoldDuration is set to 0 while it is on and put
 	-- back to what it was when it is off. The game re-making or resetting a prompt is caught by a
 	-- sweep twice a second.
-	local held = setmetatable({}, { __mode = "k" })
+	-- ss-3. USER: "it's broken. even when i turn it off it's still on?" The table of original hold
+	-- times was a weak one keyed by the prompts, and Roblox lets such entries be collected while the
+	-- prompt itself lives on, so by the time it was switched off there was nothing left to put back.
+	-- It is an ordinary table now, emptied only of prompts that have gone.
+	local held = {}
 	local function instant(prompt)
 		if prompt:IsA("ProximityPrompt") and prompt.HoldDuration > 0 then
 			if held[prompt] == nil then
@@ -52,6 +56,11 @@
 					for _, thing in ipairs(workspace:GetDescendants()) do
 						if thing:IsA("ProximityPrompt") then
 							instant(thing)
+						end
+					end
+					for prompt in pairs(held) do
+						if not prompt:IsDescendantOf(game) then
+							held[prompt] = nil
 						end
 					end
 				elseif was then
