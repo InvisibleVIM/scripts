@@ -15,7 +15,7 @@ if not shared then
 end
 loadstring("getfenv().LPH_NO_VIRTUALIZE = function(...) return ... end")()
 
-local BeyRivals = { connections = {}, toggleRefreshers = {}, segmentRefreshers = {}, VERSION = "em-92", alive = true }
+local BeyRivals = { connections = {}, toggleRefreshers = {}, segmentRefreshers = {}, VERSION = "em-93", alive = true }
 if shared.EpicMinigames then
 	pcall(shared.EpicMinigames.detach)
 end
@@ -6785,7 +6785,7 @@ local create, statusLabel, panel, nextOrder, makePage, rowBase, rowLabel, headin
 				pen = nearest
 			end
 		end
-		-- em-92: every pen's `Floor` carries an `owner` (the player) and `number` (hens in it,
+		-- em-93: every pen's `Floor` carries an `owner` (the player) and `number` (hens in it,
 		-- counted by the server). The owner settles whose pen it is.
 		for _, other in ipairs(parts and parts:GetChildren() or {}) do
 			local floor = other.Name:sub(1, 3) == "Pen" and other:FindFirstChild("Floor")
@@ -6809,7 +6809,7 @@ local create, statusLabel, panel, nextOrder, makePage, rowBase, rowLabel, headin
 		local function flatten(vector)
 			return Vector3.new(vector.X, 0, vector.Z)
 		end
-		-- em-92. USER: "make sure the chickens/hens actually go into the pen. also if someone
+		-- em-93. USER: "make sure the chickens/hens actually go into the pen. also if someone
 		-- is already chasing a hen it's only going to run from them. not from me too." Why they
 		-- did not go in: the pen was measured by the box round the whole model, which includes
 		-- the two fence wings beside the gate (27 x 49), so "in the pen" was anything within 22
@@ -7136,7 +7136,7 @@ local create, statusLabel, panel, nextOrder, makePage, rowBase, rowLabel, headin
 	-- speed is measured, so it is known when it reaches the sheet and where; the rings are
 	-- chained by what can be swum to in time (gold counts five whites) and mines are kept
 	-- SAFE studs away at the moment they pass. Written from the recorder's notes of one round:
-	-- USER (em-92): "for ring diver movement is through WASD" (W up, S down). Steering way 1
+	-- USER (em-93): "for ring diver movement is through WASD" (W up, S down). Steering way 1
 	-- holds the same directions on the humanoid as those keys would; way 2 is the humanoid's
 	-- own up/down; way 3 is real key presses. It moves on to the next when asked to go up or
 	-- down for a second and nothing happened, and the log says which worked.
@@ -7974,7 +7974,7 @@ local create, statusLabel, panel, nextOrder, makePage, rowBase, rowLabel, headin
 		-- logged.
 		local lift = 0
 		local crossings, offSum, lastTarget, lastEta = 0, 0, nil, nil
-		-- em-92. USER: "fishing frenzy still isn't right. when the fish is on the hook it needs
+		-- em-93. USER: "fishing frenzy still isn't right. when the fish is on the hook it needs
 		-- to pull it all the way up (move mouse to the top) then go back down (move mouse down
 		-- to another fish) for another (prioritize golden fish). avoid sharks. the hook only
 		-- goes down the center of the screen. so go for fish in the middle/where the hook is
@@ -8528,7 +8528,7 @@ local create, statusLabel, panel, nextOrder, makePage, rowBase, rowLabel, headin
 		local model = round.model
 		local shots, hits, lastShot, called, calledAt = 0, 0, 0, nil, 0
 		local done = {}
-		-- em-92. USER: "it should actually shoot at and hit it ... it doesn't do the popping
+		-- em-93. USER: "it should actually shoot at and hit it ... it doesn't do the popping
 		-- effect of the balloon." Sending the bow's two messages popped the balloon for the
 		-- server but skipped everything the bow's own script does on your screen: the draw,
 		-- the arrow, the bang and the pop (its PopBloon). So the shot is now made BY that
@@ -8997,7 +8997,7 @@ local create, statusLabel, panel, nextOrder, makePage, rowBase, rowLabel, headin
 			goes += 1
 			pressedAt = nil
 			local want
-			-- USER (em-92): "add a range for when to press the button. do it between -0.2 and
+			-- USER (em-93): "add a range for when to press the button. do it between -0.2 and
 			-- + 0.2 of the exact time by default." One point in that range is picked for each go.
 			local early, late = tonumber(Config.EmTimestampMin) or -0.2, tonumber(Config.EmTimestampMax) or 0.2
 			if early > late then
@@ -9312,8 +9312,8 @@ local create, statusLabel, panel, nextOrder, makePage, rowBase, rowLabel, headin
 		while round.live() do
 			local mineIs = panel()
 			local done = mineIs ~= nil
-			-- USER (em-92): "add a delay per box made and a limit/max boxes for me to make. delay
-			-- per box is 0.5 seconds and max is 75 by default." (em-92): "don't wait 0.5 seconds
+			-- USER (em-93): "add a delay per box made and a limit/max boxes for me to make. delay
+			-- per box is 0.5 seconds and max is 75 by default." (em-93): "don't wait 0.5 seconds
 			-- after each. just take 0.5 seconds to make the box." So the clicks a code needs are
 			-- spread evenly over that time, the last one landing at the end of it.
 			local limit = Config.EmCubeMax or 75
@@ -9385,7 +9385,7 @@ local create, statusLabel, panel, nextOrder, makePage, rowBase, rowLabel, headin
 		local whips, jumps, taken, lastWhip, lastJump = 0, 0, 0, 0, 0
 		local wasOn = {}
 		local restWhip = false
-		-- em-92. USER: "i missed a power up last minigame" (the log only had "6 power-ups": it
+		-- em-93. USER: "i missed a power up last minigame" (the log only had "6 power-ups": it
 		-- could not say which was missed or why). Every power-up that goes by still switched
 		-- on is now written down with what the horse was doing: how far across it was from
 		-- the power-up, whether that one was being steered for, the speed, whether the horse
@@ -9628,7 +9628,7 @@ local create, statusLabel, panel, nextOrder, makePage, rowBase, rowLabel, headin
 		local holder = Instance.new("Folder")
 		holder.Name = "EpicMinigamesMines"
 		holder.Parent = EM.gui
-		-- em-92. USER: "make the esp for mines better." The slab was drawn in the mine's own
+		-- em-93. USER: "make the esp for mines better." The slab was drawn in the mine's own
 		-- axes, and `main` is a cylinder lying on its side (8 long, 6 across, turned so the 8 is
 		-- upright): every mark came out as a thin upright sheet instead of lying on the ground.
 		-- Now each hidden mine gets, in the world's axes: a solid red disc on the ground the
@@ -11818,24 +11818,9 @@ local create, statusLabel, panel, nextOrder, makePage, rowBase, rowLabel, headin
 					end
 				end
 				if nearest and part and human then
-					round.detail = ("emerald %d studs away, %d swings"):format(nearestAway, swings)
-					if nearestAway > 3 then
-						Move.to(Vector3.new(nearest.Position.X, part.Position.Y, nearest.Position.Z))
-					end
-					if nearestAway < 9 and not Move.yours() then
-						local body = character()
-						local pick = body and body:FindFirstChild("Pickaxe")
-						if not pick then
-							local held = localPlayer.Backpack:FindFirstChild("Pickaxe")
-							if held then
-								human:EquipTool(held)
-							end
-						elseif os.clock() - lastSwing > 0.35 then
-							lastSwing = os.clock()
-							swings += 1
-							pick:Activate()
-						end
-					end
+					round.detail = ("nearest emerald %d studs away; you walk and mine"):format(nearestAway)
+					-- em-93. USER: "don't move my character. just esp it." It used to walk to the
+					-- nearest emerald and swing the pickaxe; now it only marks them. You walk and mine.
 				else
 					round.detail = seen > 0 and "no emerald left to mine" or "looking for the emeralds"
 				end
@@ -11843,7 +11828,7 @@ local create, statusLabel, panel, nextOrder, makePage, rowBase, rowLabel, headin
 			task.wait(0.1)
 		end
 		folder:Destroy()
-		log(("Manic Mining: %d emeralds marked, %d swings"):format(seen, swings))
+		log(("Manic Mining: %d emeralds marked"):format(seen))
 	end
 
 	---Which brain plays this minigame, or nil when it is left to you.
@@ -11906,7 +11891,7 @@ local create, statusLabel, panel, nextOrder, makePage, rowBase, rowLabel, headin
 	local function begin(name, model)
 		local part = root()
 		local round = { name = name, model = model, t0 = os.clock(), category = EM.category(name), origin = part and part.Position or Vector3.zero, wins = wins(), detail = "" }
-		-- em-92. USER: "after the match has ended the handler should stop. match ends soon as
+		-- em-93. USER: "after the match has ended the handler should stop. match ends soon as
 		-- winners are declared at the top of my screen." The game sets WorkspaceVals.roundended
 		-- then, a few seconds before it takes you out of the round (`inround`), and the handlers
 		-- kept playing through those seconds. A round is over the moment that flag comes on
@@ -12444,7 +12429,7 @@ end)()
 		toggle(page, "Play minigames for me", "EmAuto")
 		hint(page, "The main switch. Off: you play everything and it only records and collects rewards.")
 		toggle(page, "Minigames with their own handler", "EmSpecial")
-		hint(page, "Uses a handler written for that minigame when there is one. So far: Paint to Perfection (clicks your easel until it matches the board) Balloon Platoon (shoots the balloon of the called colour) Accurate Archery (shoots the targets, golden ones first) Eagle Observation (counts every eagle) Cannon Cooldown (steps on your team's pads, the ones no teammate is heading for first, and moves on at once) Timestamp Trace (shows the time, and stops your timer on the big clock's time unless you press it yourself) Bullet Evasion (stands where no bullet will pass) Crystal Clear (marks every crystal that is up, through walls; you fetch it) Battleship Skirmish (marks where to click for each enemy ship, led for its movement) Desert Dehydration (marks every Bloxy Cola through walls with a tall pillar; you fetch it) Rampant Rhythms (presses each lane on its beat) Blast Mining (swings at rocks, never at bombs) Rowing Rush (reads each fish and types the sequence back) The Crusher (walks to the open square on each floor and drops through; has its own toggle) Drawing the Line (moves your mouse so your pen copies the line; keep the Roblox window in front) Cube Factory (clicks your panel's squares until inner matches outer) Stallion Stampede (whips under the limit, jumps hurdles, steers to power-ups) Minefield March (shows the hidden mines; you walk) Pivot Paintings (turns every tile upright in the time you set) Crag Clamber (presses the key on the next stone) Hurdle Hurry (jumps each hurdle in your lane) Cake Delivery (walks your cake to the door with its number), Block Hunt (marks the other team's blocks through walls and walks to them; hiding is yours) Fishing Frenzy (moves your mouse onto the next fish and away from sharks) The Sweeper (walks you out to where the bar passes quickly, and jumps it each time it comes round) Just Jump (jumps the rope each turn) Toxic Reactions (waits on the middle edge, then walks and jumps onto the platform that is called) Compactor Crash (runs to a free tube the moment they open) Haunted Hallways (marks the one right door of each set in green, through walls; you walk) and Manic Mining (marks the hidden emeralds, walks to the nearest and swings the pickaxe). More are added from the recordings below.")
+		hint(page, "Uses a handler written for that minigame when there is one. So far: Paint to Perfection (clicks your easel until it matches the board) Balloon Platoon (shoots the balloon of the called colour) Accurate Archery (shoots the targets, golden ones first) Eagle Observation (counts every eagle) Cannon Cooldown (steps on your team's pads, the ones no teammate is heading for first, and moves on at once) Timestamp Trace (shows the time, and stops your timer on the big clock's time unless you press it yourself) Bullet Evasion (stands where no bullet will pass) Crystal Clear (marks every crystal that is up, through walls; you fetch it) Battleship Skirmish (marks where to click for each enemy ship, led for its movement) Desert Dehydration (marks every Bloxy Cola through walls with a tall pillar; you fetch it) Rampant Rhythms (presses each lane on its beat) Blast Mining (swings at rocks, never at bombs) Rowing Rush (reads each fish and types the sequence back) The Crusher (walks to the open square on each floor and drops through; has its own toggle) Drawing the Line (moves your mouse so your pen copies the line; keep the Roblox window in front) Cube Factory (clicks your panel's squares until inner matches outer) Stallion Stampede (whips under the limit, jumps hurdles, steers to power-ups) Minefield March (shows the hidden mines; you walk) Pivot Paintings (turns every tile upright in the time you set) Crag Clamber (presses the key on the next stone) Hurdle Hurry (jumps each hurdle in your lane) Cake Delivery (walks your cake to the door with its number), Block Hunt (marks the other team's blocks through walls and walks to them; hiding is yours) Fishing Frenzy (moves your mouse onto the next fish and away from sharks) The Sweeper (walks you out to where the bar passes quickly, and jumps it each time it comes round) Just Jump (jumps the rope each turn) Toxic Reactions (waits on the middle edge, then walks and jumps onto the platform that is called) Compactor Crash (runs to a free tube the moment they open) Haunted Hallways (marks the one right door of each set in green, through walls; you walk) and Manic Mining (marks the hidden emeralds through walls; you walk and mine). More are added from the recordings below.")
 		UI.slider(page, "Drawing the Line: lowest score", "EmDrawMin", 80, 100, 0.1, function(v)
 			return ("%.1f%%"):format(v)
 		end, "Drawing the Line: each round the handler picks a score between these two and copies the line that well. Set both the same for a fixed score.")
@@ -12487,7 +12472,7 @@ end)()
 		toggle(page, "Claim the community chest", "EmGroupChest", "The hourly chest in the lobby: claimed the moment its timer runs out. You are never moved to it.")
 		toggle(page, "Grab the obby coin", "EmObbyCoin")
 		hint(page, "Takes the coin at the end of the lobby obby the moment it appears, from wherever you are: 3 coins about every 20 seconds. The wait is the game's. The game's glow and its trip back to the lobby spawn after each coin are undone.")
-		-- em-92. USER: "add a toggle to spam my third emote. add a keybind for it." The third
+		-- em-93. USER: "add a toggle to spam my third emote. add a keybind for it." The third
 		-- emote is slot 3 of the emote wheel (the avatar's equipped emotes); it is started
 		-- over and over with the humanoid's own PlayEmote, the same call the wheel makes.
 		toggle(page, "Spam my third emote", "EmEmoteSpam", "Plays the emote in slot 3 of your emote wheel again and again until switched off.")

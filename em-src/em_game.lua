@@ -6421,24 +6421,9 @@
 					end
 				end
 				if nearest and part and human then
-					round.detail = ("emerald %d studs away, %d swings"):format(nearestAway, swings)
-					if nearestAway > 3 then
-						Move.to(Vector3.new(nearest.Position.X, part.Position.Y, nearest.Position.Z))
-					end
-					if nearestAway < 9 and not Move.yours() then
-						local body = character()
-						local pick = body and body:FindFirstChild("Pickaxe")
-						if not pick then
-							local held = localPlayer.Backpack:FindFirstChild("Pickaxe")
-							if held then
-								human:EquipTool(held)
-							end
-						elseif os.clock() - lastSwing > 0.35 then
-							lastSwing = os.clock()
-							swings += 1
-							pick:Activate()
-						end
-					end
+					round.detail = ("nearest emerald %d studs away; you walk and mine"):format(nearestAway)
+					-- em-93. USER: "don't move my character. just esp it." It used to walk to the
+					-- nearest emerald and swing the pickaxe; now it only marks them. You walk and mine.
 				else
 					round.detail = seen > 0 and "no emerald left to mine" or "looking for the emeralds"
 				end
@@ -6446,7 +6431,7 @@
 			task.wait(0.1)
 		end
 		folder:Destroy()
-		log(("Manic Mining: %d emeralds marked, %d swings"):format(seen, swings))
+		log(("Manic Mining: %d emeralds marked"):format(seen))
 	end
 
 	---Which brain plays this minigame, or nil when it is left to you.
