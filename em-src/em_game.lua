@@ -3131,6 +3131,52 @@
 		local model = round.model
 		local shots, hits, lastShot, called, calledAt = 0, 0, 0, nil, 0
 		local done = {}
+		-- em-92. USER: "it should actually shoot at and hit it ... it doesn't do the popping
+		-- effect of the balloon." Sending the bow's two messages popped the balloon for the
+		-- server but skipped everything the bow's own script does on your screen: the draw,
+		-- the arrow, the bang and the pop (its PopBloon). So the shot is now made BY that
+		-- script: its own click listener is called, exactly as a click would call it, and for
+		-- that one call the mouse it aims with is swapped for a stand-in that points at the
+		-- balloon (the listener keeps its mouse in an upvalue). It then casts its own ray, flies
+		-- its own arrow, sends its own messages and pops the balloon itself. If the listener or
+		-- its mouse cannot be found, it falls back to the two messages and says so in the log.
+		local real, plain = 0, 0
+		local function shootWithBow(bow, point)
+			local owner = bow:FindFirstChild("WepLocalScript")
+			if not (owner and getconnections and debug and debug.getupvalues and debug.setupvalue) then
+				return false
+			end
+			for _, fn in ipairs(Move.listeners(userInputService.InputBegan)) do
+				local ok, from = pcall(function()
+					return getfenv(fn).script
+				end)
+				if ok and from == owner then
+					local slot, mouse
+					local okUp, ups = pcall(debug.getupvalues, fn)
+					for index, value in pairs(okUp and ups or {}) do
+						if typeof(value) == "Instance" and value:IsA("Mouse") then
+							slot, mouse = index, value
+							break
+						end
+					end
+					if not slot then
+						return false
+					end
+					local standIn = { Hit = CFrame.new(point), TargetFilter = mouse.TargetFilter }
+					if not pcall(debug.setupvalue, fn, slot, standIn) then
+						return false
+					end
+					-- (It reads the aim before its first wait, so the real mouse goes straight back.)
+					local ran = pcall(function()
+						task.spawn(fn, { UserInputType = Enum.UserInputType.MouseButton1, KeyCode = Enum.KeyCode.Unknown, UserInputState = Enum.UserInputState.Begin }, false)
+					end)
+					pcall(debug.setupvalue, fn, slot, mouse)
+					pcall(setthreadidentity, 8)
+					return ran
+				end
+			end
+			return false
+		end
 		local SHADES = {
 			Red = Color3.new(1, 0, 0), Magenta = Color3.new(1, 0, 0.75), Blue = Color3.new(0, 0, 1),
 			Green = Color3.new(0, 1, 0), Teal = Color3.new(0, 0.8, 0.8), Yellow = Color3.new(1, 1, 0),
@@ -3184,10 +3230,18 @@
 								done[bloon] = os.clock()
 								lastShot = os.clock()
 								shots += 1
-								remote:FireServer("fired", bloon, hit.Position, hit.Normal)
-								remote:FireServer("hit", bloon, hit.Position)
+								local way
+								if shootWithBow(bow, hit.Position) then
+									real += 1
+									way = "with the bow's own shot"
+								else
+									plain += 1
+									way = "by message only (the bow's own listener was not found)"
+									remote:FireServer("fired", bloon, hit.Position, hit.Normal)
+									remote:FireServer("hit", bloon, hit.Position)
+								end
 								hits += 1
-								log(("Balloon Platoon: %s called, shot %.2fs later from %d studs"):format(want, os.clock() - calledAt, math.floor(direction.Magnitude)))
+								log(("Balloon Platoon: %s called, shot %.2fs later from %d studs, %s"):format(want, os.clock() - calledAt, math.floor(direction.Magnitude), way))
 								break
 							end
 						end
@@ -3196,7 +3250,7 @@
 			end
 			task.wait(0.05)
 		end
-		log(("Balloon Platoon: %d shots at the called colour"):format(shots))
+		log(("Balloon Platoon: %d shots at the called colour (%d with the bow's own shot, %d by message only)"):format(shots, real, plain))
 	end
 
 	-- Accurate Archery. USER: "shoot the targets. prioritize golden ones". model.targets holds
