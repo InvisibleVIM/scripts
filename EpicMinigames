@@ -15,7 +15,7 @@ if not shared then
 end
 loadstring("getfenv().LPH_NO_VIRTUALIZE = function(...) return ... end")()
 
-local BeyRivals = { connections = {}, toggleRefreshers = {}, segmentRefreshers = {}, VERSION = "em-97", alive = true }
+local BeyRivals = { connections = {}, toggleRefreshers = {}, segmentRefreshers = {}, VERSION = "em-98", alive = true }
 if shared.EpicMinigames then
 	pcall(shared.EpicMinigames.detach)
 end
@@ -2405,7 +2405,7 @@ for key, value in pairs(PotentUniversal.DEFAULTS) do
 	Config[key] = value
 end
 -- Epic Minigames settings.
-for key, value in pairs({ EmAuto = true, EmRace = true, EmSurvive = true, EmSpecial = true, EmJoin = true, EmRecord = true, EmDaily = true, EmPlaytime = true, EmFistReach = 10, EmArcheryLimit = 100, EmPaintSeconds = 10, EmTimestampSelf = false, EmObbyCoin = false, EmCrusher = false, EmItemEsp = true, EmHideBlocks = false, EmDrawMin = 95, EmDrawMax = 99.9, EmCubeDelay = 0.5, EmCubeMax = 75, EmTimestampMin = -0.2, EmTimestampMax = 0.2, EmGroupChest = true, EmEmoteSpam = false, EmEmoteKey = "None", EmEmoteGap = 0.3 }) do
+for key, value in pairs({ EmAuto = true, EmRace = true, EmSurvive = true, EmSpecial = true, EmJoin = true, EmRecord = true, EmDaily = true, EmPlaytime = true, EmFistReach = 10, EmArcheryLimit = 100, EmPaintSeconds = 10, EmTimestampSelf = false, EmObbyCoin = false, EmCrusher = false, EmItemEsp = true, EmHideBlocks = false, EmDrawMin = 95, EmDrawMax = 99.9, EmCubeDelay = 0.5, EmCubeMax = 75, EmTimestampMin = -0.2, EmTimestampMax = 0.2, EmHideLegit = false, EmGroupChest = true, EmEmoteSpam = false, EmEmoteKey = "None", EmEmoteGap = 0.3 }) do
 	Config[key] = value
 end
 Config.AntiAfk = false
@@ -6355,12 +6355,18 @@ local create, statusLabel, panel, nextOrder, makePage, rowBase, rowLabel, headin
 		-- USER, a minute later: "it drops it by me clicking where i want it placed". So the
 		-- block goes where the mouse points, not where I stand, and moving me into a wall does
 		-- nothing useful. Switched off until the click can be read in a live round.
-		if not EM.hideChecked then
-			EM.hideChecked = true
-			Config.EmHideBlocks = false
+		-- (em-98: no longer forced off; the new way only uses the mouse. Switched on once,
+		-- because the user asked for it; after that the toggle is the user's.)
+		if not Config.EmHideLegit then
+			Config.EmHideLegit = true
+			Config.EmHideBlocks = true
+			for _, refresh in ipairs(BeyRivals.toggleRefreshers or {}) do
+				pcall(refresh)
+			end
 		end
 		local hidden, tried, home, spots = 0, 0, nil, nil
-		local lastTry = 0
+		local lastTry, gapNext, reach = 0, 1.2, nil
+		local usedSpots = {}
 		local function hidingSpots(map, around)
 			local list = {}
 			for _, part in ipairs(map:GetDescendants()) do
@@ -6406,16 +6412,130 @@ local create, statusLabel, panel, nextOrder, makePage, rowBase, rowLabel, headin
 				round.detail = ("%d blocks hidden, none left to hide"):format(hidden)
 				return
 			end
-			if os.clock() - lastTry < 1.2 then
+			-- em-98. USER: "make it so that it doesn't teleport me or do something blatant. it
+			-- should place the blocks in impossible or just very hard to find places though.
+			-- blocks are placed through my cursor and clicking." So it is done the way you do
+			-- it, with the real mouse: nothing moves you and nothing is sent to the game.
+			--  * A block is found by walking into it, so the best place is one nobody can walk
+			--    to. Everything on your screen is looked at (a grid of sight lines from the
+			--    camera, as the mouse would see it); places high above the ground on your own
+			--    map come first, and the highest few are checked with the game's own route
+			--    finder: one with no route to it is taken. With nothing high in view it takes
+			--    the most closed-in nook on screen, far from where the finders start.
+			--  * The pointer glides there, waits a moment and clicks. Where the block really
+			--    landed is compared with where it was meant to go; if the game dropped it short
+			--    (a limit on how far you can place), that reach is learnt and kept to.
+			-- Only what is on screen can be used: look towards roofs, trees and ledges for the
+			-- best places. Needs the Roblox window in front. Not watched live when written.
+			if os.clock() - lastTry < gapNext then
+				return
+			end
+			if isrbxactive and not isrbxactive() then
+				round.detail = "click the Roblox window: blocks are placed with the real mouse"
+				return
+			end
+			if not (mousemoverel and mouse1click) then
+				round.detail = "cannot use the mouse here; hiding is left to you"
 				return
 			end
 			lastTry = os.clock()
-			home = home or part.CFrame
-			spots = spots or hidingSpots(map, part.Position)
-			tried += 1
-			local spot = spots[((tried - 1) % math.max(#spots, 1)) + 1]
+			gapNext = 0.9 + math.random() * 0.8
+			local camera = workspace.CurrentCamera
+			local view = camera.ViewportSize
+			local feet = part.Position.Y - 3
+			local params = RaycastParams.new()
+			params.FilterType = Enum.RaycastFilterType.Exclude
+			local ignore = { folder, tool }
+			for _, name in ipairs({ "CarriedBlocks", "DroppedRedBlocks", "DroppedBlueBlocks", "starting" }) do
+				local found = model:FindFirstChild(name)
+				if found then
+					table.insert(ignore, found)
+				end
+			end
+			for _, player in ipairs(playersService:GetPlayers()) do
+				if player.Character then
+					table.insert(ignore, player.Character)
+				end
+			end
+			params.FilterDescendantsInstances = ignore
+			local function sight(x, y)
+				local ray = camera:ViewportPointToRay(x, y)
+				return workspace:Raycast(ray.Origin, ray.Direction * 1500, params)
+			end
+			local function taken(point)
+				for _, used in ipairs(usedSpots) do
+					if (used - point).Magnitude < 14 then
+						return true
+					end
+				end
+				for _, block in ipairs(folder:GetChildren()) do
+					if block:IsA("BasePart") and (block.Position - point).Magnitude < 10 then
+						return true
+					end
+				end
+				return false
+			end
+			local high, low = {}, {}
+			for column = 1, 22 do
+				for row = 1, 13 do
+					local x = view.X * (0.05 + 0.9 * (column - 0.5) / 22)
+					local y = view.Y * (0.14 + 0.74 * (row - 0.5) / 13)
+					local hit = sight(x, y)
+					if hit and hit.Instance:IsDescendantOf(map) and hit.Instance.CanCollide and hit.Instance.Transparency < 0.9 then
+						local away = (hit.Position - part.Position).Magnitude
+						if away > 6 and (not reach or away < reach - 2) and not taken(hit.Position) then
+							local rise = hit.Position.Y - feet
+							local entry = { at = hit.Position, screen = Vector2.new(x, y), rise = rise, away = away, top = hit.Normal.Y > 0.6 }
+							if rise > 10 then
+								entry.score = math.min(rise, 80) + (entry.top and 25 or 0) + math.min(away, 150) * 0.1
+								table.insert(high, entry)
+							elseif rise > -2 and entry.top then
+								table.insert(low, entry)
+							end
+						end
+					end
+				end
+			end
+			local spot, how
+			table.sort(high, function(a, b)
+				return a.score > b.score
+			end)
+			for index = 1, math.min(#high, 6) do
+				local entry = high[index]
+				local path = pathService:CreatePath({ AgentRadius = 2, AgentHeight = 5, AgentCanJump = true })
+				local ok = pcall(path.ComputeAsync, path, part.Position, entry.at + Vector3.new(0, 3, 0))
+				if ok and path.Status ~= Enum.PathStatus.Success then
+					spot, how = entry, ("%d studs up, with no way to walk to it"):format(entry.rise)
+					break
+				end
+			end
+			if not spot and high[1] then
+				spot, how = high[1], ("%d studs up (it can be walked to, but it is the highest in view)"):format(high[1].rise)
+			end
+			if not spot and #low > 0 then
+				-- No high place in view: the most closed-in corner, far from me.
+				local walls = RaycastParams.new()
+				walls.FilterType = Enum.RaycastFilterType.Include
+				walls.FilterDescendantsInstances = { map }
+				local best
+				for _, entry in ipairs(low) do
+					local closed = 0
+					for step = 0, 7 do
+						local angle = step / 8 * math.pi * 2
+						if workspace:Raycast(entry.at + Vector3.new(0, 1.5, 0), Vector3.new(math.cos(angle), 0, math.sin(angle)) * 5, walls) then
+							closed += 1
+						end
+					end
+					local score = closed * 10 + math.min(entry.away, 120) * 0.15
+					if closed >= 3 and (not best or score > best) then
+						best, spot = score, entry
+						how = ("in a corner closed in on %d of 8 sides, %d studs from me"):format(closed, entry.away)
+					end
+				end
+			end
 			if not spot then
-				round.detail = "no hiding place found in this map; hiding is left to you"
+				round.detail = ("%d blocks hidden; nothing hard to reach on screen, look towards roofs or ledges"):format(hidden)
+				gapNext = 0.5
 				return
 			end
 			local before = {}
@@ -6424,17 +6544,36 @@ local create, statusLabel, panel, nextOrder, makePage, rowBase, rowLabel, headin
 			end
 			if tool.Parent ~= body then
 				human:EquipTool(tool)
-				task.wait(0.15)
+				task.wait(0.2 + math.random() * 0.15)
 			end
-			part.AssemblyLinearVelocity = Vector3.zero
-			part.CFrame = CFrame.new(spot.at)
-			task.wait(0.12)
-			tool:Activate()
+			-- The pointer travels there over a few frames, like a hand would.
+			local deadline = os.clock() + 0.9
+			while os.clock() < deadline and round.live() do
+				local offset = spot.screen - userInputService:GetMouseLocation()
+				if offset.Magnitude < 3 then
+					break
+				end
+				local move = offset * 0.3
+				if move.Magnitude > 60 then
+					move = move.Unit * 60
+				end
+				mousemoverel(move.X, move.Y)
+				task.wait()
+			end
+			task.wait(0.1 + math.random() * 0.12)
+			-- Still pointing at the same place? (You or the camera may have moved.)
+			local mouse = userInputService:GetMouseLocation()
+			local check = sight(mouse.X, mouse.Y)
+			if not check or (check.Position - spot.at).Magnitude > 6 then
+				round.detail = ("%d blocks hidden; the view moved, lining up again"):format(hidden)
+				gapNext = 0.3
+				return
+			end
+			tried += 1
+			mouse1click()
 			local landed
-			local until_ = os.clock() + 0.7
+			local until_ = os.clock() + 1
 			while os.clock() < until_ and not landed do
-				part.AssemblyLinearVelocity = Vector3.zero
-				part.CFrame = CFrame.new(spot.at)
 				for _, block in ipairs(folder:GetChildren()) do
 					if not before[block] and block:IsA("BasePart") then
 						landed = block
@@ -6442,15 +6581,23 @@ local create, statusLabel, panel, nextOrder, makePage, rowBase, rowLabel, headin
 				end
 				task.wait(0.05)
 			end
-			part.AssemblyLinearVelocity = Vector3.zero
-			part.CFrame = home
 			if landed then
+				task.wait(0.25)
+				local off = (landed.Position - check.Position).Magnitude
+				local from = (landed.Position - part.Position).Magnitude
 				hidden += 1
-				log(("Block Hunt: hid a block %s; it landed %.1f studs from where I stood"):format(spot.how, (landed.Position - spot.at).Magnitude))
+				table.insert(usedSpots, landed.Position)
+				if off > 8 then
+					-- It did not go where the pointer was: the game limits how far a block can be put.
+					reach = math.max(from, 8)
+					log(("Block Hunt: aimed %s (%d studs away) but the block landed %.0f studs from there, %.0f from me; keeping within %.0f studs from now on"):format(how, spot.away, off, from, reach))
+				else
+					log(("Block Hunt: hid a block %s; it landed %.1f studs from where the pointer was, %.0f studs from me"):format(how, off, from))
+				end
 			else
-				log(("Block Hunt: tried to drop a block %s and nothing appeared (tool %s, still held: %s)"):format(spot.how, tool.Name, tostring(tool.Parent == body)))
+				log(("Block Hunt: clicked to place a block %s and none appeared (tool %s, still held: %s)"):format(how, tool.Name, tostring(tool.Parent == body)))
 			end
-			round.detail = ("%d blocks hidden, last one %s"):format(hidden, spot.how)
+			round.detail = ("%d blocks hidden, last one %s"):format(hidden, how)
 		end
 		while round.live() do
 			local collecting = model:FindFirstChild("collecting")
@@ -6785,7 +6932,7 @@ local create, statusLabel, panel, nextOrder, makePage, rowBase, rowLabel, headin
 				pen = nearest
 			end
 		end
-		-- em-97: every pen's `Floor` carries an `owner` (the player) and `number` (hens in it,
+		-- em-98: every pen's `Floor` carries an `owner` (the player) and `number` (hens in it,
 		-- counted by the server). The owner settles whose pen it is.
 		for _, other in ipairs(parts and parts:GetChildren() or {}) do
 			local floor = other.Name:sub(1, 3) == "Pen" and other:FindFirstChild("Floor")
@@ -6809,7 +6956,7 @@ local create, statusLabel, panel, nextOrder, makePage, rowBase, rowLabel, headin
 		local function flatten(vector)
 			return Vector3.new(vector.X, 0, vector.Z)
 		end
-		-- em-97. USER: "make sure the chickens/hens actually go into the pen. also if someone
+		-- em-98. USER: "make sure the chickens/hens actually go into the pen. also if someone
 		-- is already chasing a hen it's only going to run from them. not from me too." Why they
 		-- did not go in: the pen was measured by the box round the whole model, which includes
 		-- the two fence wings beside the gate (27 x 49), so "in the pen" was anything within 22
@@ -7136,7 +7283,7 @@ local create, statusLabel, panel, nextOrder, makePage, rowBase, rowLabel, headin
 	-- speed is measured, so it is known when it reaches the sheet and where; the rings are
 	-- chained by what can be swum to in time (gold counts five whites) and mines are kept
 	-- SAFE studs away at the moment they pass. Written from the recorder's notes of one round:
-	-- USER (em-97): "for ring diver movement is through WASD" (W up, S down). Steering way 1
+	-- USER (em-98): "for ring diver movement is through WASD" (W up, S down). Steering way 1
 	-- holds the same directions on the humanoid as those keys would; way 2 is the humanoid's
 	-- own up/down; way 3 is real key presses. It moves on to the next when asked to go up or
 	-- down for a second and nothing happened, and the log says which worked.
@@ -8263,7 +8410,7 @@ local create, statusLabel, panel, nextOrder, makePage, rowBase, rowLabel, headin
 				else
 					round.detail = ("firing; no robot in sight on screen (%d down)"):format(kills)
 				end
-				-- em-97. USER: "instead of starting to fire only once the pointer is there. fire
+				-- em-98. USER: "instead of starting to fire only once the pointer is there. fire
 				-- 24/7 or basically 24/7". The button is held for the whole round, target or not;
 				-- only the aim waits for a reaction time.
 				if not holding then
@@ -8472,7 +8619,7 @@ local create, statusLabel, panel, nextOrder, makePage, rowBase, rowLabel, headin
 		-- logged.
 		local lift = 0
 		local crossings, offSum, lastTarget, lastEta = 0, 0, nil, nil
-		-- em-97. USER: "fishing frenzy still isn't right. when the fish is on the hook it needs
+		-- em-98. USER: "fishing frenzy still isn't right. when the fish is on the hook it needs
 		-- to pull it all the way up (move mouse to the top) then go back down (move mouse down
 		-- to another fish) for another (prioritize golden fish). avoid sharks. the hook only
 		-- goes down the center of the screen. so go for fish in the middle/where the hook is
@@ -9026,7 +9173,7 @@ local create, statusLabel, panel, nextOrder, makePage, rowBase, rowLabel, headin
 		local model = round.model
 		local shots, hits, lastShot, called, calledAt = 0, 0, 0, nil, 0
 		local done = {}
-		-- em-97. USER: "it should actually shoot at and hit it ... it doesn't do the popping
+		-- em-98. USER: "it should actually shoot at and hit it ... it doesn't do the popping
 		-- effect of the balloon." Sending the bow's two messages popped the balloon for the
 		-- server but skipped everything the bow's own script does on your screen: the draw,
 		-- the arrow, the bang and the pop (its PopBloon). So the shot is now made BY that
@@ -9495,7 +9642,7 @@ local create, statusLabel, panel, nextOrder, makePage, rowBase, rowLabel, headin
 			goes += 1
 			pressedAt = nil
 			local want
-			-- USER (em-97): "add a range for when to press the button. do it between -0.2 and
+			-- USER (em-98): "add a range for when to press the button. do it between -0.2 and
 			-- + 0.2 of the exact time by default." One point in that range is picked for each go.
 			local early, late = tonumber(Config.EmTimestampMin) or -0.2, tonumber(Config.EmTimestampMax) or 0.2
 			if early > late then
@@ -9810,8 +9957,8 @@ local create, statusLabel, panel, nextOrder, makePage, rowBase, rowLabel, headin
 		while round.live() do
 			local mineIs = panel()
 			local done = mineIs ~= nil
-			-- USER (em-97): "add a delay per box made and a limit/max boxes for me to make. delay
-			-- per box is 0.5 seconds and max is 75 by default." (em-97): "don't wait 0.5 seconds
+			-- USER (em-98): "add a delay per box made and a limit/max boxes for me to make. delay
+			-- per box is 0.5 seconds and max is 75 by default." (em-98): "don't wait 0.5 seconds
 			-- after each. just take 0.5 seconds to make the box." So the clicks a code needs are
 			-- spread evenly over that time, the last one landing at the end of it.
 			local limit = Config.EmCubeMax or 75
@@ -9883,7 +10030,7 @@ local create, statusLabel, panel, nextOrder, makePage, rowBase, rowLabel, headin
 		local whips, jumps, taken, lastWhip, lastJump = 0, 0, 0, 0, 0
 		local wasOn = {}
 		local restWhip = false
-		-- em-97. USER: "i missed a power up last minigame" (the log only had "6 power-ups": it
+		-- em-98. USER: "i missed a power up last minigame" (the log only had "6 power-ups": it
 		-- could not say which was missed or why). Every power-up that goes by still switched
 		-- on is now written down with what the horse was doing: how far across it was from
 		-- the power-up, whether that one was being steered for, the speed, whether the horse
@@ -10126,7 +10273,7 @@ local create, statusLabel, panel, nextOrder, makePage, rowBase, rowLabel, headin
 		local holder = Instance.new("Folder")
 		holder.Name = "EpicMinigamesMines"
 		holder.Parent = EM.gui
-		-- em-97. USER: "make the esp for mines better." The slab was drawn in the mine's own
+		-- em-98. USER: "make the esp for mines better." The slab was drawn in the mine's own
 		-- axes, and `main` is a cylinder lying on its side (8 long, 6 across, turned so the 8 is
 		-- upright): every mark came out as a thin upright sheet instead of lying on the ground.
 		-- Now each hidden mine gets, in the world's axes: a solid red disc on the ground the
@@ -12317,7 +12464,7 @@ local create, statusLabel, panel, nextOrder, makePage, rowBase, rowLabel, headin
 				end
 				if nearest and part and human then
 					round.detail = ("nearest emerald %d studs away; you walk and mine"):format(nearestAway)
-					-- em-97. USER: "don't move my character. just esp it." It used to walk to the
+					-- em-98. USER: "don't move my character. just esp it." It used to walk to the
 					-- nearest emerald and swing the pickaxe; now it only marks them. You walk and mine.
 				else
 					round.detail = seen > 0 and "no emerald left to mine" or "looking for the emeralds"
@@ -12389,7 +12536,7 @@ local create, statusLabel, panel, nextOrder, makePage, rowBase, rowLabel, headin
 	local function begin(name, model)
 		local part = root()
 		local round = { name = name, model = model, t0 = os.clock(), category = EM.category(name), origin = part and part.Position or Vector3.zero, wins = wins(), detail = "" }
-		-- em-97. USER: "after the match has ended the handler should stop. match ends soon as
+		-- em-98. USER: "after the match has ended the handler should stop. match ends soon as
 		-- winners are declared at the top of my screen." The game sets WorkspaceVals.roundended
 		-- then, a few seconds before it takes you out of the round (`inround`), and the handlers
 		-- kept playing through those seconds. A round is over the moment that flag comes on
@@ -12965,12 +13112,12 @@ end)()
 		toggle(page, "The Crusher: go through the gaps", "EmCrusher")
 		hint(page, "Finds a safe way to the gap on each floor, keeping clear of spears, water, lava and anything else that kills on touch, and drops through. Every round is worked out afresh from what is there. It does not understand moving platforms. Off: you play The Crusher yourself.")
 		toggle(page, "Mark quest items", "EmItemEsp")
-		toggle(page, "Hide my blocks where nobody can go", "EmHideBlocks", "Block Hunt: drops your blocks inside solid parts of your map or under its floor. You are moved there and back, which other players can see.")
+		toggle(page, "Hide my blocks where nobody can go", "EmHideBlocks", "Block Hunt: places your blocks with the real mouse, a click each, on the highest and least reachable places on your screen (roofs, ledges, tree tops), checked with the game's own route finder. You are never moved. Look towards high places while hiding; keep the Roblox window in front.")
 		hint(page, "A quest item hidden in a minigame, such as the Pest Hammer for the Odd Old Man, is shown through walls in gold with its name and distance.")
 		toggle(page, "Claim the community chest", "EmGroupChest", "The hourly chest in the lobby: claimed the moment its timer runs out. You are never moved to it.")
 		toggle(page, "Grab the obby coin", "EmObbyCoin")
 		hint(page, "Takes the coin at the end of the lobby obby the moment it appears, from wherever you are: 3 coins about every 20 seconds. The wait is the game's. The game's glow and its trip back to the lobby spawn after each coin are undone.")
-		-- em-97. USER: "add a toggle to spam my third emote. add a keybind for it." The third
+		-- em-98. USER: "add a toggle to spam my third emote. add a keybind for it." The third
 		-- emote is slot 3 of the emote wheel (the avatar's equipped emotes); it is started
 		-- over and over with the humanoid's own PlayEmote, the same call the wheel makes.
 		toggle(page, "Spam my third emote", "EmEmoteSpam", "Plays the emote in slot 3 of your emote wheel again and again until switched off.")

@@ -79,7 +79,7 @@
 		toggle(page, "The Crusher: go through the gaps", "EmCrusher")
 		hint(page, "Finds a safe way to the gap on each floor, keeping clear of spears, water, lava and anything else that kills on touch, and drops through. Every round is worked out afresh from what is there. It does not understand moving platforms. Off: you play The Crusher yourself.")
 		toggle(page, "Mark quest items", "EmItemEsp")
-		toggle(page, "Hide my blocks where nobody can go", "EmHideBlocks", "Block Hunt: drops your blocks inside solid parts of your map or under its floor. You are moved there and back, which other players can see.")
+		toggle(page, "Hide my blocks where nobody can go", "EmHideBlocks", "Block Hunt: places your blocks with the real mouse, a click each, on the highest and least reachable places on your screen (roofs, ledges, tree tops), checked with the game's own route finder. You are never moved. Look towards high places while hiding; keep the Roblox window in front.")
 		hint(page, "A quest item hidden in a minigame, such as the Pest Hammer for the Odd Old Man, is shown through walls in gold with its name and distance.")
 		toggle(page, "Claim the community chest", "EmGroupChest", "The hourly chest in the lobby: claimed the moment its timer runs out. You are never moved to it.")
 		toggle(page, "Grab the obby coin", "EmObbyCoin")

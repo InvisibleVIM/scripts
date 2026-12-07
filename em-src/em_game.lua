@@ -958,12 +958,18 @@
 		-- USER, a minute later: "it drops it by me clicking where i want it placed". So the
 		-- block goes where the mouse points, not where I stand, and moving me into a wall does
 		-- nothing useful. Switched off until the click can be read in a live round.
-		if not EM.hideChecked then
-			EM.hideChecked = true
-			Config.EmHideBlocks = false
+		-- (em-98: no longer forced off; the new way only uses the mouse. Switched on once,
+		-- because the user asked for it; after that the toggle is the user's.)
+		if not Config.EmHideLegit then
+			Config.EmHideLegit = true
+			Config.EmHideBlocks = true
+			for _, refresh in ipairs(BeyRivals.toggleRefreshers or {}) do
+				pcall(refresh)
+			end
 		end
 		local hidden, tried, home, spots = 0, 0, nil, nil
-		local lastTry = 0
+		local lastTry, gapNext, reach = 0, 1.2, nil
+		local usedSpots = {}
 		local function hidingSpots(map, around)
 			local list = {}
 			for _, part in ipairs(map:GetDescendants()) do
@@ -1009,16 +1015,130 @@
 				round.detail = ("%d blocks hidden, none left to hide"):format(hidden)
 				return
 			end
-			if os.clock() - lastTry < 1.2 then
+			-- em-98. USER: "make it so that it doesn't teleport me or do something blatant. it
+			-- should place the blocks in impossible or just very hard to find places though.
+			-- blocks are placed through my cursor and clicking." So it is done the way you do
+			-- it, with the real mouse: nothing moves you and nothing is sent to the game.
+			--  * A block is found by walking into it, so the best place is one nobody can walk
+			--    to. Everything on your screen is looked at (a grid of sight lines from the
+			--    camera, as the mouse would see it); places high above the ground on your own
+			--    map come first, and the highest few are checked with the game's own route
+			--    finder: one with no route to it is taken. With nothing high in view it takes
+			--    the most closed-in nook on screen, far from where the finders start.
+			--  * The pointer glides there, waits a moment and clicks. Where the block really
+			--    landed is compared with where it was meant to go; if the game dropped it short
+			--    (a limit on how far you can place), that reach is learnt and kept to.
+			-- Only what is on screen can be used: look towards roofs, trees and ledges for the
+			-- best places. Needs the Roblox window in front. Not watched live when written.
+			if os.clock() - lastTry < gapNext then
+				return
+			end
+			if isrbxactive and not isrbxactive() then
+				round.detail = "click the Roblox window: blocks are placed with the real mouse"
+				return
+			end
+			if not (mousemoverel and mouse1click) then
+				round.detail = "cannot use the mouse here; hiding is left to you"
 				return
 			end
 			lastTry = os.clock()
-			home = home or part.CFrame
-			spots = spots or hidingSpots(map, part.Position)
-			tried += 1
-			local spot = spots[((tried - 1) % math.max(#spots, 1)) + 1]
+			gapNext = 0.9 + math.random() * 0.8
+			local camera = workspace.CurrentCamera
+			local view = camera.ViewportSize
+			local feet = part.Position.Y - 3
+			local params = RaycastParams.new()
+			params.FilterType = Enum.RaycastFilterType.Exclude
+			local ignore = { folder, tool }
+			for _, name in ipairs({ "CarriedBlocks", "DroppedRedBlocks", "DroppedBlueBlocks", "starting" }) do
+				local found = model:FindFirstChild(name)
+				if found then
+					table.insert(ignore, found)
+				end
+			end
+			for _, player in ipairs(playersService:GetPlayers()) do
+				if player.Character then
+					table.insert(ignore, player.Character)
+				end
+			end
+			params.FilterDescendantsInstances = ignore
+			local function sight(x, y)
+				local ray = camera:ViewportPointToRay(x, y)
+				return workspace:Raycast(ray.Origin, ray.Direction * 1500, params)
+			end
+			local function taken(point)
+				for _, used in ipairs(usedSpots) do
+					if (used - point).Magnitude < 14 then
+						return true
+					end
+				end
+				for _, block in ipairs(folder:GetChildren()) do
+					if block:IsA("BasePart") and (block.Position - point).Magnitude < 10 then
+						return true
+					end
+				end
+				return false
+			end
+			local high, low = {}, {}
+			for column = 1, 22 do
+				for row = 1, 13 do
+					local x = view.X * (0.05 + 0.9 * (column - 0.5) / 22)
+					local y = view.Y * (0.14 + 0.74 * (row - 0.5) / 13)
+					local hit = sight(x, y)
+					if hit and hit.Instance:IsDescendantOf(map) and hit.Instance.CanCollide and hit.Instance.Transparency < 0.9 then
+						local away = (hit.Position - part.Position).Magnitude
+						if away > 6 and (not reach or away < reach - 2) and not taken(hit.Position) then
+							local rise = hit.Position.Y - feet
+							local entry = { at = hit.Position, screen = Vector2.new(x, y), rise = rise, away = away, top = hit.Normal.Y > 0.6 }
+							if rise > 10 then
+								entry.score = math.min(rise, 80) + (entry.top and 25 or 0) + math.min(away, 150) * 0.1
+								table.insert(high, entry)
+							elseif rise > -2 and entry.top then
+								table.insert(low, entry)
+							end
+						end
+					end
+				end
+			end
+			local spot, how
+			table.sort(high, function(a, b)
+				return a.score > b.score
+			end)
+			for index = 1, math.min(#high, 6) do
+				local entry = high[index]
+				local path = pathService:CreatePath({ AgentRadius = 2, AgentHeight = 5, AgentCanJump = true })
+				local ok = pcall(path.ComputeAsync, path, part.Position, entry.at + Vector3.new(0, 3, 0))
+				if ok and path.Status ~= Enum.PathStatus.Success then
+					spot, how = entry, ("%d studs up, with no way to walk to it"):format(entry.rise)
+					break
+				end
+			end
+			if not spot and high[1] then
+				spot, how = high[1], ("%d studs up (it can be walked to, but it is the highest in view)"):format(high[1].rise)
+			end
+			if not spot and #low > 0 then
+				-- No high place in view: the most closed-in corner, far from me.
+				local walls = RaycastParams.new()
+				walls.FilterType = Enum.RaycastFilterType.Include
+				walls.FilterDescendantsInstances = { map }
+				local best
+				for _, entry in ipairs(low) do
+					local closed = 0
+					for step = 0, 7 do
+						local angle = step / 8 * math.pi * 2
+						if workspace:Raycast(entry.at + Vector3.new(0, 1.5, 0), Vector3.new(math.cos(angle), 0, math.sin(angle)) * 5, walls) then
+							closed += 1
+						end
+					end
+					local score = closed * 10 + math.min(entry.away, 120) * 0.15
+					if closed >= 3 and (not best or score > best) then
+						best, spot = score, entry
+						how = ("in a corner closed in on %d of 8 sides, %d studs from me"):format(closed, entry.away)
+					end
+				end
+			end
 			if not spot then
-				round.detail = "no hiding place found in this map; hiding is left to you"
+				round.detail = ("%d blocks hidden; nothing hard to reach on screen, look towards roofs or ledges"):format(hidden)
+				gapNext = 0.5
 				return
 			end
 			local before = {}
@@ -1027,17 +1147,36 @@
 			end
 			if tool.Parent ~= body then
 				human:EquipTool(tool)
-				task.wait(0.15)
+				task.wait(0.2 + math.random() * 0.15)
 			end
-			part.AssemblyLinearVelocity = Vector3.zero
-			part.CFrame = CFrame.new(spot.at)
-			task.wait(0.12)
-			tool:Activate()
+			-- The pointer travels there over a few frames, like a hand would.
+			local deadline = os.clock() + 0.9
+			while os.clock() < deadline and round.live() do
+				local offset = spot.screen - userInputService:GetMouseLocation()
+				if offset.Magnitude < 3 then
+					break
+				end
+				local move = offset * 0.3
+				if move.Magnitude > 60 then
+					move = move.Unit * 60
+				end
+				mousemoverel(move.X, move.Y)
+				task.wait()
+			end
+			task.wait(0.1 + math.random() * 0.12)
+			-- Still pointing at the same place? (You or the camera may have moved.)
+			local mouse = userInputService:GetMouseLocation()
+			local check = sight(mouse.X, mouse.Y)
+			if not check or (check.Position - spot.at).Magnitude > 6 then
+				round.detail = ("%d blocks hidden; the view moved, lining up again"):format(hidden)
+				gapNext = 0.3
+				return
+			end
+			tried += 1
+			mouse1click()
 			local landed
-			local until_ = os.clock() + 0.7
+			local until_ = os.clock() + 1
 			while os.clock() < until_ and not landed do
-				part.AssemblyLinearVelocity = Vector3.zero
-				part.CFrame = CFrame.new(spot.at)
 				for _, block in ipairs(folder:GetChildren()) do
 					if not before[block] and block:IsA("BasePart") then
 						landed = block
@@ -1045,15 +1184,23 @@
 				end
 				task.wait(0.05)
 			end
-			part.AssemblyLinearVelocity = Vector3.zero
-			part.CFrame = home
 			if landed then
+				task.wait(0.25)
+				local off = (landed.Position - check.Position).Magnitude
+				local from = (landed.Position - part.Position).Magnitude
 				hidden += 1
-				log(("Block Hunt: hid a block %s; it landed %.1f studs from where I stood"):format(spot.how, (landed.Position - spot.at).Magnitude))
+				table.insert(usedSpots, landed.Position)
+				if off > 8 then
+					-- It did not go where the pointer was: the game limits how far a block can be put.
+					reach = math.max(from, 8)
+					log(("Block Hunt: aimed %s (%d studs away) but the block landed %.0f studs from there, %.0f from me; keeping within %.0f studs from now on"):format(how, spot.away, off, from, reach))
+				else
+					log(("Block Hunt: hid a block %s; it landed %.1f studs from where the pointer was, %.0f studs from me"):format(how, off, from))
+				end
 			else
-				log(("Block Hunt: tried to drop a block %s and nothing appeared (tool %s, still held: %s)"):format(spot.how, tool.Name, tostring(tool.Parent == body)))
+				log(("Block Hunt: clicked to place a block %s and none appeared (tool %s, still held: %s)"):format(how, tool.Name, tostring(tool.Parent == body)))
 			end
-			round.detail = ("%d blocks hidden, last one %s"):format(hidden, spot.how)
+			round.detail = ("%d blocks hidden, last one %s"):format(hidden, how)
 		end
 		while round.live() do
 			local collecting = model:FindFirstChild("collecting")
