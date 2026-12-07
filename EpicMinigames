@@ -15,7 +15,7 @@ if not shared then
 end
 loadstring("getfenv().LPH_NO_VIRTUALIZE = function(...) return ... end")()
 
-local BeyRivals = { connections = {}, toggleRefreshers = {}, segmentRefreshers = {}, VERSION = "em-93", alive = true }
+local BeyRivals = { connections = {}, toggleRefreshers = {}, segmentRefreshers = {}, VERSION = "em-94", alive = true }
 if shared.EpicMinigames then
 	pcall(shared.EpicMinigames.detach)
 end
@@ -6785,7 +6785,7 @@ local create, statusLabel, panel, nextOrder, makePage, rowBase, rowLabel, headin
 				pen = nearest
 			end
 		end
-		-- em-93: every pen's `Floor` carries an `owner` (the player) and `number` (hens in it,
+		-- em-94: every pen's `Floor` carries an `owner` (the player) and `number` (hens in it,
 		-- counted by the server). The owner settles whose pen it is.
 		for _, other in ipairs(parts and parts:GetChildren() or {}) do
 			local floor = other.Name:sub(1, 3) == "Pen" and other:FindFirstChild("Floor")
@@ -6809,7 +6809,7 @@ local create, statusLabel, panel, nextOrder, makePage, rowBase, rowLabel, headin
 		local function flatten(vector)
 			return Vector3.new(vector.X, 0, vector.Z)
 		end
-		-- em-93. USER: "make sure the chickens/hens actually go into the pen. also if someone
+		-- em-94. USER: "make sure the chickens/hens actually go into the pen. also if someone
 		-- is already chasing a hen it's only going to run from them. not from me too." Why they
 		-- did not go in: the pen was measured by the box round the whole model, which includes
 		-- the two fence wings beside the gate (27 x 49), so "in the pen" was anything within 22
@@ -7136,7 +7136,7 @@ local create, statusLabel, panel, nextOrder, makePage, rowBase, rowLabel, headin
 	-- speed is measured, so it is known when it reaches the sheet and where; the rings are
 	-- chained by what can be swum to in time (gold counts five whites) and mines are kept
 	-- SAFE studs away at the moment they pass. Written from the recorder's notes of one round:
-	-- USER (em-93): "for ring diver movement is through WASD" (W up, S down). Steering way 1
+	-- USER (em-94): "for ring diver movement is through WASD" (W up, S down). Steering way 1
 	-- holds the same directions on the humanoid as those keys would; way 2 is the humanoid's
 	-- own up/down; way 3 is real key presses. It moves on to the next when asked to go up or
 	-- down for a second and nothing happened, and the log says which worked.
@@ -7954,6 +7954,201 @@ local create, statusLabel, panel, nextOrder, makePage, rowBase, rowLabel, headin
 		holder:Destroy()
 	end
 
+	-- Mechanical Mayhem. USER: "make a handler for this. it should go around the circle and
+	-- the goal is to avoid getting hit by the lazers. the lasers only appear sometimes
+	-- though". Every map of it (Core, Sewer, Wireframe, ...) has a `mainspinner` that turns
+	-- about the middle of the ring you stand on, carrying eight doors `laser1..8`: flat touch
+	-- parts across the ring, invisible while off and shown while on. So the safe place is
+	-- always the middle of the stretch between two doors, and that place travels round with
+	-- the spinner: the handler walks you there and keeps you there, round and round. Doors
+	-- are measured (where, how fast they turn) on every look. If the spinner ever turns
+	-- faster than you can walk, it drops back through the door behind only while that door
+	-- is off. Written from the recorder's notes of four rounds, not watched live.
+	EM.handlers["Mechanical Mayhem"] = function(round)
+		local model = round.model
+		local spinner
+		local waited = os.clock()
+		while round.live() and not spinner and os.clock() - waited < 10 do
+			spinner = model:FindFirstChild("mainspinner", true)
+			if not spinner then
+				task.wait(0.3)
+			end
+		end
+		local lasers = {}
+		for _, child in ipairs(spinner and spinner:GetChildren() or {}) do
+			if child:IsA("BasePart") and child.Name:match("^laser%d+$") then
+				table.insert(lasers, child)
+			end
+		end
+		if #lasers < 2 then
+			round.detail = "could not find the doors"
+			log("Mechanical Mayhem: " .. #lasers .. " doors found; left to you")
+			while round.live() do
+				task.wait(0.5)
+			end
+			return
+		end
+		-- The middle of the ring: the middle of the start spots, which sit on it.
+		local centre, ringRadius
+		local starts = model:FindFirstChild("starting") and model.starting:FindFirstChild("starts")
+		if starts then
+			local sum, count = Vector3.zero, 0
+			for _, spot in ipairs(starts:GetChildren()) do
+				if spot:IsA("BasePart") then
+					sum += spot.Position
+					count += 1
+				end
+			end
+			if count >= 3 then
+				local frame = starts:GetBoundingBox()
+				centre = flat(frame.Position)
+				local total = 0
+				for _, spot in ipairs(starts:GetChildren()) do
+					if spot:IsA("BasePart") then
+						total += (flat(spot.Position) - centre).Magnitude
+					end
+				end
+				ringRadius = total / count
+			end
+		end
+		if not centre then
+			centre = flat(spinner:GetBoundingBox().Position)
+		end
+		local function angleOf(position)
+			local offset = flat(position) - centre
+			return math.atan2(offset.Z, offset.X), offset.Magnitude
+		end
+		local function wrap(angle)
+			return (angle + math.pi) % (2 * math.pi) - math.pi
+		end
+		local function isOn(laser)
+			if laser.Transparency < 0.98 then
+				return true
+			end
+			local shock = laser:FindFirstChildWhichIsA("ParticleEmitter")
+			return shock ~= nil and shock.Enabled
+		end
+		local lastAngles, lastAt, turn = {}, os.clock(), 0
+		local nearestOn, crossings, tooFast, onSeen = math.huge, 0, 0, 0
+		local wasOn = {}
+		log(("Mechanical Mayhem: %d doors, ring radius %s"):format(#lasers, ringRadius and ("%.0f"):format(ringRadius) or "unknown"))
+		while round.live() do
+			local part, human = root(), humanoid()
+			local now = os.clock()
+			if part and human and human.Health > 0 then
+				-- Where the doors are and how fast they turn.
+				local doors = {}
+				local sumTurn, counted = 0, 0
+				for _, laser in ipairs(lasers) do
+					if laser.Parent then
+						local angle = angleOf(laser.Position)
+						if lastAngles[laser] and now - lastAt > 0.02 then
+							sumTurn += wrap(angle - lastAngles[laser]) / (now - lastAt)
+							counted += 1
+						end
+						lastAngles[laser] = angle
+						local on = isOn(laser)
+						if on and not wasOn[laser] then
+							onSeen += 1
+						end
+						wasOn[laser] = on
+						table.insert(doors, { angle = angle, on = on, laser = laser })
+					end
+				end
+				if counted > 0 then
+					turn = turn * 0.7 + (sumTurn / counted) * 0.3
+				end
+				lastAt = now
+				local mineAngle, mineRadius = angleOf(part.Position)
+				local radius = ringRadius or mineRadius
+				-- The door behind me and the door ahead of me, going round the way the angle grows.
+				local behind, ahead, behindGap, aheadGap
+				for _, door in ipairs(doors) do
+					local off = wrap(door.angle - mineAngle)
+					if door.on then
+						nearestOn = math.min(nearestOn, math.abs(off) * mineRadius)
+					end
+					if off <= 0 and (not behindGap or off > behindGap) then
+						behind, behindGap = door, off
+					end
+					if off > 0 and (not aheadGap or off < aheadGap) then
+						ahead, aheadGap = door, off
+					end
+				end
+				-- (With a door only on one side of the half circle, the other is the far one round.)
+				if not behind then
+					for _, door in ipairs(doors) do
+						local off = wrap(door.angle - mineAngle) - 2 * math.pi
+						if not behindGap or off > behindGap then
+							behind, behindGap = door, off
+						end
+					end
+				end
+				if not ahead then
+					for _, door in ipairs(doors) do
+						local off = wrap(door.angle - mineAngle) + 2 * math.pi
+						if not aheadGap or off < aheadGap then
+							ahead, aheadGap = door, off
+						end
+					end
+				end
+				local pace = math.max(human.WalkSpeed, 8)
+				local need = math.abs(turn) * radius
+				-- The middle of my stretch, as an offset round from me, a little ahead in time.
+				local want = (behindGap + aheadGap) / 2 + turn * 0.3
+				local margin = 4 / radius
+				local state = "holding the middle"
+				if need > pace * 0.92 then
+					-- Cannot keep up: the door coming up from behind will reach me. Go with
+					-- the turn to buy time; once that door is off and close, step back through it.
+					tooFast += 1
+					local chasing = turn > 0 and behind or ahead
+					local chasingGap = turn > 0 and -behindGap or aheadGap
+					local direction = turn > 0 and 1 or -1
+					-- USER (while this was being written): "the speed of the things around the
+					-- laser walls increases over time so just running around the circle map
+					-- isn't enough. you have to time when to go behind a lasers outline thing
+					-- while the laser isn't there". So: as soon as the door catching me up is
+					-- within about half a second and its laser is off, turn and run back
+					-- through it (against the turn, so it is crossed in a fraction of a second).
+					if not chasing.on and chasingGap * radius < math.max(14, (need + pace) * 0.5) then
+						want = -direction * (chasingGap + 10 / radius)
+						state = "dropping back through a door that is off"
+						if chasingGap * radius < 2 then
+							crossings += 1
+						end
+					else
+						want = direction * math.max((turn > 0 and aheadGap or -behindGap) - margin, 0)
+						state = "spinner faster than I can walk: going with it"
+					end
+				else
+					-- Never aim past a door.
+					want = math.clamp(want, behindGap + margin, aheadGap - margin)
+				end
+				-- Walk round the ring, not across it: no more than a sixth of a turn at a time.
+				local step = math.clamp(want, -0.5, 0.5)
+				local aim = mineAngle + step
+				local goal = centre + Vector3.new(math.cos(aim), 0, math.sin(aim)) * radius
+				local away = flat(goal - part.Position).Magnitude
+				if away > 1.2 then
+					Move.to(Vector3.new(goal.X, part.Position.Y, goal.Z))
+				else
+					Move.stop()
+				end
+				local lit = 0
+				for _, door in ipairs(doors) do
+					if door.on then
+						lit += 1
+					end
+				end
+				round.detail = ("%s; %d of %d lasers on; doors %d and %d studs either side; spinner needs %d studs/s"):format(state, lit, #doors, -behindGap * radius, aheadGap * radius, need)
+			end
+			task.wait(0.05)
+		end
+		Move.stop()
+		log(("Mechanical Mayhem: lasers came on %d times; the nearest a lit one got was %.1f studs; dropped back through %d doors; spinner was too fast to follow for %.0f s; last turn rate %.2f rad/s"):format(onSeen, nearestOn == math.huge and -1 or nearestOn, crossings, tooFast * 0.05, turn))
+	end
+
 	-- Fishing Frenzy. USER: "fishing frenzy follows mouse". Your spot (`Spots.Spot<n>`) has a
 	-- `Hook` that follows the mouse up and down, and fish swim past it in `LiveFish`: Fish,
 	-- FishGold (worth more) and Shark (to be avoided). The code that moves the hook could not
@@ -7974,7 +8169,7 @@ local create, statusLabel, panel, nextOrder, makePage, rowBase, rowLabel, headin
 		-- logged.
 		local lift = 0
 		local crossings, offSum, lastTarget, lastEta = 0, 0, nil, nil
-		-- em-93. USER: "fishing frenzy still isn't right. when the fish is on the hook it needs
+		-- em-94. USER: "fishing frenzy still isn't right. when the fish is on the hook it needs
 		-- to pull it all the way up (move mouse to the top) then go back down (move mouse down
 		-- to another fish) for another (prioritize golden fish). avoid sharks. the hook only
 		-- goes down the center of the screen. so go for fish in the middle/where the hook is
@@ -8528,7 +8723,7 @@ local create, statusLabel, panel, nextOrder, makePage, rowBase, rowLabel, headin
 		local model = round.model
 		local shots, hits, lastShot, called, calledAt = 0, 0, 0, nil, 0
 		local done = {}
-		-- em-93. USER: "it should actually shoot at and hit it ... it doesn't do the popping
+		-- em-94. USER: "it should actually shoot at and hit it ... it doesn't do the popping
 		-- effect of the balloon." Sending the bow's two messages popped the balloon for the
 		-- server but skipped everything the bow's own script does on your screen: the draw,
 		-- the arrow, the bang and the pop (its PopBloon). So the shot is now made BY that
@@ -8997,7 +9192,7 @@ local create, statusLabel, panel, nextOrder, makePage, rowBase, rowLabel, headin
 			goes += 1
 			pressedAt = nil
 			local want
-			-- USER (em-93): "add a range for when to press the button. do it between -0.2 and
+			-- USER (em-94): "add a range for when to press the button. do it between -0.2 and
 			-- + 0.2 of the exact time by default." One point in that range is picked for each go.
 			local early, late = tonumber(Config.EmTimestampMin) or -0.2, tonumber(Config.EmTimestampMax) or 0.2
 			if early > late then
@@ -9312,8 +9507,8 @@ local create, statusLabel, panel, nextOrder, makePage, rowBase, rowLabel, headin
 		while round.live() do
 			local mineIs = panel()
 			local done = mineIs ~= nil
-			-- USER (em-93): "add a delay per box made and a limit/max boxes for me to make. delay
-			-- per box is 0.5 seconds and max is 75 by default." (em-93): "don't wait 0.5 seconds
+			-- USER (em-94): "add a delay per box made and a limit/max boxes for me to make. delay
+			-- per box is 0.5 seconds and max is 75 by default." (em-94): "don't wait 0.5 seconds
 			-- after each. just take 0.5 seconds to make the box." So the clicks a code needs are
 			-- spread evenly over that time, the last one landing at the end of it.
 			local limit = Config.EmCubeMax or 75
@@ -9385,7 +9580,7 @@ local create, statusLabel, panel, nextOrder, makePage, rowBase, rowLabel, headin
 		local whips, jumps, taken, lastWhip, lastJump = 0, 0, 0, 0, 0
 		local wasOn = {}
 		local restWhip = false
-		-- em-93. USER: "i missed a power up last minigame" (the log only had "6 power-ups": it
+		-- em-94. USER: "i missed a power up last minigame" (the log only had "6 power-ups": it
 		-- could not say which was missed or why). Every power-up that goes by still switched
 		-- on is now written down with what the horse was doing: how far across it was from
 		-- the power-up, whether that one was being steered for, the speed, whether the horse
@@ -9628,7 +9823,7 @@ local create, statusLabel, panel, nextOrder, makePage, rowBase, rowLabel, headin
 		local holder = Instance.new("Folder")
 		holder.Name = "EpicMinigamesMines"
 		holder.Parent = EM.gui
-		-- em-93. USER: "make the esp for mines better." The slab was drawn in the mine's own
+		-- em-94. USER: "make the esp for mines better." The slab was drawn in the mine's own
 		-- axes, and `main` is a cylinder lying on its side (8 long, 6 across, turned so the 8 is
 		-- upright): every mark came out as a thin upright sheet instead of lying on the ground.
 		-- Now each hidden mine gets, in the world's axes: a solid red disc on the ground the
@@ -11819,7 +12014,7 @@ local create, statusLabel, panel, nextOrder, makePage, rowBase, rowLabel, headin
 				end
 				if nearest and part and human then
 					round.detail = ("nearest emerald %d studs away; you walk and mine"):format(nearestAway)
-					-- em-93. USER: "don't move my character. just esp it." It used to walk to the
+					-- em-94. USER: "don't move my character. just esp it." It used to walk to the
 					-- nearest emerald and swing the pickaxe; now it only marks them. You walk and mine.
 				else
 					round.detail = seen > 0 and "no emerald left to mine" or "looking for the emeralds"
@@ -11891,7 +12086,7 @@ local create, statusLabel, panel, nextOrder, makePage, rowBase, rowLabel, headin
 	local function begin(name, model)
 		local part = root()
 		local round = { name = name, model = model, t0 = os.clock(), category = EM.category(name), origin = part and part.Position or Vector3.zero, wins = wins(), detail = "" }
-		-- em-93. USER: "after the match has ended the handler should stop. match ends soon as
+		-- em-94. USER: "after the match has ended the handler should stop. match ends soon as
 		-- winners are declared at the top of my screen." The game sets WorkspaceVals.roundended
 		-- then, a few seconds before it takes you out of the round (`inround`), and the handlers
 		-- kept playing through those seconds. A round is over the moment that flag comes on
@@ -12472,7 +12667,7 @@ end)()
 		toggle(page, "Claim the community chest", "EmGroupChest", "The hourly chest in the lobby: claimed the moment its timer runs out. You are never moved to it.")
 		toggle(page, "Grab the obby coin", "EmObbyCoin")
 		hint(page, "Takes the coin at the end of the lobby obby the moment it appears, from wherever you are: 3 coins about every 20 seconds. The wait is the game's. The game's glow and its trip back to the lobby spawn after each coin are undone.")
-		-- em-93. USER: "add a toggle to spam my third emote. add a keybind for it." The third
+		-- em-94. USER: "add a toggle to spam my third emote. add a keybind for it." The third
 		-- emote is slot 3 of the emote wheel (the avatar's equipped emotes); it is started
 		-- over and over with the humanoid's own PlayEmote, the same call the wheel makes.
 		toggle(page, "Spam my third emote", "EmEmoteSpam", "Plays the emote in slot 3 of your emote wheel again and again until switched off.")

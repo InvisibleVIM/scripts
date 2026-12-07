@@ -2557,6 +2557,201 @@
 		holder:Destroy()
 	end
 
+	-- Mechanical Mayhem. USER: "make a handler for this. it should go around the circle and
+	-- the goal is to avoid getting hit by the lazers. the lasers only appear sometimes
+	-- though". Every map of it (Core, Sewer, Wireframe, ...) has a `mainspinner` that turns
+	-- about the middle of the ring you stand on, carrying eight doors `laser1..8`: flat touch
+	-- parts across the ring, invisible while off and shown while on. So the safe place is
+	-- always the middle of the stretch between two doors, and that place travels round with
+	-- the spinner: the handler walks you there and keeps you there, round and round. Doors
+	-- are measured (where, how fast they turn) on every look. If the spinner ever turns
+	-- faster than you can walk, it drops back through the door behind only while that door
+	-- is off. Written from the recorder's notes of four rounds, not watched live.
+	EM.handlers["Mechanical Mayhem"] = function(round)
+		local model = round.model
+		local spinner
+		local waited = os.clock()
+		while round.live() and not spinner and os.clock() - waited < 10 do
+			spinner = model:FindFirstChild("mainspinner", true)
+			if not spinner then
+				task.wait(0.3)
+			end
+		end
+		local lasers = {}
+		for _, child in ipairs(spinner and spinner:GetChildren() or {}) do
+			if child:IsA("BasePart") and child.Name:match("^laser%d+$") then
+				table.insert(lasers, child)
+			end
+		end
+		if #lasers < 2 then
+			round.detail = "could not find the doors"
+			log("Mechanical Mayhem: " .. #lasers .. " doors found; left to you")
+			while round.live() do
+				task.wait(0.5)
+			end
+			return
+		end
+		-- The middle of the ring: the middle of the start spots, which sit on it.
+		local centre, ringRadius
+		local starts = model:FindFirstChild("starting") and model.starting:FindFirstChild("starts")
+		if starts then
+			local sum, count = Vector3.zero, 0
+			for _, spot in ipairs(starts:GetChildren()) do
+				if spot:IsA("BasePart") then
+					sum += spot.Position
+					count += 1
+				end
+			end
+			if count >= 3 then
+				local frame = starts:GetBoundingBox()
+				centre = flat(frame.Position)
+				local total = 0
+				for _, spot in ipairs(starts:GetChildren()) do
+					if spot:IsA("BasePart") then
+						total += (flat(spot.Position) - centre).Magnitude
+					end
+				end
+				ringRadius = total / count
+			end
+		end
+		if not centre then
+			centre = flat(spinner:GetBoundingBox().Position)
+		end
+		local function angleOf(position)
+			local offset = flat(position) - centre
+			return math.atan2(offset.Z, offset.X), offset.Magnitude
+		end
+		local function wrap(angle)
+			return (angle + math.pi) % (2 * math.pi) - math.pi
+		end
+		local function isOn(laser)
+			if laser.Transparency < 0.98 then
+				return true
+			end
+			local shock = laser:FindFirstChildWhichIsA("ParticleEmitter")
+			return shock ~= nil and shock.Enabled
+		end
+		local lastAngles, lastAt, turn = {}, os.clock(), 0
+		local nearestOn, crossings, tooFast, onSeen = math.huge, 0, 0, 0
+		local wasOn = {}
+		log(("Mechanical Mayhem: %d doors, ring radius %s"):format(#lasers, ringRadius and ("%.0f"):format(ringRadius) or "unknown"))
+		while round.live() do
+			local part, human = root(), humanoid()
+			local now = os.clock()
+			if part and human and human.Health > 0 then
+				-- Where the doors are and how fast they turn.
+				local doors = {}
+				local sumTurn, counted = 0, 0
+				for _, laser in ipairs(lasers) do
+					if laser.Parent then
+						local angle = angleOf(laser.Position)
+						if lastAngles[laser] and now - lastAt > 0.02 then
+							sumTurn += wrap(angle - lastAngles[laser]) / (now - lastAt)
+							counted += 1
+						end
+						lastAngles[laser] = angle
+						local on = isOn(laser)
+						if on and not wasOn[laser] then
+							onSeen += 1
+						end
+						wasOn[laser] = on
+						table.insert(doors, { angle = angle, on = on, laser = laser })
+					end
+				end
+				if counted > 0 then
+					turn = turn * 0.7 + (sumTurn / counted) * 0.3
+				end
+				lastAt = now
+				local mineAngle, mineRadius = angleOf(part.Position)
+				local radius = ringRadius or mineRadius
+				-- The door behind me and the door ahead of me, going round the way the angle grows.
+				local behind, ahead, behindGap, aheadGap
+				for _, door in ipairs(doors) do
+					local off = wrap(door.angle - mineAngle)
+					if door.on then
+						nearestOn = math.min(nearestOn, math.abs(off) * mineRadius)
+					end
+					if off <= 0 and (not behindGap or off > behindGap) then
+						behind, behindGap = door, off
+					end
+					if off > 0 and (not aheadGap or off < aheadGap) then
+						ahead, aheadGap = door, off
+					end
+				end
+				-- (With a door only on one side of the half circle, the other is the far one round.)
+				if not behind then
+					for _, door in ipairs(doors) do
+						local off = wrap(door.angle - mineAngle) - 2 * math.pi
+						if not behindGap or off > behindGap then
+							behind, behindGap = door, off
+						end
+					end
+				end
+				if not ahead then
+					for _, door in ipairs(doors) do
+						local off = wrap(door.angle - mineAngle) + 2 * math.pi
+						if not aheadGap or off < aheadGap then
+							ahead, aheadGap = door, off
+						end
+					end
+				end
+				local pace = math.max(human.WalkSpeed, 8)
+				local need = math.abs(turn) * radius
+				-- The middle of my stretch, as an offset round from me, a little ahead in time.
+				local want = (behindGap + aheadGap) / 2 + turn * 0.3
+				local margin = 4 / radius
+				local state = "holding the middle"
+				if need > pace * 0.92 then
+					-- Cannot keep up: the door coming up from behind will reach me. Go with
+					-- the turn to buy time; once that door is off and close, step back through it.
+					tooFast += 1
+					local chasing = turn > 0 and behind or ahead
+					local chasingGap = turn > 0 and -behindGap or aheadGap
+					local direction = turn > 0 and 1 or -1
+					-- USER (while this was being written): "the speed of the things around the
+					-- laser walls increases over time so just running around the circle map
+					-- isn't enough. you have to time when to go behind a lasers outline thing
+					-- while the laser isn't there". So: as soon as the door catching me up is
+					-- within about half a second and its laser is off, turn and run back
+					-- through it (against the turn, so it is crossed in a fraction of a second).
+					if not chasing.on and chasingGap * radius < math.max(14, (need + pace) * 0.5) then
+						want = -direction * (chasingGap + 10 / radius)
+						state = "dropping back through a door that is off"
+						if chasingGap * radius < 2 then
+							crossings += 1
+						end
+					else
+						want = direction * math.max((turn > 0 and aheadGap or -behindGap) - margin, 0)
+						state = "spinner faster than I can walk: going with it"
+					end
+				else
+					-- Never aim past a door.
+					want = math.clamp(want, behindGap + margin, aheadGap - margin)
+				end
+				-- Walk round the ring, not across it: no more than a sixth of a turn at a time.
+				local step = math.clamp(want, -0.5, 0.5)
+				local aim = mineAngle + step
+				local goal = centre + Vector3.new(math.cos(aim), 0, math.sin(aim)) * radius
+				local away = flat(goal - part.Position).Magnitude
+				if away > 1.2 then
+					Move.to(Vector3.new(goal.X, part.Position.Y, goal.Z))
+				else
+					Move.stop()
+				end
+				local lit = 0
+				for _, door in ipairs(doors) do
+					if door.on then
+						lit += 1
+					end
+				end
+				round.detail = ("%s; %d of %d lasers on; doors %d and %d studs either side; spinner needs %d studs/s"):format(state, lit, #doors, -behindGap * radius, aheadGap * radius, need)
+			end
+			task.wait(0.05)
+		end
+		Move.stop()
+		log(("Mechanical Mayhem: lasers came on %d times; the nearest a lit one got was %.1f studs; dropped back through %d doors; spinner was too fast to follow for %.0f s; last turn rate %.2f rad/s"):format(onSeen, nearestOn == math.huge and -1 or nearestOn, crossings, tooFast * 0.05, turn))
+	end
+
 	-- Fishing Frenzy. USER: "fishing frenzy follows mouse". Your spot (`Spots.Spot<n>`) has a
 	-- `Hook` that follows the mouse up and down, and fish swim past it in `LiveFish`: Fish,
 	-- FishGold (worth more) and Shark (to be avoided). The code that moves the hook could not
@@ -6422,7 +6617,7 @@
 				end
 				if nearest and part and human then
 					round.detail = ("nearest emerald %d studs away; you walk and mine"):format(nearestAway)
-					-- em-93. USER: "don't move my character. just esp it." It used to walk to the
+					-- em-94. USER: "don't move my character. just esp it." It used to walk to the
 					-- nearest emerald and swing the pickaxe; now it only marks them. You walk and mine.
 				else
 					round.detail = seen > 0 and "no emerald left to mine" or "looking for the emeralds"
