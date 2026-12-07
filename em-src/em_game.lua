@@ -2060,6 +2060,203 @@
 		log(("Blue Block Building: %d blocks marked over the round, %d at once at most"):format(count, most))
 	end
 
+	-- Big Bomb Boom. USER: "see if you can tell which one is the bomb" - no: the five
+	-- detonators (`Map<n>.Ds.D1..D5`, each with Up / Active / Highlighted flags) are alike and
+	-- the server only says what happened after a press (Coms "Bomb" { t = blew or not }).
+	-- USER: "sure add that [a record of every press, to look for a pattern]. if it's luck
+	-- anyways add a handler for it to pick a detonator at random. when it's my turn it should
+	-- use A or D to move left or right and then spacebar to pick a detonator."
+	--  * Every press seen, in any of the three groups, is written to EpicMinigames/bigbomb.csv:
+	--    which detonators were offered, which one was lit when it was pressed, by whom, how
+	--    many presses that group had had since its last bang, and whether it blew.
+	--  * On my turn (`Map<n>.Chooser` is me): one of the offered detonators is picked at
+	--    random, A or D is pressed until that one is the lit one (which way each key goes is
+	--    learnt from what the first press does), then Space. A turn is 5 seconds; if the
+	--    lit one cannot be told by 3.4 s in, Space goes on whatever is lit. Press a key
+	--    yourself and it leaves that turn to you.
+	EM.handlers["Big Bomb Boom"] = function(round)
+		local model = round.model
+		local coms = model:WaitForChild("Coms", 8)
+		local FILE = "EpicMinigames/bigbomb.csv"
+		local maps = {}
+		for _, child in ipairs(model:GetChildren()) do
+			if child:IsA("Model") and child:FindFirstChild("Ds") and child:FindFirstChild("Chooser") then
+				maps[child] = { presses = 0, chooser = nil, offered = "", lit = 0 }
+			end
+		end
+		local function detonators(map)
+			local list = {}
+			for _, item in ipairs(map.Ds:GetChildren()) do
+				local index = tonumber(item.Name:match("%d+"))
+				if index then
+					table.insert(list, { index = index, item = item })
+				end
+			end
+			table.sort(list, function(a, b)
+				return a.index < b.index
+			end)
+			return list
+		end
+		local function flag(item, name)
+			local value = item:FindFirstChild(name)
+			return value ~= nil and value.Value == true
+		end
+		local function note(map)
+			local state = maps[map]
+			local who = map.Chooser.Value
+			if who and who ~= state.chooser then
+				-- A new turn: what is on offer now.
+				state.chooser = who
+				state.lit = 0
+				local offered = {}
+				for _, entry in ipairs(detonators(map)) do
+					if flag(entry.item, "Active") then
+						table.insert(offered, entry.index)
+					end
+				end
+				state.offered = table.concat(offered, " ")
+			elseif not who then
+				state.chooserGone = state.chooser
+				state.chooser = nil
+			end
+			for _, entry in ipairs(detonators(map)) do
+				if flag(entry.item, "Highlighted") then
+					state.lit = entry.index
+				end
+			end
+		end
+		local written, blew = 0, 0
+		local connection = coms and coms.OnClientEvent:Connect(function(kind, data)
+			if kind ~= "Bomb" or type(data) ~= "table" then
+				return
+			end
+			local bomb = data.bomb
+			local map = typeof(bomb) == "Instance" and bomb.Parent or nil
+			local state = map and maps[map]
+			if not state then
+				return
+			end
+			state.presses += 1
+			local who = state.chooser or state.chooserGone
+			local line = ("%s,%s,%s,%s,%d,%d,%s\n"):format(os.date("%Y-%m-%d %H:%M:%S"), map.Name, who and who.Name or "?", state.offered, state.lit, state.presses, data.t and "BOOM" or "safe")
+			pcall(function()
+				if isfile and isfile(FILE) then
+					appendfile(FILE, line)
+				else
+					writefile(FILE, "time,group,player,offered,lit when pressed,press number since last bang,result\n" .. line)
+				end
+			end)
+			written += 1
+			if data.t then
+				blew += 1
+				state.presses = 0
+			end
+		end)
+		local keyOf = {}
+		local myPress, turns, picked = 0, 0, 0
+		local function press(key)
+			myPress = os.clock()
+			Move.key(key, 0.05)
+		end
+		---A movement key that is down and was not pressed by this handler.
+		local function yours()
+			if os.clock() - myPress < 0.35 then
+				return false
+			end
+			for _, key in ipairs({ Enum.KeyCode.A, Enum.KeyCode.D, Enum.KeyCode.Space, Enum.KeyCode.Left, Enum.KeyCode.Right }) do
+				if userInputService:IsKeyDown(key) then
+					return true
+				end
+			end
+			return false
+		end
+		local turnOf, turnAt, want, left, nextAt
+		while round.live() do
+			local mineMap
+			for map in pairs(maps) do
+				if map.Parent then
+					note(map)
+					if map.Chooser.Value == localPlayer then
+						mineMap = map
+					end
+				end
+			end
+			if mineMap then
+				local now = os.clock()
+				local list, offered = detonators(mineMap), {}
+				for _, entry in ipairs(list) do
+					if flag(entry.item, "Active") then
+						table.insert(offered, entry)
+					end
+				end
+				if turnOf ~= mineMap or not turnAt then
+					-- My turn has just started.
+					turnOf, turnAt, left = mineMap, now, false
+					turns += 1
+					want = #offered > 0 and offered[math.random(#offered)].index or nil
+					nextAt = now + 0.45 + math.random() * 0.5
+				end
+				if yours() then
+					left = true
+				end
+				local lit, litPlace, wantPlace
+				for place, entry in ipairs(offered) do
+					if flag(entry.item, "Highlighted") then
+						lit, litPlace = entry.index, place
+					end
+					if entry.index == want then
+						wantPlace = place
+					end
+				end
+				round.detail = left and "your turn: left to you" or ("my turn: going for detonator %s (lit: %s)"):format(tostring(want), tostring(lit or "?"))
+				if not left and now >= nextAt then
+					local elapsed = now - turnAt
+					if (lit and lit == want) or elapsed > 3.4 or not want then
+						press(Enum.KeyCode.Space)
+						picked += 1
+						log(("Big Bomb Boom: turn %d, wanted detonator %s of [%s], pressed Space with %s lit, %.1fs into the turn"):format(turns, tostring(want), maps[mineMap].offered, tostring(lit or "none seen"), elapsed))
+						left = true
+					else
+						-- Which key: the one known to go the right way, else try D and learn from it.
+						local step = (litPlace and wantPlace) and (wantPlace > litPlace and 1 or -1) or 1
+						local key = Enum.KeyCode.D
+						if keyOf[step] then
+							key = keyOf[step]
+						elseif keyOf[-step] then
+							key = keyOf[-step] == Enum.KeyCode.D and Enum.KeyCode.A or Enum.KeyCode.D
+						end
+						press(key)
+						local before = litPlace
+						task.wait(0.14 + math.random() * 0.1)
+						local after
+						for place, entry in ipairs(offered) do
+							if flag(entry.item, "Highlighted") then
+								after = place
+							end
+						end
+						if before and after and after ~= before then
+							-- (A jump of more than one place is the row wrapping round.)
+							local went = after - before
+							if math.abs(went) > 1 then
+								went = -went
+							end
+							keyOf[went > 0 and 1 or -1] = key
+						end
+						nextAt = os.clock() + 0.05 + math.random() * 0.12
+					end
+				end
+			else
+				turnOf, turnAt = nil, nil
+				round.detail = ("waiting for my turn (%d presses recorded)"):format(written)
+			end
+			task.wait(0.05)
+		end
+		if connection then
+			connection:Disconnect()
+		end
+		log(("Big Bomb Boom: %d presses recorded to bigbomb.csv (%d bangs); my turns %d, picked for you %d; D goes %s"):format(written, blew, turns, picked, keyOf[1] == Enum.KeyCode.D and "up the numbers" or keyOf[-1] == Enum.KeyCode.D and "down the numbers" or "unknown"))
+	end
+
 	-- Fishing Frenzy. USER: "fishing frenzy follows mouse". Your spot (`Spots.Spot<n>`) has a
 	-- `Hook` that follows the mouse up and down, and fish swim past it in `LiveFish`: Fish,
 	-- FishGold (worth more) and Shark (to be avoided). The code that moves the hook could not
