@@ -83,6 +83,60 @@
 		hint(page, "A quest item hidden in a minigame, such as the Pest Hammer for the Odd Old Man, is shown through walls in gold with its name and distance.")
 		toggle(page, "Grab the obby coin", "EmObbyCoin")
 		hint(page, "Takes the coin at the end of the lobby obby the moment it appears, from wherever you are: 3 coins about every 20 seconds. The wait is the game's. The game's glow and its trip back to the lobby spawn after each coin are undone.")
+		-- em-86. USER: "add a toggle to spam my third emote. add a keybind for it." The third
+		-- emote is slot 3 of the emote wheel (the avatar's equipped emotes); it is started
+		-- over and over with the humanoid's own PlayEmote, the same call the wheel makes.
+		toggle(page, "Spam my third emote", "EmEmoteSpam", "Plays the emote in slot 3 of your emote wheel again and again until switched off.")
+		UI.keybind(page, "Key for it", "EmEmoteKey", "Click the box and press a key; Backspace clears it.")
+		UI.slider(page, "Emote spam: time between", "EmEmoteGap", 0.05, 3, 0.05, function(v)
+			return ("%.2fs"):format(v)
+		end)
+		do
+			local Input = game:GetService("UserInputService")
+			table.insert(BeyRivals.connections, Input.InputBegan:Connect(function(pressed)
+				if pressed.UserInputType ~= Enum.UserInputType.Keyboard or Input:GetFocusedTextBox() then
+					return
+				end
+				local wanted = tostring(Config.EmEmoteKey or "None")
+				if wanted ~= "None" and wanted ~= "" and pressed.KeyCode.Name == wanted then
+					Config.EmEmoteSpam = not Config.EmEmoteSpam
+					for _, refresh in ipairs(BeyRivals.toggleRefreshers or {}) do
+						pcall(refresh)
+					end
+					pcall(UI.toast, "Emote", Config.EmEmoteSpam and "Emote spam: on" or "Emote spam: off", 2)
+				end
+			end))
+			task.spawn(function()
+				local told
+				while BeyRivals.alive do
+					if Config.EmEmoteSpam then
+						local body = localPlayer.Character
+						local human = body and body:FindFirstChildOfClass("Humanoid")
+						local description = human and human:FindFirstChildOfClass("HumanoidDescription")
+						local name
+						local ok, equipped = pcall(function()
+							return description:GetEquippedEmotes()
+						end)
+						for _, emote in ipairs(ok and equipped or {}) do
+							if emote.Slot == 3 then
+								name = emote.Name
+							end
+						end
+						if name and human.Health > 0 then
+							told = nil
+							-- (PlayEmote can wait for the animation to load: not on this loop.)
+							task.spawn(pcall, human.PlayEmote, human, name)
+						elseif not name and not told then
+							told = true
+							pcall(UI.toast, "Emote", "No emote in slot 3 of your wheel", 3)
+						end
+					else
+						told = nil
+					end
+					task.wait(math.max(tonumber(Config.EmEmoteGap) or 0.3, 0.05))
+				end
+			end)
+		end
 		heading(page, "Learning", "right", "A minigame's map and scripts only exist while it is being played.")
 		toggle(page, "Record new minigames", "EmRecord")
 		hint(page, "Writes each minigame's layout and scripts to EpicMinigames/rec the first time it comes up, so a handler can be written for it. Costs a short hitch at the start of a new minigame.")
