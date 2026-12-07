@@ -15,7 +15,7 @@ if not shared then
 end
 loadstring("getfenv().LPH_NO_VIRTUALIZE = function(...) return ... end")()
 
-local BeyRivals = { connections = {}, toggleRefreshers = {}, segmentRefreshers = {}, VERSION = "em-90", alive = true }
+local BeyRivals = { connections = {}, toggleRefreshers = {}, segmentRefreshers = {}, VERSION = "em-91", alive = true }
 if shared.EpicMinigames then
 	pcall(shared.EpicMinigames.detach)
 end
@@ -6785,7 +6785,7 @@ local create, statusLabel, panel, nextOrder, makePage, rowBase, rowLabel, headin
 				pen = nearest
 			end
 		end
-		-- em-90: every pen's `Floor` carries an `owner` (the player) and `number` (hens in it,
+		-- em-91: every pen's `Floor` carries an `owner` (the player) and `number` (hens in it,
 		-- counted by the server). The owner settles whose pen it is.
 		for _, other in ipairs(parts and parts:GetChildren() or {}) do
 			local floor = other.Name:sub(1, 3) == "Pen" and other:FindFirstChild("Floor")
@@ -6809,7 +6809,7 @@ local create, statusLabel, panel, nextOrder, makePage, rowBase, rowLabel, headin
 		local function flatten(vector)
 			return Vector3.new(vector.X, 0, vector.Z)
 		end
-		-- em-90. USER: "make sure the chickens/hens actually go into the pen. also if someone
+		-- em-91. USER: "make sure the chickens/hens actually go into the pen. also if someone
 		-- is already chasing a hen it's only going to run from them. not from me too." Why they
 		-- did not go in: the pen was measured by the box round the whole model, which includes
 		-- the two fence wings beside the gate (27 x 49), so "in the pen" was anything within 22
@@ -7136,7 +7136,7 @@ local create, statusLabel, panel, nextOrder, makePage, rowBase, rowLabel, headin
 	-- speed is measured, so it is known when it reaches the sheet and where; the rings are
 	-- chained by what can be swum to in time (gold counts five whites) and mines are kept
 	-- SAFE studs away at the moment they pass. Written from the recorder's notes of one round:
-	-- USER (em-90): "for ring diver movement is through WASD" (W up, S down). Steering way 1
+	-- USER (em-91): "for ring diver movement is through WASD" (W up, S down). Steering way 1
 	-- holds the same directions on the humanoid as those keys would; way 2 is the humanoid's
 	-- own up/down; way 3 is real key presses. It moves on to the next when asked to go up or
 	-- down for a second and nothing happened, and the log says which worked.
@@ -7974,7 +7974,7 @@ local create, statusLabel, panel, nextOrder, makePage, rowBase, rowLabel, headin
 		-- logged.
 		local lift = 0
 		local crossings, offSum, lastTarget, lastEta = 0, 0, nil, nil
-		-- em-90. USER: "fishing frenzy still isn't right. when the fish is on the hook it needs
+		-- em-91. USER: "fishing frenzy still isn't right. when the fish is on the hook it needs
 		-- to pull it all the way up (move mouse to the top) then go back down (move mouse down
 		-- to another fish) for another (prioritize golden fish). avoid sharks. the hook only
 		-- goes down the center of the screen. so go for fish in the middle/where the hook is
@@ -8943,7 +8943,7 @@ local create, statusLabel, panel, nextOrder, makePage, rowBase, rowLabel, headin
 			goes += 1
 			pressedAt = nil
 			local want
-			-- USER (em-90): "add a range for when to press the button. do it between -0.2 and
+			-- USER (em-91): "add a range for when to press the button. do it between -0.2 and
 			-- + 0.2 of the exact time by default." One point in that range is picked for each go.
 			local early, late = tonumber(Config.EmTimestampMin) or -0.2, tonumber(Config.EmTimestampMax) or 0.2
 			if early > late then
@@ -9258,8 +9258,8 @@ local create, statusLabel, panel, nextOrder, makePage, rowBase, rowLabel, headin
 		while round.live() do
 			local mineIs = panel()
 			local done = mineIs ~= nil
-			-- USER (em-90): "add a delay per box made and a limit/max boxes for me to make. delay
-			-- per box is 0.5 seconds and max is 75 by default." (em-90): "don't wait 0.5 seconds
+			-- USER (em-91): "add a delay per box made and a limit/max boxes for me to make. delay
+			-- per box is 0.5 seconds and max is 75 by default." (em-91): "don't wait 0.5 seconds
 			-- after each. just take 0.5 seconds to make the box." So the clicks a code needs are
 			-- spread evenly over that time, the last one landing at the end of it.
 			local limit = Config.EmCubeMax or 75
@@ -9331,6 +9331,12 @@ local create, statusLabel, panel, nextOrder, makePage, rowBase, rowLabel, headin
 		local whips, jumps, taken, lastWhip, lastJump = 0, 0, 0, 0, 0
 		local wasOn = {}
 		local restWhip = false
+		-- em-91. USER: "i missed a power up last minigame" (the log only had "6 power-ups": it
+		-- could not say which was missed or why). Every power-up that goes by still switched
+		-- on is now written down with what the horse was doing: how far across it was from
+		-- the power-up, whether that one was being steered for, the speed, whether the horse
+		-- was in the air over a hurdle, and how much warning there was.
+		local watch, missed = {}, 0
 		local function horse()
 			local control = localPlayer.PlayerGui:FindFirstChild("LocalControlScript")
 			local value = control and control:FindFirstChild("Horse")
@@ -9446,6 +9452,28 @@ local create, statusLabel, panel, nextOrder, makePage, rowBase, rowLabel, headin
 								taken += 1
 							end
 							wasOn[power] = on.Value
+							local seen = watch[power]
+							if seen and not on.Value then
+								watch[power] = nil
+							elseif seen and on.Value and here then
+								local to = flat(power.Position - body.Position)
+								if not seen.passedAt and to.Magnitude < 45 and to:Dot(heading) < 0 then
+									-- Just gone by, still on. (Checked again shortly: the game may be slow to switch it off.)
+									seen.passedAt = now
+									seen.haveAtPass = have
+									seen.speedAtPass = speed
+									seen.air = horseoid.FloorMaterial == Enum.Material.Air
+									seen.sinceJump = now - lastJump
+									seen.height = body.Position.Y - power.Position.Y
+								elseif seen.passedAt and now - seen.passedAt > 0.5 then
+									missed += 1
+									log(("Stallion Stampede: MISSED a %s power-up: it was at %.2f across, the horse passed at %.2f (reach %.2f); %s; speed %d; %s (%.1fs after a jump, %.1f studs above it); first seen %d studs ahead; whip %s"):format(
+										seen.kind ~= "" and seen.kind or "?", seen.lane, seen.haveAtPass or -1, seen.slack,
+										seen.targeted and "it was being steered for" or (seen.skipped and "judged out of reach and skipped" or "never the one being steered for"),
+										seen.speedAtPass or 0, seen.air and "in the air" or "on the ground", seen.sinceJump or -1, seen.height or 0, seen.firstGap or -1, seen.rested and "was rested for it" or "not rested"))
+									watch[power] = nil
+								end
+							end
 							if on.Value and here then
 								local to = flat(power.Position - body.Position)
 								local gap = to.Magnitude
@@ -9454,6 +9482,7 @@ local create, statusLabel, panel, nextOrder, makePage, rowBase, rowLabel, headin
 									if node then
 										local kind = power:FindFirstChild("power")
 										table.insert(ahead, {
+											power = power,
 											gap = gap,
 											lane = math.clamp(across(node, power.Position), 0.1, 0.9),
 											kind = kind and tostring(kind.Value) or "",
@@ -9468,6 +9497,16 @@ local create, statusLabel, panel, nextOrder, makePage, rowBase, rowLabel, headin
 					table.sort(ahead, function(a, b)
 						return a.gap < b.gap
 					end)
+					for _, item in ipairs(ahead) do
+						local seen = watch[item.power]
+						if not seen then
+							seen = { firstGap = item.gap }
+							watch[item.power] = seen
+						end
+						if not seen.passedAt then
+							seen.lane, seen.slack, seen.kind = item.lane, item.slack, item.kind
+						end
+					end
 					local function reachable(item, fromLane, seconds)
 						return math.abs(item.lane - fromLane) <= seconds * 0.95 + item.slack
 					end
@@ -9479,6 +9518,7 @@ local create, statusLabel, panel, nextOrder, makePage, rowBase, rowLabel, headin
 							first, second = item, ahead[index + 1]
 							break
 						end
+						watch[item.power].skipped = true
 					end
 					if first then
 						local want = first.lane
@@ -9498,6 +9538,10 @@ local create, statusLabel, panel, nextOrder, makePage, rowBase, rowLabel, headin
 							tight = true
 						end
 						restWhip = tight
+						watch[first.power].targeted = true
+						if tight then
+							watch[first.power].rested = true
+						end
 						round.detail = ("going for %s in %d studs%s"):format(first.kind ~= "" and first.kind or "a power-up", first.gap, second and (", then " .. (second.kind ~= "" and second.kind or "the next")) or "")
 						if math.abs(want - have) > 0.02 then
 							-- More "across" is the node's +Z; the game reads left/right off the
@@ -9517,7 +9561,7 @@ local create, statusLabel, panel, nextOrder, makePage, rowBase, rowLabel, headin
 		end
 		Move.steer(nil)
 		local laps = character() and character():FindFirstChild("lap")
-		log(("Stallion Stampede: %d whips, %d hurdle jumps, %d power-ups, lap %s"):format(whips, jumps, taken, tostring(laps and laps.Value)))
+		log(("Stallion Stampede: %d whips, %d hurdle jumps, %d power-ups taken, %d missed, lap %s"):format(whips, jumps, taken, missed, tostring(laps and laps.Value)))
 	end
 
 	-- Minefield March. USER: "see if you can see the mines before they're stepped on. if you
@@ -9530,7 +9574,7 @@ local create, statusLabel, panel, nextOrder, makePage, rowBase, rowLabel, headin
 		local holder = Instance.new("Folder")
 		holder.Name = "EpicMinigamesMines"
 		holder.Parent = EM.gui
-		-- em-90. USER: "make the esp for mines better." The slab was drawn in the mine's own
+		-- em-91. USER: "make the esp for mines better." The slab was drawn in the mine's own
 		-- axes, and `main` is a cylinder lying on its side (8 long, 6 across, turned so the 8 is
 		-- upright): every mark came out as a thin upright sheet instead of lying on the ground.
 		-- Now each hidden mine gets, in the world's axes: a solid red disc on the ground the
@@ -11808,7 +11852,7 @@ local create, statusLabel, panel, nextOrder, makePage, rowBase, rowLabel, headin
 	local function begin(name, model)
 		local part = root()
 		local round = { name = name, model = model, t0 = os.clock(), category = EM.category(name), origin = part and part.Position or Vector3.zero, wins = wins(), detail = "" }
-		-- em-90. USER: "after the match has ended the handler should stop. match ends soon as
+		-- em-91. USER: "after the match has ended the handler should stop. match ends soon as
 		-- winners are declared at the top of my screen." The game sets WorkspaceVals.roundended
 		-- then, a few seconds before it takes you out of the round (`inround`), and the handlers
 		-- kept playing through those seconds. A round is over the moment that flag comes on
@@ -12389,7 +12433,7 @@ end)()
 		toggle(page, "Claim the community chest", "EmGroupChest", "The hourly chest in the lobby: claimed the moment its timer runs out. You are never moved to it.")
 		toggle(page, "Grab the obby coin", "EmObbyCoin")
 		hint(page, "Takes the coin at the end of the lobby obby the moment it appears, from wherever you are: 3 coins about every 20 seconds. The wait is the game's. The game's glow and its trip back to the lobby spawn after each coin are undone.")
-		-- em-90. USER: "add a toggle to spam my third emote. add a keybind for it." The third
+		-- em-91. USER: "add a toggle to spam my third emote. add a keybind for it." The third
 		-- emote is slot 3 of the emote wheel (the avatar's equipped emotes); it is started
 		-- over and over with the humanoid's own PlayEmote, the same call the wheel makes.
 		toggle(page, "Spam my third emote", "EmEmoteSpam", "Plays the emote in slot 3 of your emote wheel again and again until switched off.")

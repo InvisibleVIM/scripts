@@ -3934,6 +3934,12 @@
 		local whips, jumps, taken, lastWhip, lastJump = 0, 0, 0, 0, 0
 		local wasOn = {}
 		local restWhip = false
+		-- em-91. USER: "i missed a power up last minigame" (the log only had "6 power-ups": it
+		-- could not say which was missed or why). Every power-up that goes by still switched
+		-- on is now written down with what the horse was doing: how far across it was from
+		-- the power-up, whether that one was being steered for, the speed, whether the horse
+		-- was in the air over a hurdle, and how much warning there was.
+		local watch, missed = {}, 0
 		local function horse()
 			local control = localPlayer.PlayerGui:FindFirstChild("LocalControlScript")
 			local value = control and control:FindFirstChild("Horse")
@@ -4049,6 +4055,28 @@
 								taken += 1
 							end
 							wasOn[power] = on.Value
+							local seen = watch[power]
+							if seen and not on.Value then
+								watch[power] = nil
+							elseif seen and on.Value and here then
+								local to = flat(power.Position - body.Position)
+								if not seen.passedAt and to.Magnitude < 45 and to:Dot(heading) < 0 then
+									-- Just gone by, still on. (Checked again shortly: the game may be slow to switch it off.)
+									seen.passedAt = now
+									seen.haveAtPass = have
+									seen.speedAtPass = speed
+									seen.air = horseoid.FloorMaterial == Enum.Material.Air
+									seen.sinceJump = now - lastJump
+									seen.height = body.Position.Y - power.Position.Y
+								elseif seen.passedAt and now - seen.passedAt > 0.5 then
+									missed += 1
+									log(("Stallion Stampede: MISSED a %s power-up: it was at %.2f across, the horse passed at %.2f (reach %.2f); %s; speed %d; %s (%.1fs after a jump, %.1f studs above it); first seen %d studs ahead; whip %s"):format(
+										seen.kind ~= "" and seen.kind or "?", seen.lane, seen.haveAtPass or -1, seen.slack,
+										seen.targeted and "it was being steered for" or (seen.skipped and "judged out of reach and skipped" or "never the one being steered for"),
+										seen.speedAtPass or 0, seen.air and "in the air" or "on the ground", seen.sinceJump or -1, seen.height or 0, seen.firstGap or -1, seen.rested and "was rested for it" or "not rested"))
+									watch[power] = nil
+								end
+							end
 							if on.Value and here then
 								local to = flat(power.Position - body.Position)
 								local gap = to.Magnitude
@@ -4057,6 +4085,7 @@
 									if node then
 										local kind = power:FindFirstChild("power")
 										table.insert(ahead, {
+											power = power,
 											gap = gap,
 											lane = math.clamp(across(node, power.Position), 0.1, 0.9),
 											kind = kind and tostring(kind.Value) or "",
@@ -4071,6 +4100,16 @@
 					table.sort(ahead, function(a, b)
 						return a.gap < b.gap
 					end)
+					for _, item in ipairs(ahead) do
+						local seen = watch[item.power]
+						if not seen then
+							seen = { firstGap = item.gap }
+							watch[item.power] = seen
+						end
+						if not seen.passedAt then
+							seen.lane, seen.slack, seen.kind = item.lane, item.slack, item.kind
+						end
+					end
 					local function reachable(item, fromLane, seconds)
 						return math.abs(item.lane - fromLane) <= seconds * 0.95 + item.slack
 					end
@@ -4082,6 +4121,7 @@
 							first, second = item, ahead[index + 1]
 							break
 						end
+						watch[item.power].skipped = true
 					end
 					if first then
 						local want = first.lane
@@ -4101,6 +4141,10 @@
 							tight = true
 						end
 						restWhip = tight
+						watch[first.power].targeted = true
+						if tight then
+							watch[first.power].rested = true
+						end
 						round.detail = ("going for %s in %d studs%s"):format(first.kind ~= "" and first.kind or "a power-up", first.gap, second and (", then " .. (second.kind ~= "" and second.kind or "the next")) or "")
 						if math.abs(want - have) > 0.02 then
 							-- More "across" is the node's +Z; the game reads left/right off the
@@ -4120,7 +4164,7 @@
 		end
 		Move.steer(nil)
 		local laps = character() and character():FindFirstChild("lap")
-		log(("Stallion Stampede: %d whips, %d hurdle jumps, %d power-ups, lap %s"):format(whips, jumps, taken, tostring(laps and laps.Value)))
+		log(("Stallion Stampede: %d whips, %d hurdle jumps, %d power-ups taken, %d missed, lap %s"):format(whips, jumps, taken, missed, tostring(laps and laps.Value)))
 	end
 
 	-- Minefield March. USER: "see if you can see the mines before they're stepped on. if you
