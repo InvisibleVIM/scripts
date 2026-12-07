@@ -15,7 +15,7 @@ if not shared then
 end
 loadstring("getfenv().LPH_NO_VIRTUALIZE = function(...) return ... end")()
 
-local BeyRivals = { connections = {}, toggleRefreshers = {}, segmentRefreshers = {}, VERSION = "em-105", alive = true }
+local BeyRivals = { connections = {}, toggleRefreshers = {}, segmentRefreshers = {}, VERSION = "em-106", alive = true }
 if shared.EpicMinigames then
 	pcall(shared.EpicMinigames.detach)
 end
@@ -8720,6 +8720,18 @@ local create, statusLabel, panel, nextOrder, makePage, rowBase, rowLabel, headin
 		local tracks = {}
 		local target
 		local moves, nearest, landed = 0, math.huge, 0
+		-- em-106. USER: "it didn't avoid the lava falling from the sky that last game". The
+		-- log said "0 blobs landed, changed spot 0 times": it never saw one. That round was on
+		-- the Digsite map, where the blobs are named `lavaraindigsite`, not `lavarain` as on the
+		-- two maps this was written from. A blob is now known by what it is made of (a model
+		-- holding a `lava` part), whatever the map calls it.
+		local everSeen = false
+		local function isRain(child)
+			if child.Name:sub(1, 8) == "lavarain" then
+				return true
+			end
+			return child:IsA("Model") and child:FindFirstChild("lava") ~= nil and (child:FindFirstChild("lavashadow") ~= nil or #child:GetChildren() <= 3)
+		end
 		local function survey(part)
 			local starts = model:FindFirstChild("starting") and model.starting:FindFirstChild("starts")
 			local frame, size
@@ -8732,7 +8744,7 @@ local create, statusLabel, panel, nextOrder, makePage, rowBase, rowLabel, headin
 			params.FilterType = Enum.RaycastFilterType.Exclude
 			local ignore = { localPlayer.Character }
 			for _, child in ipairs(model:GetChildren()) do
-				if child.Name == "lavarain" or child.Name == "starting" or child.Name == "eggos" or child.Name == "storm" then
+				if isRain(child) or child.Name == "starting" or child.Name == "eggos" or child.Name == "storm" then
 					table.insert(ignore, child)
 				end
 			end
@@ -8774,7 +8786,8 @@ local create, statusLabel, panel, nextOrder, makePage, rowBase, rowLabel, headin
 				local blobs = {}
 				local alive = {}
 				for _, child in ipairs(model:GetChildren()) do
-					if child.Name == "lavarain" then
+					if isRain(child) then
+						everSeen = true
 						local lava, shadow = child:FindFirstChild("lava"), child:FindFirstChild("lavashadow")
 						if lava and lava:IsA("BasePart") then
 							alive[child] = true
@@ -8871,6 +8884,15 @@ local create, statusLabel, panel, nextOrder, makePage, rowBase, rowLabel, headin
 			task.wait(0.05)
 		end
 		Move.stop()
+		if not everSeen then
+			local names = {}
+			for _, child in ipairs(model:GetChildren()) do
+				if child:IsA("Model") and #names < 14 then
+					table.insert(names, child.Name)
+				end
+			end
+			log("Lava Forecast: NO lava was ever seen. Models in this map: " .. table.concat(names, ", "))
+		end
 		log(("Lava Forecast: %d blobs landed, the nearest %.1f studs from me (it reaches about 9.5); changed spot %d times"):format(landed, nearest == math.huge and -1 or nearest, moves))
 	end
 
