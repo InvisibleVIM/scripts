@@ -2862,26 +2862,18 @@
 							mousemoverel(move.X, move.Y)
 						end
 					end
-					-- Fire only once the pointer is on it.
-					if miss < 38 and now - seenAt >= reaction then
-						if not holding then
-							holding = true
-							pcall(mouse1press)
-						end
-					elseif miss > 90 then
-						release()
-					end
-					if holding then
-						heldTime += dt
-					end
-					round.detail = ("shooting the nearest robot, %d studs away (%d down)"):format(bestAway, kills)
+					round.detail = ("firing; aiming at the nearest robot, %d studs away (%d down)"):format(bestAway, kills)
 				else
-					-- Nothing to shoot: let go after a moment (a quick flick to the next keeps firing).
-					if holding and now - lostAt > 0.18 then
-						release()
-					end
-					round.detail = ("no robot in sight on screen (%d down)"):format(kills)
+					round.detail = ("firing; no robot in sight on screen (%d down)"):format(kills)
 				end
+				-- em-96. USER: "instead of starting to fire only once the pointer is there. fire
+				-- 24/7 or basically 24/7". The button is held for the whole round, target or not;
+				-- only the aim waits for a reaction time.
+				if not holding then
+					holding = true
+					pcall(mouse1press)
+				end
+				heldTime += dt
 			else
 				release()
 				target = nil
