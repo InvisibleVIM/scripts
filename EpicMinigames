@@ -15,7 +15,7 @@ if not shared then
 end
 loadstring("getfenv().LPH_NO_VIRTUALIZE = function(...) return ... end")()
 
-local BeyRivals = { connections = {}, toggleRefreshers = {}, segmentRefreshers = {}, VERSION = "em-102", alive = true }
+local BeyRivals = { connections = {}, toggleRefreshers = {}, segmentRefreshers = {}, VERSION = "em-103", alive = true }
 if shared.EpicMinigames then
 	pcall(shared.EpicMinigames.detach)
 end
@@ -9422,6 +9422,120 @@ local create, statusLabel, panel, nextOrder, makePage, rowBase, rowLabel, headin
 		end
 		letGo()
 		log(("Missile Command: %d steering decisions, %d with no clear way; nearest to the goal %.0f studs; keys sent %s; goal part %s; %d moving parts tracked of %d"):format(plans, noWay, nearest == math.huge and -1 or nearest, method == 1 and "the first way" or "as real key presses", goal and "found" or "NOT found", moverCount, #courseParts))
+	end
+
+	-- Bowling Bustle. USER: "make a handler for this that avoids the bowling ball." One
+	-- player (WorkspaceVals.controller) bowls; everyone else stands at the end of the lane
+	-- as the pins. Watched live: the `Ball` (8 across) leaves z -226 at about 55 studs a
+	-- second, the bowler bends it sideways while it is on the lane, and from the end of the
+	-- lane (z about -22) it runs dead straight through the standing area (walled in by
+	-- `PlayerWalls`: about 37 wide and 40 deep) in three quarters of a second. So: stand at
+	-- the back, in the middle, where there is the most time and room; work out where the
+	-- ball will cross my depth (its speed and its sideways bend so far); and when that is
+	-- within 8.5 studs of me, step to 11 studs clear of it on the side with room. After each
+	-- ball, back to the middle. Walking only.
+	EM.handlers["Bowling Bustle"] = function(round)
+		local model = round.model
+		local walls = model:FindFirstChild("PlayerWalls")
+		-- The standing area, read off its walls: the two long side walls and the wall at the back.
+		local lowX, highX, backZ, frontZ = -18, 18, 19, -20
+		if walls then
+			local sides, back = {}, nil
+			for _, wall in ipairs(walls:GetChildren()) do
+				if wall:IsA("BasePart") then
+					local frame, size = wall.CFrame, wall.Size
+					local deep = math.abs(frame.RightVector.Z) * size.X + math.abs(frame.UpVector.Z) * size.Y + math.abs(frame.LookVector.Z) * size.Z
+					local wide = math.abs(frame.RightVector.X) * size.X + math.abs(frame.UpVector.X) * size.Y + math.abs(frame.LookVector.X) * size.Z
+					if wall.Name == "PlayerBound" and deep > 150 and wide < 10 then
+						table.insert(sides, wall.Position.X)
+					elseif wall.Name == "Back" then
+						back = wall.Position.Z
+					end
+				end
+			end
+			if #sides >= 2 then
+				lowX, highX = math.min(sides[1], sides[2]) + 3.5, math.max(sides[1], sides[2]) - 3.5
+			end
+			if back then
+				backZ = back - 3.5
+				frontZ = back - 41
+			end
+		end
+		local middle = (lowX + highX) / 2
+		local SAFE, CLEAR = 8.5, 11
+		local lastVx, lastAt, bend = nil, os.clock(), 0
+		local dodges, balls, closest, side = 0, 0, math.huge, nil
+		local wasRolling, thisClosest = false, math.huge
+		log(("Bowling Bustle: standing area x %.0f to %.0f, back at z %.0f"):format(lowX, highX, backZ))
+		while round.live() do
+			local part, human = root(), humanoid()
+			local now = os.clock()
+			if tostring(val("controller", "")) == localPlayer.Name then
+				round.detail = "you are the bowler: left to you"
+			elseif part and human and human.Health > 0 then
+				local me = part.Position
+				local ball = model:FindFirstChild("Ball")
+				local goalX, state = middle, "waiting in the middle at the back"
+				local rolling = false
+				if ball and ball:IsA("BasePart") then
+					local at, velocity = ball.Position, ball.AssemblyLinearVelocity
+					-- (Towards the back wall is +Z here; worked out from where the lane is.)
+					local along = backZ > frontZ and 1 or -1
+					local speed = velocity.Z * along
+					local gap = (me.Z - at.Z) * along
+					rolling = speed > 15 and gap > -6 and math.abs(at.Y - me.Y) < 12
+					if rolling then
+						if lastVx and now - lastAt > 0.04 then
+							local measured = (velocity.X - lastVx) / (now - lastAt)
+							bend = bend * 0.6 + math.clamp(measured, -45, 45) * 0.4
+						end
+						if not lastVx or now - lastAt > 0.04 then
+							lastVx, lastAt = velocity.X, now
+						end
+						-- Where it crosses my depth: bending until the end of the lane, straight after.
+						local toEnd = math.max(((frontZ - 2) - at.Z) * along, 0) / speed
+						local total = math.max(gap, 0) / speed
+						toEnd = math.min(toEnd, total)
+						local crossing = at.X + velocity.X * toEnd + 0.5 * bend * toEnd * toEnd + (velocity.X + bend * toEnd) * (total - toEnd)
+						local off = me.X - crossing
+						thisClosest = math.min(thisClosest, (flat(at) - flat(me)).Magnitude)
+						if math.abs(off) < SAFE then
+							-- Step clear: the side I am already on, unless the wall is in the way.
+							if not side then
+								side = off >= 0 and 1 or -1
+								if crossing + side * CLEAR > highX or crossing + side * CLEAR < lowX then
+									side = -side
+								end
+								dodges += 1
+							end
+							goalX = math.clamp(crossing + side * CLEAR, lowX, highX)
+							state = ("ball crossing %.0f studs from me in %.1fs: stepping %s"):format(math.abs(off), total, side > 0 and "one way" or "the other")
+						else
+							goalX = me.X
+							state = ("ball will pass %.0f studs to the side"):format(math.abs(off))
+						end
+					else
+						lastVx, bend = nil, 0
+					end
+				end
+				if wasRolling and not rolling then
+					balls += 1
+					closest = math.min(closest, thisClosest)
+					thisClosest, side = math.huge, nil
+				end
+				wasRolling = rolling
+				local goal = Vector3.new(goalX, me.Y, backZ)
+				if flat(goal - me).Magnitude > 1.2 then
+					Move.to(goal)
+				else
+					Move.stop()
+				end
+				round.detail = ("%s; %d balls so far, %d steps aside"):format(state, balls, dodges)
+			end
+			task.wait(0.03)
+		end
+		Move.stop()
+		log(("Bowling Bustle: %d balls bowled, stepped aside %d times; the nearest the ball's middle came was %.1f studs (it reaches about 5.5)"):format(balls, dodges, closest == math.huge and -1 or closest))
 	end
 
 	-- Fishing Frenzy. USER: "fishing frenzy follows mouse". Your spot (`Spots.Spot<n>`) has a
