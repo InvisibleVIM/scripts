@@ -2866,7 +2866,7 @@
 				else
 					round.detail = ("firing; no robot in sight on screen (%d down)"):format(kills)
 				end
-				-- em-96. USER: "instead of starting to fire only once the pointer is there. fire
+				-- em-97. USER: "instead of starting to fire only once the pointer is there. fire
 				-- 24/7 or basically 24/7". The button is held for the whole round, target or not;
 				-- only the aim waits for a reaction time.
 				if not holding then
@@ -2883,6 +2883,176 @@
 		end
 		release()
 		log(("Robot Rampage: %d robots went down while aimed at, %d targets taken, trigger held %.0f s"):format(kills, switches, heldTime))
+	end
+
+	-- Lava Forecast. USER: "make a handler for this that moves me to safe spots. aka spots
+	-- where lava isn't falling". Every blob is a `lavarain` model straight under the
+	-- minigame's model: `lavashadow` is the disc on the ground where it will land (12 across)
+	-- and `lava` the 12-stud blob falling onto it (it kills on touch). So where and when each
+	-- one lands is known: its shadow, and its height over how fast it is falling. The ground
+	-- you can stand on is surveyed once (a grid over the start area, edges left out); the
+	-- handler then keeps you on the spot that is furthest from every blob about to land,
+	-- counting the walk there (a blob still high up can be walked under), and stays put when
+	-- where you are is already good. Written from the recorder's notes, not watched live.
+	EM.handlers["Lava Forecast"] = function(round)
+		local model = round.model
+		local REACH, STEP = 9.5, 4
+		local cells
+		local tracks = {}
+		local target
+		local moves, nearest, landed = 0, math.huge, 0
+		local function survey(part)
+			local starts = model:FindFirstChild("starting") and model.starting:FindFirstChild("starts")
+			local frame, size
+			if starts and #starts:GetChildren() >= 3 then
+				frame, size = starts:GetBoundingBox()
+			else
+				frame, size = CFrame.new(part.Position), Vector3.new(50, 1, 50)
+			end
+			local params = RaycastParams.new()
+			params.FilterType = Enum.RaycastFilterType.Exclude
+			local ignore = { localPlayer.Character }
+			for _, child in ipairs(model:GetChildren()) do
+				if child.Name == "lavarain" or child.Name == "starting" or child.Name == "eggos" or child.Name == "storm" then
+					table.insert(ignore, child)
+				end
+			end
+			for _, player in ipairs(playersService:GetPlayers()) do
+				if player.Character then
+					table.insert(ignore, player.Character)
+				end
+			end
+			params.FilterDescendantsInstances = ignore
+			local function floorAt(x, z)
+				local hit = workspace:Raycast(Vector3.new(x, frame.Position.Y + 8, z), Vector3.new(0, -16, 0), params)
+				return hit and hit.Instance.CanCollide and hit.Position or nil
+			end
+			local found = {}
+			local halfX, halfZ = size.X / 2 + 8, size.Z / 2 + 8
+			for x = -halfX, halfX, STEP do
+				for z = -halfZ, halfZ, STEP do
+					local wx, wz = frame.Position.X + x, frame.Position.Z + z
+					local at = floorAt(wx, wz)
+					-- Not on an edge: there has to be floor a little way off on every side too.
+					if at and floorAt(wx + 3, wz) and floorAt(wx - 3, wz) and floorAt(wx, wz + 3) and floorAt(wx, wz - 3) then
+						table.insert(found, at)
+					end
+				end
+			end
+			return found
+		end
+		while round.live() do
+			local part, human = root(), humanoid()
+			local now = os.clock()
+			if part and human and human.Health > 0 then
+				if not cells then
+					cells = survey(part)
+					log(("Lava Forecast: %d places to stand found"):format(#cells))
+				end
+				local here = flat(part.Position)
+				local feet = part.Position.Y - 3
+				-- Every blob: where it lands and in how many seconds.
+				local blobs = {}
+				local alive = {}
+				for _, child in ipairs(model:GetChildren()) do
+					if child.Name == "lavarain" then
+						local lava, shadow = child:FindFirstChild("lava"), child:FindFirstChild("lavashadow")
+						if lava and lava:IsA("BasePart") then
+							alive[child] = true
+							local track = tracks[child]
+							if not track then
+								track = { y = lava.Position.Y, t = now, speed = 0 }
+								tracks[child] = track
+							elseif now - track.t > 0.08 then
+								local speed = (track.y - lava.Position.Y) / (now - track.t)
+								track.speed = track.speed * 0.5 + speed * 0.5
+								track.y, track.t = lava.Position.Y, now
+							end
+							local spot = flat(shadow and shadow:IsA("BasePart") and shadow.Position or lava.Position)
+							local ground = shadow and shadow:IsA("BasePart") and shadow.Position.Y or feet
+							local drop = lava.Position.Y - lava.Size.Y / 2 - (ground + 5)
+							-- (Falling speed not known yet: assume it is quick.)
+							local eta = drop <= 0 and 0 or drop / math.max(track.speed, 40)
+							table.insert(blobs, { spot = spot, eta = eta, reach = math.max(lava.Size.X, lava.Size.Z) / 2 + 3.5 })
+							local away = (spot - here).Magnitude
+							if eta < 0.15 then
+								nearest = math.min(nearest, away)
+								if not track.down then
+									track.down = true
+									landed += 1
+								end
+							end
+						end
+					end
+				end
+				for child in pairs(tracks) do
+					if not alive[child] then
+						tracks[child] = nil
+					end
+				end
+				---How clear a point is of the blobs that are down or land between `from` and `to` seconds from now.
+				local function clearance(point, from, to)
+					local best = math.huge
+					for _, blob in ipairs(blobs) do
+						if blob.eta <= to and blob.eta >= from - 1.2 then
+							best = math.min(best, (blob.spot - point).Magnitude - blob.reach)
+						end
+					end
+					return best
+				end
+				if #blobs > 0 and #cells > 0 then
+					local pace = math.max(human.WalkSpeed, 8)
+					local choices = table.clone(cells)
+					table.insert(choices, part.Position)
+					local bestCell, bestScore, bestClear
+					for _, cell in ipairs(choices) do
+						local point = flat(cell)
+						local away = (point - here).Magnitude
+						local arrive = away / pace
+						-- Safe when I get there and for the two seconds after; later ones count a little.
+						local clear = clearance(point, arrive, arrive + 2)
+						local later = clearance(point, arrive + 2, arrive + 5)
+						if clear > 0 and away > 3 then
+							-- The walk there: each part of it at the moment I would be on it.
+							for _, share in ipairs({ 0.15, 0.35, 0.55, 0.75, 0.9 }) do
+								local when = arrive * share
+								clear = math.min(clear, clearance(here:Lerp(point, share), when - 0.1, when + 0.5))
+							end
+						end
+						local score = math.min(clear, 16) * 10 + math.min(later, 16) * 3 - away * 0.8
+						if clear < 1 then
+							score -= 1000 + (1 - clear) * 100
+						end
+						if target and (point - flat(target)).Magnitude < 2 then
+							score += 14
+						end
+						if not bestScore or score > bestScore then
+							bestCell, bestScore, bestClear = cell, score, clear
+						end
+					end
+					if bestCell then
+						if not target or (flat(bestCell) - flat(target)).Magnitude > 2 then
+							moves += 1
+						end
+						target = bestCell
+						local away = (flat(target) - here).Magnitude
+						round.detail = ("%d blobs; %s, nearest landing %.0f studs clear"):format(#blobs, away > 1.5 and ("%d studs from the safe spot"):format(away) or "on the safe spot", math.max(bestClear, 0))
+						if away > 1.3 then
+							Move.to(Vector3.new(target.X, part.Position.Y, target.Z))
+						else
+							Move.stop()
+						end
+					end
+				elseif #blobs == 0 then
+					round.detail = "no lava falling"
+				else
+					round.detail = "no ground found to stand on; left to you"
+				end
+			end
+			task.wait(0.05)
+		end
+		Move.stop()
+		log(("Lava Forecast: %d blobs landed, the nearest %.1f studs from me (it reaches about 9.5); changed spot %d times"):format(landed, nearest == math.huge and -1 or nearest, moves))
 	end
 
 	-- Fishing Frenzy. USER: "fishing frenzy follows mouse". Your spot (`Spots.Spot<n>`) has a
