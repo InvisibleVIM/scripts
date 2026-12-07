@@ -1632,6 +1632,238 @@
 		end
 	end
 
+	-- Ring Diver. USER: "make a handler for this to swim into the circles and avoid the bombs";
+	-- "the yellow/golden circles that spawn in give more points so prioritize those while
+	-- avoiding the bombs and go for white circles if there isn't any gold ones". Everything
+	-- comes down the Z axis at the swimmers, who stay in one flat sheet (camera fixed, looking
+	-- along Z): `Rings` holds Ring (8 across), RingGold (10 across, unseen until it pops in)
+	-- and Mine (a model, `Hitbox` 11 across). A ring that was taken is renamed "a". Each thing's
+	-- speed is measured, so it is known when it reaches the sheet and where; the rings are
+	-- chained by what can be swum to in time (gold counts five whites) and mines are kept
+	-- SAFE studs away at the moment they pass. Written from the recorder's notes of one round:
+	-- how the swimmer is steered was not seen, so it tries the humanoid's own up/down first
+	-- and the "forward is up" way if the first does nothing, and the log says which worked.
+	EM.handlers["Ring Diver"] = function(round)
+		local model = round.model
+		local folder = model:WaitForChild("Rings", 8)
+		if not folder then
+			round.detail = "could not find the rings"
+			while round.live() do
+				task.wait(0.5)
+			end
+			return
+		end
+		local SAFE, HORIZON = 10.5, 2.5
+		local WORTH = { gold = 5, white = 1 }
+		local tracks = {}
+		local flow, top = nil, 0
+		local mode, asked, askedFrom, switches = 1, 0, nil, 0
+		local taken, missed = { gold = 0, white = 0 }, { gold = 0, white = 0 }
+		local nearestMine, mineCount = math.huge, 0
+		local low, high
+		local previous = os.clock()
+		local centre = model:FindFirstChild("Centre")
+		local DIRECTIONS = {}
+		for step = 0, 15 do
+			local angle = step / 16 * math.pi * 2
+			table.insert(DIRECTIONS, Vector2.new(math.cos(angle), math.sin(angle)))
+		end
+		local function widen(point, pad)
+			if not low then
+				low, high = point - Vector2.new(pad, pad), point + Vector2.new(pad, pad)
+			else
+				low = Vector2.new(math.min(low.X, point.X - pad), math.min(low.Y, point.Y - pad))
+				high = Vector2.new(math.max(high.X, point.X + pad), math.max(high.Y, point.Y + pad))
+			end
+		end
+		if centre and centre:IsA("BasePart") then
+			widen(Vector2.new(centre.Position.X, centre.Position.Y), 8)
+		end
+		while round.live() do
+			local human, part = humanoid(), root()
+			local now = os.clock()
+			local dt = now - previous
+			previous = now
+			if human and part and human.Health > 0 then
+				local position = part.Position
+				local here = Vector2.new(position.X, position.Y)
+				local speedNow = Vector2.new(part.AssemblyLinearVelocity.X, part.AssemblyLinearVelocity.Y).Magnitude
+				if speedNow > top and speedNow < 45 then
+					top = speedNow
+				end
+				local pace = (top > 6 and top or math.max(human.WalkSpeed, 12)) * 0.9
+				-- Where everything is and when it gets here.
+				local rings, mines = {}, {}
+				local alive = {}
+				for _, child in ipairs(folder:GetChildren()) do
+					local kind = (child.Name == "RingGold" and "gold") or (child.Name == "Ring" and "white") or (child.Name == "Mine" and "mine") or nil
+					local body = child
+					if kind == "mine" then
+						body = child:FindFirstChild("Hitbox") or child:FindFirstChildWhichIsA("BasePart")
+					end
+					if kind and body and body:IsA("BasePart") then
+						alive[child] = true
+						local at = body.Position
+						local track = tracks[child]
+						if not track then
+							track = { z = at.Z, t = now, kind = kind }
+							tracks[child] = track
+						elseif now - track.t >= 0.1 then
+							local speed = (at.Z - track.z) / (now - track.t)
+							if math.abs(speed) > 1 then
+								track.speed = track.speed and (track.speed * 0.6 + speed * 0.4) or speed
+								flow = flow and (flow * 0.9 + speed * 0.1) or speed
+							end
+							track.z, track.t = at.Z, now
+						end
+						local speed = track.speed or flow
+						if speed and math.abs(speed) > 1 then
+							local eta = (position.Z - at.Z) / speed
+							local point = Vector2.new(at.X, at.Y)
+							local away = (point - here).Magnitude
+							if track.eta and track.eta > 0 and eta <= 0 and not track.done then
+								-- It has just gone through the sheet: taken, missed, or how near a mine was.
+								track.done = true
+								if kind == "mine" then
+									mineCount += 1
+									nearestMine = math.min(nearestMine, away)
+								elseif away <= body.Size.X / 2 then
+									taken[kind] += 1
+								else
+									missed[kind] += 1
+								end
+							end
+							track.eta = eta
+							if kind == "mine" then
+								local window = 9 / math.abs(speed) + 0.15
+								if eta > -window and eta < HORIZON + 1.5 then
+									table.insert(mines, { point = point, eta = eta, window = window })
+								end
+							elseif eta > 0.05 then
+								widen(point, 3)
+								table.insert(rings, { point = point, eta = eta, kind = kind, slack = body.Size.X / 2 - 1.5, seen = body.Transparency < 1 })
+							end
+						end
+					end
+				end
+				for child, track in pairs(tracks) do
+					if not alive[child] then
+						if track.kind ~= "mine" and not track.done and track.eta and track.eta < 0.4 then
+							-- Gone just before the sheet: the game took it away, so it was collected.
+							taken[track.kind] += 1
+						end
+						tracks[child] = nil
+					end
+				end
+				---How near a point gets to a mine while that mine is passing; `spot(t)` is where I am at t.
+				local function clearance(spot)
+					local worst = math.huge
+					for _, mine in ipairs(mines) do
+						if mine.eta < HORIZON then
+							for _, shift in ipairs({ -1, -0.5, 0, 0.5, 1 }) do
+								local when = math.max(mine.eta + shift * mine.window, 0)
+								worst = math.min(worst, (spot(when) - mine.point).Magnitude)
+							end
+						end
+					end
+					return worst
+				end
+				-- The chain of rings worth most that can be swum, one after the other.
+				table.sort(rings, function(a, b)
+					return a.eta < b.eta
+				end)
+				local goal, goalWorth
+				for index, ring in ipairs(rings) do
+					ring.best = nil
+					local blocked = false
+					for _, mine in ipairs(mines) do
+						if math.abs(mine.eta - ring.eta) < mine.window and (mine.point - ring.point).Magnitude < SAFE - 1 then
+							blocked = true
+							break
+						end
+					end
+					if not blocked then
+						local worth = WORTH[ring.kind] * (ring.seen and 1 or 0.6)
+						if (ring.point - here).Magnitude - ring.slack <= pace * ring.eta then
+							ring.best, ring.first = worth, ring
+						end
+						for before = 1, index - 1 do
+							local other = rings[before]
+							if other.best and (ring.point - other.point).Magnitude - ring.slack <= pace * (ring.eta - other.eta) and (not ring.best or other.best + worth > ring.best) then
+								ring.best, ring.first = other.best + worth, other.first
+							end
+						end
+						if ring.best and (not goalWorth or ring.best > goalWorth + 0.01) then
+							goal, goalWorth = ring.first, ring.best
+						end
+					end
+				end
+				local aim = goal and goal.point or (centre and centre:IsA("BasePart") and Vector2.new(centre.Position.X, centre.Position.Y)) or here
+				-- The way to swim: straight at it unless a mine is in that, then the safe way that
+				-- ends nearest to it.
+				local reach = (aim - here).Magnitude
+				local choices = { { direction = Vector2.zero, limit = 0 } }
+				if reach > 0.6 then
+					table.insert(choices, { direction = (aim - here).Unit, limit = reach, straight = true })
+				end
+				for _, direction in ipairs(DIRECTIONS) do
+					table.insert(choices, { direction = direction, limit = pace * 0.8 })
+				end
+				local chosen, chosenScore, chosenClear
+				for _, choice in ipairs(choices) do
+					local function spot(when)
+						return here + choice.direction * math.min(pace * when, choice.limit)
+					end
+					local clear = clearance(spot)
+					local finish = spot(1)
+					local score = -(finish - aim).Magnitude
+					if choice.straight then
+						score += 1.5
+					end
+					if clear < SAFE then
+						score -= 1000 + (SAFE - clear) * 100
+					end
+					if low and (finish.X < low.X or finish.Y < low.Y or finish.X > high.X or finish.Y > high.Y) then
+						score -= 200
+					end
+					if not chosenScore or score > chosenScore then
+						chosen, chosenScore, chosenClear = choice, score, clear
+					end
+				end
+				local direction = chosen.direction
+				if Move.yours() then
+					asked, askedFrom = 0, nil
+				elseif direction.Magnitude < 0.1 then
+					Move.steer(nil)
+					asked, askedFrom = 0, nil
+				else
+					Move.steer(mode == 1 and Vector3.new(direction.X, direction.Y, 0) or Vector3.new(direction.X, 0, -direction.Y))
+					-- Asked to go up or down for a second and did not: the other way of steering.
+					if math.abs(direction.Y) > 0.6 then
+						askedFrom = askedFrom or here.Y
+						asked += dt
+						if asked > 1 then
+							if math.abs(here.Y - askedFrom) < 1 and switches < 6 then
+								mode = mode == 1 and 2 or 1
+								switches += 1
+								log(("Ring Diver: asked to go %s for a second and moved %.1f studs; steering way %d now"):format(direction.Y > 0 and "up" or "down", math.abs(here.Y - askedFrom), mode))
+							end
+							asked, askedFrom = 0, nil
+						end
+					else
+						asked, askedFrom = 0, nil
+					end
+				end
+				round.detail = ("%s; %d rings and %d mines coming; got %d gold %d white")
+					:format(goal and ("going for a %s ring %.0f studs off, here in %.1fs"):format(goal.kind, reach, goal.eta) or (chosenClear < SAFE + 3 and "getting out of a mine's way" or "waiting for a ring"), #rings, #mines, taken.gold, taken.white)
+			end
+			task.wait()
+		end
+		Move.steer(nil)
+		log(("Ring Diver: gold %d taken %d missed, white %d taken %d missed; %d mines passed, nearest %.1f studs (hit under about 8); things came at %.0f studs/s, I swam at up to %.0f; steering way %d after %d changes")
+			:format(taken.gold, missed.gold, taken.white, missed.white, mineCount, nearestMine == math.huge and -1 or nearestMine, math.abs(flow or 0), top, mode, switches))
+	end
+
 	-- Fishing Frenzy. USER: "fishing frenzy follows mouse". Your spot (`Spots.Spot<n>`) has a
 	-- `Hook` that follows the mouse up and down, and fish swim past it in `LiveFish`: Fish,
 	-- FishGold (worth more) and Shark (to be avoided). The code that moves the hook could not
