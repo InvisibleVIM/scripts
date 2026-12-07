@@ -2463,6 +2463,100 @@
 		log(("Mower Mania: %d of %d tufts mown by the team while it ran, %d lanes finished by me, stuck %d times"):format(startCount - remaining, startCount, lanesDone, stuckCount))
 	end
 
+	-- Sharkbait. USER: "for this minigame esp the shark. if i'm the shark esp the players."
+	-- One player is the shark (WorkspaceVals.controller is their name; the shark itself is
+	-- the big part `shark`), everyone else is in a boat (`boats.boat_<name>`) with a harpoon.
+	-- In a boat: the shark is lit red through the water with its distance and health
+	-- (`sharkhealth`). As the shark: every player still in the round is lit, nearest shown first.
+	EM.handlers["Sharkbait"] = function(round)
+		local model = round.model
+		local holder = Instance.new("Folder")
+		holder.Name = "EpicMinigamesShark"
+		holder.Parent = EM.gui
+		local marks = {}
+		local RED, ORANGE = Color3.fromRGB(255, 40, 40), Color3.fromRGB(255, 170, 40)
+		local function mark(target, anchor, colour, lift)
+			local entry = marks[target]
+			if not entry then
+				local glow = Instance.new("Highlight")
+				glow.Adornee = target
+				glow.DepthMode = Enum.HighlightDepthMode.AlwaysOnTop
+				glow.FillColor, glow.OutlineColor = colour, Color3.fromRGB(255, 255, 255)
+				glow.FillTransparency = 0.45
+				glow.Parent = holder
+				local board = Instance.new("BillboardGui")
+				board.Adornee = anchor
+				board.AlwaysOnTop = true
+				board.Size = UDim2.fromOffset(200, 26)
+				board.StudsOffsetWorldSpace = Vector3.new(0, lift, 0)
+				board.Parent = holder
+				local text = Instance.new("TextLabel")
+				text.BackgroundTransparency = 1
+				text.Size = UDim2.fromScale(1, 1)
+				text.Font = Enum.Font.GothamBold
+				text.TextSize = 16
+				text.TextColor3 = colour
+				text.TextStrokeTransparency = 0.2
+				text.Parent = board
+				entry = { glow = glow, board = board, text = text }
+				marks[target] = entry
+			end
+			return entry
+		end
+		local wasShark
+		while round.live() do
+			local part = root()
+			local iAmShark = tostring(val("controller", "")) == localPlayer.Name
+			if iAmShark ~= wasShark then
+				wasShark = iAmShark
+				log("Sharkbait: " .. (iAmShark and "I am the shark; marking the players" or ("the shark is " .. tostring(val("controller", "?")) .. "; marking it")))
+			end
+			local wanted = {}
+			local shark = model:FindFirstChild("shark")
+			if iAmShark then
+				local list = {}
+				for _, player in ipairs(playersService:GetPlayers()) do
+					local body = player ~= localPlayer and player.Character
+					local torso = body and body:FindFirstChild("HumanoidRootPart")
+					local human = body and body:FindFirstChildOfClass("Humanoid")
+					local inround = player:FindFirstChild("inround")
+					if torso and human and human.Health > 0 and inround and inround.Value then
+						local from = shark and shark:IsA("BasePart") and shark.Position or (part and part.Position) or torso.Position
+						table.insert(list, { body = body, torso = torso, name = player.DisplayName, away = (torso.Position - from).Magnitude })
+					end
+				end
+				table.sort(list, function(a, b)
+					return a.away < b.away
+				end)
+				for index, item in ipairs(list) do
+					if index > 30 then
+						break
+					end
+					wanted[item.body] = true
+					mark(item.body, item.torso, ORANGE, 5).text.Text = ("%s  %d"):format(item.name, item.away)
+				end
+				round.detail = ("I am the shark: %d players marked%s"):format(#list, list[1] and (", nearest %d studs"):format(list[1].away) or "")
+			elseif shark and shark:IsA("BasePart") then
+				wanted[shark] = true
+				local away = part and (shark.Position - part.Position).Magnitude or 0
+				local health = model:FindFirstChild("sharkhealth")
+				mark(shark, shark, RED, 16).text.Text = ("SHARK  %d studs%s"):format(away, health and ("  hp %d"):format(health.Value) or "")
+				round.detail = ("shark %d studs away%s"):format(away, health and (", health %d"):format(health.Value) or "")
+			else
+				round.detail = "no shark to be seen yet"
+			end
+			for target, entry in pairs(marks) do
+				if not wanted[target] or not target.Parent then
+					entry.glow:Destroy()
+					entry.board:Destroy()
+					marks[target] = nil
+				end
+			end
+			task.wait(0.15)
+		end
+		holder:Destroy()
+	end
+
 	-- Fishing Frenzy. USER: "fishing frenzy follows mouse". Your spot (`Spots.Spot<n>`) has a
 	-- `Hook` that follows the mouse up and down, and fish swim past it in `LiveFish`: Fish,
 	-- FishGold (worth more) and Shark (to be avoided). The code that moves the hook could not

@@ -15,7 +15,7 @@ if not shared then
 end
 loadstring("getfenv().LPH_NO_VIRTUALIZE = function(...) return ... end")()
 
-local BeyRivals = { connections = {}, toggleRefreshers = {}, segmentRefreshers = {}, VERSION = "em-89", alive = true }
+local BeyRivals = { connections = {}, toggleRefreshers = {}, segmentRefreshers = {}, VERSION = "em-90", alive = true }
 if shared.EpicMinigames then
 	pcall(shared.EpicMinigames.detach)
 end
@@ -6785,7 +6785,7 @@ local create, statusLabel, panel, nextOrder, makePage, rowBase, rowLabel, headin
 				pen = nearest
 			end
 		end
-		-- em-89: every pen's `Floor` carries an `owner` (the player) and `number` (hens in it,
+		-- em-90: every pen's `Floor` carries an `owner` (the player) and `number` (hens in it,
 		-- counted by the server). The owner settles whose pen it is.
 		for _, other in ipairs(parts and parts:GetChildren() or {}) do
 			local floor = other.Name:sub(1, 3) == "Pen" and other:FindFirstChild("Floor")
@@ -6809,7 +6809,7 @@ local create, statusLabel, panel, nextOrder, makePage, rowBase, rowLabel, headin
 		local function flatten(vector)
 			return Vector3.new(vector.X, 0, vector.Z)
 		end
-		-- em-89. USER: "make sure the chickens/hens actually go into the pen. also if someone
+		-- em-90. USER: "make sure the chickens/hens actually go into the pen. also if someone
 		-- is already chasing a hen it's only going to run from them. not from me too." Why they
 		-- did not go in: the pen was measured by the box round the whole model, which includes
 		-- the two fence wings beside the gate (27 x 49), so "in the pen" was anything within 22
@@ -7136,7 +7136,7 @@ local create, statusLabel, panel, nextOrder, makePage, rowBase, rowLabel, headin
 	-- speed is measured, so it is known when it reaches the sheet and where; the rings are
 	-- chained by what can be swum to in time (gold counts five whites) and mines are kept
 	-- SAFE studs away at the moment they pass. Written from the recorder's notes of one round:
-	-- USER (em-89): "for ring diver movement is through WASD" (W up, S down). Steering way 1
+	-- USER (em-90): "for ring diver movement is through WASD" (W up, S down). Steering way 1
 	-- holds the same directions on the humanoid as those keys would; way 2 is the humanoid's
 	-- own up/down; way 3 is real key presses. It moves on to the next when asked to go up or
 	-- down for a second and nothing happened, and the log says which worked.
@@ -7860,6 +7860,100 @@ local create, statusLabel, panel, nextOrder, makePage, rowBase, rowLabel, headin
 		log(("Mower Mania: %d of %d tufts mown by the team while it ran, %d lanes finished by me, stuck %d times"):format(startCount - remaining, startCount, lanesDone, stuckCount))
 	end
 
+	-- Sharkbait. USER: "for this minigame esp the shark. if i'm the shark esp the players."
+	-- One player is the shark (WorkspaceVals.controller is their name; the shark itself is
+	-- the big part `shark`), everyone else is in a boat (`boats.boat_<name>`) with a harpoon.
+	-- In a boat: the shark is lit red through the water with its distance and health
+	-- (`sharkhealth`). As the shark: every player still in the round is lit, nearest shown first.
+	EM.handlers["Sharkbait"] = function(round)
+		local model = round.model
+		local holder = Instance.new("Folder")
+		holder.Name = "EpicMinigamesShark"
+		holder.Parent = EM.gui
+		local marks = {}
+		local RED, ORANGE = Color3.fromRGB(255, 40, 40), Color3.fromRGB(255, 170, 40)
+		local function mark(target, anchor, colour, lift)
+			local entry = marks[target]
+			if not entry then
+				local glow = Instance.new("Highlight")
+				glow.Adornee = target
+				glow.DepthMode = Enum.HighlightDepthMode.AlwaysOnTop
+				glow.FillColor, glow.OutlineColor = colour, Color3.fromRGB(255, 255, 255)
+				glow.FillTransparency = 0.45
+				glow.Parent = holder
+				local board = Instance.new("BillboardGui")
+				board.Adornee = anchor
+				board.AlwaysOnTop = true
+				board.Size = UDim2.fromOffset(200, 26)
+				board.StudsOffsetWorldSpace = Vector3.new(0, lift, 0)
+				board.Parent = holder
+				local text = Instance.new("TextLabel")
+				text.BackgroundTransparency = 1
+				text.Size = UDim2.fromScale(1, 1)
+				text.Font = Enum.Font.GothamBold
+				text.TextSize = 16
+				text.TextColor3 = colour
+				text.TextStrokeTransparency = 0.2
+				text.Parent = board
+				entry = { glow = glow, board = board, text = text }
+				marks[target] = entry
+			end
+			return entry
+		end
+		local wasShark
+		while round.live() do
+			local part = root()
+			local iAmShark = tostring(val("controller", "")) == localPlayer.Name
+			if iAmShark ~= wasShark then
+				wasShark = iAmShark
+				log("Sharkbait: " .. (iAmShark and "I am the shark; marking the players" or ("the shark is " .. tostring(val("controller", "?")) .. "; marking it")))
+			end
+			local wanted = {}
+			local shark = model:FindFirstChild("shark")
+			if iAmShark then
+				local list = {}
+				for _, player in ipairs(playersService:GetPlayers()) do
+					local body = player ~= localPlayer and player.Character
+					local torso = body and body:FindFirstChild("HumanoidRootPart")
+					local human = body and body:FindFirstChildOfClass("Humanoid")
+					local inround = player:FindFirstChild("inround")
+					if torso and human and human.Health > 0 and inround and inround.Value then
+						local from = shark and shark:IsA("BasePart") and shark.Position or (part and part.Position) or torso.Position
+						table.insert(list, { body = body, torso = torso, name = player.DisplayName, away = (torso.Position - from).Magnitude })
+					end
+				end
+				table.sort(list, function(a, b)
+					return a.away < b.away
+				end)
+				for index, item in ipairs(list) do
+					if index > 30 then
+						break
+					end
+					wanted[item.body] = true
+					mark(item.body, item.torso, ORANGE, 5).text.Text = ("%s  %d"):format(item.name, item.away)
+				end
+				round.detail = ("I am the shark: %d players marked%s"):format(#list, list[1] and (", nearest %d studs"):format(list[1].away) or "")
+			elseif shark and shark:IsA("BasePart") then
+				wanted[shark] = true
+				local away = part and (shark.Position - part.Position).Magnitude or 0
+				local health = model:FindFirstChild("sharkhealth")
+				mark(shark, shark, RED, 16).text.Text = ("SHARK  %d studs%s"):format(away, health and ("  hp %d"):format(health.Value) or "")
+				round.detail = ("shark %d studs away%s"):format(away, health and (", health %d"):format(health.Value) or "")
+			else
+				round.detail = "no shark to be seen yet"
+			end
+			for target, entry in pairs(marks) do
+				if not wanted[target] or not target.Parent then
+					entry.glow:Destroy()
+					entry.board:Destroy()
+					marks[target] = nil
+				end
+			end
+			task.wait(0.15)
+		end
+		holder:Destroy()
+	end
+
 	-- Fishing Frenzy. USER: "fishing frenzy follows mouse". Your spot (`Spots.Spot<n>`) has a
 	-- `Hook` that follows the mouse up and down, and fish swim past it in `LiveFish`: Fish,
 	-- FishGold (worth more) and Shark (to be avoided). The code that moves the hook could not
@@ -7880,7 +7974,7 @@ local create, statusLabel, panel, nextOrder, makePage, rowBase, rowLabel, headin
 		-- logged.
 		local lift = 0
 		local crossings, offSum, lastTarget, lastEta = 0, 0, nil, nil
-		-- em-89. USER: "fishing frenzy still isn't right. when the fish is on the hook it needs
+		-- em-90. USER: "fishing frenzy still isn't right. when the fish is on the hook it needs
 		-- to pull it all the way up (move mouse to the top) then go back down (move mouse down
 		-- to another fish) for another (prioritize golden fish). avoid sharks. the hook only
 		-- goes down the center of the screen. so go for fish in the middle/where the hook is
@@ -8849,7 +8943,7 @@ local create, statusLabel, panel, nextOrder, makePage, rowBase, rowLabel, headin
 			goes += 1
 			pressedAt = nil
 			local want
-			-- USER (em-89): "add a range for when to press the button. do it between -0.2 and
+			-- USER (em-90): "add a range for when to press the button. do it between -0.2 and
 			-- + 0.2 of the exact time by default." One point in that range is picked for each go.
 			local early, late = tonumber(Config.EmTimestampMin) or -0.2, tonumber(Config.EmTimestampMax) or 0.2
 			if early > late then
@@ -9164,8 +9258,8 @@ local create, statusLabel, panel, nextOrder, makePage, rowBase, rowLabel, headin
 		while round.live() do
 			local mineIs = panel()
 			local done = mineIs ~= nil
-			-- USER (em-89): "add a delay per box made and a limit/max boxes for me to make. delay
-			-- per box is 0.5 seconds and max is 75 by default." (em-89): "don't wait 0.5 seconds
+			-- USER (em-90): "add a delay per box made and a limit/max boxes for me to make. delay
+			-- per box is 0.5 seconds and max is 75 by default." (em-90): "don't wait 0.5 seconds
 			-- after each. just take 0.5 seconds to make the box." So the clicks a code needs are
 			-- spread evenly over that time, the last one landing at the end of it.
 			local limit = Config.EmCubeMax or 75
@@ -9436,7 +9530,7 @@ local create, statusLabel, panel, nextOrder, makePage, rowBase, rowLabel, headin
 		local holder = Instance.new("Folder")
 		holder.Name = "EpicMinigamesMines"
 		holder.Parent = EM.gui
-		-- em-89. USER: "make the esp for mines better." The slab was drawn in the mine's own
+		-- em-90. USER: "make the esp for mines better." The slab was drawn in the mine's own
 		-- axes, and `main` is a cylinder lying on its side (8 long, 6 across, turned so the 8 is
 		-- upright): every mark came out as a thin upright sheet instead of lying on the ground.
 		-- Now each hidden mine gets, in the world's axes: a solid red disc on the ground the
@@ -11714,7 +11808,7 @@ local create, statusLabel, panel, nextOrder, makePage, rowBase, rowLabel, headin
 	local function begin(name, model)
 		local part = root()
 		local round = { name = name, model = model, t0 = os.clock(), category = EM.category(name), origin = part and part.Position or Vector3.zero, wins = wins(), detail = "" }
-		-- em-89. USER: "after the match has ended the handler should stop. match ends soon as
+		-- em-90. USER: "after the match has ended the handler should stop. match ends soon as
 		-- winners are declared at the top of my screen." The game sets WorkspaceVals.roundended
 		-- then, a few seconds before it takes you out of the round (`inround`), and the handlers
 		-- kept playing through those seconds. A round is over the moment that flag comes on
@@ -12295,7 +12389,7 @@ end)()
 		toggle(page, "Claim the community chest", "EmGroupChest", "The hourly chest in the lobby: claimed the moment its timer runs out. You are never moved to it.")
 		toggle(page, "Grab the obby coin", "EmObbyCoin")
 		hint(page, "Takes the coin at the end of the lobby obby the moment it appears, from wherever you are: 3 coins about every 20 seconds. The wait is the game's. The game's glow and its trip back to the lobby spawn after each coin are undone.")
-		-- em-89. USER: "add a toggle to spam my third emote. add a keybind for it." The third
+		-- em-90. USER: "add a toggle to spam my third emote. add a keybind for it." The third
 		-- emote is slot 3 of the emote wheel (the avatar's equipped emotes); it is started
 		-- over and over with the humanoid's own PlayEmote, the same call the wheel makes.
 		toggle(page, "Spam my third emote", "EmEmoteSpam", "Plays the emote in slot 3 of your emote wheel again and again until switched off.")
