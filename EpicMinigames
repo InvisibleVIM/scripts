@@ -15,7 +15,7 @@ if not shared then
 end
 loadstring("getfenv().LPH_NO_VIRTUALIZE = function(...) return ... end")()
 
-local BeyRivals = { connections = {}, toggleRefreshers = {}, segmentRefreshers = {}, VERSION = "em-80", alive = true }
+local BeyRivals = { connections = {}, toggleRefreshers = {}, segmentRefreshers = {}, VERSION = "em-81", alive = true }
 if shared.EpicMinigames then
 	pcall(shared.EpicMinigames.detach)
 end
@@ -7038,7 +7038,7 @@ local create, statusLabel, panel, nextOrder, makePage, rowBase, rowLabel, headin
 	-- speed is measured, so it is known when it reaches the sheet and where; the rings are
 	-- chained by what can be swum to in time (gold counts five whites) and mines are kept
 	-- SAFE studs away at the moment they pass. Written from the recorder's notes of one round:
-	-- USER (em-80): "for ring diver movement is through WASD" (W up, S down). Steering way 1
+	-- USER (em-81): "for ring diver movement is through WASD" (W up, S down). Steering way 1
 	-- holds the same directions on the humanoid as those keys would; way 2 is the humanoid's
 	-- own up/down; way 3 is real key presses. It moves on to the next when asked to go up or
 	-- down for a second and nothing happened, and the log says which worked.
@@ -7280,6 +7280,83 @@ local create, statusLabel, panel, nextOrder, makePage, rowBase, rowLabel, headin
 		Move.steer(nil)
 		log(("Ring Diver: gold %d taken %d missed, white %d taken %d missed; %d mines passed, nearest %.1f studs (hit under about 8); things came at %.0f studs/s, I swam at up to %.0f; steering way %d after %d changes")
 			:format(taken.gold, missed.gold, taken.white, missed.white, mineCount, nearestMine == math.huge and -1 or nearestMine, math.abs(flow or 0), top, mode, switches))
+	end
+
+	-- Blue Block Building. USER: "add an esp for the blocks that fall out of the sky." The
+	-- blue blocks are parts named `bblock` (3 x 2 x 6, touched to pick up) dropped into
+	-- `map.bspawners`; the one directly under the minigame's model is only the pattern they
+	-- are copied from. Each gets a box that shows through everything and its distance over
+	-- it: white while it is still falling, blue once it lies still. You fetch them yourself.
+	EM.handlers["Blue Block Building"] = function(round)
+		local model = round.model
+		local holder = Instance.new("Folder")
+		holder.Name = "EpicMinigamesBlocks"
+		holder.Parent = EM.gui
+		local marks = {}
+		local most, seen, count = 0, {}, 0
+		local BLUE, WHITE = Color3.fromRGB(40, 170, 255), Color3.fromRGB(255, 255, 255)
+		while round.live() do
+			local part = root()
+			local map = model:FindFirstChild("map")
+			local source = map and (map:FindFirstChild("bspawners") or map)
+			local wanted, shown, nearestGap = {}, 0, math.huge
+			for _, block in ipairs(source and source:GetDescendants() or {}) do
+				if block.Name == "bblock" and block:IsA("BasePart") then
+					wanted[block] = true
+					shown += 1
+					if not seen[block] then
+						seen[block] = true
+						count += 1
+					end
+					local mark = marks[block]
+					if not mark then
+						local box = Instance.new("BoxHandleAdornment")
+						box.Adornee = block
+						box.Size = block.Size + Vector3.new(0.6, 0.6, 0.6)
+						box.Transparency = 0.3
+						box.AlwaysOnTop = true
+						box.ZIndex = 5
+						box.Parent = holder
+						local board = Instance.new("BillboardGui")
+						board.Adornee = block
+						board.AlwaysOnTop = true
+						board.Size = UDim2.fromOffset(110, 24)
+						board.StudsOffsetWorldSpace = Vector3.new(0, 4, 0)
+						board.Parent = holder
+						local text = Instance.new("TextLabel")
+						text.BackgroundTransparency = 1
+						text.Size = UDim2.fromScale(1, 1)
+						text.Font = Enum.Font.GothamBold
+						text.TextSize = 15
+						text.TextStrokeTransparency = 0.3
+						text.Parent = board
+						mark = { box = box, board = board, text = text }
+						marks[block] = mark
+					end
+					local falling = block.AssemblyLinearVelocity.Y < -3
+					local colour = falling and WHITE or BLUE
+					mark.box.Color3 = colour
+					mark.text.TextColor3 = colour
+					local gap = part and (block.Position - part.Position).Magnitude or 0
+					mark.text.Text = (falling and "falling %d" or "%d"):format(gap)
+					if not falling and gap < nearestGap then
+						nearestGap = gap
+					end
+				end
+			end
+			for block, mark in pairs(marks) do
+				if not wanted[block] then
+					mark.box:Destroy()
+					mark.board:Destroy()
+					marks[block] = nil
+				end
+			end
+			most = math.max(most, shown)
+			round.detail = shown > 0 and ("%d blocks marked%s"):format(shown, nearestGap < math.huge and (", nearest %d studs"):format(nearestGap) or "") or "waiting for blocks to fall"
+			task.wait(0.15)
+		end
+		holder:Destroy()
+		log(("Blue Block Building: %d blocks marked over the round, %d at once at most"):format(count, most))
 	end
 
 	-- Fishing Frenzy. USER: "fishing frenzy follows mouse". Your spot (`Spots.Spot<n>`) has a
@@ -8524,7 +8601,7 @@ local create, statusLabel, panel, nextOrder, makePage, rowBase, rowLabel, headin
 	EM.handlers["Cube Factory"] = function(round)
 		local model = round.model
 		local clicks, codes, wasDone = 0, 0, false
-		local boxes, restUntil = 0, 0
+		local boxes, fresh, nextClick, gap = 0, true, 0, 0
 		local function panel()
 			local number = mine("playernum", 0)
 			for _, child in ipairs(model:GetChildren()) do
@@ -8538,8 +8615,10 @@ local create, statusLabel, panel, nextOrder, makePage, rowBase, rowLabel, headin
 		while round.live() do
 			local mineIs = panel()
 			local done = mineIs ~= nil
-			-- USER (em-80): "add a delay per box made and a limit/max boxes for me to make. delay
-			-- per box is 0.5 seconds and max is 75 by default."
+			-- USER (em-81): "add a delay per box made and a limit/max boxes for me to make. delay
+			-- per box is 0.5 seconds and max is 75 by default." (em-81): "don't wait 0.5 seconds
+			-- after each. just take 0.5 seconds to make the box." So the clicks a code needs are
+			-- spread evenly over that time, the last one landing at the end of it.
 			local limit = Config.EmCubeMax or 75
 			local wrong = 0
 			if mineIs then
@@ -8552,7 +8631,12 @@ local create, statusLabel, panel, nextOrder, makePage, rowBase, rowLabel, headin
 				end
 			end
 			round.detail = boxes >= limit and ("made %d boxes, the most you set; stopped"):format(boxes) or ("%d of %d boxes made"):format(boxes, limit)
-			if mineIs and fireclickdetector and boxes < limit and os.clock() >= restUntil then
+			if fresh and wrong > 0 then
+				fresh = false
+				gap = (Config.EmCubeDelay or 0.5) / wrong
+				nextClick = os.clock() + gap
+			end
+			if mineIs and fireclickdetector and boxes < limit and not fresh and os.clock() >= nextClick then
 				for index = 1, 4 do
 					local button = mineIs:FindFirstChild("button" .. index)
 					local glow = button and button:FindFirstChild("glow")
@@ -8568,9 +8652,10 @@ local create, statusLabel, panel, nextOrder, makePage, rowBase, rowLabel, headin
 							task.wait(0.03)
 						end
 						-- The last square that differed: that click made a box.
+						nextClick += gap
 						if wrong == 1 then
 							boxes += 1
-							restUntil = os.clock() + (Config.EmCubeDelay or 0.5)
+							fresh = true
 						end
 						break
 					end
@@ -8582,7 +8667,7 @@ local create, statusLabel, panel, nextOrder, makePage, rowBase, rowLabel, headin
 			wasDone = done
 			task.wait(done and 0.03 or 0.06)
 		end
-		log(("Cube Factory: %d clicks, %d boxes made (limit %d, %.2fs between boxes)"):format(clicks, boxes, Config.EmCubeMax or 75, Config.EmCubeDelay or 0.5))
+		log(("Cube Factory: %d clicks, %d boxes made (limit %d, %.2fs a box)"):format(clicks, boxes, Config.EmCubeMax or 75, Config.EmCubeDelay or 0.5))
 	end
 
 	-- Stallion Stampede. USER: "clicking whips the horse. don't let the meter go to max or the
@@ -11540,9 +11625,9 @@ end)()
 		UI.slider(page, "Drawing the Line: highest score", "EmDrawMax", 80, 100, 0.1, function(v)
 			return ("%.1f%%"):format(v)
 		end)
-		UI.slider(page, "Cube Factory: wait after each box", "EmCubeDelay", 0, 3, 0.05, function(v)
+		UI.slider(page, "Cube Factory: time to make a box", "EmCubeDelay", 0, 3, 0.05, function(v)
 			return ("%.2fs"):format(v)
-		end, "Cube Factory: how long the handler waits after finishing a box before starting the next, and the most boxes it makes in a round. At the limit it stops and the rest is yours.")
+		end, "Cube Factory: how long the handler takes over each box (its clicks are spread over that time), and the most boxes it makes in a round. At the limit it stops and the rest is yours.")
 		UI.slider(page, "Cube Factory: most boxes", "EmCubeMax", 1, 300, 1, function(v)
 			return ("%d"):format(v)
 		end)
