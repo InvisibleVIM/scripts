@@ -15,7 +15,7 @@ if not shared then
 end
 loadstring("getfenv().LPH_NO_VIRTUALIZE = function(...) return ... end")()
 
-local BeyRivals = { connections = {}, toggleRefreshers = {}, segmentRefreshers = {}, VERSION = "em-104", alive = true }
+local BeyRivals = { connections = {}, toggleRefreshers = {}, segmentRefreshers = {}, VERSION = "em-105", alive = true }
 if shared.EpicMinigames then
 	pcall(shared.EpicMinigames.detach)
 end
@@ -6368,7 +6368,7 @@ local create, statusLabel, panel, nextOrder, makePage, rowBase, rowLabel, headin
 		local lastTry, gapNext, reach = 0, 1.2, nil
 		local usedSpots = {}
 		local plan, planAt, savedCamera, toldSource = nil, 0, nil, false
-		local refused, blanks = 0, 0
+		local refused, blanks, strays = 0, 0, 0
 		-- em-102. USER: "Log places that the block is placeable and is a good spot for it to be
 		-- placed. it should be map specific ... it should then use the logged places and avoid
 		-- the ones it tried before. going for new better ones or if it can't find any it should
@@ -6711,6 +6711,16 @@ local create, statusLabel, panel, nextOrder, makePage, rowBase, rowLabel, headin
 					looked += 1
 					lookAt(spot.at, 0.22)
 					local can, temp = verdict()
+					-- em-105. The log of the first try (before the camera way): blocks that did go
+					-- down landed 60-odd studs from where the pointer was aimed, so the game's own
+					-- idea of what is under the pointer differs from mine in places (it looks
+					-- through some parts). Its preview shows where it thinks: more than 8 studs
+					-- from the aim, the place is not the one I meant and is left alone.
+					local elsewhere = temp and temp:IsA("BasePart") and (temp.Position - spot.at).Magnitude > 8
+					if elsewhere then
+						strays += 1
+						can = false
+					end
 					if can == false then
 						refused += 1
 						if not spot.saved and not near(page.bad, spot.at, 5) then
@@ -6843,7 +6853,7 @@ local create, statusLabel, panel, nextOrder, makePage, rowBase, rowLabel, headin
 		end
 		restoreCamera()
 		if hidden + refused + blanks > 0 then
-			log(("Block Hunt hiding: %d blocks placed (%d on places from the book, %d new good places written down), %d places the game showed red, %d clicks that placed nothing (%d new bad places written down); %d of my blocks were found"):format(hidden, reused, newGood, refused, blanks, newBad, foundNow))
+			log(("Block Hunt hiding: %d blocks placed (%d on places from the book, %d new good places written down), %d places the game showed red, %d clicks that placed nothing (%d new bad places written down); %d of my blocks were found; %d times the game's preview was somewhere other than where I aimed"):format(hidden, reused, newGood, refused, blanks, newBad, foundNow, strays))
 		end
 	end
 
@@ -8495,6 +8505,15 @@ local create, statusLabel, panel, nextOrder, makePage, rowBase, rowLabel, headin
 						end
 					end
 				end
+				if not (behindGap and aheadGap) then
+					-- em-105: the doors are taken away when they "stop" at the end; with none left
+					-- there is nothing to measure (this stopped the handler with an error, 70 s
+					-- into a round it then won).
+					Move.stop()
+					round.detail = "no doors left turning"
+					task.wait(0.1)
+					continue
+				end
 				local pace = math.max(human.WalkSpeed, 8)
 				local need = math.abs(turn) * radius
 				-- The middle of my stretch, as an offset round from me, a little ahead in time.
@@ -9809,6 +9828,7 @@ local create, statusLabel, panel, nextOrder, makePage, rowBase, rowLabel, headin
 		-- screen until the fish is landed, and the next fish is one the hook can get down to
 		-- before it crosses (the hook's own speed is measured), gold before plain.
 		local landed, hookedSince, reelMiss = 0, nil, 0
+		local ticks, idle, idleWhy = 0, 0, nil
 		local hookSpeed, hookLast, hookLastAt = 12, nil, 0
 		while round.live() do
 			local spot = spots and spots:FindFirstChild("Spot" .. tostring(mine("playernum", 0)))
@@ -9947,9 +9967,15 @@ local create, statusLabel, panel, nextOrder, makePage, rowBase, rowLabel, headin
 					end
 				end
 			else
+				idle += 1
+				idleWhy = not hook and "no hook found" or not fishes and "no fish folder" or not mousemoveabs and "no mouse function" or "Roblox window not in front"
 				round.detail = "click the Roblox window: the mouse is only moved while it is in front"
 			end
+			ticks += 1
 			task.wait(0.03)
+		end
+		if idle > 0 then
+			log(("Fishing Frenzy: did nothing for %d%% of the round (%s)"):format(idle / math.max(ticks, 1) * 100, tostring(idleWhy)))
 		end
 		log(("Fishing Frenzy: %d hooked, %d landed (longest a fish hung on the hook %.1fs); at %d crossings the hook was on average %.1f studs from the fish; pointer nudged %d px; hook moves up to %.0f studs/s"):format(catches, landed, reelMiss, crossings, crossings > 0 and offSum / crossings or 0, lift, hookSpeed))
 	end
@@ -11217,6 +11243,7 @@ local create, statusLabel, panel, nextOrder, makePage, rowBase, rowLabel, headin
 		-- the power-up, whether that one was being steered for, the speed, whether the horse
 		-- was in the air over a hurdle, and how much warning there was.
 		local watch, missed = {}, 0
+		local steerFlip, steerWrong, steerFlips, steerIntent, steerHave, steerAt = 1, 0, 0, nil, 0, 0
 		local function horse()
 			local control = localPlayer.PlayerGui:FindFirstChild("LocalControlScript")
 			local value = control and control:FindFirstChild("Horse")
@@ -11428,8 +11455,36 @@ local create, statusLabel, panel, nextOrder, makePage, rowBase, rowLabel, headin
 							-- camera, so push along the camera's right when that points the same way.
 							local right = flat(workspace.CurrentCamera.CFrame.RightVector)
 							local positive = flat(here.CFrame:VectorToWorldSpace(Vector3.zAxis))
-							local sign = (want > have and 1 or -1) * (right:Dot(positive) >= 0 and 1 or -1)
+							-- em-105. The log of a round with 3 of 6 power-ups missed: each was "being
+							-- steered for" from over 300 studs out, and the horse went by pinned to
+							-- the far edge (0.91 across for one at 0.41). So on some stretches this
+							-- reading of left and right is backwards. It now checks itself: if the
+							-- horse has moved the wrong way across the track for two looks running
+							-- while being steered, the direction is turned round.
+							local intent = want > have and 1 or -1
+							if steerIntent and now - steerAt >= 0.2 then
+								local moved = have - steerHave
+								if math.abs(moved) > 0.015 then
+									if (moved > 0) ~= (steerIntent > 0) then
+										steerWrong += 1
+									else
+										steerWrong = 0
+									end
+									if steerWrong >= 2 then
+										steerFlip = -steerFlip
+										steerWrong = 0
+										steerFlips += 1
+									end
+								end
+								steerIntent = nil
+							end
+							if not steerIntent then
+								steerIntent, steerHave, steerAt = intent, have, now
+							end
+							local sign = intent * (right:Dot(positive) >= 0 and 1 or -1) * steerFlip
 							steer = right.Unit * sign
+						else
+							steerIntent = nil
 						end
 					end
 				end
@@ -11441,7 +11496,7 @@ local create, statusLabel, panel, nextOrder, makePage, rowBase, rowLabel, headin
 		end
 		Move.steer(nil)
 		local laps = character() and character():FindFirstChild("lap")
-		log(("Stallion Stampede: %d whips, %d hurdle jumps, %d power-ups taken, %d missed, lap %s"):format(whips, jumps, taken, missed, tostring(laps and laps.Value)))
+		log(("Stallion Stampede: %d whips, %d hurdle jumps, %d power-ups taken, %d missed, lap %s; steering direction turned round %d times"):format(whips, jumps, taken, missed, tostring(laps and laps.Value), steerFlips))
 	end
 
 	-- Minefield March. USER: "see if you can see the mines before they're stepped on. if you
