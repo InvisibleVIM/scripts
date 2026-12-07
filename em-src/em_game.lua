@@ -1982,6 +1982,16 @@
 		-- logged.
 		local lift = 0
 		local crossings, offSum, lastTarget, lastEta = 0, 0, nil, nil
+		-- em-83. USER: "fishing frenzy still isn't right. when the fish is on the hook it needs
+		-- to pull it all the way up (move mouse to the top) then go back down (move mouse down
+		-- to another fish) for another (prioritize golden fish). avoid sharks. the hook only
+		-- goes down the center of the screen. so go for fish in the middle/where the hook is
+		-- closest." It did nothing at all once a fish was on (the log: 2 hooked in 74 s): the
+		-- fish hung there for the rest of the round. Now the pointer goes to the top of the
+		-- screen until the fish is landed, and the next fish is one the hook can get down to
+		-- before it crosses (the hook's own speed is measured), gold before plain.
+		local landed, hookedSince, reelMiss = 0, nil, 0
+		local hookSpeed, hookLast, hookLastAt = 12, nil, 0
 		while round.live() do
 			local spot = spots and spots:FindFirstChild("Spot" .. tostring(mine("playernum", 0)))
 			local hook = spot and spot:FindFirstChild("Hook")
@@ -1992,8 +2002,21 @@
 				if hooked and hooked.Value and not wasHooked then
 					catches += 1
 				end
-				wasHooked = hooked and hooked.Value or false
 				local now = os.clock()
+				if wasHooked and not (hooked and hooked.Value) then
+					landed += 1
+				end
+				wasHooked = hooked and hooked.Value or false
+				hookedSince = wasHooked and (hookedSince or now) or nil
+				if hookLast and now - hookLastAt > 0.05 then
+					local speed = math.abs(hook.Position.Y - hookLast) / (now - hookLastAt)
+					if speed > hookSpeed and speed < 200 then
+						hookSpeed = speed
+					end
+				end
+				if not hookLast or now - hookLastAt > 0.05 then
+					hookLast, hookLastAt = hook.Position.Y, now
+				end
 				-- USER: "avoid the sharks, priority aim gold fishes, otherwise regular fishes".
 				-- Every fish on its way is listed with when it crosses the hook's line and at
 				-- what height; sharks likewise. The pick is the soonest gold fish that no shark
@@ -2043,9 +2066,16 @@
 					return one.eta < two.eta
 				end)
 				local wantY = hook.Position.Y
-				for _, entry in ipairs(fishList) do
-					if not sharkBeside(entry.height, entry.eta) then
-						best, bestEta, wantY = entry.fish, entry.eta, entry.height
+				-- First one the hook can reach before it crosses; failing that, the old pick.
+				for pass = 1, 2 do
+					for _, entry in ipairs(fishList) do
+						local reachable = math.abs(entry.height - hook.Position.Y) <= hookSpeed * 0.8 * entry.eta + 1
+						if (pass == 2 or reachable) and not sharkBeside(entry.height, entry.eta) then
+							best, bestEta, wantY = entry.fish, entry.eta, entry.height
+							break
+						end
+					end
+					if best then
 						break
 					end
 				end
@@ -2064,8 +2094,19 @@
 					offSum += math.abs(hook.Position.Y - (lastTarget.Parent and lastTarget.Position.Y or hook.Position.Y))
 				end
 				lastTarget, lastEta = best, bestEta
-				round.detail = (best and ("lining up on " .. (best.Name:find("Gold") and "a gold fish" or "a fish")) or (dodging and "keeping clear of a shark" or "waiting for a fish")) .. ", " .. catches .. " hooked"
-				if not (hooked and hooked.Value) then
+				round.detail = (wasHooked and "reeling it in" or best and ("lining up on " .. (best.Name:find("Gold") and "a gold fish" or "a fish")) or (dodging and "keeping clear of a shark" or "waiting for a fish")) .. ", " .. catches .. " hooked, " .. landed .. " landed"
+				if wasHooked then
+					-- A fish is on: pointer to the top of the screen, on the hook's line, until
+					-- the game takes the fish off.
+					local point = camera:WorldToViewportPoint(hook.Position)
+					local x = point.Z > 0 and point.X or camera.ViewportSize.X / 2
+					-- (Lower after two seconds without landing it, in case the very top does not count.)
+					local y = (hookedSince and now - hookedSince > 2) and camera.ViewportSize.Y * 0.12 or 12
+					mousemoveabs(x + offset.X, y + offset.Y)
+					if hookedSince and now - hookedSince > 4 then
+						reelMiss = math.max(reelMiss, now - hookedSince)
+					end
+				else
 					local point, onScreen = camera:WorldToViewportPoint(Vector3.new(hook.Position.X, wantY, hook.Position.Z))
 					if onScreen then
 						-- Pixels to a stud at the hook, to turn its error in studs into a nudge.
@@ -2092,7 +2133,7 @@
 			end
 			task.wait(0.03)
 		end
-		log(("Fishing Frenzy: %d hooked; at %d crossings the hook was on average %.1f studs from the fish; pointer nudged %d px"):format(catches, crossings, crossings > 0 and offSum / crossings or 0, lift))
+		log(("Fishing Frenzy: %d hooked, %d landed (longest a fish hung on the hook %.1fs); at %d crossings the hook was on average %.1f studs from the fish; pointer nudged %d px; hook moves up to %.0f studs/s"):format(catches, landed, reelMiss, crossings, crossings > 0 and offSum / crossings or 0, lift, hookSpeed))
 	end
 
 	-- The Sweeper. USER: "jump over sweeper", then (em-44, out after 24 s with 3 jumps): "make
@@ -3497,44 +3538,75 @@
 		local holder = Instance.new("Folder")
 		holder.Name = "EpicMinigamesMines"
 		holder.Parent = EM.gui
+		-- em-83. USER: "make the esp for mines better." The slab was drawn in the mine's own
+		-- axes, and `main` is a cylinder lying on its side (8 long, 6 across, turned so the 8 is
+		-- upright): every mark came out as a thin upright sheet instead of lying on the ground.
+		-- Now each hidden mine gets, in the world's axes: a solid red disc on the ground the
+		-- size of the mine, a fainter disc 2 studs wider (where your feet must not go), and a
+		-- thin post over it so it is seen from far away. All show through everything.
 		local boxes = {}
 		local most = 0
+		local RED = Color3.fromRGB(255, 30, 30)
+		local function disc(main, ground, radius, height, lift, transparency, order)
+			local mark = Instance.new("CylinderHandleAdornment")
+			mark.Adornee = main
+			mark.Radius, mark.Height = radius, height
+			-- (The adornment's cylinder runs along its Z: stood upright in the world here.)
+			mark.CFrame = main.CFrame:ToObjectSpace(CFrame.new(ground + Vector3.new(0, lift, 0)) * CFrame.Angles(math.rad(90), 0, 0))
+			mark.Color3 = RED
+			mark.Transparency = transparency
+			mark.AlwaysOnTop = true
+			mark.ZIndex = order
+			mark.Parent = holder
+			return mark
+		end
 		while round.live() do
 			local map = model:FindFirstChild("map")
 			local mines = map and map:FindFirstChild("mines")
-			local hidden = 0
+			local part = root()
+			local hidden, nearest = 0, math.huge
 			for _, mine in ipairs(mines and mines:GetChildren() or {}) do
 				local main = mine:FindFirstChild("main")
 				if main and main:IsA("BasePart") then
 					local live = main.Transparency > 0.5
 					if live then
 						hidden += 1
+						if part then
+							nearest = math.min(nearest, flat(main.Position - part.Position).Magnitude)
+						end
 					end
 					if live and not boxes[main] then
-						local box = Instance.new("BoxHandleAdornment")
-						box.Adornee = main
-						box.Size = Vector3.new(main.Size.X, 0.4, main.Size.Z)
-						box.CFrame = CFrame.new(0, -main.Size.Y / 2 + 0.3, 0)
-						box.Color3 = Color3.fromRGB(255, 40, 40)
-						box.Transparency = 0.45
-						box.AlwaysOnTop = true
-						box.ZIndex = 5
-						box.Parent = holder
-						boxes[main] = box
+						local frame, size = main.CFrame, main.Size
+						-- How tall and how wide it really stands, whichever way it is turned.
+						local tall = math.abs(frame.RightVector.Y) * size.X + math.abs(frame.UpVector.Y) * size.Y + math.abs(frame.LookVector.Y) * size.Z
+						local wide = math.max(
+							math.abs(frame.RightVector.X) * size.X + math.abs(frame.UpVector.X) * size.Y + math.abs(frame.LookVector.X) * size.Z,
+							math.abs(frame.RightVector.Z) * size.X + math.abs(frame.UpVector.Z) * size.Y + math.abs(frame.LookVector.Z) * size.Z
+						)
+						local ground = main.Position - Vector3.new(0, tall / 2, 0)
+						boxes[main] = {
+							disc(main, ground, wide / 2, 0.5, 0.35, 0.15, 6),
+							disc(main, ground, wide / 2 + 2, 0.2, 0.2, 0.7, 5),
+							disc(main, ground, 0.3, 12, 6, 0.45, 5),
+						}
 					elseif not live and boxes[main] then
-						boxes[main]:Destroy()
+						for _, mark in ipairs(boxes[main]) do
+							mark:Destroy()
+						end
 						boxes[main] = nil
 					end
 				end
 			end
-			for main, box in pairs(boxes) do
+			for main, marks in pairs(boxes) do
 				if not main.Parent then
-					box:Destroy()
+					for _, mark in ipairs(marks) do
+						mark:Destroy()
+					end
 					boxes[main] = nil
 				end
 			end
 			most = math.max(most, hidden)
-			round.detail = hidden .. " mines still hidden"
+			round.detail = hidden .. " mines still hidden" .. (nearest < math.huge and (", nearest %d studs"):format(nearest) or "")
 			task.wait(0.25)
 		end
 		holder:Destroy()
