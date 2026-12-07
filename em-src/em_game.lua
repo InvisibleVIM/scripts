@@ -2910,13 +2910,20 @@
 			goes += 1
 			pressedAt = nil
 			local want
+			-- USER (em-82): "add a range for when to press the button. do it between -0.2 and
+			-- + 0.2 of the exact time by default." One point in that range is picked for each go.
+			local early, late = tonumber(Config.EmTimestampMin) or -0.2, tonumber(Config.EmTimestampMax) or 0.2
+			if early > late then
+				early, late = late, early
+			end
+			local shift = early + math.random() * (late - early)
 			while round.live() and run == mine do
 				want = target() or want
 				local elapsed = tick() - started
 				local yours = Config.EmTimestampSelf
 				label.Text = want and ("%.2f  /  %.1f"):format(elapsed, want) or ("%.2f"):format(elapsed)
 				label.TextColor3 = (want and math.abs(elapsed - want) <= 0.05) and Color3.fromRGB(70, 196, 126) or Color3.fromRGB(233, 238, 240)
-				sub.Text = yours and "press Space when the two match" or "pressed for you at the match"
+				sub.Text = yours and "press Space when the two match" or ("pressed for you %+.2f s from the match"):format(shift)
 				if yours then
 					if pressedAt and pressedAt >= started then
 						local at = pressedAt - started
@@ -2925,12 +2932,12 @@
 						log(("Timestamp Trace: the clock said %s, you stopped at %.3f"):format(want and ("%.1f"):format(want) or "?", at))
 						break
 					end
-				elseif want and want > 0 and elapsed >= want - 0.004 then
+				elseif want and want > 0 and elapsed >= math.max(want + shift, 0.05) - 0.004 then
 					local now = tick()
 					event:FireServer("stop", now)
 					label.Text = ("%.3f  /  %.1f"):format(now - started, want)
 					sub.Text = "stopped for you"
-					log(("Timestamp Trace: the clock said %.1f, stopped at %.3f"):format(want, now - started))
+					log(("Timestamp Trace: the clock said %.1f, stopped at %.3f (meant %+.2f, range %+.2f to %+.2f)"):format(want, now - started, shift, early, late))
 					break
 				end
 				if elapsed > 60 then

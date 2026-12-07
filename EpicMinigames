@@ -15,7 +15,7 @@ if not shared then
 end
 loadstring("getfenv().LPH_NO_VIRTUALIZE = function(...) return ... end")()
 
-local BeyRivals = { connections = {}, toggleRefreshers = {}, segmentRefreshers = {}, VERSION = "em-81", alive = true }
+local BeyRivals = { connections = {}, toggleRefreshers = {}, segmentRefreshers = {}, VERSION = "em-82", alive = true }
 if shared.EpicMinigames then
 	pcall(shared.EpicMinigames.detach)
 end
@@ -2405,7 +2405,7 @@ for key, value in pairs(PotentUniversal.DEFAULTS) do
 	Config[key] = value
 end
 -- Epic Minigames settings.
-for key, value in pairs({ EmAuto = true, EmRace = true, EmSurvive = true, EmSpecial = true, EmJoin = true, EmRecord = true, EmDaily = true, EmPlaytime = true, EmFistReach = 10, EmArcheryLimit = 100, EmPaintSeconds = 10, EmTimestampSelf = false, EmObbyCoin = false, EmCrusher = false, EmItemEsp = true, EmHideBlocks = false, EmDrawMin = 95, EmDrawMax = 99.9, EmCubeDelay = 0.5, EmCubeMax = 75 }) do
+for key, value in pairs({ EmAuto = true, EmRace = true, EmSurvive = true, EmSpecial = true, EmJoin = true, EmRecord = true, EmDaily = true, EmPlaytime = true, EmFistReach = 10, EmArcheryLimit = 100, EmPaintSeconds = 10, EmTimestampSelf = false, EmObbyCoin = false, EmCrusher = false, EmItemEsp = true, EmHideBlocks = false, EmDrawMin = 95, EmDrawMax = 99.9, EmCubeDelay = 0.5, EmCubeMax = 75, EmTimestampMin = -0.2, EmTimestampMax = 0.2 }) do
 	Config[key] = value
 end
 Config.AntiAfk = false
@@ -7038,7 +7038,7 @@ local create, statusLabel, panel, nextOrder, makePage, rowBase, rowLabel, headin
 	-- speed is measured, so it is known when it reaches the sheet and where; the rings are
 	-- chained by what can be swum to in time (gold counts five whites) and mines are kept
 	-- SAFE studs away at the moment they pass. Written from the recorder's notes of one round:
-	-- USER (em-81): "for ring diver movement is through WASD" (W up, S down). Steering way 1
+	-- USER (em-82): "for ring diver movement is through WASD" (W up, S down). Steering way 1
 	-- holds the same directions on the humanoid as those keys would; way 2 is the humanoid's
 	-- own up/down; way 3 is real key presses. It moves on to the next when asked to go up or
 	-- down for a second and nothing happened, and the log says which worked.
@@ -8307,13 +8307,20 @@ local create, statusLabel, panel, nextOrder, makePage, rowBase, rowLabel, headin
 			goes += 1
 			pressedAt = nil
 			local want
+			-- USER (em-82): "add a range for when to press the button. do it between -0.2 and
+			-- + 0.2 of the exact time by default." One point in that range is picked for each go.
+			local early, late = tonumber(Config.EmTimestampMin) or -0.2, tonumber(Config.EmTimestampMax) or 0.2
+			if early > late then
+				early, late = late, early
+			end
+			local shift = early + math.random() * (late - early)
 			while round.live() and run == mine do
 				want = target() or want
 				local elapsed = tick() - started
 				local yours = Config.EmTimestampSelf
 				label.Text = want and ("%.2f  /  %.1f"):format(elapsed, want) or ("%.2f"):format(elapsed)
 				label.TextColor3 = (want and math.abs(elapsed - want) <= 0.05) and Color3.fromRGB(70, 196, 126) or Color3.fromRGB(233, 238, 240)
-				sub.Text = yours and "press Space when the two match" or "pressed for you at the match"
+				sub.Text = yours and "press Space when the two match" or ("pressed for you %+.2f s from the match"):format(shift)
 				if yours then
 					if pressedAt and pressedAt >= started then
 						local at = pressedAt - started
@@ -8322,12 +8329,12 @@ local create, statusLabel, panel, nextOrder, makePage, rowBase, rowLabel, headin
 						log(("Timestamp Trace: the clock said %s, you stopped at %.3f"):format(want and ("%.1f"):format(want) or "?", at))
 						break
 					end
-				elseif want and want > 0 and elapsed >= want - 0.004 then
+				elseif want and want > 0 and elapsed >= math.max(want + shift, 0.05) - 0.004 then
 					local now = tick()
 					event:FireServer("stop", now)
 					label.Text = ("%.3f  /  %.1f"):format(now - started, want)
 					sub.Text = "stopped for you"
-					log(("Timestamp Trace: the clock said %.1f, stopped at %.3f"):format(want, now - started))
+					log(("Timestamp Trace: the clock said %.1f, stopped at %.3f (meant %+.2f, range %+.2f to %+.2f)"):format(want, now - started, shift, early, late))
 					break
 				end
 				if elapsed > 60 then
@@ -8615,8 +8622,8 @@ local create, statusLabel, panel, nextOrder, makePage, rowBase, rowLabel, headin
 		while round.live() do
 			local mineIs = panel()
 			local done = mineIs ~= nil
-			-- USER (em-81): "add a delay per box made and a limit/max boxes for me to make. delay
-			-- per box is 0.5 seconds and max is 75 by default." (em-81): "don't wait 0.5 seconds
+			-- USER (em-82): "add a delay per box made and a limit/max boxes for me to make. delay
+			-- per box is 0.5 seconds and max is 75 by default." (em-82): "don't wait 0.5 seconds
 			-- after each. just take 0.5 seconds to make the box." So the clicks a code needs are
 			-- spread evenly over that time, the last one landing at the end of it.
 			local limit = Config.EmCubeMax or 75
@@ -11630,6 +11637,12 @@ end)()
 		end, "Cube Factory: how long the handler takes over each box (its clicks are spread over that time), and the most boxes it makes in a round. At the limit it stops and the rest is yours.")
 		UI.slider(page, "Cube Factory: most boxes", "EmCubeMax", 1, 300, 1, function(v)
 			return ("%d"):format(v)
+		end)
+		UI.slider(page, "Timestamp Trace: earliest press", "EmTimestampMin", -1, 0, 0.01, function(v)
+			return ("%+.2fs"):format(v)
+		end, "Timestamp Trace: when it presses for you, it picks a moment between these two around the exact time, a new one each go. Both at 0 presses on the exact time.")
+		UI.slider(page, "Timestamp Trace: latest press", "EmTimestampMax", 0, 1, 0.01, function(v)
+			return ("%+.2fs"):format(v)
 		end)
 		toggle(page, "Timestamp Trace: I press it", "EmTimestampSelf")
 		hint(page, "Timestamp Trace always shows the running time next to the time to match. On: nothing is pressed for you, you hit Space yourself. Off: it is stopped for you on the match.")
