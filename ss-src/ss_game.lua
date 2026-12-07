@@ -4216,6 +4216,47 @@ function Legit.buildGui()
 	folder.Name = "Marks"
 	folder.Parent = screenGui
 	Legit.folder = folder
+
+	-- Hub change (ss-2). USER: "make the legit helper ui draggable". Drag the panel anywhere; the alert
+	-- banner stays just above it, and the spot is remembered (hub settings SSHudX / SSHudY).
+	if not mainFrame then
+		local x, y = tonumber(Config.SSHudX) or -1, tonumber(Config.SSHudY) or -1
+		if x < 0 or y < 0 then
+			x, y = 260, 96
+		end
+		local function place()
+			local view = workspace.CurrentCamera and workspace.CurrentCamera.ViewportSize or Vector2.new(1920, 1080)
+			x = math.clamp(x, 0, math.max(view.X - 120, 0))
+			y = math.clamp(y, 0, math.max(view.Y - 40, 0))
+			panel.Position = UDim2.fromOffset(x, y)
+			banner.Position = UDim2.fromOffset(x, y - 10)
+		end
+		place()
+		panel.Active = true
+		local dragging, grabbedAt, startX, startY = false, nil, x, y
+		panel.InputBegan:Connect(function(input)
+			if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
+				dragging, grabbedAt, startX, startY = true, input.Position, x, y
+				input.Changed:Connect(function()
+					if input.UserInputState == Enum.UserInputState.End and dragging then
+						dragging = false
+						Config.SSHudX, Config.SSHudY = math.floor(x), math.floor(y)
+					end
+				end)
+			end
+		end)
+		if Legit.dragConnection then
+			Legit.dragConnection:Disconnect()
+		end
+		Legit.dragConnection = userInputService.InputChanged:Connect(function(input)
+			if dragging and (input.UserInputType == Enum.UserInputType.MouseMovement or input.UserInputType == Enum.UserInputType.Touch) then
+				local delta = input.Position - grabbedAt
+				x, y = startX + delta.X, startY + delta.Y
+				place()
+			end
+		end)
+		table.insert(connections, Legit.dragConnection)
+	end
 end
 
 ---Start the helper (in a game place only).

@@ -13,6 +13,10 @@
 	toggle(page, "Marks in the world", "SSLegitESP", "Outlines the ingredients you still need, where to put what you are holding, and the monsters.")
 	toggle(page, "Other players", "SSPlayerESP")
 	toggle(page, "Fullbright", "SSFullbright")
+	hint(page, "The helper's panel can be dragged anywhere; it stays where you leave it.")
+	heading(page, "Prompts", "left")
+	toggle(page, "No hold time on prompts", "SSNoHold", "Every \"hold E\" prompt fires on a tap. This changes the game's prompts on your side, so it is not strictly legit. A wait the server itself enforces (a machine still cooking, say) stays.")
+	UI.keybind(page, "Key for it", "SSNoHoldKey", "Click the box and press a key; Backspace clears it.")
 	heading(page, "Auto farm", "right", "Plays the whole chapter by itself and goes again. Not legit: it moves you about, skips cutscenes and copies ingredients. One mode at a time; it also switches the helper off.")
 	toggle(page, "Chapter 1", "SSChapter1")
 	toggle(page, "Chapter 2", "SSChapter2")
@@ -20,6 +24,68 @@
 	toggle(page, "Fly", "SSFly", "The farm's own flying. Cannot be on with the helper.")
 	heading(page, "Now", "right")
 	local now = UI.infoLine(page, 70)
+	-- USER (ss-2): "add in a toggle that removes cooldowns on proximity prompts. allow me to set a
+	-- keybind for the toggle." Every ProximityPrompt's HoldDuration is set to 0 while it is on and put
+	-- back to what it was when it is off. The game re-making or resetting a prompt is caught by a
+	-- sweep twice a second.
+	local held = setmetatable({}, { __mode = "k" })
+	local function instant(prompt)
+		if prompt:IsA("ProximityPrompt") and prompt.HoldDuration > 0 then
+			if held[prompt] == nil then
+				held[prompt] = prompt.HoldDuration
+			end
+			prompt.HoldDuration = 0
+		end
+	end
+	table.insert(B.connections, workspace.DescendantAdded:Connect(function(thing)
+		if Config.SSNoHold and thing:IsA("ProximityPrompt") then
+			task.defer(function()
+				pcall(instant, thing)
+			end)
+		end
+	end))
+	task.spawn(function()
+		local was = false
+		while B.alive do
+			pcall(function()
+				if Config.SSNoHold then
+					for _, thing in ipairs(workspace:GetDescendants()) do
+						if thing:IsA("ProximityPrompt") then
+							instant(thing)
+						end
+					end
+				elseif was then
+					for prompt, seconds in pairs(held) do
+						if prompt.Parent then
+							prompt.HoldDuration = seconds
+						end
+						held[prompt] = nil
+					end
+				end
+				was = Config.SSNoHold == true
+			end)
+			task.wait(Config.SSNoHold and 0.5 or 0.2)
+		end
+		for prompt, seconds in pairs(held) do
+			pcall(function()
+				prompt.HoldDuration = seconds
+			end)
+		end
+	end)
+	local Input = game:GetService("UserInputService")
+	table.insert(B.connections, Input.InputBegan:Connect(function(pressed)
+		if pressed.UserInputType ~= Enum.UserInputType.Keyboard or Input:GetFocusedTextBox() then
+			return
+		end
+		local wanted = tostring(Config.SSNoHoldKey or "None")
+		if wanted ~= "None" and wanted ~= "" and pressed.KeyCode.Name == wanted then
+			Config.SSNoHold = not Config.SSNoHold
+			for _, refresh in ipairs(B.toggleRefreshers or {}) do
+				pcall(refresh)
+			end
+			pcall(UI.toast, "Prompts", Config.SSNoHold and "No hold time: on" or "No hold time: off", 2)
+		end
+	end))
 	task.spawn(function()
 		local seen = {}
 		for _, key in ipairs(KEYS) do

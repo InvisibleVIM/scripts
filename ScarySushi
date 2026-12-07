@@ -15,7 +15,7 @@ if not shared then
 end
 loadstring("getfenv().LPH_NO_VIRTUALIZE = function(...) return ... end")()
 
-local BeyRivals = { connections = {}, toggleRefreshers = {}, segmentRefreshers = {}, VERSION = "ss-1", alive = true }
+local BeyRivals = { connections = {}, toggleRefreshers = {}, segmentRefreshers = {}, VERSION = "ss-2", alive = true }
 if shared.ScarySushi then
 	pcall(shared.ScarySushi.detach)
 end
@@ -2405,7 +2405,7 @@ for key, value in pairs(PotentUniversal.DEFAULTS) do
 	Config[key] = value
 end
 -- Scary Sushi settings.
-for key, value in pairs({ SSLegit = false, SSLegitESP = true, SSPlayerESP = true, SSFullbright = false, SSChapter1 = false, SSChapter2 = false, SSSurvival = false, SSFly = false }) do
+for key, value in pairs({ SSLegit = false, SSLegitESP = true, SSPlayerESP = true, SSFullbright = false, SSChapter1 = false, SSChapter2 = false, SSSurvival = false, SSFly = false, SSNoHold = false, SSNoHoldKey = "None", SSHudX = -1, SSHudY = -1 }) do
 	Config[key] = value
 end
 Config.AntiAfk = false
@@ -9613,6 +9613,47 @@ function Legit.buildGui()
 	folder.Name = "Marks"
 	folder.Parent = screenGui
 	Legit.folder = folder
+
+	-- Hub change (ss-2). USER: "make the legit helper ui draggable". Drag the panel anywhere; the alert
+	-- banner stays just above it, and the spot is remembered (hub settings SSHudX / SSHudY).
+	if not mainFrame then
+		local x, y = tonumber(Config.SSHudX) or -1, tonumber(Config.SSHudY) or -1
+		if x < 0 or y < 0 then
+			x, y = 260, 96
+		end
+		local function place()
+			local view = workspace.CurrentCamera and workspace.CurrentCamera.ViewportSize or Vector2.new(1920, 1080)
+			x = math.clamp(x, 0, math.max(view.X - 120, 0))
+			y = math.clamp(y, 0, math.max(view.Y - 40, 0))
+			panel.Position = UDim2.fromOffset(x, y)
+			banner.Position = UDim2.fromOffset(x, y - 10)
+		end
+		place()
+		panel.Active = true
+		local dragging, grabbedAt, startX, startY = false, nil, x, y
+		panel.InputBegan:Connect(function(input)
+			if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
+				dragging, grabbedAt, startX, startY = true, input.Position, x, y
+				input.Changed:Connect(function()
+					if input.UserInputState == Enum.UserInputState.End and dragging then
+						dragging = false
+						Config.SSHudX, Config.SSHudY = math.floor(x), math.floor(y)
+					end
+				end)
+			end
+		end)
+		if Legit.dragConnection then
+			Legit.dragConnection:Disconnect()
+		end
+		Legit.dragConnection = userInputService.InputChanged:Connect(function(input)
+			if dragging and (input.UserInputType == Enum.UserInputType.MouseMovement or input.UserInputType == Enum.UserInputType.Touch) then
+				local delta = input.Position - grabbedAt
+				x, y = startX + delta.X, startY + delta.Y
+				place()
+			end
+		end)
+		table.insert(connections, Legit.dragConnection)
+	end
 end
 
 ---Start the helper (in a game place only).
@@ -10124,6 +10165,10 @@ end })
 	toggle(page, "Marks in the world", "SSLegitESP", "Outlines the ingredients you still need, where to put what you are holding, and the monsters.")
 	toggle(page, "Other players", "SSPlayerESP")
 	toggle(page, "Fullbright", "SSFullbright")
+	hint(page, "The helper's panel can be dragged anywhere; it stays where you leave it.")
+	heading(page, "Prompts", "left")
+	toggle(page, "No hold time on prompts", "SSNoHold", "Every \"hold E\" prompt fires on a tap. This changes the game's prompts on your side, so it is not strictly legit. A wait the server itself enforces (a machine still cooking, say) stays.")
+	UI.keybind(page, "Key for it", "SSNoHoldKey", "Click the box and press a key; Backspace clears it.")
 	heading(page, "Auto farm", "right", "Plays the whole chapter by itself and goes again. Not legit: it moves you about, skips cutscenes and copies ingredients. One mode at a time; it also switches the helper off.")
 	toggle(page, "Chapter 1", "SSChapter1")
 	toggle(page, "Chapter 2", "SSChapter2")
@@ -10131,6 +10176,68 @@ end })
 	toggle(page, "Fly", "SSFly", "The farm's own flying. Cannot be on with the helper.")
 	heading(page, "Now", "right")
 	local now = UI.infoLine(page, 70)
+	-- USER (ss-2): "add in a toggle that removes cooldowns on proximity prompts. allow me to set a
+	-- keybind for the toggle." Every ProximityPrompt's HoldDuration is set to 0 while it is on and put
+	-- back to what it was when it is off. The game re-making or resetting a prompt is caught by a
+	-- sweep twice a second.
+	local held = setmetatable({}, { __mode = "k" })
+	local function instant(prompt)
+		if prompt:IsA("ProximityPrompt") and prompt.HoldDuration > 0 then
+			if held[prompt] == nil then
+				held[prompt] = prompt.HoldDuration
+			end
+			prompt.HoldDuration = 0
+		end
+	end
+	table.insert(B.connections, workspace.DescendantAdded:Connect(function(thing)
+		if Config.SSNoHold and thing:IsA("ProximityPrompt") then
+			task.defer(function()
+				pcall(instant, thing)
+			end)
+		end
+	end))
+	task.spawn(function()
+		local was = false
+		while B.alive do
+			pcall(function()
+				if Config.SSNoHold then
+					for _, thing in ipairs(workspace:GetDescendants()) do
+						if thing:IsA("ProximityPrompt") then
+							instant(thing)
+						end
+					end
+				elseif was then
+					for prompt, seconds in pairs(held) do
+						if prompt.Parent then
+							prompt.HoldDuration = seconds
+						end
+						held[prompt] = nil
+					end
+				end
+				was = Config.SSNoHold == true
+			end)
+			task.wait(Config.SSNoHold and 0.5 or 0.2)
+		end
+		for prompt, seconds in pairs(held) do
+			pcall(function()
+				prompt.HoldDuration = seconds
+			end)
+		end
+	end)
+	local Input = game:GetService("UserInputService")
+	table.insert(B.connections, Input.InputBegan:Connect(function(pressed)
+		if pressed.UserInputType ~= Enum.UserInputType.Keyboard or Input:GetFocusedTextBox() then
+			return
+		end
+		local wanted = tostring(Config.SSNoHoldKey or "None")
+		if wanted ~= "None" and wanted ~= "" and pressed.KeyCode.Name == wanted then
+			Config.SSNoHold = not Config.SSNoHold
+			for _, refresh in ipairs(B.toggleRefreshers or {}) do
+				pcall(refresh)
+			end
+			pcall(UI.toast, "Prompts", Config.SSNoHold and "No hold time: on" or "No hold time: off", 2)
+		end
+	end))
 	task.spawn(function()
 		local seen = {}
 		for _, key in ipairs(KEYS) do
