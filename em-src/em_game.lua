@@ -2752,6 +2752,147 @@
 		log(("Mechanical Mayhem: lasers came on %d times; the nearest a lit one got was %.1f studs; dropped back through %d doors; spinner was too fast to follow for %.0f s; last turn rate %.2f rad/s"):format(onSeen, nearestOn == math.huge and -1 or nearestOn, crossings, tooFast * 0.05, turn))
 	end
 
+	-- Robot Rampage. USER: "make a handler for it that shoots at the closest robot. it should
+	-- only shoot at it if it's on my screen or slightly off it. also it should shoot it in a
+	-- legit manner but as if i was a very skilled human." From the game's own WeaponScript:
+	-- the gun fires along the ground from you towards where the mouse points (Mouse.Hit,
+	-- flattened to `bulletheight`), ten shots a second while the left button is held, and a
+	-- shot lands at once on the first thing in the way (`Enemies` or the walls in
+	-- `MouseTargetFilter.BulletsCanHit`). So this is done with the real mouse and nothing
+	-- else: the pointer is moved onto the nearest robot that a shot can reach and that is on
+	-- (or just off) the screen, and the left button is held while the pointer is on it. No
+	-- message is sent and nothing of the game's is called. A new target is picked up after a
+	-- short reaction time, the pointer travels there quickly but not instantly, and the
+	-- button is let go when there is nothing to shoot. You do the walking. Needs the Roblox
+	-- window in front. Written from the recorder's notes, not watched live.
+	EM.handlers["Robot Rampage"] = function(round)
+		local model = round.model
+		local enemies = model:WaitForChild("Enemies", 8)
+		local filter = model:FindFirstChild("MouseTargetFilter")
+		local canHit = filter and filter:FindFirstChild("BulletsCanHit")
+		local height = model:FindFirstChild("bulletheight")
+		local holding, target, seenAt, lostAt = false, nil, 0, 0
+		local kills, switches, heldTime, lastHealth = 0, 0, 0, {}
+		local previous = os.clock()
+		local reaction = 0.14
+		local function release()
+			if holding then
+				holding = false
+				if mouse1release then
+					pcall(mouse1release)
+				end
+			end
+		end
+		if not (enemies and mousemoverel and mouse1press and mouse1release) then
+			round.detail = "cannot move the mouse here; left to you"
+			while round.live() do
+				task.wait(0.5)
+			end
+			return
+		end
+		local params = RaycastParams.new()
+		params.FilterType = Enum.RaycastFilterType.Include
+		params.FilterDescendantsInstances = { enemies, canHit }
+		while round.live() do
+			local now = os.clock()
+			local dt = math.min(now - previous, 0.1)
+			previous = now
+			local part, human = root(), humanoid()
+			local camera = workspace.CurrentCamera
+			local front = not isrbxactive or isrbxactive()
+			if part and human and human.Health > 0 and camera and front then
+				local level = height and height:IsA("BasePart") and height.Position.Y or part.Position.Y
+				local from = Vector3.new(part.Position.X, level, part.Position.Z)
+				local view = camera.ViewportSize
+				-- The nearest robot a shot would reach, on the screen or just off it.
+				local best, bestAway, bestPoint
+				for _, robot in ipairs(enemies:GetChildren()) do
+					local body = robot:FindFirstChild("HumanoidRootPart") or robot:FindFirstChildWhichIsA("BasePart")
+					local life = robot:FindFirstChildOfClass("Humanoid")
+					if body and life and life.Health > 0 then
+						local at = Vector3.new(body.Position.X, level, body.Position.Z)
+						local away = (at - from).Magnitude
+						local point, inFront = camera:WorldToViewportPoint(body.Position)
+						local slack = 0.08
+						local near = inFront and point.Z > 0 and point.X > -view.X * slack and point.X < view.X * (1 + slack) and point.Y > -view.Y * slack and point.Y < view.Y * (1 + slack)
+						-- (The one already being shot keeps it unless another is clearly nearer.)
+						local score = robot == target and away * 0.8 or away
+						if near and away > 1 and (not bestAway or score < bestAway) then
+							local hit = workspace:Raycast(from, at - from, params)
+							if not hit or hit.Instance:IsDescendantOf(robot) or (hit.Position - from).Magnitude > away - 2 then
+								best, bestAway, bestPoint = robot, score, Vector2.new(point.X, point.Y)
+							end
+						end
+					end
+				end
+				for robot, health in pairs(lastHealth) do
+					local life = robot.Parent == enemies and robot:FindFirstChildOfClass("Humanoid")
+					if not life or life.Health <= 0 then
+						if robot == target then
+							kills += 1
+						end
+						lastHealth[robot] = nil
+					end
+				end
+				if best ~= target then
+					target = best
+					if best then
+						switches += 1
+						seenAt = now
+						-- A skilled player's reaction: a little over a tenth of a second, never the same twice.
+						reaction = 0.11 + math.random() * 0.07
+						lastHealth[best] = true
+					else
+						lostAt = now
+					end
+				end
+				if target and bestPoint then
+					local mouse = userInputService:GetMouseLocation()
+					local offset = bestPoint - mouse
+					local miss = offset.Magnitude
+					if now - seenAt >= reaction then
+						-- Most of the way there each frame, quicker when far, with a top speed.
+						local share = math.clamp(dt * 16, 0.05, 0.55)
+						local move = offset * share
+						local top = 2600 * dt
+						if move.Magnitude > top then
+							move = move.Unit * top
+						end
+						if miss > 1.5 then
+							mousemoverel(move.X, move.Y)
+						end
+					end
+					-- Fire only once the pointer is on it.
+					if miss < 38 and now - seenAt >= reaction then
+						if not holding then
+							holding = true
+							pcall(mouse1press)
+						end
+					elseif miss > 90 then
+						release()
+					end
+					if holding then
+						heldTime += dt
+					end
+					round.detail = ("shooting the nearest robot, %d studs away (%d down)"):format(bestAway, kills)
+				else
+					-- Nothing to shoot: let go after a moment (a quick flick to the next keeps firing).
+					if holding and now - lostAt > 0.18 then
+						release()
+					end
+					round.detail = ("no robot in sight on screen (%d down)"):format(kills)
+				end
+			else
+				release()
+				target = nil
+				round.detail = front and "waiting" or "click the Roblox window: the mouse is only moved while it is in front"
+			end
+			task.wait()
+		end
+		release()
+		log(("Robot Rampage: %d robots went down while aimed at, %d targets taken, trigger held %.0f s"):format(kills, switches, heldTime))
+	end
+
 	-- Fishing Frenzy. USER: "fishing frenzy follows mouse". Your spot (`Spots.Spot<n>`) has a
 	-- `Hook` that follows the mouse up and down, and fish swim past it in `LiveFish`: Fish,
 	-- FishGold (worth more) and Shark (to be avoided). The code that moves the hook could not
@@ -6617,7 +6758,7 @@
 				end
 				if nearest and part and human then
 					round.detail = ("nearest emerald %d studs away; you walk and mine"):format(nearestAway)
-					-- em-94. USER: "don't move my character. just esp it." It used to walk to the
+					-- em-95. USER: "don't move my character. just esp it." It used to walk to the
 					-- nearest emerald and swing the pickaxe; now it only marks them. You walk and mine.
 				else
 					round.detail = seen > 0 and "no emerald left to mine" or "looking for the emeralds"
