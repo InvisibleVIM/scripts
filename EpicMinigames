@@ -15,7 +15,7 @@ if not shared then
 end
 loadstring("getfenv().LPH_NO_VIRTUALIZE = function(...) return ... end")()
 
-local BeyRivals = { connections = {}, toggleRefreshers = {}, segmentRefreshers = {}, VERSION = "em-76", alive = true }
+local BeyRivals = { connections = {}, toggleRefreshers = {}, segmentRefreshers = {}, VERSION = "em-77", alive = true }
 if shared.EpicMinigames then
 	pcall(shared.EpicMinigames.detach)
 end
@@ -7995,6 +7995,7 @@ local create, statusLabel, panel, nextOrder, makePage, rowBase, rowLabel, headin
 		local total = 0
 		local bias, offset = 0, Vector2.zero
 		local samples, off, worst = 0, 0, 0
+		local hitFix, hitSamples, hitOff, frames, shown = 0, 0, 0, 0, 0
 		-- How well to copy it, picked afresh each round between the two settings. (USER: "add
 		-- a % i can set for the correctness. make it a random amount within 95-99.9% as the
 		-- default".) A point scores full marks within 0.07 studs and nothing beyond 1.43, so
@@ -8035,6 +8036,26 @@ local create, statusLabel, panel, nextOrder, makePage, rowBase, rowLabel, headin
 			local side = newest and newest:IsA("Attachment") and newest.Position.X or 0
 			origin = pen.CFrame * CFrame.new(-side, 0, count * 0.5)
 			log(("Drawing the Line: lane %s, %d points to copy, %d already drawn"):format(lane.Name, total, count))
+			-- Which lines there are in the lane and what colour each is, so "the blue line" can be
+			-- checked against what is being copied.
+			local kinds = {}
+			for _, thing in ipairs(lane:GetDescendants()) do
+				if thing:IsA("Beam") or thing:IsA("RopeConstraint") or thing:IsA("Trail") then
+					local colour = thing:IsA("Beam") and thing.Color.Keypoints[1].Value or thing.Color.Color
+					local holder = thing:FindFirstAncestor("Trace") and "Trace" or thing:FindFirstAncestor("AtchPart") and "AtchPart" or thing.Parent.Name
+					local key = ("%s %s rgb(%d,%d,%d)"):format(holder, thing.ClassName, colour.R * 255, colour.G * 255, colour.B * 255)
+					kinds[key] = (kinds[key] or 0) + 1
+				end
+			end
+			local list = {}
+			for key, n in pairs(kinds) do
+				table.insert(list, key .. " x" .. n)
+			end
+			local kids = {}
+			for _, child in ipairs(lane:GetChildren()) do
+				table.insert(kids, child.Name .. ":" .. child.ClassName)
+			end
+			log("Drawing the Line: lane holds " .. table.concat(kids, ", ") .. "; lines: " .. (#list > 0 and table.concat(list, "; ") or "none found"))
 		end
 		---The sideways place the line to copy has at point number `index` (may be fractional).
 		local function wanted(index)
@@ -8085,9 +8106,27 @@ local create, statusLabel, panel, nextOrder, makePage, rowBase, rowLabel, headin
 					if mousemoveabs and (not isrbxactive or isrbxactive()) then
 						bias = math.clamp(bias + miss * 0.12, -4, 4)
 						-- Mouse.Hit.X must be origin.X - v5. A spot on the ground, clear of the pen.
-						local aim = Vector3.new(origin.Position.X - math.clamp(target + bias, -5.5, 5.5), trace.Position.Y, pen.Position.Z + 7)
-						local point, onScreen = camera:WorldToViewportPoint(aim)
-						if onScreen then
+						-- em-77. USER: "it's still not doing the tracing right. it's supposed to trace the
+						-- blue line" (the log of that round: 2.10 studs off on average, 6.8 at worst,
+						-- score 48.2% when 99% was asked for). The pen goes where the game's own
+						-- Mouse.Hit.X says, and I was only assuming the pointer landed on the spot I
+						-- aimed at: one spot 7 studs ahead of the pen, whether or not that spot was on
+						-- screen or had something standing in front of it. Now (1) a spot on screen is
+						-- looked for along the lane, and (2) what Mouse.Hit.X really came out as is
+						-- read back each frame and the aim is corrected by the difference.
+						local wantX = origin.Position.X - math.clamp(target + bias, -5.5, 5.5)
+						local view = camera.ViewportSize
+						local point, found
+						for _, ahead in ipairs({ 7, 12, 4, 18, 1, 25, -3 }) do
+							local spot, onScreen = camera:WorldToViewportPoint(Vector3.new(wantX + hitFix, trace.Position.Y, pen.Position.Z + ahead))
+							if onScreen and spot.X > 20 and spot.Y > 60 and spot.X < view.X - 20 and spot.Y < view.Y - 20 then
+								point, found = spot, true
+								break
+							end
+						end
+						frames += 1
+						if found then
+							shown += 1
 							local want = Vector2.new(point.X, point.Y)
 							mousemoveabs(want.X + offset.X, want.Y + offset.Y)
 							runService.Heartbeat:Wait()
@@ -8096,6 +8135,18 @@ local create, statusLabel, panel, nextOrder, makePage, rowBase, rowLabel, headin
 							local slip = want - got
 							if slip.Magnitude > 2 and slip.Magnitude < 120 then
 								offset += slip
+							end
+							-- Where the game says the pointer is on the ground, against where I wanted it.
+							local okHit, hitX = pcall(function()
+								return localPlayer:GetMouse().Hit.X
+							end)
+							if okHit and hitX then
+								local wrong = hitX - wantX
+								if math.abs(wrong) < 40 then
+									hitFix = math.clamp(hitFix - wrong * 0.45, -12, 12)
+									hitSamples += 1
+									hitOff += math.abs(wrong)
+								end
 							end
 						end
 						round.detail = ("point %d of %d, aiming for %.1f%%, %.2f studs off on average"):format(math.clamp(math.floor(step), 0, total), total, accuracy, samples > 0 and off / samples or 0)
@@ -8110,6 +8161,7 @@ local create, statusLabel, panel, nextOrder, makePage, rowBase, rowLabel, headin
 		local label = screen and screen:FindFirstChildWhichIsA("TextLabel", true)
 		if samples > 0 then
 			log(("Drawing the Line: aimed for %.1f%%; on average %.2f studs off the line to copy (wanted %.2f), at worst %.1f, score %s"):format(accuracy, off / samples, wantOff, worst, label and label.Text or "?"))
+			log(("Drawing the Line: a spot to point at was on screen %d%% of the time; the game put the pointer %.2f studs from where I aimed on average; lane faces %s"):format(frames > 0 and shown / frames * 100 or 0, hitSamples > 0 and hitOff / hitSamples or -1, origin and tostring(origin.LookVector) or "?"))
 		end
 	end
 
