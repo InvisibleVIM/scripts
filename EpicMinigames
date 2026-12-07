@@ -15,7 +15,7 @@ if not shared then
 end
 loadstring("getfenv().LPH_NO_VIRTUALIZE = function(...) return ... end")()
 
-local BeyRivals = { connections = {}, toggleRefreshers = {}, segmentRefreshers = {}, VERSION = "em-84", alive = true }
+local BeyRivals = { connections = {}, toggleRefreshers = {}, segmentRefreshers = {}, VERSION = "em-85", alive = true }
 if shared.EpicMinigames then
 	pcall(shared.EpicMinigames.detach)
 end
@@ -6785,7 +6785,7 @@ local create, statusLabel, panel, nextOrder, makePage, rowBase, rowLabel, headin
 				pen = nearest
 			end
 		end
-		-- em-84: every pen's `Floor` carries an `owner` (the player) and `number` (hens in it,
+		-- em-85: every pen's `Floor` carries an `owner` (the player) and `number` (hens in it,
 		-- counted by the server). The owner settles whose pen it is.
 		for _, other in ipairs(parts and parts:GetChildren() or {}) do
 			local floor = other.Name:sub(1, 3) == "Pen" and other:FindFirstChild("Floor")
@@ -6809,7 +6809,7 @@ local create, statusLabel, panel, nextOrder, makePage, rowBase, rowLabel, headin
 		local function flatten(vector)
 			return Vector3.new(vector.X, 0, vector.Z)
 		end
-		-- em-84. USER: "make sure the chickens/hens actually go into the pen. also if someone
+		-- em-85. USER: "make sure the chickens/hens actually go into the pen. also if someone
 		-- is already chasing a hen it's only going to run from them. not from me too." Why they
 		-- did not go in: the pen was measured by the box round the whole model, which includes
 		-- the two fence wings beside the gate (27 x 49), so "in the pen" was anything within 22
@@ -7136,7 +7136,7 @@ local create, statusLabel, panel, nextOrder, makePage, rowBase, rowLabel, headin
 	-- speed is measured, so it is known when it reaches the sheet and where; the rings are
 	-- chained by what can be swum to in time (gold counts five whites) and mines are kept
 	-- SAFE studs away at the moment they pass. Written from the recorder's notes of one round:
-	-- USER (em-84): "for ring diver movement is through WASD" (W up, S down). Steering way 1
+	-- USER (em-85): "for ring diver movement is through WASD" (W up, S down). Steering way 1
 	-- holds the same directions on the humanoid as those keys would; way 2 is the humanoid's
 	-- own up/down; way 3 is real key presses. It moves on to the next when asked to go up or
 	-- down for a second and nothing happened, and the log says which worked.
@@ -7477,7 +7477,7 @@ local create, statusLabel, panel, nextOrder, makePage, rowBase, rowLabel, headin
 		-- logged.
 		local lift = 0
 		local crossings, offSum, lastTarget, lastEta = 0, 0, nil, nil
-		-- em-84. USER: "fishing frenzy still isn't right. when the fish is on the hook it needs
+		-- em-85. USER: "fishing frenzy still isn't right. when the fish is on the hook it needs
 		-- to pull it all the way up (move mouse to the top) then go back down (move mouse down
 		-- to another fish) for another (prioritize golden fish). avoid sharks. the hook only
 		-- goes down the center of the screen. so go for fish in the middle/where the hook is
@@ -8446,7 +8446,7 @@ local create, statusLabel, panel, nextOrder, makePage, rowBase, rowLabel, headin
 			goes += 1
 			pressedAt = nil
 			local want
-			-- USER (em-84): "add a range for when to press the button. do it between -0.2 and
+			-- USER (em-85): "add a range for when to press the button. do it between -0.2 and
 			-- + 0.2 of the exact time by default." One point in that range is picked for each go.
 			local early, late = tonumber(Config.EmTimestampMin) or -0.2, tonumber(Config.EmTimestampMax) or 0.2
 			if early > late then
@@ -8761,8 +8761,8 @@ local create, statusLabel, panel, nextOrder, makePage, rowBase, rowLabel, headin
 		while round.live() do
 			local mineIs = panel()
 			local done = mineIs ~= nil
-			-- USER (em-84): "add a delay per box made and a limit/max boxes for me to make. delay
-			-- per box is 0.5 seconds and max is 75 by default." (em-84): "don't wait 0.5 seconds
+			-- USER (em-85): "add a delay per box made and a limit/max boxes for me to make. delay
+			-- per box is 0.5 seconds and max is 75 by default." (em-85): "don't wait 0.5 seconds
 			-- after each. just take 0.5 seconds to make the box." So the clicks a code needs are
 			-- spread evenly over that time, the last one landing at the end of it.
 			local limit = Config.EmCubeMax or 75
@@ -9033,7 +9033,7 @@ local create, statusLabel, panel, nextOrder, makePage, rowBase, rowLabel, headin
 		local holder = Instance.new("Folder")
 		holder.Name = "EpicMinigamesMines"
 		holder.Parent = EM.gui
-		-- em-84. USER: "make the esp for mines better." The slab was drawn in the mine's own
+		-- em-85. USER: "make the esp for mines better." The slab was drawn in the mine's own
 		-- axes, and `main` is a cylinder lying on its side (8 long, 6 across, turned so the 8 is
 		-- upright): every mark came out as a thin upright sheet instead of lying on the ground.
 		-- Now each hidden mine gets, in the world's axes: a solid red disc on the ground the
@@ -11282,7 +11282,8 @@ local create, statusLabel, panel, nextOrder, makePage, rowBase, rowLabel, headin
 		local result = ended and "survived" or "out"
 		local before = round.wins
 		task.spawn(function()
-			task.wait(4)
+			-- (Stopped at the declaration, the win is added a little later than it used to be.)
+			task.wait(round.declared and 9 or 4)
 			local won = wins() > before
 			local entry = EM.games[round.name] or { played = 0, survived = 0, wins = 0 }
 			entry.played += 1
@@ -11310,8 +11311,20 @@ local create, statusLabel, panel, nextOrder, makePage, rowBase, rowLabel, headin
 	local function begin(name, model)
 		local part = root()
 		local round = { name = name, model = model, t0 = os.clock(), category = EM.category(name), origin = part and part.Position or Vector3.zero, wins = wins(), detail = "" }
+		-- em-85. USER: "after the match has ended the handler should stop. match ends soon as
+		-- winners are declared at the top of my screen." The game sets WorkspaceVals.roundended
+		-- then, a few seconds before it takes you out of the round (`inround`), and the handlers
+		-- kept playing through those seconds. A round is over the moment that flag comes on
+		-- (having been seen off first, in case it is still on from the round before).
 		function round.live()
-			return EM.alive and not round.over and mine("inround", false) and model.Parent ~= nil and val("mname", "") == name
+			local ended = val("roundended", false) == true
+			if not ended then
+				round.running = true
+			elseif round.running and not round.declared then
+				round.declared = true
+				log(("%s: winners declared (%s); handler stopped"):format(name, tostring(val("notification", "")):sub(1, 80)))
+			end
+			return EM.alive and not round.over and not round.declared and mine("inround", false) and model.Parent ~= nil and val("mname", "") == name
 		end
 		EM.round = round
 		Trails.reset()
@@ -11359,7 +11372,7 @@ local create, statusLabel, panel, nextOrder, makePage, rowBase, rowLabel, headin
 						end
 					end
 				end
-			elseif model and mine("inround", false) then
+			elseif model and mine("inround", false) and val("roundended", false) ~= true then
 				begin(name, model)
 				if Config.EmRecord then
 					pcall(Recorder.snapshot, model, name, "start")

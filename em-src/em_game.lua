@@ -5885,7 +5885,8 @@
 		local result = ended and "survived" or "out"
 		local before = round.wins
 		task.spawn(function()
-			task.wait(4)
+			-- (Stopped at the declaration, the win is added a little later than it used to be.)
+			task.wait(round.declared and 9 or 4)
 			local won = wins() > before
 			local entry = EM.games[round.name] or { played = 0, survived = 0, wins = 0 }
 			entry.played += 1
@@ -5913,8 +5914,20 @@
 	local function begin(name, model)
 		local part = root()
 		local round = { name = name, model = model, t0 = os.clock(), category = EM.category(name), origin = part and part.Position or Vector3.zero, wins = wins(), detail = "" }
+		-- em-85. USER: "after the match has ended the handler should stop. match ends soon as
+		-- winners are declared at the top of my screen." The game sets WorkspaceVals.roundended
+		-- then, a few seconds before it takes you out of the round (`inround`), and the handlers
+		-- kept playing through those seconds. A round is over the moment that flag comes on
+		-- (having been seen off first, in case it is still on from the round before).
 		function round.live()
-			return EM.alive and not round.over and mine("inround", false) and model.Parent ~= nil and val("mname", "") == name
+			local ended = val("roundended", false) == true
+			if not ended then
+				round.running = true
+			elseif round.running and not round.declared then
+				round.declared = true
+				log(("%s: winners declared (%s); handler stopped"):format(name, tostring(val("notification", "")):sub(1, 80)))
+			end
+			return EM.alive and not round.over and not round.declared and mine("inround", false) and model.Parent ~= nil and val("mname", "") == name
 		end
 		EM.round = round
 		Trails.reset()
@@ -5962,7 +5975,7 @@
 						end
 					end
 				end
-			elseif model and mine("inround", false) then
+			elseif model and mine("inround", false) and val("roundended", false) ~= true then
 				begin(name, model)
 				if Config.EmRecord then
 					pcall(Recorder.snapshot, model, name, "start")
