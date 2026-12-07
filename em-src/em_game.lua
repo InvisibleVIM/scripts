@@ -6056,6 +6056,47 @@
 			end
 		end)
 	end
+	-- The community chest. USER: "have it auto claim the community chest thing too. it's the
+	-- chest i'm standing ontop of." workspace.Lobby.GroupChest.Collect carries a "Claim"
+	-- ProximityPrompt that is switched off while the hourly timer over it runs down
+	-- (Misc.lastgroupbonus is the time of the last claim). Tested live from 6 studs: firing
+	-- the prompt the moment it came on gave 30 coins and restarted the hour. Whether the
+	-- server takes it from across the lobby was not seen: it is tried from wherever you are
+	-- every few seconds, never by moving you, and the log says from how far it worked.
+	EM.chest = { claimed = 0 }
+	supervise("groupchest", function()
+		local lastTry, told = 0, false
+		while EM.alive do
+			local lobby = workspace:FindFirstChild("Lobby")
+			local chest = lobby and lobby:FindFirstChild("GroupChest")
+			local collect = chest and chest:FindFirstChild("Collect")
+			local prompt = collect and collect:FindFirstChildOfClass("ProximityPrompt")
+			if Config.EmGroupChest and prompt and prompt.Enabled and fireproximityprompt and os.clock() - lastTry > 4 then
+				lastTry = os.clock()
+				local misc = localPlayer:FindFirstChild("Misc")
+				local stamp = misc and misc:FindFirstChild("lastgroupbonus")
+				local coins = misc and misc:FindFirstChild("points")
+				local before, had = stamp and stamp.Value, coins and coins.Value
+				local part = root()
+				local away = part and (part.Position - collect.Position).Magnitude or -1
+				pcall(fireproximityprompt, prompt)
+				local deadline = os.clock() + 3
+				while os.clock() < deadline and prompt.Enabled and (not stamp or stamp.Value == before) do
+					task.wait(0.1)
+				end
+				if not prompt.Enabled or (stamp and stamp.Value ~= before) then
+					EM.chest.claimed += 1
+					told = false
+					task.wait(0.5)
+					log(("claimed the community chest from %d studs away (%+d coins)"):format(away, coins and had and coins.Value - had or 0))
+				elseif not told then
+					told = true
+					log(("community chest is ready but the claim did not take from %d studs away; it will go through when you are near it"):format(away))
+				end
+			end
+			task.wait(1)
+		end
+	end)
 	supervise("obbycoin", function()
 		local touched = {}
 		while EM.alive do

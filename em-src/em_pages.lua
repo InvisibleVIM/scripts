@@ -81,6 +81,7 @@
 		toggle(page, "Mark quest items", "EmItemEsp")
 		toggle(page, "Hide my blocks where nobody can go", "EmHideBlocks", "Block Hunt: drops your blocks inside solid parts of your map or under its floor. You are moved there and back, which other players can see.")
 		hint(page, "A quest item hidden in a minigame, such as the Pest Hammer for the Odd Old Man, is shown through walls in gold with its name and distance.")
+		toggle(page, "Claim the community chest", "EmGroupChest", "The hourly chest in the lobby: claimed the moment its timer runs out. You are never moved to it.")
 		toggle(page, "Grab the obby coin", "EmObbyCoin")
 		hint(page, "Takes the coin at the end of the lobby obby the moment it appears, from wherever you are: 3 coins about every 20 seconds. The wait is the game's. The game's glow and its trip back to the lobby spawn after each coin are undone.")
 		-- em-86. USER: "add a toggle to spam my third emote. add a keybind for it." The third
