@@ -3467,6 +3467,213 @@
 		log(("Avalanche: %d discs passed, %d went under me, nearest %.1f studs from its middle (it is 10 wide each way); %d jumps"):format(passes, underfoot, closest == math.huge and -1 or closest, jumps))
 	end
 
+	-- Missile Command (racing). USER: "make a handler for this minigame too. it should control
+	-- the rocket with wasd, and avoid the obstacles, eventually getting to the end." From the
+	-- game's own ShipLocalScript: the rocket flies itself forward at 50 studs a second; W and
+	-- S tip the nose up and down and A and D turn it, each at 100 degrees a second, read
+	-- straight off the keyboard (IsKeyDown); it dies when a short ray from its nose (5.3
+	-- studs) meets anything in `Map`, and wins when that thing is the part named `Goal`.
+	-- So the handler only holds and lets go of W, A, S and D. Twelve times a second it flies
+	-- 81 short futures ahead in its head (each of left / straight / right and up / level /
+	-- down for a third of a second, then again for the rest of 1.6 s), with the same ray the
+	-- game uses plus feelers 3 studs to the sides, and holds the keys of the future that
+	-- stays clear and ends nearest the goal. Written from the recorded script, not watched live.
+	EM.handlers["Missile Command"] = function(round)
+		local model = round.model
+		local map = model:WaitForChild("Map", 8)
+		local started = model:FindFirstChild("Started")
+		if not map then
+			round.detail = "could not find the course"
+			while round.live() do
+				task.wait(0.5)
+			end
+			return
+		end
+		local goal = map:FindFirstChild("Goal", true)
+		local only = RaycastParams.new()
+		only.FilterType = Enum.RaycastFilterType.Include
+		only.FilterDescendantsInstances = { map }
+		local held, method = {}, 1
+		local function hold(key, down)
+			if held[key] == down then
+				return
+			end
+			held[key] = down
+			if method == 1 and virtualInput then
+				pcall(function()
+					virtualInput:SendKeyEvent(down, key, false, game)
+				end)
+			else
+				local code = CODES[key.Name]
+				if code and keypress and keyrelease then
+					if down then
+						keypress(code)
+					else
+						keyrelease(code)
+					end
+				end
+			end
+		end
+		local function letGo()
+			for key, down in pairs(held) do
+				if down then
+					hold(key, false)
+				end
+			end
+		end
+		---Where my rocket is and which way it points.
+		local function ship()
+			local owner = localPlayer.PlayerGui:FindFirstChild("ShipLocalScript", true)
+			if owner and getsenv then
+				local ok, env = pcall(getsenv, owner)
+				if ok and type(env) == "table" and typeof(env.ShipCF) == "CFrame" then
+					return env.ShipCF.Position, env.ShipCF.LookVector, env.Sinking == true
+				end
+			end
+			-- Failing that: the rocket model nearest to just in front of my camera.
+			local camera = workspace.CurrentCamera
+			local spot = camera.CFrame * Vector3.new(0, -1.75, -8.2)
+			local best, gap
+			for _, child in ipairs(model:GetChildren()) do
+				local main = child.Name == "Rocket" and child:FindFirstChild("Main")
+				if main and main:IsA("BasePart") then
+					local away = (main.Position - spot).Magnitude
+					if not gap or away < gap then
+						best, gap = main, away
+					end
+				end
+			end
+			if best and gap < 12 then
+				return best.Position, best.CFrame.LookVector, false
+			end
+			return nil
+		end
+		local OPTIONS = { -1, 0, 1 }
+		local STEPS, DT, FIRST = 16, 0.1, 3
+		local lastTurn, lastTip = 0, 0
+		local speed, lastPos, lastAt = 50, nil, os.clock()
+		local nearest, plans, noWay, sawYaw, askedSince = math.huge, 0, 0, nil, nil
+		local finished, course
+		while round.live() do
+			local now = os.clock()
+			local position, look, sinking = ship()
+			if position and not sinking and (not started or started.Value) and (not isrbxactive or isrbxactive() or method == 1) then
+				if lastPos and now - lastAt > 0.03 then
+					local measured = (position - lastPos).Magnitude / (now - lastAt)
+					if measured > 10 and measured < 400 then
+						speed = speed * 0.7 + measured * 0.3
+					end
+				end
+				lastPos, lastAt = position, now
+				local theta = math.atan2(-look.X, -look.Z)
+				local phi = math.asin(math.clamp(look.Y, -1, 1))
+				if not course then
+					local level = flat(look)
+					course = level.Magnitude > 0.1 and level.Unit or nil
+				end
+				if goal and goal.Parent then
+					nearest = math.min(nearest, (goal.Position - position).Magnitude)
+				end
+				-- Asked to turn and nothing turned: the keys are not getting through this way.
+				if lastTurn ~= 0 then
+					askedSince = askedSince or now
+					sawYaw = sawYaw or theta
+					if now - askedSince > 0.6 then
+						if math.abs(theta - sawYaw) < math.rad(5) and method == 1 then
+							letGo()
+							method = 2
+							log("Missile Command: the rocket did not turn to the first way of pressing keys; using real key presses")
+						end
+						askedSince, sawYaw = nil, nil
+					end
+				else
+					askedSince, sawYaw = nil, nil
+				end
+				local turnRate = math.rad(100)
+				local bestScore, bestTurn, bestTip, bestClear
+				for _, turn1 in ipairs(OPTIONS) do
+					for _, tip1 in ipairs(OPTIONS) do
+						for _, turn2 in ipairs(OPTIONS) do
+							for _, tip2 in ipairs(OPTIONS) do
+								local at, yaw, pitch = position, theta, phi
+								local score, crashed, won = 0, nil, nil
+								for step = 1, STEPS do
+									local turn, tip = turn1, tip1
+									if step > FIRST then
+										turn, tip = turn2, tip2
+									end
+									-- (D is +1 and turns right, which is the angle going down.)
+									yaw -= turn * turnRate * DT
+									pitch = math.clamp(pitch + tip * turnRate * DT, -1.2, 1.2)
+									local cosine = math.cos(pitch)
+									local heading = Vector3.new(-math.sin(yaw) * cosine, math.sin(pitch), -math.cos(yaw) * cosine)
+									local travel = heading * speed * DT
+									local hit = workspace:Raycast(at, travel + heading * 5.3, only)
+									if hit then
+										if hit.Instance.Name == "Goal" then
+											won = step
+										else
+											crashed = step
+										end
+										break
+									end
+									-- Feelers to the sides, two at a time, so a near miss counts against it.
+									local right = heading:Cross(Vector3.yAxis)
+									right = right.Magnitude > 0.01 and right.Unit or Vector3.xAxis
+									local up = right:Cross(heading)
+									local offset = (step % 2 == 0 and right or up) * 3
+									if workspace:Raycast(at + offset, travel, only) or workspace:Raycast(at - offset, travel, only) then
+										score -= 25 * (1 - step / (STEPS + 1))
+									end
+									at += travel
+								end
+								if won then
+									score += 5000 - won * 20
+								elseif crashed then
+									score -= 3000 - crashed * 150
+								end
+								if goal and goal.Parent then
+									score -= (goal.Position - at).Magnitude
+								elseif course then
+									-- (No goal part to be seen: keep going the way the course started.)
+									score += (at - position):Dot(course)
+								end
+								-- Level flight unless there is a reason, and no flapping between choices.
+								score -= math.abs(pitch) * 12
+								if turn1 == lastTurn and tip1 == lastTip then
+									score += 4
+								end
+								if not bestScore or score > bestScore then
+									bestScore, bestTurn, bestTip, bestClear = score, turn1, tip1, not crashed
+								end
+							end
+						end
+					end
+				end
+				plans += 1
+				if not bestClear then
+					noWay += 1
+				end
+				lastTurn, lastTip = bestTurn, bestTip
+				hold(Enum.KeyCode.D, bestTurn > 0)
+				hold(Enum.KeyCode.A, bestTurn < 0)
+				hold(Enum.KeyCode.W, bestTip > 0)
+				hold(Enum.KeyCode.S, bestTip < 0)
+				round.detail = ("flying: %s %s; %s; goal %s"):format(bestTurn < 0 and "left" or bestTurn > 0 and "right" or "straight", bestTip > 0 and "up" or bestTip < 0 and "down" or "level", bestClear and "clear ahead" or "NO clear way found", goal and goal.Parent and ("%d studs"):format((goal.Position - position).Magnitude) or "not found")
+			else
+				letGo()
+				if sinking and not finished then
+					finished = true
+					log(("Missile Command: rocket gone %.0f studs from the goal"):format(goal and goal.Parent and position and (goal.Position - position).Magnitude or -1))
+				end
+				round.detail = sinking and "the rocket is gone" or "waiting for the start"
+			end
+			task.wait(0.08)
+		end
+		letGo()
+		log(("Missile Command: %d steering decisions, %d with no clear way; nearest to the goal %.0f studs; keys sent %s; goal part %s"):format(plans, noWay, nearest == math.huge and -1 or nearest, method == 1 and "the first way" or "as real key presses", goal and "found" or "NOT found"))
+	end
+
 	-- Fishing Frenzy. USER: "fishing frenzy follows mouse". Your spot (`Spots.Spot<n>`) has a
 	-- `Hook` that follows the mouse up and down, and fish swim past it in `LiveFish`: Fish,
 	-- FishGold (worth more) and Shark (to be avoided). The code that moves the hook could not
