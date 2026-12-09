@@ -874,42 +874,178 @@
 		end
 		return result
 	end
-	---Places a crafted blueprint on open grass in a ring around the fire.
-	function Act.place(tool, attempt)
-		if not Act.equip(tool) then
-			return false, "not in the hotbar"
+	-- ── building: a planned camp inside the ring the game allows ────────────────
+	-- The game takes a structure only between MinBuildingRadius (8) and
+	-- (OuterZoneSize + 14) / 2 studs from the fire; that outer edge grows with the fire.
+	local Build = { bad = {}, log = {} }
+	N.build = Build
+	function Build.limits()
+		local site = camp()
+		local outer = (site and tonumber(site:GetAttribute("OuterZoneSize"))) or 50
+		pcall(function()
+			local settings = gameClient() and gameClient().GlobalSettings
+			if settings and tonumber(settings.FireOuterZoneSize) then
+				outer = math.max(outer, settings.FireOuterZoneSize)
+			end
+		end)
+		return 10, (outer + 14) / 2 - 1.5
+	end
+	local function footprint(instance)
+		local ok, size = pcall(function()
+			return instance:GetExtentsSize()
+		end)
+		if ok and size then
+			return math.clamp(math.max(size.X, size.Z) / 2, 1.5, 12)
+		end
+		return 3
+	end
+	local function structureName(tool)
+		local named = tool:GetAttribute("StructureName") or tool:GetAttribute("Structure")
+		return type(named) == "string" and named or (tool.Name:gsub(" Blueprint$", ""))
+	end
+	---Everything already standing in the camp, as circles.
+	function Build.occupied()
+		local taken = {}
+		local function add(instance, pad)
+			local where = pivot(instance)
+			if where and gap(where, firePosition()) < 120 then
+				taken[#taken + 1] = { position = where, radius = footprint(instance) + (pad or 0) }
+			end
 		end
 		local structures = workspace:FindFirstChild("Structures")
+		for _, built in ipairs(structures and structures:GetChildren() or {}) do
+			add(built, 0.5)
+		end
+		local site = camp()
+		for _, fixed in ipairs(site and site:GetChildren() or {}) do
+			if fixed:IsA("Model") and fixed.Name ~= "MainFire" then
+				add(fixed, 1.5)
+			end
+		end
+		return taken
+	end
+	-- Each kind of thing has its own side of the fire, so the camp stays in order and
+	-- later builds have room: beds north, farm east, machines south, the rest west,
+	-- defences on the outermost ring all round.
+	local SECTOR = { bed = 0, farm = math.pi / 2, machine = math.pi, other = math.pi * 1.5 }
+	local function sectorOf(name)
+		if name:find("Bed", 1, true) then
+			return "bed"
+		elseif name:find("Farm", 1, true) or name:find("Bee", 1, true) or name:find("Pot", 1, true) then
+			return "farm"
+		elseif name:find("Defen", 1, true) or name:find("Wall", 1, true) or name:find("Gate", 1, true) or name:find("Trap", 1, true) or name:find("Turret", 1, true) or name:find("Torch", 1, true) then
+			return "defence"
+		elseif name:find("Drill", 1, true) or name:find("Crate", 1, true) or name:find("Processor", 1, true) or name:find("Machine", 1, true) or name:find("Capsule", 1, true) or name:find("Accelerometer", 1, true) or name:find("Recycler", 1, true) or name:find("Radar", 1, true) or name:find("Teleporter", 1, true) then
+			return "machine"
+		end
+		return "other"
+	end
+	---Open spots for a structure of this size, best first.
+	function Build.spots(name, radius)
+		local inner, outer = Build.limits()
+		local centre = firePosition()
+		local taken = Build.occupied()
+		local sector = sectorOf(name)
 		local params = RaycastParams.new()
 		params.FilterType = Enum.RaycastFilterType.Exclude
-		params.FilterDescendantsInstances = { character(), workspace:FindFirstChild("Items"), workspace:FindFirstChild("Characters") }
-		local centre = firePosition()
-		local start = math.random(0, 11)
-		for ring = 0, 2 do
-			for slot = 0, 11 do
-				local angle = (start + slot + (attempt or 0) * 5) * math.pi / 6
-				local at = centre + Vector3.new(math.cos(angle), 0, math.sin(angle)) * (17 + ring * 7)
-				local hit = workspace:Raycast(at + Vector3.new(0, 40, 0), Vector3.new(0, -90, 0), params)
-				local free = hit and (hit.Instance.Name == "Grass" or hit.Instance:GetAttribute("BuildingAllowed"))
-				for _, other in ipairs(free and structures and structures:GetChildren() or {}) do
-					local where = pivot(other)
-					if where and gap(where, hit.Position) < 9 then
+		params.FilterDescendantsInstances = { character(), workspace:FindFirstChild("Items"), workspace:FindFirstChild("Characters"), workspace:FindFirstChild("Structures") }
+		local found = {}
+		local from, to = math.max(inner, 9 + radius), outer - radius * 0.5
+		local ring = from
+		while ring <= to do
+			local step = math.max(0.12, (radius * 1.6) / ring)
+			local angle = 0
+			while angle < math.pi * 2 do
+				local at = centre + Vector3.new(math.sin(angle), 0, -math.cos(angle)) * ring
+				local free = true
+				for _, other in ipairs(taken) do
+					if gap(other.position, at) < other.radius + radius + 0.75 then
 						free = false
 						break
 					end
 				end
-				if free then
-					local cf = CFrame.new(hit.Position) * CFrame.Angles(0, angle + math.pi, 0)
-					local result = ask("RequestPlaceStructure", tool, { Valid = true, Position = hit.Position, CFrame = cf }, CFrame.new(), tool:GetAttribute("PlaceAnywhere"))
-					task.wait(0.5)
-					if type(result) == "table" and result.Success then
-						return true
+				for _, failed in ipairs(Build.bad) do
+					if free and gap(failed, at) < 2.5 then
+						free = false
 					end
-					return false, type(result) == "table" and tostring(result.Error) or tostring(result)
+				end
+				if free then
+					local hit = workspace:Raycast(at + Vector3.new(0, 40, 0), Vector3.new(0, -90, 0), params)
+					if hit and (hit.Instance.Name == "Grass" or hit.Instance:GetAttribute("BuildingAllowed")) then
+						local score
+						if sector == "defence" then
+							-- Outermost first, spread evenly.
+							score = (to - ring) * 10 + (angle % (math.pi / 4))
+						else
+							local turn = math.abs((angle - SECTOR[sector] + math.pi) % (math.pi * 2) - math.pi)
+							-- Its own side first, then close in; the outer ring is left for defences.
+							score = turn * 14 + (ring - from) + (ring > to - 4 and 30 or 0)
+						end
+						found[#found + 1] = { position = hit.Position, angle = angle, score = score, ring = ring }
+					end
+				end
+				angle += step
+			end
+			ring += math.max(2.5, radius * 0.9)
+		end
+		table.sort(found, function(x, y)
+			return x.score < y.score
+		end)
+		return found, inner, outer
+	end
+	---Places a crafted blueprint. Tries the best open spots in turn and only reports
+	---success once the thing is really standing there.
+	function Act.place(tool)
+		if not Act.equip(tool) then
+			return false, "not in the hotbar"
+		end
+		local name = structureName(tool)
+		local radius = 3
+		pcall(function()
+			local template = ReplicatedStorage.Assets.StructureTemplates:FindFirstChild(name)
+			if template then
+				radius = footprint(template)
+			end
+		end)
+		local spots, inner, outer = Build.spots(name, radius)
+		if #spots == 0 then
+			return false, ("no open ground for a %.0f-stud footprint between %d and %d studs of the fire"):format(radius * 2, inner, outer)
+		end
+		local structures = workspace:FindFirstChild("Structures")
+		local function standing()
+			local count = 0
+			for _, built in ipairs(structures and structures:GetChildren() or {}) do
+				if built.Name == name then
+					count += 1
 				end
 			end
+			return count
 		end
-		return false, "no open grass"
+		local reasons = {}
+		for try = 1, math.min(6, #spots) do
+			local spot = spots[try]
+			local before = standing()
+			-- Facing the fire.
+			local cf = CFrame.lookAt(spot.position, Vector3.new(firePosition().X, spot.position.Y, firePosition().Z))
+			local result = ask("RequestPlaceStructure", tool, { Valid = true, Position = spot.position, CFrame = cf }, CFrame.new(), tool:GetAttribute("PlaceAnywhere"))
+			local started = os.clock()
+			while os.clock() - started < 1.5 and standing() <= before and tool.Parent == localPlayer:FindFirstChild("Inventory") do
+				task.wait(0.1)
+			end
+			if standing() > before or (type(result) == "table" and result.Success and tool.Parent ~= localPlayer:FindFirstChild("Inventory")) then
+				return true, ("%s at %.0f studs from the fire (allowed %d to %d)%s"):format(name, spot.ring, inner, outer, try > 1 and (", after %d refused spots: %s"):format(try - 1, table.concat(reasons, "; ")) or "")
+			end
+			local why = type(result) == "table" and tostring(result.Error or result.Reason or "refused") or tostring(result)
+			reasons[#reasons + 1] = why
+			Build.bad[#Build.bad + 1] = spot.position
+			if #Build.bad > 200 then
+				table.remove(Build.bad, 1)
+			end
+			if tool.Parent ~= localPlayer:FindFirstChild("Inventory") then
+				break
+			end
+		end
+		return false, ("%d spots refused: %s"):format(#reasons, table.concat(reasons, "; "))
 	end
 	N.act = Act
 	N.bestTool, N.bagRoom, N.bagged, N.sack = bestTool, bagRoom, bagged, sack

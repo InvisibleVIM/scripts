@@ -302,7 +302,7 @@
 	end
 
 	-- ── crafting plan ───────────────────────────────────────────────────────────
-	local craftFails = {}
+	local craftFails, noRoom = {}, {}
 	local function price(name)
 		local folder = game:GetService("ReplicatedStorage"):FindFirstChild("Crafting Table")
 		local entry = folder and folder:FindFirstChild(name)
@@ -369,7 +369,7 @@
 			if cost and reserved and (World.wood - cost.wood < benchCost.wood and cost.wood > 0 or World.scrap - cost.scrap < benchCost.scrap and cost.scrap > 0) then
 				cost = nil
 			end
-			if cost and cost.tier <= World.bench and (craftFails[name] or 0) < 3 then
+			if cost and cost.tier <= World.bench and (craftFails[name] or 0) < 3 and noRoom[name] ~= World.level then
 				local short = {
 					wood = math.max(0, cost.wood - World.wood), scrap = math.max(0, cost.scrap - World.scrap),
 					gems = math.max(0, cost.gems - World.gems), green = math.max(0, cost.green - World.greenGems),
@@ -1252,11 +1252,16 @@
 	end
 
 	---Puts down anything crafted that still sits in the hotbar as a blueprint.
-	local placeFails = {}
+	local placeFails, placeRetry = {}, {}
 	local function placeBlueprints()
 		local blueprint
 		for _, tool in ipairs(N.inventory()) do
-			if (tool:GetAttribute("ToolName") == "Blueprint" or tool.Name:find("Blueprint", 1, true)) and (placeFails[tool] or 0) < 4 then
+			local waiting = placeRetry[tool]
+			if waiting and (os.clock() > waiting.at or World.level ~= waiting.level) then
+				-- Time has passed or the fire has grown: there may be room now.
+				placeRetry[tool], placeFails[tool], waiting = nil, 0, nil
+			end
+			if (tool:GetAttribute("ToolName") == "Blueprint" or tool.Name:find("Blueprint", 1, true)) and not waiting then
 				blueprint = tool
 				break
 			end
@@ -1269,10 +1274,15 @@
 		end
 		say("Building", blueprint.Name)
 		local attempt = (placeFails[blueprint] or 0)
-		local ok, why = Act.place(blueprint, attempt)
-		log(("build %s: %s %s"):format(blueprint.Name, ok and "placed" or "refused", tostring(why or "")))
+		local ok, why = Act.place(blueprint)
+		log(("build %s: %s; %s"):format(blueprint.Name, ok and "standing" or "FAILED", tostring(why or "")))
 		if not ok then
+			-- Each failed call already tried six different spots; a few rounds, then it waits
+			-- for the camp to grow rather than hammering the same ground.
 			placeFails[blueprint] = attempt + 1
+			if placeFails[blueprint] >= 3 then
+				placeRetry[blueprint] = { at = os.clock() + 300, level = World.level }
+			end
 		end
 		return true
 	end
@@ -1288,6 +1298,15 @@
 			say("Going to the bench", name)
 			if not Travel.to(N.pivot(bench), 9, calm, 60) then
 				return true
+			end
+		end
+		if name ~= "Map" and not name:find("Crafting Bench", 1, true) then
+			-- Nothing is crafted that the camp has no room for at this fire level.
+			local spots, inner, outer = N.build.spots(name, 4)
+			if #spots == 0 then
+				noRoom[name] = World.level
+				log(("not crafting %s: no open ground left between %d and %d studs of the fire; waiting for the fire to grow"):format(name, inner, outer))
+				return false
 			end
 		end
 		say("Crafting", name)
