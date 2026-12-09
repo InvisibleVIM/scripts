@@ -461,14 +461,14 @@
 			local landed, refused, killed, names = 0, 0, 0, {}
 			local counted = {}
 			local reequipped = false
-			N.hover(centre + Vector3.new(0, 34, 0))
+			N.hover(centre + Vector3.new(0, 56, 0))
 			if N.gap(centre, mine.Position) > 70 then
 				task.wait(0.5)
 			end
 			Act.equip(tool, true)
 			while N.alive and Config.N99Auto and N.alive_() and os.clock() - started < 30 do
 				local pack = {}
-				for _, other in ipairs(N.enemies(48, centre)) do
+				for _, other in ipairs(N.enemies(42, centre)) do
 					if not other.monster and not (skipFoe[other.model] and os.clock() < skipFoe[other.model]) then
 						pack[#pack + 1] = other
 					end
@@ -477,8 +477,9 @@
 					break
 				end
 				-- Follow the nearest of them so the whole pack stays inside the reach.
+				-- Never the same spot twice running: bolts aimed at where it was go wide.
 				centre = pack[1].part.Position
-				N.hover(centre + Vector3.new(0, 34, 0))
+				N.hover(centre + Vector3.new(math.random(-14, 14), 56 + math.random(-4, 6), math.random(-14, 14)))
 				for _, target in ipairs(pack) do
 					counted[target.model] = counted[target.model] or { hits = 0, misses = 0, name = target.model.Name, target = target }
 					local record = counted[target.model]
@@ -1303,6 +1304,106 @@
 	end
 
 	fightRef = fight
+	-- ── the cultist stronghold: its chest and the gems beside it stay locked until it is cleared ──
+	local strongholdAfter = 0
+	local function stronghold()
+		local map = workspace:FindFirstChild("Map")
+		local place = map and map:FindFirstChild("Landmarks") and map.Landmarks:FindFirstChild("Stronghold")
+		local works = place and place:FindFirstChild("Functional")
+		if not works or os.clock() < strongholdAfter then
+			return false
+		end
+		local function lockedLoot()
+			local count = 0
+			for _, item in ipairs(N.items()) do
+				if item:GetAttribute("Locked") and N.pivot(item) and N.gap(N.pivot(item), place:GetPivot().Position) < 200 then
+					count += 1
+				end
+			end
+			return count
+		end
+		local opens = tonumber(works:GetAttribute("OpenTime")) or 0
+		if lockedLoot() == 0 or workspace:GetServerTimeNow() < opens then
+			return false
+		end
+		local centre = place:GetPivot().Position
+		log(("STRONGHOLD: going in (level %s, %d locked things inside)"):format(tostring(works:GetAttribute("Level")), lockedLoot()))
+		local started, quiet, stops = os.clock(), os.clock(), 0
+		local function doors()
+			local opened = 0
+			for _, thing in ipairs(works:GetDescendants()) do
+				if thing:IsA("Model") and thing:GetAttribute("Interaction") == "Door" and not thing:GetAttribute("DoorOpen") and N.away(thing) < 60 then
+					N.native("DoorModule", "ToggleDoor", nil, thing)
+					opened += 1
+					task.wait(0.3)
+				end
+			end
+			return opened
+		end
+		-- Each wave starts when someone steps into its trigger zone; the next needs the last one dead.
+		local level = tonumber(works:GetAttribute("Level")) or 1
+		local waves = works:FindFirstChild(level <= 2 and "EnemyWaves12" or "EnemyWaves345") or works:FindFirstChild("EnemyWaves12")
+		local route = {}
+		local list = waves and waves:GetChildren() or {}
+		table.sort(list, function(x, y)
+			return x.Name < y.Name
+		end)
+		for _, wave in ipairs(list) do
+			local zone = wave:FindFirstChild("TriggerZone")
+			if zone and zone:IsA("BasePart") then
+				route[#route + 1] = zone
+			end
+		end
+		local index = 1
+		while N.alive and Config.N99Auto and N.alive_() and os.clock() - started < 420 do
+			N.refresh()
+			say("Clearing the stronghold", ("stop %d of %d, %d still locked"):format(math.min(index, #route), #route, lockedLoot()))
+			if lockedLoot() == 0 then
+				log(("STRONGHOLD: cleared in %ds"):format(os.clock() - started))
+				return true
+			end
+			if World.health < World.maxHealth * 0.5 then
+				goCamp("to heal before going back in", onlyDeath)
+				local waited = os.clock()
+				while N.alive_() and World.health < World.maxHealth * 0.9 and os.clock() - waited < 40 do
+					task.wait(0.5)
+					N.refresh()
+				end
+			end
+			local pack = {}
+			for _, foe in ipairs(N.enemies(110, centre)) do
+				if not foe.monster and winnable(foe) then
+					pack[#pack + 1] = foe
+				end
+			end
+			if #pack > 0 then
+				quiet = os.clock()
+				fight(pack)
+			else
+				-- Nothing to kill: stand at the next stop, which is what starts the next wave.
+				local stop = route[index]
+				if stop and stop.Parent then
+					Travel.exact(stop.Position + Vector3.new(0, 2, 0), 0.6)
+					pcall(function()
+						firetouchinterest(N.root(), stop, 0)
+						task.wait(0.1)
+						firetouchinterest(N.root(), stop, 1)
+					end)
+					local opened = doors()
+					stops += 1
+					task.wait(2.6)
+					log(("STRONGHOLD: stood in %s, opened %d doors, %d enemies about"):format(stop.Parent.Name, opened, #N.enemies(110, centre)))
+				end
+				index = index % math.max(#route, 1) + 1
+				if os.clock() - quiet > 110 then
+					break
+				end
+			end
+		end
+		log(("STRONGHOLD: gave up after %ds, %d things still locked (stops made %d)"):format(os.clock() - started, lockedLoot(), stops))
+		strongholdAfter = os.clock() + 600
+		return true
+	end
 	-- ── what hurt me: every real drop in health is written down with what was near ──
 	do
 		local lastHealth, lastNote = nil, 0
@@ -1329,7 +1430,7 @@
 				log(("HURT %d -> %d during %s: nearest %s at %d studs%s, hunger %d, temp %s, %d from fire, %s"):format(
 					lastHealth, health, N.task, nearest and nearest.Name or "nothing", nearestGap or -1,
 					nearest and N.ignored[nearest] and " (ignored!)" or "", World.hunger or -1, tostring(localPlayer:GetAttribute("Temperature")),
-					World.campGap or -1, mine.Anchored and "in the air" or "on the ground"))
+					World.campGap or -1, N.hovering() and "in the air" or "on the ground"))
 				-- Something I chose to ignore is biting: it is real after all.
 				if nearest and N.ignored[nearest] and nearestGap < 20 then
 					N.ignored[nearest] = nil
@@ -1466,6 +1567,9 @@
 				return
 			end
 			if Config.N99Kids and rescue() then
+				return
+			end
+			if Config.N99Stronghold and World.health > World.maxHealth * 0.8 and stronghold() then
 				return
 			end
 			if Config.N99Loot and gear() then

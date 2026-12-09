@@ -64,6 +64,9 @@
 		if instance:IsA("BasePart") then
 			return instance.Position
 		end
+		if not instance:IsA("PVInstance") then
+			return nil
+		end
 		local ok, cf = pcall(instance.GetPivot, instance)
 		return ok and cf.Position or nil
 	end
@@ -313,6 +316,9 @@
 		return folder and folder:GetChildren() or {}
 	end
 	local function isHostile(model)
+		if MONSTERS[model.Name] then
+			return true
+		end
 		if PASSIVE[model.Name] or model:GetAttribute("NotAttackable") or model:GetAttribute("KidId") then
 			return false
 		end
@@ -396,6 +402,9 @@
 		hoverSpot = nil
 	end
 	N.hover, N.land = hover, land
+	function N.hovering()
+		return hoverSpot ~= nil
+	end
 	local function handReach()
 		return (Config.N99Auto and Config.N99Teleport and not N.inLobby) and 55 or HAND_REACH
 	end
@@ -436,6 +445,17 @@
 		Travel.goal, Travel.why = nil, nil
 		Travel.jumps = (Travel.jumps or 0) + 1
 		task.wait(distance > 150 and 0.35 or 0.12)
+		return true
+	end
+	---Straight to an exact point, indoors included: no looking for the ground from above.
+	function Travel.exact(position, seconds)
+		local mine = root()
+		if not mine then
+			return false
+		end
+		hover(position)
+		task.wait(seconds or 0.5)
+		land()
 		return true
 	end
 	function Travel.to(position, within, stop, limit)
