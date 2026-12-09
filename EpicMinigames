@@ -15,7 +15,7 @@ if not shared then
 end
 loadstring("getfenv().LPH_NO_VIRTUALIZE = function(...) return ... end")()
 
-local BeyRivals = { connections = {}, toggleRefreshers = {}, segmentRefreshers = {}, VERSION = "em-110", alive = true }
+local BeyRivals = { connections = {}, toggleRefreshers = {}, segmentRefreshers = {}, VERSION = "em-111", alive = true }
 if shared.EpicMinigames then
 	pcall(shared.EpicMinigames.detach)
 end
@@ -8443,7 +8443,60 @@ local create, statusLabel, panel, nextOrder, makePage, rowBase, rowLabel, headin
 		end
 		local lastAngles, lastAt, turn = {}, os.clock(), 0
 		local nearestOn, crossings, tooFast, onSeen = math.huge, 0, 0, 0
+		local crossingNow = false
 		local wasOn = {}
+		-- em-111. USER: "i just got hit by a laser in this mode? handler is doing everything."
+		-- That round's log: the spinner was faster than you can walk for 45 of 73 seconds
+		-- (0.39 rad/s at radius 79 is 31 studs a second), a lit laser came within 0.2 studs,
+		-- and the lasers came on 128 times - so each one blinks on and off every few seconds.
+		-- It used to step back through a door whenever that door happened to be off and near,
+		-- with no idea how long it would stay off. Now the blinking is timed: how long lasers
+		-- stay on and stay off is measured as it happens, each door's coming off-spells are
+		-- worked out from that, and the moment the door behind reaches you is CHOSEN - by
+		-- running with the spin (latest), standing (sooner) or running against it (soonest) -
+		-- to fall inside an off-spell with room either side. If no choice lands in one, it
+		-- runs with the spin to put the meeting off and tries again.
+		local timing, onTimes, offTimes = {}, {}, {}
+		local timedCross, blindCross, noWindow = 0, 0, 0
+		local function middleOf(list)
+			if #list < 3 then
+				return nil
+			end
+			local sorted = table.clone(list)
+			table.sort(sorted)
+			return sorted[math.ceil(#sorted / 2)], sorted[1], sorted[#sorted]
+		end
+		---The spells (seconds from now) in which this door's laser should be off, for the next 12 s.
+		local function offSpells(laser, now)
+			local record = timing[laser]
+			local onFor, onLow = middleOf(onTimes)
+			local offFor, offLow = middleOf(offTimes)
+			local spells = {}
+			if not record then
+				return spells, false
+			end
+			local since = now - record.at
+			if not (onFor and offFor) then
+				-- Not timed yet: an off laser is trusted for a short while only.
+				if not record.on then
+					table.insert(spells, { 0, 0.5 })
+				end
+				return spells, false
+			end
+			-- (The shortest spells seen are used for "how long is it safe", the usual ones for "when next".)
+			local clock
+			if record.on then
+				clock = math.max(onFor - since, 0) + 0.2
+			else
+				table.insert(spells, { 0, math.max(offLow - since - 0.2, 0) })
+				clock = math.max(offFor - since, 0) + onFor + 0.2
+			end
+			while clock < 12 do
+				table.insert(spells, { clock, clock + offLow - 0.4 })
+				clock += offFor + onFor
+			end
+			return spells, true
+		end
 		log(("Mechanical Mayhem: %d doors, ring radius %s"):format(#lasers, ringRadius and ("%.0f"):format(ringRadius) or "unknown"))
 		while round.live() do
 			local part, human = root(), humanoid()
@@ -8463,6 +8516,20 @@ local create, statusLabel, panel, nextOrder, makePage, rowBase, rowLabel, headin
 						local on = isOn(laser)
 						if on and not wasOn[laser] then
 							onSeen += 1
+						end
+						-- How long each laser stays on and off, as it happens.
+						local record = timing[laser]
+						if not record then
+							timing[laser] = { on = on, at = now, fresh = true }
+						elseif record.on ~= on then
+							if not record.fresh then
+								local list = record.on and onTimes or offTimes
+								table.insert(list, now - record.at)
+								if #list > 24 then
+									table.remove(list, 1)
+								end
+							end
+							record.on, record.at, record.fresh = on, now, false
 						end
 						wasOn[laser] = on
 						table.insert(doors, { angle = angle, on = on, laser = laser })
@@ -8527,21 +8594,54 @@ local create, statusLabel, panel, nextOrder, makePage, rowBase, rowLabel, headin
 					local chasing = turn > 0 and behind or ahead
 					local chasingGap = turn > 0 and -behindGap or aheadGap
 					local direction = turn > 0 and 1 or -1
-					-- USER (while this was being written): "the speed of the things around the
-					-- laser walls increases over time so just running around the circle map
-					-- isn't enough. you have to time when to go behind a lasers outline thing
-					-- while the laser isn't there". So: as soon as the door catching me up is
-					-- within about half a second and its laser is off, turn and run back
-					-- through it (against the turn, so it is crossed in a fraction of a second).
-					if not chasing.on and chasingGap * radius < math.max(14, (need + pace) * 0.5) then
-						want = -direction * (chasingGap + 10 / radius)
-						state = "dropping back through a door that is off"
-						if chasingGap * radius < 2 then
-							crossings += 1
+					-- When will the door behind reach me, for each thing I can do, and is its laser
+					-- off for the whole of that passing?
+					local spells, timed = offSpells(chasing.laser, now)
+					local gapStuds = math.max(chasingGap * radius, 0)
+					local choices = {
+						{ move = 1, speed = need - pace, name = "running with the spin" },
+						{ move = 0, speed = need, name = "standing" },
+						{ move = -1, speed = need + pace, name = "running back through the door" },
+					}
+					local pick, pickRoom
+					for _, choice in ipairs(choices) do
+						if choice.speed > 1 then
+							local meet = gapStuds / choice.speed
+							local half = 4 / choice.speed + 0.08
+							for _, spell in ipairs(spells) do
+								local room = math.min(meet - half - spell[1], spell[2] - (meet + half))
+								if room > 0 and (not pickRoom or room > pickRoom) then
+									pick, pickRoom = choice, room
+								end
+							end
 						end
+					end
+					if pick then
+						if gapStuds < 3 and not crossingNow then
+							crossingNow = true
+							crossings += 1
+							if timed then
+								timedCross += 1
+							else
+								blindCross += 1
+							end
+						elseif gapStuds > 8 then
+							crossingNow = false
+						end
+						if pick.move > 0 then
+							want = direction * math.max((turn > 0 and aheadGap or -behindGap) - margin, 0)
+						elseif pick.move < 0 then
+							want = -direction * (chasingGap + 10 / radius)
+						else
+							want = 0
+						end
+						state = ("%s: door reaches me in an off spell, %.1fs to spare"):format(pick.name, pickRoom)
 					else
+						-- No way to meet it while it is off: put the meeting off as long as possible.
+						noWindow += 1
+						crossingNow = gapStuds < 3 and crossingNow or false
 						want = direction * math.max((turn > 0 and aheadGap or -behindGap) - margin, 0)
-						state = "spinner faster than I can walk: going with it"
+						state = "no safe moment for the door behind yet: running with the spin"
 					end
 				else
 					-- Never aim past a door.
@@ -8568,7 +8668,7 @@ local create, statusLabel, panel, nextOrder, makePage, rowBase, rowLabel, headin
 			task.wait(0.05)
 		end
 		Move.stop()
-		log(("Mechanical Mayhem: lasers came on %d times; the nearest a lit one got was %.1f studs; dropped back through %d doors; spinner was too fast to follow for %.0f s; last turn rate %.2f rad/s"):format(onSeen, nearestOn == math.huge and -1 or nearestOn, crossings, tooFast * 0.05, turn))
+		log(("Mechanical Mayhem: lasers came on %d times; the nearest a lit one got was %.1f studs; let %d doors pass over me (%d timed, %d before the timing was known); spinner was too fast to follow for %.0f s, of which %.0f s with no safe moment in reach; last turn rate %.2f rad/s; lasers stay on about %.1f s and off about %.1f s"):format(onSeen, nearestOn == math.huge and -1 or nearestOn, crossings, timedCross, blindCross, tooFast * 0.05, noWindow * 0.05, turn, middleOf(onTimes) or -1, middleOf(offTimes) or -1))
 	end
 
 	-- Robot Rampage. USER: "make a handler for it that shoots at the closest robot. it should
