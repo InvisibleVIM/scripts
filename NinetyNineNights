@@ -15,7 +15,7 @@ if not shared then
 end
 loadstring("getfenv().LPH_NO_VIRTUALIZE = function(...) return ... end")()
 
-local BeyRivals = { connections = {}, toggleRefreshers = {}, segmentRefreshers = {}, VERSION = "n99-34", alive = true }
+local BeyRivals = { connections = {}, toggleRefreshers = {}, segmentRefreshers = {}, VERSION = "n99-37", alive = true }
 if shared.NinetyNineNights then
 	pcall(shared.NinetyNineNights.detach)
 end
@@ -2405,7 +2405,7 @@ for key, value in pairs(PotentUniversal.DEFAULTS) do
 	Config[key] = value
 end
 -- 99 Nights settings.
-for key, value in pairs({ N99Auto = false, N99AutoStart = true, N99CampAtNight = false, N99Fight = true, N99FightRange = 18, N99RetreatHp = 40, N99FuelMinutes = 5, N99LevelFire = true, N99Food = true, N99EatAt = 110, N99Chests = true, N99Kids = true, N99Stronghold = true, N99Loot = true, N99Scrap = true, N99CraftMap = true, N99CraftBench = true, N99CraftBeds = true, N99CraftFarm = true, N99FarmPlots = 3, N99Sprint = true, N99Teleport = true, N99Esp = true, N99EspFuel = false, N99EspScrap = false, N99EspFood = true, N99EspChests = true, N99EspTools = true, N99EspArmour = true, N99EspAmmo = false, N99EspHeal = true, N99EspGems = true, N99EspCoins = false, N99EspKids = true, N99EspEnemies = true, N99EspAnimals = false, N99EspNpcs = true, N99EspPlaces = false, N99EspCamp = true, N99EspTrees = false, N99EspGlow = true, N99EspDistance = true, N99EspRange = 350, N99EspPer = 10, N99Panel = true, N99Alerts = true, N99Guide = "Off", N99AutoSprint = false, N99ReachChests = false, N99ReachCoins = true, N99AssistEat = false, N99AssistFeed = false, N99AssistCook = false, N99AssistFight = false, N99AssistChop = false }) do
+for key, value in pairs({ N99Auto = false, N99AutoStart = true, N99CampAtNight = false, N99Fight = true, N99FightRange = 18, N99RetreatHp = 40, N99FuelMinutes = 5, N99LevelFire = true, N99Food = true, N99EatAt = 110, N99Chests = true, N99Kids = true, N99Stronghold = true, N99Loot = true, N99Scrap = true, N99CraftMap = true, N99CraftBench = true, N99CraftBeds = true, N99CraftMachines = true, N99CraftFarm = true, N99FarmPlots = 3, N99Sprint = true, N99Teleport = true, N99Esp = true, N99EspFuel = false, N99EspScrap = false, N99EspFood = true, N99EspChests = true, N99EspTools = true, N99EspArmour = true, N99EspAmmo = false, N99EspHeal = true, N99EspGems = true, N99EspCoins = false, N99EspKids = true, N99EspEnemies = true, N99EspAnimals = false, N99EspNpcs = true, N99EspPlaces = false, N99EspCamp = true, N99EspTrees = false, N99EspGlow = true, N99EspDistance = true, N99EspRange = 350, N99EspPer = 10, N99Panel = true, N99Alerts = true, N99Guide = "Off", N99AutoSprint = false, N99ReachChests = false, N99ReachCoins = true, N99AssistEat = false, N99AssistFeed = false, N99AssistCook = false, N99AssistFight = false, N99AssistChop = false }) do
 	Config[key] = value
 end
 Config.AntiAfk = false
@@ -5474,7 +5474,7 @@ local create, statusLabel, panel, nextOrder, makePage, rowBase, rowLabel, headin
 
 	local pending = {}
 	local function log(text)
-		local line = ("%s d%s %s %s"):format(os.date("!%H:%M:%S"), tostring(workspace:GetAttribute("RealDayCounter") or "-"), tostring(workspace:GetAttribute("State") or "-"), text)
+		local line = ("%s d%s %s %s"):format(os.date("!%H:%M:%S"), tostring(workspace:GetAttribute("StoryDayCounter") or workspace:GetAttribute("RealDayCounter") or "-"), tostring(workspace:GetAttribute("State") or "-"), text)
 		table.insert(N.lines, 1, line)
 		N.lines[41] = nil
 		pending[#pending + 1] = line
@@ -5611,7 +5611,10 @@ local create, statusLabel, panel, nextOrder, makePage, rowBase, rowLabel, headin
 		local fire, site = mainFire(), camp()
 		World.state = workspace:GetAttribute("State") or "Day"
 		World.left = tonumber(workspace:GetAttribute("SecondsLeft")) or 0
-		World.day = tonumber(workspace:GetAttribute("RealDayCounter")) or 0
+		-- StoryDayCounter is the day on screen (beds and kids make a night count for several);
+		-- RealDayCounter is how many nights have really passed.
+		World.day = tonumber(workspace:GetAttribute("StoryDayCounter")) or tonumber(workspace:GetAttribute("RealDayCounter")) or 0
+		World.nights = tonumber(workspace:GetAttribute("RealDayCounter")) or 0
 		World.level = tonumber(workspace:GetAttribute("Progress")) or 1
 		World.range = tonumber(workspace:GetAttribute("MapRange")) or 9e9
 		World.fuel = fire and tonumber(fire:GetAttribute("FuelRemaining")) or 0
@@ -6808,7 +6811,7 @@ end)()
 	---The lines both the panel and the menu show.
 	function N.summary()
 		local lines = {}
-		lines[#lines + 1] = ("Day %d  ·  %s, %s left"):format(World.day or 0, World.state or "?", clock(World.left))
+		lines[#lines + 1] = ("Day %d (night %d)  ·  %s, %s left"):format(World.day or 0, World.nights or 0, World.state or "?", clock(World.left))
 		local fire = ("Fire %d/%d  ·  level %s"):format(World.fuel or 0, World.fuelTarget or 0, tostring(World.level))
 		if World.fireSeconds then
 			fire ..= ("  ·  lasts %s"):format(clock(World.fireSeconds))
@@ -7379,6 +7382,14 @@ end)()
 				end
 			end
 		end
+		if Config.N99CraftMachines then
+			-- The night-skipper first (it shortens the whole run), then free fuel.
+			for _, machine in ipairs({ "Temporal Accelerometer", "Oil Drill" }) do
+				if not owns(machine) then
+					wants[#wants + 1] = machine
+				end
+			end
+		end
 		if Config.N99CraftFarm and have("Farm Plot") < Config.N99FarmPlots then
 			wants[#wants + 1] = "Farm Plot"
 		end
@@ -7436,8 +7447,19 @@ end)()
 	end
 
 	-- ── tasks ───────────────────────────────────────────────────────────────────
+	local fightInner
 	local fight
 	function fight(list)
+		N.fighting = true
+		local ok, result = pcall(fightInner, list)
+		N.fighting = false
+		if not ok then
+			N.land()
+			error(result, 0)
+		end
+		return result
+	end
+	function fightInner(list)
 		local foe = list[1]
 		for _, other in ipairs(list) do
 			-- Cornered at the fire it fights anyway; otherwise anything too strong means leaving.
@@ -8509,6 +8531,43 @@ end)()
 		strongholdAfter = os.clock() + 600
 		return true
 	end
+	-- ── reflex: anything hostile that gets close while it is busy on the ground lifts it
+	-- out of reach at once; the planner then deals with it from the air ──
+	do
+		local lifted, liftedFrom, clearSince
+		N.loop("reflex", 0.08, function()
+			if not (Config.N99Auto and Config.N99Teleport) or not N.alive_() then
+				lifted = nil
+				return
+			end
+			if N.fighting then
+				lifted, clearSince = nil, nil
+				return
+			end
+			if lifted and not N.hovering() then
+				-- The planner has moved on from there.
+				lifted, clearSince = nil, nil
+			end
+			local mine = N.root()
+			local near = N.enemies(lifted and 40 or 15, lifted and liftedFrom or mine.Position)[1]
+			if near and not lifted and not N.hovering() then
+				lifted, liftedFrom, clearSince = true, mine.Position, nil
+				N.hover(mine.Position + Vector3.new(0, 48, 0))
+				N.stats.lifts = (N.stats.lifts or 0) + 1
+				log(("lifted out of reach of %s (%d studs) during %s"):format(near.model.Name, near.distance, N.task))
+			elseif lifted and not near then
+				clearSince = clearSince or os.clock()
+				if os.clock() - clearSince > 1.2 then
+					lifted, clearSince = nil, nil
+					if N.hovering() and not N.fighting then
+						Travel.jump(liftedFrom, 2)
+					end
+				end
+			elseif lifted then
+				clearSince = nil
+			end
+		end)
+	end
 	-- ── what hurt me: every real drop in health is written down with what was near ──
 	do
 		local lastHealth, lastNote = nil, 0
@@ -8881,6 +8940,7 @@ end)()
 		toggle(page, "Craft the map", "N99CraftMap")
 		toggle(page, "Upgrade the crafting bench", "N99CraftBench", "Logs go to the grinder instead of the fire while the next bench still needs wood.")
 		toggle(page, "Build beds", "N99CraftBeds", "Each kind of bed adds a day to the counter. One of each, set down by the fire.")
+		toggle(page, "Build the late machines", "N99CraftMachines", "The Temporal Accelerometer and the Oil Drill, once the bench and the gems allow.")
 		toggle(page, "Build farm plots", "N99CraftFarm", "They grow carrots every two days, right at the camp.")
 		UI.slider(page, "Farm plots", "N99FarmPlots", 1, 10, 1, function(value)
 			return ("%d"):format(value)

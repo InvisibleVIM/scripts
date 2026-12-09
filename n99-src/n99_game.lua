@@ -77,7 +77,7 @@
 
 	local pending = {}
 	local function log(text)
-		local line = ("%s d%s %s %s"):format(os.date("!%H:%M:%S"), tostring(workspace:GetAttribute("RealDayCounter") or "-"), tostring(workspace:GetAttribute("State") or "-"), text)
+		local line = ("%s d%s %s %s"):format(os.date("!%H:%M:%S"), tostring(workspace:GetAttribute("StoryDayCounter") or workspace:GetAttribute("RealDayCounter") or "-"), tostring(workspace:GetAttribute("State") or "-"), text)
 		table.insert(N.lines, 1, line)
 		N.lines[41] = nil
 		pending[#pending + 1] = line
@@ -214,7 +214,10 @@
 		local fire, site = mainFire(), camp()
 		World.state = workspace:GetAttribute("State") or "Day"
 		World.left = tonumber(workspace:GetAttribute("SecondsLeft")) or 0
-		World.day = tonumber(workspace:GetAttribute("RealDayCounter")) or 0
+		-- StoryDayCounter is the day on screen (beds and kids make a night count for several);
+		-- RealDayCounter is how many nights have really passed.
+		World.day = tonumber(workspace:GetAttribute("StoryDayCounter")) or tonumber(workspace:GetAttribute("RealDayCounter")) or 0
+		World.nights = tonumber(workspace:GetAttribute("RealDayCounter")) or 0
 		World.level = tonumber(workspace:GetAttribute("Progress")) or 1
 		World.range = tonumber(workspace:GetAttribute("MapRange")) or 9e9
 		World.fuel = fire and tonumber(fire:GetAttribute("FuelRemaining")) or 0

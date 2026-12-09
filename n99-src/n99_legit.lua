@@ -227,7 +227,7 @@
 	---The lines both the panel and the menu show.
 	function N.summary()
 		local lines = {}
-		lines[#lines + 1] = ("Day %d  ·  %s, %s left"):format(World.day or 0, World.state or "?", clock(World.left))
+		lines[#lines + 1] = ("Day %d (night %d)  ·  %s, %s left"):format(World.day or 0, World.nights or 0, World.state or "?", clock(World.left))
 		local fire = ("Fire %d/%d  ·  level %s"):format(World.fuel or 0, World.fuelTarget or 0, tostring(World.level))
 		if World.fireSeconds then
 			fire ..= ("  ·  lasts %s"):format(clock(World.fireSeconds))

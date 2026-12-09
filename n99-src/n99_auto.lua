@@ -352,6 +352,14 @@
 				end
 			end
 		end
+		if Config.N99CraftMachines then
+			-- The night-skipper first (it shortens the whole run), then free fuel.
+			for _, machine in ipairs({ "Temporal Accelerometer", "Oil Drill" }) do
+				if not owns(machine) then
+					wants[#wants + 1] = machine
+				end
+			end
+		end
 		if Config.N99CraftFarm and have("Farm Plot") < Config.N99FarmPlots then
 			wants[#wants + 1] = "Farm Plot"
 		end
@@ -409,8 +417,19 @@
 	end
 
 	-- ── tasks ───────────────────────────────────────────────────────────────────
+	local fightInner
 	local fight
 	function fight(list)
+		N.fighting = true
+		local ok, result = pcall(fightInner, list)
+		N.fighting = false
+		if not ok then
+			N.land()
+			error(result, 0)
+		end
+		return result
+	end
+	function fightInner(list)
 		local foe = list[1]
 		for _, other in ipairs(list) do
 			-- Cornered at the fire it fights anyway; otherwise anything too strong means leaving.
@@ -1481,6 +1500,43 @@
 		log(("STRONGHOLD: gave up after %ds, %d things still locked (stops made %d)"):format(os.clock() - started, lockedLoot(), stops))
 		strongholdAfter = os.clock() + 600
 		return true
+	end
+	-- ── reflex: anything hostile that gets close while it is busy on the ground lifts it
+	-- out of reach at once; the planner then deals with it from the air ──
+	do
+		local lifted, liftedFrom, clearSince
+		N.loop("reflex", 0.08, function()
+			if not (Config.N99Auto and Config.N99Teleport) or not N.alive_() then
+				lifted = nil
+				return
+			end
+			if N.fighting then
+				lifted, clearSince = nil, nil
+				return
+			end
+			if lifted and not N.hovering() then
+				-- The planner has moved on from there.
+				lifted, clearSince = nil, nil
+			end
+			local mine = N.root()
+			local near = N.enemies(lifted and 40 or 15, lifted and liftedFrom or mine.Position)[1]
+			if near and not lifted and not N.hovering() then
+				lifted, liftedFrom, clearSince = true, mine.Position, nil
+				N.hover(mine.Position + Vector3.new(0, 48, 0))
+				N.stats.lifts = (N.stats.lifts or 0) + 1
+				log(("lifted out of reach of %s (%d studs) during %s"):format(near.model.Name, near.distance, N.task))
+			elseif lifted and not near then
+				clearSince = clearSince or os.clock()
+				if os.clock() - clearSince > 1.2 then
+					lifted, clearSince = nil, nil
+					if N.hovering() and not N.fighting then
+						Travel.jump(liftedFrom, 2)
+					end
+				end
+			elseif lifted then
+				clearSince = nil
+			end
+		end)
 	end
 	-- ── what hurt me: every real drop in health is written down with what was near ──
 	do
