@@ -1,0 +1,21 @@
+import re,sys
+V=sys.argv[1]
+s=open('/home/claude/scripts/ViolenceDistrict').read().split('\n')
+def idx(pat,start=0):
+    for i in range(start,len(s)):
+        if s[i].startswith(pat): return i
+    raise Exception(pat)
+g=idx('-- ── Violence District: ESP and skill checks'); p=idx('-- Violence District pages.'); e=idx('do',p)
+while not s[e+1].startswith('\tlocal okUniversal'): e=idx('do',e+1)
+game=open('n99_game.lua').read()+open('n99_legit.lua').read()+open('n99_auto.lua').read()
+out=s[:g]+[game,open('n99_pages.lua').read()]+s[e:]
+c=idx('for key, value in pairs({ VD')
+cfg='''for key, value in pairs({ N99Auto = false, N99AutoStart = true, N99NightHome = true, N99Fight = true, N99FightRange = 18, N99RetreatHp = 40, N99FuelMinutes = 5, N99LevelFire = true, N99Food = true, N99EatAt = 110, N99Chests = true, N99Loot = true, N99Scrap = true, N99CraftMap = true, N99CraftBench = true, N99Sprint = true, N99Esp = true, N99EspFuel = false, N99EspScrap = false, N99EspFood = true, N99EspChests = true, N99EspTools = true, N99EspArmour = true, N99EspAmmo = false, N99EspHeal = true, N99EspGems = true, N99EspCoins = false, N99EspKids = true, N99EspEnemies = true, N99EspAnimals = false, N99EspNpcs = true, N99EspPlaces = false, N99EspCamp = true, N99EspTrees = false, N99EspGlow = true, N99EspDistance = true, N99EspRange = 350, N99EspPer = 10, N99Panel = true, N99Alerts = true, N99Guide = "Off", N99AutoSprint = false, N99ReachChests = false, N99ReachCoins = true, N99AssistEat = false, N99AssistFeed = false, N99AssistCook = false, N99AssistFight = false, N99AssistChop = false }) do'''
+assert out[c].startswith('for key, value in pairs({ VD'); out[c]=cfg
+t='\n'.join(out)
+t=t.replace('Violence District','99 Nights').replace('ViolenceDistrict','NinetyNineNights')
+t=re.sub(r'VERSION = "vd-\d+"','VERSION = "'+V+'"',t)
+open('/home/claude/scripts/NinetyNineNights','w').write(t)
+tail=open('/home/claude/n99/tail.lua').read()
+open('/home/claude/n99/deploy.lua','w').write('local source = [====[\n'+t+tail.replace('@V@',V))
+print(len(t.split('\n')), ']====]' in t)

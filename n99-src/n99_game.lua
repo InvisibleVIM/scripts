@@ -1,0 +1,789 @@
+-- ── 99 Nights: core, legit assists and full auto ────────────────────────────────
+;(function()
+	local N = BeyRivals
+	local Players = game:GetService("Players")
+	local RunService = game:GetService("RunService")
+	local ReplicatedStorage = game:GetService("ReplicatedStorage")
+	local PathfindingService = game:GetService("PathfindingService")
+	local HttpService = game:GetService("HttpService")
+	local LOBBY_PLACE = 79546208627805
+	local FOLDER = "NinetyNineNights"
+	local SERVER_REACH = 66 -- the server allows 80 (GlobalSettings.ServerMaxInteractionDist)
+	local HAND_REACH = 12 -- the game's own prompt range is 15
+	local Colors = {
+		FUEL = Color3.fromHex("F2B33D"), SCRAP = Color3.fromHex("9FB4C2"), FOOD = Color3.fromHex("7BD88F"),
+		CHEST = Color3.fromHex("FFD75E"), TOOL = Color3.fromHex("4FA3FF"), ARMOUR = Color3.fromHex("6FC3DF"),
+		AMMO = Color3.fromHex("C9A26B"), HEAL = Color3.fromHex("FF8FA3"), GEM = Color3.fromHex("B48CFF"),
+		KID = Color3.fromHex("FF9F43"), ENEMY = Color3.fromHex("E5484D"), ANIMAL = Color3.fromHex("C8E6C9"),
+		NPC = Color3.fromHex("46C47E"), PLACE = Color3.fromHex("E9EEF0"), CAMP = Color3.fromHex("FF7A1A"),
+		TREE = Color3.fromHex("5FA052"), COIN = Color3.fromHex("FFE066"),
+	}
+	local LABEL_FONT = Font.new("rbxasset://fonts/families/TitilliumWeb.json", Enum.FontWeight.SemiBold)
+	local guiParent = (gethui and gethui()) or game:GetService("CoreGui")
+	for _, old in ipairs(guiParent:GetChildren()) do
+		if old.Name == "PotentN99" then
+			old:Destroy()
+		end
+	end
+	local holder = Instance.new("ScreenGui")
+	holder.Name = "PotentN99"
+	holder.ResetOnSpawn = false
+	holder.IgnoreGuiInset = true
+	holder.DisplayOrder = 40
+	holder.Parent = guiParent
+
+	N.inLobby = game.PlaceId == LOBBY_PLACE
+	N.errors, N.lines, N.task, N.detail = {}, {}, "Starting", ""
+	N.stats = { burned = 0, fuelAdded = 0, scrapped = 0, chests = 0, trees = 0, kills = 0, eaten = 0, crafted = 0, deaths = 0, runs = 0, coins = 0, kids = 0, cooked = 0, started = os.time() }
+	N.world = {}
+	N.goal = ""
+
+	-- ── helpers ──────────────────────────────────────────────────────────────────
+	local function character()
+		return localPlayer.Character
+	end
+	local function root()
+		local model = character()
+		return model and model:FindFirstChild("HumanoidRootPart")
+	end
+	local function humanoid()
+		local model = character()
+		return model and model:FindFirstChildOfClass("Humanoid")
+	end
+	local function alive()
+		local hum = humanoid()
+		return hum ~= nil and hum.Health > 0 and root() ~= nil
+	end
+	local function flat(vector)
+		return Vector3.new(vector.X, 0, vector.Z)
+	end
+	local function gap(a, b)
+		return flat(a - b).Magnitude
+	end
+	local function pivot(instance)
+		if instance:IsA("BasePart") then
+			return instance.Position
+		end
+		local ok, cf = pcall(instance.GetPivot, instance)
+		return ok and cf.Position or nil
+	end
+	local function away(instance)
+		local mine, there = root(), instance and instance.Parent and pivot(instance)
+		return mine and there and gap(mine.Position, there) or math.huge
+	end
+
+	local pending = {}
+	local function log(text)
+		local line = ("%s d%s %s %s"):format(os.date("!%H:%M:%S"), tostring(workspace:GetAttribute("RealDayCounter") or "-"), tostring(workspace:GetAttribute("State") or "-"), text)
+		table.insert(N.lines, 1, line)
+		N.lines[41] = nil
+		pending[#pending + 1] = line
+	end
+	N.log = log
+	task.spawn(function()
+		while N.alive do
+			task.wait(4)
+			if #pending > 0 then
+				local chunk = table.concat(pending, "\n") .. "\n"
+				pending = {}
+				pcall(function()
+					if not isfolder(FOLDER) then
+						makefolder(FOLDER)
+					end
+					local file = FOLDER .. "/log.txt"
+					if isfile(file) and #readfile(file) > 400000 then
+						writefile(FOLDER .. "/log_old.txt", readfile(file))
+						writefile(file, "")
+					end
+					if isfile(file) then
+						appendfile(file, chunk)
+					else
+						writefile(file, chunk)
+					end
+				end)
+			end
+		end
+	end)
+	local function fail(where, message)
+		N.errors[where] = tostring(message)
+		log("ERROR " .. where .. ": " .. tostring(message))
+	end
+	local function loop(name, gapSeconds, body)
+		task.spawn(function()
+			while N.alive do
+				local ok, message = pcall(body)
+				pcall(setthreadidentity, 8)
+				if not ok then
+					if N.errors[name] ~= tostring(message) then
+						fail(name, message)
+					end
+					task.wait(1)
+				end
+				task.wait(gapSeconds)
+			end
+		end)
+	end
+
+	local events = ReplicatedStorage:FindFirstChild("RemoteEvents")
+	local function remote(name)
+		return events and events:FindFirstChild(name)
+	end
+	local function send(name, ...)
+		local found = remote(name)
+		if found and found:IsA("RemoteEvent") then
+			found:FireServer(...)
+			return true
+		end
+		return false
+	end
+	---InvokeServer with a time limit, so a silent server never hangs a task.
+	local function ask(name, ...)
+		local found = remote(name)
+		if not (found and found:IsA("RemoteFunction")) then
+			return nil
+		end
+		local done, result = false, nil
+		local args = table.pack(...)
+		task.spawn(function()
+			local ok, value = pcall(function()
+				return found:InvokeServer(table.unpack(args, 1, args.n))
+			end)
+			result, done = ok and value or nil, true
+		end)
+		local started = os.clock()
+		while not done and os.clock() - started < 4 do
+			task.wait()
+		end
+		return result
+	end
+	local client
+	local function gameClient()
+		if client == nil then
+			local ok, value = pcall(function()
+				setthreadidentity(2)
+				local module = localPlayer.PlayerScripts:FindFirstChild("Client")
+				return module and require(module)
+			end)
+			pcall(setthreadidentity, 8)
+			client = ok and value or false
+		end
+		return client or nil
+	end
+	---Runs one of the game's own client functions the way the game would.
+	local function native(pathA, pathB, pathC, ...)
+		local base = gameClient()
+		local args = table.pack(...)
+		local ok, value = pcall(function()
+			setthreadidentity(2)
+			local fn = base and base[pathA]
+			fn = fn and pathB and fn[pathB] or fn
+			fn = fn and pathC and fn[pathC] or fn
+			if type(fn) ~= "function" then
+				error("missing")
+			end
+			return fn(table.unpack(args, 1, args.n))
+		end)
+		pcall(setthreadidentity, 8)
+		return ok, value
+	end
+
+	-- ── world state ──────────────────────────────────────────────────────────────
+	local World = N.world
+	local function camp()
+		local map = workspace:FindFirstChild("Map")
+		return map and map:FindFirstChild("Campground")
+	end
+	local function mainFire()
+		local site = camp()
+		return site and site:FindFirstChild("MainFire")
+	end
+	local function firePosition()
+		local fire = mainFire()
+		local center = fire and (fire:FindFirstChild("Center") or fire.PrimaryPart or fire:FindFirstChildWhichIsA("BasePart", true))
+		return center and center.Position or Vector3.zero
+	end
+	local function me(name, default)
+		local value = localPlayer:GetAttribute(name)
+		return value == nil and default or value
+	end
+	local burnSamples = {}
+	local function refresh()
+		local fire, site = mainFire(), camp()
+		World.state = workspace:GetAttribute("State") or "Day"
+		World.left = tonumber(workspace:GetAttribute("SecondsLeft")) or 0
+		World.day = tonumber(workspace:GetAttribute("RealDayCounter")) or 0
+		World.level = tonumber(workspace:GetAttribute("Progress")) or 1
+		World.range = tonumber(workspace:GetAttribute("MapRange")) or 9e9
+		World.fuel = fire and tonumber(fire:GetAttribute("FuelRemaining")) or 0
+		World.fuelTarget = fire and tonumber(fire:GetAttribute("FuelTarget")) or 100
+		World.wood = site and tonumber(site:GetAttribute("TotalWood")) or 0
+		World.scrap = site and tonumber(site:GetAttribute("TotalScrap")) or 0
+		World.gems = site and tonumber(site:GetAttribute("TotalGems")) or 0
+		World.greenGems = site and tonumber(site:GetAttribute("TotalGreenGems")) or 0
+		local table_ = ReplicatedStorage:FindFirstChild("Crafting Table")
+		World.bench = table_ and tonumber(table_:GetAttribute("CraftingTableTier")) or 1
+		World.hunger = tonumber(me("Hunger", 200)) or 200
+		World.temperature = tonumber(me("Temperature", 100)) or 100
+		local hum = humanoid()
+		World.health, World.maxHealth = hum and hum.Health or 0, hum and hum.MaxHealth or 100
+		local mine = root()
+		World.campGap = mine and gap(mine.Position, firePosition()) or 0
+		-- How fast the fire eats fuel, measured: fuel only ever drops between feeds.
+		local now = os.clock()
+		local last = burnSamples[#burnSamples]
+		if not last or now - last.at >= 5 then
+			if last and World.fuel < last.fuel and now - last.at < 12 then
+				local rate = (last.fuel - World.fuel) / (now - last.at)
+				World.burnRate = World.burnRate and (World.burnRate * 0.8 + rate * 0.2) or rate
+			end
+			burnSamples[#burnSamples + 1] = { at = now, fuel = World.fuel }
+			if #burnSamples > 4 then
+				table.remove(burnSamples, 1)
+			end
+		end
+		World.fireSeconds = World.burnRate and World.burnRate > 0 and World.fuel / World.burnRate or nil
+		-- Day and night lengths, learned from the largest countdown seen.
+		World.lengths = World.lengths or { Day = 0, Night = 0 }
+		if World.left > (World.lengths[World.state] or 0) then
+			World.lengths[World.state] = World.left
+		end
+	end
+
+	-- ── things in the world ─────────────────────────────────────────────────────
+	local HEAL_NAMES = { Bandage = true, MedKit = true, Medkit = true }
+	local GEM_WORDS = { "Gem", "Diamond" }
+	local NPC_WORDS = { "Trader", "Salesman", "Fairy", "Beekeeper", "Keeper", "Santa", "Elf", "Caravan" }
+	local PASSIVE = { Bunny = true, ["Arctic Fox"] = false }
+	local MONSTERS = { Deer = true, Owl = true, Ram = true }
+	local function has(name, words)
+		for _, word in ipairs(words) do
+			if name:find(word, 1, true) then
+				return true
+			end
+		end
+		return false
+	end
+	local uid = tostring(math.abs(localPlayer.UserId))
+	local opened = {}
+	local function chestOpen(chest)
+		return opened[chest] or chest:GetAttribute(uid .. "Opened") or chest:GetAttribute("LocalOpened") or chest:GetAttribute("Opened")
+	end
+	---What an item on the ground is, by the attributes the game itself reads.
+	local function kindOf(item)
+		local interaction = item:GetAttribute("Interaction")
+		local name = item.Name
+		if interaction == "ItemChest" then
+			return "chest"
+		end
+		if item:GetAttribute("KidId") or item:FindFirstChild("KidCrying", true) then
+			return "kid"
+		end
+		if interaction == "Tool" then
+			return "tool"
+		end
+		if interaction == "Armour" then
+			return "armour"
+		end
+		if name == "Coin Stack" or item:GetAttribute("CoinAmount") then
+			return "coin"
+		end
+		if has(name, GEM_WORDS) then
+			return "gem"
+		end
+		if HEAL_NAMES[name] then
+			return "heal"
+		end
+		if name:find("Ammo", 1, true) then
+			return "ammo"
+		end
+		if item:GetAttribute("RestoreHunger") or item:GetAttribute("Cookable") then
+			return "food"
+		end
+		if item:GetAttribute("Scrappable") then
+			return "scrap"
+		end
+		if item:GetAttribute("BurnFuel") then
+			return "fuel"
+		end
+		return "other"
+	end
+	local function items()
+		local folder = workspace:FindFirstChild("Items")
+		return folder and folder:GetChildren() or {}
+	end
+	local function isHostile(model)
+		if PASSIVE[model.Name] or model:GetAttribute("NotAttackable") or model:GetAttribute("KidId") then
+			return false
+		end
+		local taming = model:GetAttribute("CurrentTamingState")
+		if taming ~= nil and taming ~= "Angry" then
+			return false
+		end
+		return model:GetAttribute("AttackCooldown") ~= nil or model:GetAttribute("AttackDamage") ~= nil
+	end
+	local function enemies(within, from)
+		local found = {}
+		local folder = workspace:FindFirstChild("Characters")
+		local origin = from or (root() and root().Position)
+		if not (folder and origin) then
+			return found
+		end
+		for _, model in ipairs(folder:GetChildren()) do
+			local hum = model:FindFirstChildOfClass("Humanoid")
+			local part = model:FindFirstChild("HumanoidRootPart") or model.PrimaryPart
+			if part and isHostile(model) and (not hum or hum.Health > 0) then
+				local distance = gap(part.Position, origin)
+				if distance <= within then
+					local maxHealth = hum and hum.MaxHealth or tonumber(model:GetAttribute("Health")) or 60
+					found[#found + 1] = {
+						model = model, part = part, distance = distance, monster = MONSTERS[model.Name] == true,
+						health = hum and hum.Health or maxHealth, maxHealth = maxHealth,
+						-- Not every creature says how hard it hits; the rest are guessed from their size.
+						damage = tonumber(model:GetAttribute("AttackDamage")) or math.clamp(maxHealth * 0.22, 8, 45),
+						cooldown = tonumber(model:GetAttribute("AttackCooldown")) or 2,
+					}
+				end
+			end
+		end
+		table.sort(found, function(a, b)
+			return a.distance < b.distance
+		end)
+		return found
+	end
+	N.isHostile = isHostile
+	N.enemies, N.kindOf, N.items, N.chestOpen = enemies, kindOf, items, chestOpen
+
+	-- ── walking ─────────────────────────────────────────────────────────────────
+	local Travel = { goal = nil }
+	local function sprint(on)
+		local hum = humanoid()
+		if not hum then
+			return
+		end
+		if on and hum.WalkSpeed < 20 then
+			native("WalkspeedController", "StartSprint")
+		elseif not on and hum.WalkSpeed > 20 then
+			native("WalkspeedController", "StopSprint")
+		end
+	end
+	---Walks to a point. Returns true once within `within` studs. `stop()` ends it early.
+	function Travel.to(position, within, stop, limit)
+		within = within or 6
+		local started, lastPlan, waypoints, index = os.clock(), -9, nil, 1
+		local stuckAt, stuckPosition = os.clock(), nil
+		local bestGap, bestAt = math.huge, os.clock()
+		Travel.goal, Travel.why = position, nil
+		while N.alive and alive() do
+			local mine, hum = root(), humanoid()
+			local distance = gap(mine.Position, position)
+			if distance <= within then
+				Travel.goal = nil
+				return true
+			end
+			if not Config.N99Auto or (stop and stop()) then
+				Travel.why = "stopped"
+				break
+			end
+			if distance < bestGap - 3 then
+				bestGap, bestAt = distance, os.clock()
+			end
+			-- Ten seconds without getting any closer: the way is blocked.
+			if os.clock() - started > (limit or 90) or os.clock() - bestAt > 10 then
+				Travel.why = "blocked"
+				break
+			end
+			if Config.N99Sprint then
+				sprint(distance > 14)
+			end
+			if distance > 28 and os.clock() - lastPlan > 4 then
+				lastPlan = os.clock()
+				local path = PathfindingService:CreatePath({ AgentRadius = 2.5, AgentHeight = 5, AgentCanJump = true, WaypointSpacing = 8 })
+				local ok = pcall(path.ComputeAsync, path, mine.Position, position)
+				if ok and path.Status == Enum.PathStatus.Success then
+					waypoints, index = path:GetWaypoints(), 2
+				else
+					waypoints = nil
+				end
+			end
+			local target = position
+			if waypoints and waypoints[index] then
+				while waypoints[index + 1] and gap(mine.Position, waypoints[index].Position) < 4 do
+					index += 1
+				end
+				target = waypoints[index].Position
+				if waypoints[index].Action == Enum.PathWaypointAction.Jump then
+					hum.Jump = true
+				end
+			end
+			hum:MoveTo(target)
+			if not stuckPosition or gap(mine.Position, stuckPosition) > 3 then
+				stuckPosition, stuckAt = mine.Position, os.clock()
+			elseif os.clock() - stuckAt > 1.2 then
+				hum.Jump = true
+				if os.clock() - stuckAt > 3 then
+					-- Step sideways around whatever is in the way, then plan again.
+					local side = (position - mine.Position):Cross(Vector3.yAxis)
+					if side.Magnitude > 0.1 then
+						hum:MoveTo(mine.Position + side.Unit * (math.random() < 0.5 and 9 or -9))
+						task.wait(0.7)
+					end
+					stuckAt, lastPlan = os.clock(), -9
+				end
+			end
+			task.wait(0.15)
+		end
+		Travel.goal = nil
+		return false
+	end
+	N.travel = Travel
+
+	-- ── actions ─────────────────────────────────────────────────────────────────
+	local Act = {}
+	local swings = 0
+	local function inventory()
+		local folder = localPlayer:FindFirstChild("Inventory")
+		return folder and folder:GetChildren() or {}
+	end
+	local function sack()
+		for _, tool in ipairs(inventory()) do
+			if tool:GetAttribute("ToolName") == "Item Bag" or tool:HasTag("ItemBag") then
+				return tool
+			end
+		end
+		return nil
+	end
+	local function bagged()
+		local folder = localPlayer:FindFirstChild("ItemBag")
+		return folder and folder:GetChildren() or {}
+	end
+	local function bagRoom()
+		local bag = sack()
+		return bag and math.max(0, (tonumber(bag:GetAttribute("Capacity")) or 5) - #bagged()) or 0
+	end
+	---The best tool I own for hitting `what` ("tree" or "enemy").
+	local function bestTool(what)
+		local best, bestScore
+		for _, tool in ipairs(inventory()) do
+			local resource = tonumber(tool:GetAttribute("WeaponResourceDamage")) or 0
+			local damage = tonumber(tool:GetAttribute("WeaponDamage")) or 0
+			local kind = tool:GetAttribute("ToolName")
+			if kind ~= "Firearm" and kind ~= "Item Bag" and (resource > 0 or damage > 0) then
+				local score = what == "tree" and (resource * 10 + damage) or (damage * 10 + resource)
+				if not bestScore or score > bestScore then
+					best, bestScore = tool, score
+				end
+			end
+		end
+		return best
+	end
+	local equipped
+	function Act.equip(tool)
+		if not tool or tool.Parent ~= localPlayer:FindFirstChild("Inventory") then
+			return false
+		end
+		local ok, current = native("InventoryHandler", "GetCurrentlyEquipped")
+		if ok and (current == tool or (type(current) == "table" and current.Model == tool)) then
+			equipped = tool
+			return true
+		end
+		local worked = native("InventoryHandler", "RequestEquipItem", nil, tool)
+		if not worked then
+			send("EquipItemHandle", "FireAllClients", tool)
+		end
+		equipped = tool
+		task.wait(0.25)
+		return true
+	end
+	---One swing of `tool` at a tree or a creature. True when the server counted it.
+	function Act.hit(target, tool, final)
+		local mine = root()
+		if not (mine and tool and target and target.Parent) then
+			return false
+		end
+		swings += 1
+		local result = ask("ToolDamageObject", target, tool, swings .. "_" .. uid, mine.CFrame, final or nil)
+		return type(result) == "table" and result.Success == true
+	end
+	---Moves a nearby item to a spot (the way dragging does) and lets go of it.
+	function Act.bring(item, cf)
+		if not (item and item.Parent and item.PrimaryPart) or away(item) > SERVER_REACH then
+			return false
+		end
+		send("RequestStartDraggingItem", item)
+		task.wait(0.2)
+		if not item.Parent then
+			return false
+		end
+		item:PivotTo(cf)
+		pcall(function()
+			item.PrimaryPart.AssemblyLinearVelocity = Vector3.zero
+		end)
+		task.wait(0.25)
+		send("StopDraggingItem", item)
+		return true
+	end
+	---Takes hold of an item the way dragging does and sets it down at `cf`.
+	---The server marks the item with my id once it has handed me control of it; moving it
+	---before that only moves it on my screen, and the game then burns a log the server
+	---still sees lying in the woods. So it waits for the mark, parks the item beside the
+	---target for a moment so the server has its new place, and only then drops it in.
+	local function hold(item, cf, park)
+		send("RequestStartDraggingItem", item)
+		local started = os.clock()
+		while item.Parent and item:GetAttribute("Owner") ~= localPlayer.UserId and os.clock() - started < 1.5 do
+			task.wait(0.05)
+		end
+		if not (item.Parent and item.PrimaryPart) or item:GetAttribute("Owner") ~= localPlayer.UserId then
+			return false
+		end
+		task.wait(0.1)
+		local function put(where)
+			item:PivotTo(where)
+			pcall(function()
+				for _, part in ipairs(item:GetDescendants()) do
+					if part:IsA("BasePart") then
+						part.AssemblyLinearVelocity, part.AssemblyAngularVelocity = Vector3.zero, Vector3.zero
+					end
+				end
+			end)
+		end
+		if park then
+			put(park)
+			task.wait(0.45)
+			if not item.Parent then
+				return true
+			end
+		end
+		put(cf)
+		task.wait(0.3)
+		return true
+	end
+	local function beside(position)
+		return CFrame.new(position + Vector3.new(11, 5, 0))
+	end
+	---Feeds one item to the fire. Returns the fuel it added (0 when the server said no).
+	function Act.burn(item)
+		local fire = mainFire()
+		if not (fire and item and item.Parent) or away(item) > SERVER_REACH then
+			return 0
+		end
+		local before = tonumber(fire:GetAttribute("FuelRemaining")) or 0
+		local levelBefore = workspace:GetAttribute("Progress")
+		local worth = tonumber(item:GetAttribute("BurnFuel")) or 0
+		if not hold(item, CFrame.new(firePosition() + Vector3.new(0, 4, 0)), beside(firePosition())) then
+			return 0
+		end
+		-- The game's own fire sends the request when the item lands in it; this is the spare.
+		if item.Parent then
+			send("RequestBurnItem", fire, item)
+		end
+		local waited = os.clock()
+		while (tonumber(fire:GetAttribute("FuelRemaining")) or 0) <= before and workspace:GetAttribute("Progress") == levelBefore and os.clock() - waited < 2.5 do
+			task.wait(0.05)
+		end
+		local gained = (tonumber(fire:GetAttribute("FuelRemaining")) or 0) - before
+		if workspace:GetAttribute("Progress") ~= levelBefore then
+			log(("campfire is now level %s"):format(tostring(workspace:GetAttribute("Progress"))))
+			gained = math.max(gained, worth)
+		end
+		if gained <= 0 then
+			if item.Parent then
+				send("StopDraggingItem", item)
+			end
+			return 0
+		end
+		N.stats.burned += 1
+		N.stats.fuelAdded += gained
+		return gained
+	end
+	---Grinds one item at the scrapper (logs become wood, junk becomes scrap).
+	function Act.scrap(item)
+		local site = camp()
+		local scrapper = site and site:FindFirstChild("Scrapper")
+		if not (scrapper and item and item.Parent) or away(item) > SERVER_REACH then
+			return false
+		end
+		local function total()
+			return (tonumber(site:GetAttribute("TotalWood")) or 0) + (tonumber(site:GetAttribute("TotalScrap")) or 0) + (tonumber(site:GetAttribute("TotalGems")) or 0) + (tonumber(site:GetAttribute("TotalGreenGems")) or 0)
+		end
+		local before = total()
+		local part = scrapper:FindFirstChild("Main") or scrapper.PrimaryPart or scrapper:FindFirstChildWhichIsA("BasePart", true)
+		if not hold(item, part.CFrame + Vector3.new(0, 5, 0), beside(part.Position)) then
+			return false
+		end
+		if item.Parent then
+			task.spawn(ask, "RequestScrapItem", scrapper, item)
+		end
+		local waited = os.clock()
+		while total() <= before and os.clock() - waited < 2.5 do
+			task.wait(0.05)
+		end
+		if total() <= before then
+			if item.Parent then
+				send("StopDraggingItem", item)
+			end
+			return false
+		end
+		N.stats.scrapped += 1
+		return true
+	end
+	function Act.cook(item)
+		local fire = mainFire()
+		if not (fire and item and item.Parent) or away(item) > SERVER_REACH then
+			return false
+		end
+		if not hold(item, CFrame.new(firePosition() + Vector3.new(0, 4, 0)), beside(firePosition())) then
+			return false
+		end
+		if item.Parent then
+			send("RequestCookItem", fire, item)
+		end
+		local started = os.clock()
+		while item.Parent and os.clock() - started < 2 do
+			task.wait(0.1)
+		end
+		if item.Parent then
+			send("StopDraggingItem", item)
+			return false
+		end
+		N.stats.cooked += 1
+		return true
+	end
+	function Act.eat(item)
+		if not (item and item.Parent) or away(item) > HAND_REACH + 3 then
+			return false
+		end
+		local before = World.hunger
+		local result = ask("RequestConsumeItem", item)
+		task.wait(0.3)
+		refresh()
+		local worked = World.hunger > before + 0.5 or item.Parent == nil or (type(result) == "table" and result.Success == true) or result == true
+		if worked then
+			N.stats.eaten += 1
+		end
+		return worked
+	end
+	function Act.openChest(chest)
+		if not (chest and chest.Parent) or away(chest) > HAND_REACH + 3 then
+			return false
+		end
+		local ok = native("InteractionHandler", "Interactions", "ItemChest", chest)
+		if not ok then
+			send("RequestOpenItemChest", chest)
+		end
+		opened[chest] = true
+		N.stats.chests += 1
+		return true
+	end
+	function Act.coins(stack)
+		if not (stack and stack.Parent) or away(stack) > HAND_REACH + 3 then
+			return false
+		end
+		ask("RequestCollectCoints", stack)
+		task.wait(0.2)
+		if not stack.Parent then
+			N.stats.coins += 1
+			return true
+		end
+		return false
+	end
+	---Puts a ground item in the sack. Only within arm's reach, like the game.
+	function Act.stash(item)
+		local bag = sack()
+		if not (bag and item and item.Parent) or away(item) > HAND_REACH + 3 or bagRoom() < 1 then
+			return false
+		end
+		local count = #bagged()
+		ask("RequestBagStoreItem", bag, item)
+		task.wait(0.2)
+		return #bagged() > count
+	end
+	---Empties the sack at my feet.
+	function Act.unload()
+		local bag, mine = sack(), root()
+		if not (bag and mine) then
+			return 0
+		end
+		local dropped = 0
+		local folder = workspace:FindFirstChild("Items")
+		for _, item in ipairs(bagged()) do
+			local left = #bagged()
+			local spot = mine.CFrame * CFrame.new(math.random(-3, 3), 1, -4)
+			pcall(function()
+				item:SetAttribute("LastOwner", localPlayer.UserId)
+				item:PivotTo(spot)
+				item.Parent = folder
+			end)
+			send("RequestBagDropItem", bag, item, left <= 1)
+			dropped += 1
+			task.wait(0.25)
+		end
+		return dropped
+	end
+	---Takes a tool or a piece of armour off the ground through the game's own pick-up.
+	function Act.take(item, kind)
+		if not (item and item.Parent) or away(item) > HAND_REACH + 3 then
+			return false
+		end
+		local ok = native("InteractionHandler", "Interactions", kind == "armour" and "Armour" or "Tool", item)
+		task.wait(0.5)
+		return ok and (item.Parent ~= workspace:FindFirstChild("Items"))
+	end
+	function Act.craft(name)
+		local result = ask("CraftItem", name)
+		task.wait(0.4)
+		if result then
+			N.stats.crafted += 1
+		end
+		return result
+	end
+	---Places a crafted blueprint on open grass in a ring around the fire.
+	function Act.place(tool, attempt)
+		if not Act.equip(tool) then
+			return false, "not in the hotbar"
+		end
+		local structures = workspace:FindFirstChild("Structures")
+		local params = RaycastParams.new()
+		params.FilterType = Enum.RaycastFilterType.Exclude
+		params.FilterDescendantsInstances = { character(), workspace:FindFirstChild("Items"), workspace:FindFirstChild("Characters") }
+		local centre = firePosition()
+		local start = math.random(0, 11)
+		for ring = 0, 2 do
+			for slot = 0, 11 do
+				local angle = (start + slot + (attempt or 0) * 5) * math.pi / 6
+				local at = centre + Vector3.new(math.cos(angle), 0, math.sin(angle)) * (17 + ring * 7)
+				local hit = workspace:Raycast(at + Vector3.new(0, 40, 0), Vector3.new(0, -90, 0), params)
+				local free = hit and (hit.Instance.Name == "Grass" or hit.Instance:GetAttribute("BuildingAllowed"))
+				for _, other in ipairs(free and structures and structures:GetChildren() or {}) do
+					local where = pivot(other)
+					if where and gap(where, hit.Position) < 9 then
+						free = false
+						break
+					end
+				end
+				if free then
+					local cf = CFrame.new(hit.Position) * CFrame.Angles(0, angle + math.pi, 0)
+					local result = ask("RequestPlaceStructure", tool, { Valid = true, Position = hit.Position, CFrame = cf }, CFrame.new(), tool:GetAttribute("PlaceAnywhere"))
+					task.wait(0.5)
+					if type(result) == "table" and result.Success then
+						return true
+					end
+					return false, type(result) == "table" and tostring(result.Error) or tostring(result)
+				end
+			end
+		end
+		return false, "no open grass"
+	end
+	N.act = Act
+	N.bestTool, N.bagRoom, N.bagged = bestTool, bagRoom, bagged
+	N.refresh, N.root, N.away, N.gap, N.firePosition, N.alive_ = refresh, root, away, gap, firePosition, alive
+	N.Colors, N.holder, N.LABEL_FONT = Colors, holder, LABEL_FONT
+	N.native, N.send, N.ask, N.loop, N.sprint = native, send, ask, loop, sprint
+	N.HAND_REACH, N.SERVER_REACH, N.FOLDER = HAND_REACH, SERVER_REACH, FOLDER
+	N.pivot, N.humanoid, N.character, N.inventory, N.camp, N.mainFire = pivot, humanoid, character, inventory, camp, mainFire
+	loop("world", 0.5, function()
+		if not N.inLobby then
+			refresh()
+		end
+	end)
+end)()
