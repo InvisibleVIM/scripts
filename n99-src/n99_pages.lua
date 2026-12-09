@@ -40,11 +40,12 @@
 		end)
 	end
 	do
-		local page = makePage("Full Auto", "Plays the run by itself: fire, food, wood, scrap, chests, crafting and fights. It walks everywhere.", "Play")
+		local page = makePage("Full Auto", "Plays the run by itself, as fast as it can. Nothing here tries to look like a person playing.", "Play")
 		heading(page, "Full Auto", "left", "One switch. Everything below only shapes what it does.")
 		toggle(page, "Play for me", "N99Auto", "Takes over the character. Switch it off at any time and you have control back at once.")
 		toggle(page, "Start runs from the lobby", "N99AutoStart", "In the lobby it walks onto an empty pad, makes a party of one and starts. After a death the game sends you back there and it goes again.")
-		toggle(page, "Sprint when travelling", "N99Sprint")
+		toggle(page, "Teleport instead of walking", "N99Teleport", "Goes straight to whatever it needs. Far faster and far safer for the run, and plainly not something a player can do. Off, it walks and sprints.")
+		toggle(page, "Sprint when walking", "N99Sprint")
 		heading(page, "Staying alive", "left")
 		toggle(page, "Be at the camp at night", "N99NightHome", "Heads home before dark and stays by the fire until morning. The fire going out at night is what kills a run.")
 		toggle(page, "Fight what attacks", "N99Fight", "Wolves, cultists and the like. The night monsters cannot be hurt, so it goes to the fire instead.")
@@ -64,6 +65,7 @@
 		end, "With less burning time than this it stops errands and brings fuel. Before nightfall it also tops up to what the whole night will burn.")
 		toggle(page, "Keep feeding it to level up", "N99LevelFire", "Spare fuel goes in the fire, which raises its level and opens more of the map.")
 		heading(page, "Gathering", "right")
+		toggle(page, "Rescue the missing kids", "N99Kids", "Goes to each lost kid it can see, clears what guards them, and carries them to the fire in the sack.")
 		toggle(page, "Open chests", "N99Chests")
 		toggle(page, "Take tools, armour, bandages and ammo", "N99Loot", "Uses the game's own pick-up, which only swaps a tool for a better one.")
 		toggle(page, "Bring scrap to the grinder", "N99Scrap", "Fills the sack with junk, walks it home and grinds it.")

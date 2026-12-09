@@ -82,6 +82,12 @@
 
 	-- ── choices ─────────────────────────────────────────────────────────────────
 	local NIGHT_RADIUS = 30
+	local skipFoe = {}
+	---The server counts swings about three a second whatever the tool says.
+	local function swingGap(tool)
+		local own = tonumber(tool:GetAttribute("ToolCooldown")) or 0.5
+		return Config.N99Teleport and math.max(0.3, own * 0.65) or own + 0.03
+	end
 	local function hpLow()
 		return World.health < World.maxHealth * Config.N99RetreatHp / 100
 	end
@@ -117,6 +123,9 @@
 		if foe.monster then
 			return false
 		end
+		if Config.N99Teleport then
+			return not (skipFoe[foe.model] and os.clock() < skipFoe[foe.model])
+		end
 		local tool = N.bestTool("enemy")
 		if not tool then
 			return false
@@ -140,7 +149,7 @@
 	---False when something I cannot beat is close to that spot.
 	local function safe(position)
 		-- No errand that cannot be finished and walked home from before dark.
-		if Config.N99NightHome and N.gap(position, N.firePosition()) > 70 then
+		if Config.N99NightHome and not Config.N99Teleport and N.gap(position, N.firePosition()) > 70 then
 			local mine = N.root()
 			local trip = mine and (N.gap(mine.Position, position) + N.gap(position, N.firePosition())) or 0
 			if World.state ~= "Day" or trip / 19 + 15 > (World.left or 0) then
@@ -179,7 +188,7 @@
 		if World.state == "Night" and Config.N99NightHome and World.campGap > NIGHT_RADIUS + 15 then
 			return "night"
 		end
-		if World.state == "Day" and Config.N99NightHome and World.left < World.campGap / 22 + 12 and World.campGap > NIGHT_RADIUS then
+		if World.state == "Day" and Config.N99NightHome and World.left < (Config.N99Teleport and 0 or World.campGap / 22) + 10 and World.campGap > NIGHT_RADIUS then
 			return "dusk"
 		end
 		return nil
@@ -368,10 +377,56 @@
 		end
 		say("Fighting", ("%s, %d studs"):format(foe.model.Name, foe.distance))
 		Act.equip(tool)
-		local cooldown = (tonumber(tool:GetAttribute("ToolCooldown")) or 0.5) + 0.03
+		local cooldown = swingGap(tool)
 		local started, last, landed = os.clock(), 0, 0
 		local hum, mine = N.humanoid(), N.root()
 		local foeHum = foe.model:FindFirstChildOfClass("Humanoid")
+		if Config.N99Teleport then
+			-- Swings count from 60 studs, so it hangs in the air over the thing, out of its
+			-- reach, and hits until it is dead.
+			local refused, healthBefore = 0, World.health
+			local lastSpot = foe.part.Position
+			while N.alive and Config.N99Auto and N.alive_() and foe.model.Parent and foe.part.Parent and os.clock() - started < 25 do
+				if foeHum and foeHum.Health <= 0 then
+					break
+				end
+				lastSpot = foe.part.Position
+				mine.Anchored = true
+				mine.AssemblyLinearVelocity = Vector3.zero
+				N.character():PivotTo(CFrame.new(lastSpot + Vector3.new(0, 36, 0)))
+				if os.clock() - last >= cooldown then
+					last = os.clock()
+					if Act.hit(foe.model, tool) then
+						landed += 1
+						refused = 0
+					else
+						refused += 1
+						if refused > 12 then
+							break
+						end
+					end
+				end
+				N.refresh()
+				if World.health < World.maxHealth * 0.3 then
+					break
+				end
+				task.wait(0.05)
+			end
+			if mine.Parent then
+				mine.Anchored = false
+			end
+			local dead = not foe.model.Parent or (foeHum and foeHum.Health <= 0)
+			if dead then
+				N.stats.kills += 1
+				log(("killed %s from the air in %d hits, health %d -> %d"):format(foe.model.Name, landed, healthBefore, World.health))
+				Travel.jump(lastSpot, 4)
+			else
+				log(("gave up on %s: %d hits landed, health %d -> %d"):format(foe.model.Name, landed, healthBefore, World.health))
+				skipFoe[foe.model] = os.clock() + 30
+				goCamp("could not finish " .. foe.model.Name, onlyDeath)
+			end
+			return true
+		end
 		while N.alive and Config.N99Auto and N.alive_() and foe.model.Parent and foe.part.Parent and os.clock() - started < 8 do
 			N.refresh()
 			if hpLow() and World.campGap > 12 then
@@ -449,6 +504,9 @@
 		end
 		for index = 1, math.min(limit, #close) do
 			local item = close[index]
+			if trouble() and fireNeed() ~= "urgent" then
+				return true
+			end
 			say("Feeding the fire", item.Name)
 			local worth = tonumber(item:GetAttribute("BurnFuel")) or 0
 			local name = item.Name
@@ -498,12 +556,15 @@
 				end
 				logs += 1
 			end
+			if trouble() then
+				return true
+			end
 			say("Scrapping", item.Name)
 			local name = item.Name
 			if Act.scrap(item) then
 				log(("scrapped %s: wood %s scrap %s gems %s"):format(name, tostring(N.camp():GetAttribute("TotalWood")), tostring(N.camp():GetAttribute("TotalScrap")), tostring(N.camp():GetAttribute("TotalGems"))))
 			else
-				skip[item] = os.clock() + 30
+				skip[item] = os.clock() + (item.Parent and 900 or 30)
 				log(("scrap refused: %s (%s)"):format(name, item.Parent and "still there" or "gone from view"))
 			end
 		end
@@ -569,7 +630,7 @@
 			return true
 		end
 		Act.equip(tool)
-		local cooldown = (tonumber(tool:GetAttribute("ToolCooldown")) or 0.5) + 0.03
+		local cooldown = swingGap(tool)
 		local hits, misses = 0, 0
 		while N.alive and Config.N99Auto and best.Parent and hits < 80 and misses < 6 do
 			if stop and stop() then
@@ -653,9 +714,21 @@
 		end
 		return true
 	end
+	local function carried(name)
+		local count = 0
+		for _, tool in ipairs(N.inventory()) do
+			if tool.Name == name then
+				count += 1
+			end
+		end
+		return count
+	end
 	---Tools and armour lying about, from chests opened earlier or dropped by cultists.
 	local function gear()
 		local found = ground(function(_, kind, position)
+			if _:GetAttribute("ToolName") == "Consumable" and carried(_.Name) >= 3 then
+				return false
+			end
 			return (kind == "tool" or kind == "armour") and inRange(position) and not _.Name:find("Kid", 1, true)
 		end)
 		local item = nearest(found, N.root().Position)
@@ -671,6 +744,58 @@
 		log(("%s %s"):format(took and "took" or "left", name))
 		if not took then
 			skip[item] = os.clock() + 600
+		end
+		return true
+	end
+	---A lost kid: into the sack, back to the fire, out again.
+	local function rescue()
+		local folder = workspace:FindFirstChild("Characters")
+		local lost = {}
+		for _, model in ipairs(folder and folder:GetChildren() or {}) do
+			if model:GetAttribute("KidId") and model:GetAttribute("Lost") and not skipped(model) and N.pivot(model) then
+				lost[#lost + 1] = model
+			end
+		end
+		local kid = nearest(lost, N.root().Position)
+		if not kid then
+			return false
+		end
+		local name = tostring(kid:GetAttribute("PingName") or kid.Name)
+		if N.bagRoom() < 1 then
+			Act.unload()
+		end
+		say("Rescuing", name)
+		if not walkTo(kid, 5, onlyDeath, 60) then
+			return true
+		end
+		task.wait(0.3)
+		local guards = N.enemies(Config.N99FightRange)
+		if #guards > 0 then
+			return true
+		end
+		local before = #N.bagged()
+		Act.equip(N.sack())
+		local stored = Act.stash(kid)
+		if not stored then
+			N.native("InteractionHandler", "Interactions", "CanBeBagged", kid)
+			task.wait(0.6)
+			stored = #N.bagged() > before
+		end
+		if not stored then
+			skip[kid] = os.clock() + 300
+			log(("could not pick up %s"):format(name))
+			return true
+		end
+		log(("picked up %s"):format(name))
+		goCamp("carrying " .. name, onlyDeath)
+		task.wait(0.4)
+		Act.equip(N.sack())
+		Act.unload()
+		task.wait(1)
+		local saved = not (kid.Parent and kid:GetAttribute("Lost"))
+		log(("%s %s"):format(name, saved and "is safe at the camp" or "was set down at the camp"))
+		if saved then
+			N.stats.kids += 1
 		end
 		return true
 	end
@@ -744,14 +869,20 @@
 		Act.equip(tool)
 		local part = bunny:FindFirstChild("HumanoidRootPart") or bunny.PrimaryPart
 		local started, last = os.clock(), 0
-		local cooldown = (tonumber(tool:GetAttribute("ToolCooldown")) or 0.5) + 0.03
+		local cooldown = swingGap(tool)
 		while N.alive and Config.N99Auto and bunny.Parent and part.Parent and os.clock() - started < 25 do
 			if calmOrFire() then
 				return true
 			end
-			N.sprint(true)
-			N.humanoid():MoveTo(part.Position)
-			if N.gap(part.Position, N.root().Position) < 8 and os.clock() - last >= cooldown then
+			if Config.N99Teleport then
+				if N.gap(part.Position, N.root().Position) > 40 then
+					Travel.jump(part.Position, 20)
+				end
+			else
+				N.sprint(true)
+				N.humanoid():MoveTo(part.Position)
+			end
+			if N.gap(part.Position, N.root().Position) < (Config.N99Teleport and 55 or 8) and os.clock() - last >= cooldown then
 				last = os.clock()
 				Act.hit(bunny, tool)
 			end
@@ -841,6 +972,18 @@
 		N.goal = name and describe(name, short) or ""
 		local woodShort = short and short.wood or 0
 		-- 1. Staying alive.
+		if World.health < World.maxHealth * 0.55 then
+			for _, tool in ipairs(N.inventory()) do
+				if tool:GetAttribute("ToolName") == "Consumable" and tool:GetAttribute("RestoreHealth") then
+					local before = World.health
+					N.ask("RequestConsumeItem", tool)
+					task.wait(0.4)
+					N.refresh()
+					log(("used %s: health %d -> %d"):format(tool.Name, before, World.health))
+					return
+				end
+			end
+		end
 		if hpLow() and World.campGap > 12 then
 			return goCamp("health is low")
 		end
@@ -888,7 +1031,7 @@
 			end
 		end
 		-- 3. Night and dusk: be home.
-		local home = Config.N99NightHome and (World.state == "Night" or (World.left < World.campGap / 22 + 12))
+		local home = Config.N99NightHome and (World.state == "Night" or (World.left < (Config.N99Teleport and 0 or World.campGap / 22) + 10))
 		if home and World.campGap > NIGHT_RADIUS then
 			return goCamp(World.state == "Night" and "it is night" or "night is coming")
 		end
@@ -914,10 +1057,25 @@
 			if coinsNearby() then
 				return
 			end
+			if Config.N99Kids and rescue() then
+				return
+			end
 			if Config.N99Loot and gear() then
 				return
 			end
 			if Config.N99Chests and loot(calmOrFire) then
+				return
+			end
+		end
+		if woodShort > 0 then
+			-- Logs already on the ground go to the grinder before another tree comes down.
+			local logs = ground(function(item, _, position)
+				return item.Name == "Log" and inRange(position) and (not home or nearFire(position, 70))
+			end)
+			if #logs > 0 and scrapNearby(8, woodShort, home) then
+				return
+			end
+			if not home and chop(calmOrFire) then
 				return
 			end
 		end

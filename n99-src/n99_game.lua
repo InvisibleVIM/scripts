@@ -232,11 +232,12 @@
 		local now = os.clock()
 		local last = burnSamples[#burnSamples]
 		if not last or now - last.at >= 5 then
-			if last and World.fuel < last.fuel and now - last.at < 12 then
+			-- A level-up empties the bar; that is not burning.
+			if last and World.fuel < last.fuel and now - last.at < 12 and last.fuel - World.fuel < 12 and World.level == last.level then
 				local rate = (last.fuel - World.fuel) / (now - last.at)
 				World.burnRate = World.burnRate and (World.burnRate * 0.8 + rate * 0.2) or rate
 			end
-			burnSamples[#burnSamples + 1] = { at = now, fuel = World.fuel }
+			burnSamples[#burnSamples + 1] = { at = now, fuel = World.fuel, level = World.level }
 			if #burnSamples > 4 then
 				table.remove(burnSamples, 1)
 			end
@@ -367,8 +368,50 @@
 		end
 	end
 	---Walks to a point. Returns true once within `within` studs. `stop()` ends it early.
+	---Puts the character straight at a point: beside it, on the ground, held still until
+	---that part of the map has loaded under its feet.
+	function Travel.jump(position, within)
+		local mine, model = root(), character()
+		if not (mine and model) then
+			return false
+		end
+		local distance = gap(mine.Position, position)
+		if distance <= within then
+			return true
+		end
+		local back = flat(mine.Position - position)
+		local offset = back.Magnitude > 0.1 and back.Unit * math.min(within * 0.6, 5) or Vector3.zero
+		local target = position + offset + Vector3.new(0, 4, 0)
+		local params = RaycastParams.new()
+		params.FilterType = Enum.RaycastFilterType.Exclude
+		params.FilterDescendantsInstances = { model, workspace:FindFirstChild("Items"), workspace:FindFirstChild("Characters") }
+		Travel.goal = position
+		mine.AssemblyLinearVelocity = Vector3.zero
+		model:PivotTo(CFrame.new(target) * mine.CFrame.Rotation)
+		local started = os.clock()
+		mine.Anchored = true
+		local hit
+		repeat
+			task.wait(0.05)
+			hit = workspace:Raycast(target + Vector3.new(0, 30, 0), Vector3.new(0, -120, 0), params)
+		until hit or os.clock() - started > 2.5 or not mine.Parent
+		if mine.Parent then
+			if hit and math.abs(hit.Position.Y + 3 - target.Y) > 2.5 then
+				model:PivotTo(CFrame.new(Vector3.new(target.X, hit.Position.Y + 3.2, target.Z)) * mine.CFrame.Rotation)
+			end
+			mine.AssemblyLinearVelocity = Vector3.zero
+			mine.Anchored = false
+		end
+		Travel.goal, Travel.why = nil, nil
+		Travel.jumps = (Travel.jumps or 0) + 1
+		task.wait(distance > 150 and 0.35 or 0.12)
+		return true
+	end
 	function Travel.to(position, within, stop, limit)
 		within = within or 6
+		if Config.N99Teleport and Config.N99Auto then
+			return Travel.jump(position, within)
+		end
 		local started, lastPlan, waypoints, index = os.clock(), -9, nil, 1
 		local stuckAt, stuckPosition = os.clock(), nil
 		local bestGap, bestAt = math.huge, os.clock()
@@ -690,7 +733,7 @@
 	---Puts a ground item in the sack. Only within arm's reach, like the game.
 	function Act.stash(item)
 		local bag = sack()
-		if not (bag and item and item.Parent) or away(item) > HAND_REACH + 3 or bagRoom() < 1 then
+		if not (bag and item and item.Parent) or away(item) > HAND_REACH + 6 or bagRoom() < 1 then
 			return false
 		end
 		local count = #bagged()
@@ -710,9 +753,13 @@
 			local left = #bagged()
 			local spot = mine.CFrame * CFrame.new(math.random(-3, 3), 1, -4)
 			pcall(function()
-				item:SetAttribute("LastOwner", localPlayer.UserId)
-				item:PivotTo(spot)
-				item.Parent = folder
+				if item:HasTag("NPC") or item:GetAttribute("KidId") then
+					item.Parent = ReplicatedStorage:FindFirstChild("TempStorage")
+				else
+					item:SetAttribute("LastOwner", localPlayer.UserId)
+					item:PivotTo(spot)
+					item.Parent = folder
+				end
 			end)
 			send("RequestBagDropItem", bag, item, left <= 1)
 			dropped += 1
@@ -789,7 +836,7 @@
 		return false, "no open grass"
 	end
 	N.act = Act
-	N.bestTool, N.bagRoom, N.bagged = bestTool, bagRoom, bagged
+	N.bestTool, N.bagRoom, N.bagged, N.sack = bestTool, bagRoom, bagged, sack
 	N.refresh, N.root, N.away, N.gap, N.firePosition, N.alive_ = refresh, root, away, gap, firePosition, alive
 	N.Colors, N.holder, N.LABEL_FONT = Colors, holder, LABEL_FONT
 	N.native, N.send, N.ask, N.loop, N.sprint = native, send, ask, loop, sprint
