@@ -332,7 +332,7 @@
 		for _, model in ipairs(folder:GetChildren()) do
 			local hum = model:FindFirstChildOfClass("Humanoid")
 			local part = model:FindFirstChild("HumanoidRootPart") or model.PrimaryPart
-			if part and isHostile(model) and (not hum or hum.Health > 0) then
+			if part and isHostile(model) and (not hum or hum.Health > 0) and not (N.ignored[model] and os.clock() < N.ignored[model]) then
 				local distance = gap(part.Position, origin)
 				if distance <= within then
 					local maxHealth = hum and hum.MaxHealth or tonumber(model:GetAttribute("Health")) or 60
@@ -352,6 +352,7 @@
 		return found
 	end
 	N.isHostile = isHostile
+	N.ignored = {}
 	N.enemies, N.kindOf, N.items, N.chestOpen = enemies, kindOf, items, chestOpen
 
 	-- ── walking ─────────────────────────────────────────────────────────────────

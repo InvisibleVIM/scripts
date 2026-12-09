@@ -47,7 +47,7 @@
 		toggle(page, "Teleport instead of walking", "N99Teleport", "Goes straight to whatever it needs. Far faster and far safer for the run, and plainly not something a player can do. Off, it walks and sprints.")
 		toggle(page, "Sprint when walking", "N99Sprint")
 		heading(page, "Staying alive", "left")
-		toggle(page, "Be at the camp at night", "N99NightHome", "Heads home before dark and stays by the fire until morning. The fire going out at night is what kills a run.")
+		toggle(page, "Wait out the night at camp", "N99CampAtNight", "Off, it works day and night alike and only moves away from the things that cannot be killed. On, it goes home before dark and stays by the fire until morning.")
 		toggle(page, "Fight what attacks", "N99Fight", "Wolves, cultists and the like. The night monsters cannot be hurt, so it goes to the fire instead.")
 		UI.slider(page, "Fight within", "N99FightRange", 8, 40, 1, function(value)
 			return ("%d studs"):format(value)

@@ -154,7 +154,7 @@
 	---False when something I cannot beat is close to that spot.
 	local function safe(position)
 		-- No errand that cannot be finished and walked home from before dark.
-		if Config.N99NightHome and not Config.N99Teleport and N.gap(position, N.firePosition()) > 70 then
+		if Config.N99CampAtNight and not Config.N99Teleport and N.gap(position, N.firePosition()) > 70 then
 			local mine = N.root()
 			local trip = mine and (N.gap(mine.Position, position) + N.gap(position, N.firePosition())) or 0
 			if World.state ~= "Day" or trip / 19 + 15 > (World.left or 0) then
@@ -170,7 +170,7 @@
 			end
 		end
 		for _, foe in ipairs(dangers) do
-			if foe.part.Parent and N.gap(foe.part.Position, position) < (tonumber(foe.model:GetAttribute("AggroRange")) or 40) + 12 then
+			if foe.part.Parent and N.gap(foe.part.Position, position) < (foe.monster and 130 or (tonumber(foe.model:GetAttribute("AggroRange")) or 40) + 12) then
 				return false
 			end
 		end
@@ -185,15 +185,15 @@
 		if hpLow() and World.campGap > 12 then
 			return "hurt"
 		end
-		for _, foe in ipairs(N.enemies(math.max(reachOut(), 30))) do
-			if foe.distance <= reachOut() or not winnable(foe) then
+		for _, foe in ipairs(N.enemies(math.max(reachOut(), 75))) do
+			if foe.distance <= reachOut() or (foe.monster or (foe.distance <= 30 and not winnable(foe))) then
 				return "enemy"
 			end
 		end
-		if World.state == "Night" and Config.N99NightHome and World.campGap > NIGHT_RADIUS + 15 then
+		if World.state == "Night" and Config.N99CampAtNight and World.campGap > NIGHT_RADIUS + 15 then
 			return "night"
 		end
-		if World.state == "Day" and Config.N99NightHome and World.left < (Config.N99Teleport and 0 or World.campGap / 22) + 10 and World.campGap > NIGHT_RADIUS then
+		if World.state == "Day" and Config.N99CampAtNight and World.left < (Config.N99Teleport and 0 or World.campGap / 22) + 10 and World.campGap > NIGHT_RADIUS then
 			return "dusk"
 		end
 		return nil
@@ -387,11 +387,30 @@
 		for _, other in ipairs(list) do
 			-- Cornered at the fire it fights anyway; otherwise anything too strong means leaving.
 			if not winnable(other) and not (World.campGap < 12 and other.distance < 9 and not other.monster) then
-				if World.campGap > 10 then
-					goCamp(other.model.Name .. " is too strong", onlyDeath)
+				-- Something that cannot be killed: be somewhere else. The lit camp if it is not
+				-- there too, otherwise a long way off on the far side.
+				local threat = other.part.Position
+				if N.gap(threat, N.firePosition()) > 90 and World.fuel > 20 then
+					if World.campGap > 10 then
+						goCamp("getting away from " .. other.model.Name, onlyDeath)
+						log(("evaded %s to the camp"):format(other.model.Name))
+					else
+						say("Evading", other.model.Name .. " is about; staying in the light")
+						task.wait(0.3)
+					end
 				else
-					say("Holding the camp", other.model.Name .. " is close")
-					task.wait(0.3)
+					local mine = N.root()
+					local awayDir = Vector3.new(mine.Position.X - threat.X, 0, mine.Position.Z - threat.Z)
+					awayDir = awayDir.Magnitude > 1 and awayDir.Unit or Vector3.new(1, 0, 0)
+					local spot = threat + awayDir * 260
+					local limit = math.max(80, (World.range or 400) - 30)
+					local fromFire = Vector3.new(spot.X - N.firePosition().X, 0, spot.Z - N.firePosition().Z)
+					if fromFire.Magnitude > limit then
+						spot = N.firePosition() + fromFire.Unit * limit
+					end
+					say("Evading", other.model.Name)
+					Travel.to(Vector3.new(spot.X, mine.Position.Y, spot.Z), 6, onlyDeath, 30)
+					log(("evaded %s: now %d studs from it"):format(other.model.Name, N.gap(N.root().Position, threat)))
 				end
 				return true
 			end
@@ -429,7 +448,7 @@
 						refused = 0
 					else
 						refused += 1
-						if refused > 8 then
+						if refused > (landed == 0 and 4 or 8) then
 							break
 						end
 					end
@@ -459,8 +478,15 @@
 				Travel.jump(lastSpot, 4)
 			else
 				log(("gave up on %s: %d hits landed, health %d -> %d"):format(foe.model.Name, landed, healthBefore, World.health))
-				skipFoe[foe.model] = os.clock() + 30
-				goCamp("could not finish " .. foe.model.Name, onlyDeath)
+				if landed == 0 then
+					-- The server will not let it be hit at all (not really there, or protected):
+					-- it is no threat and no target, so it is left out of everything for a while.
+					N.ignored[foe.model] = os.clock() + 600
+					Travel.jump(lastSpot + Vector3.new(30, 0, 0), 4)
+				else
+					skipFoe[foe.model] = os.clock() + 30
+					goCamp("could not finish " .. foe.model.Name, onlyDeath)
+				end
 			end
 			return true
 		end
@@ -1028,7 +1054,13 @@
 		if hpLow() and World.campGap > 12 then
 			return goCamp("health is low")
 		end
-		local near = N.enemies(math.max(reachOut(), 30))
+		local near = N.enemies(math.max(reachOut(), 75))
+		for index = #near, 1, -1 do
+			-- Only the unkillable ones matter from that far.
+			if near[index].distance > math.max(reachOut(), 30) and not near[index].monster then
+				table.remove(near, index)
+			end
+		end
 		while #near > 0 and near[#near].distance > reachOut() and winnable(near[#near]) do
 			near[#near] = nil
 		end
@@ -1072,7 +1104,7 @@
 			end
 		end
 		-- 3. Night and dusk: be home.
-		local home = Config.N99NightHome and (World.state == "Night" or (World.left < (Config.N99Teleport and 0 or World.campGap / 22) + 10))
+		local home = Config.N99CampAtNight and (World.state == "Night" or (World.left < (Config.N99Teleport and 0 or World.campGap / 22) + 10))
 		if home and World.campGap > NIGHT_RADIUS then
 			return goCamp(World.state == "Night" and "it is night" or "night is coming")
 		end
