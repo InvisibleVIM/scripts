@@ -49,6 +49,7 @@
 		heading(page, "Staying alive", "left")
 		toggle(page, "Wait out the night at camp", "N99CampAtNight", "Off, it works day and night alike and only moves away from the things that cannot be killed. On, it goes home before dark and stays by the fire until morning.")
 		toggle(page, "Fight what attacks", "N99Fight", "Wolves, cultists and the like. The night monsters cannot be hurt, so it goes to the fire instead.")
+		toggle(page, "Hunt when there is nothing else to do", "N99Hunt", "Goes after cultists first (they drop gems), then anything else it can kill, for meat and pelts.")
 		UI.slider(page, "Fight within", "N99FightRange", 8, 40, 1, function(value)
 			return ("%d studs"):format(value)
 		end, "How close something hostile must be before it drops what it is doing.")

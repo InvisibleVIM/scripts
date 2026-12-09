@@ -15,7 +15,7 @@ if not shared then
 end
 loadstring("getfenv().LPH_NO_VIRTUALIZE = function(...) return ... end")()
 
-local BeyRivals = { connections = {}, toggleRefreshers = {}, segmentRefreshers = {}, VERSION = "n99-46", alive = true }
+local BeyRivals = { connections = {}, toggleRefreshers = {}, segmentRefreshers = {}, VERSION = "n99-47", alive = true }
 if shared.NinetyNineNights then
 	pcall(shared.NinetyNineNights.detach)
 end
@@ -2405,7 +2405,7 @@ for key, value in pairs(PotentUniversal.DEFAULTS) do
 	Config[key] = value
 end
 -- 99 Nights settings.
-for key, value in pairs({ N99Auto = false, N99AutoStart = true, N99CampAtNight = false, N99Fight = true, N99FightRange = 18, N99RetreatHp = 40, N99FuelMinutes = 5, N99LevelFire = true, N99Food = true, N99EatAt = 110, N99Chests = true, N99Kids = true, N99Stronghold = true, N99Loot = true, N99Scrap = true, N99CraftMap = true, N99CraftBench = true, N99CraftBeds = true, N99WoodStock = 60, N99CraftMachines = true, N99CraftFarm = true, N99FarmPlots = 3, N99Sprint = true, N99Teleport = true, N99Esp = true, N99EspFuel = false, N99EspScrap = false, N99EspFood = true, N99EspChests = true, N99EspTools = true, N99EspArmour = true, N99EspAmmo = false, N99EspHeal = true, N99EspGems = true, N99EspCoins = false, N99EspKids = true, N99EspEnemies = true, N99EspAnimals = false, N99EspNpcs = true, N99EspPlaces = false, N99EspCamp = true, N99EspTrees = false, N99EspGlow = true, N99EspDistance = true, N99EspRange = 350, N99EspPer = 10, N99Panel = true, N99Alerts = true, N99Guide = "Off", N99AutoSprint = false, N99ReachChests = false, N99ReachCoins = true, N99AssistEat = false, N99AssistFeed = false, N99AssistCook = false, N99AssistFight = false, N99AssistChop = false }) do
+for key, value in pairs({ N99Auto = false, N99AutoStart = true, N99CampAtNight = false, N99Fight = true, N99Hunt = true, N99FightRange = 18, N99RetreatHp = 40, N99FuelMinutes = 5, N99LevelFire = true, N99Food = true, N99EatAt = 110, N99Chests = true, N99Kids = true, N99Stronghold = true, N99Loot = true, N99Scrap = true, N99CraftMap = true, N99CraftBench = true, N99CraftBeds = true, N99WoodStock = 60, N99CraftMachines = true, N99CraftFarm = true, N99FarmPlots = 3, N99Sprint = true, N99Teleport = true, N99Esp = true, N99EspFuel = false, N99EspScrap = false, N99EspFood = true, N99EspChests = true, N99EspTools = true, N99EspArmour = true, N99EspAmmo = false, N99EspHeal = true, N99EspGems = true, N99EspCoins = false, N99EspKids = true, N99EspEnemies = true, N99EspAnimals = false, N99EspNpcs = true, N99EspPlaces = false, N99EspCamp = true, N99EspTrees = false, N99EspGlow = true, N99EspDistance = true, N99EspRange = 350, N99EspPer = 10, N99Panel = true, N99Alerts = true, N99Guide = "Off", N99AutoSprint = false, N99ReachChests = false, N99ReachCoins = true, N99AssistEat = false, N99AssistFeed = false, N99AssistCook = false, N99AssistFight = false, N99AssistChop = false }) do
 	Config[key] = value
 end
 Config.AntiAfk = false
@@ -9016,6 +9016,25 @@ end)()
 		if (woodShort > 0 or Config.N99LevelFire) and chop(calmOrFire) then
 			return
 		end
+		-- Spare time goes on hunting: cultists drop the gems the night-skipper burns, and
+		-- everything else drops meat and pelts.
+		if Config.N99Hunt and World.health > World.maxHealth * 0.8 then
+			local prey, preyScore
+			for _, foe in ipairs(N.enemies(3000)) do
+				if not foe.monster and winnable(foe) and inRange(foe.part.Position) then
+					local score = foe.distance - (foe.model.Name:find("Cultist", 1, true) and 600 or 0)
+					if not preyScore or score < preyScore then
+						prey, preyScore = foe, score
+					end
+				end
+			end
+			if prey then
+				say("Hunting", prey.model.Name)
+				N.stats.hunts = (N.stats.hunts or 0) + 1
+				fight({ prey })
+				return
+			end
+		end
 		say("Nothing to do", "Everything in reach is done.")
 		task.wait(1)
 	end
@@ -9097,6 +9116,7 @@ end)()
 		heading(page, "Staying alive", "left")
 		toggle(page, "Wait out the night at camp", "N99CampAtNight", "Off, it works day and night alike and only moves away from the things that cannot be killed. On, it goes home before dark and stays by the fire until morning.")
 		toggle(page, "Fight what attacks", "N99Fight", "Wolves, cultists and the like. The night monsters cannot be hurt, so it goes to the fire instead.")
+		toggle(page, "Hunt when there is nothing else to do", "N99Hunt", "Goes after cultists first (they drop gems), then anything else it can kill, for meat and pelts.")
 		UI.slider(page, "Fight within", "N99FightRange", 8, 40, 1, function(value)
 			return ("%d studs"):format(value)
 		end, "How close something hostile must be before it drops what it is doing.")

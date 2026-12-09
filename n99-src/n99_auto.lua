@@ -1918,6 +1918,25 @@
 		if (woodShort > 0 or Config.N99LevelFire) and chop(calmOrFire) then
 			return
 		end
+		-- Spare time goes on hunting: cultists drop the gems the night-skipper burns, and
+		-- everything else drops meat and pelts.
+		if Config.N99Hunt and World.health > World.maxHealth * 0.8 then
+			local prey, preyScore
+			for _, foe in ipairs(N.enemies(3000)) do
+				if not foe.monster and winnable(foe) and inRange(foe.part.Position) then
+					local score = foe.distance - (foe.model.Name:find("Cultist", 1, true) and 600 or 0)
+					if not preyScore or score < preyScore then
+						prey, preyScore = foe, score
+					end
+				end
+			end
+			if prey then
+				say("Hunting", prey.model.Name)
+				N.stats.hunts = (N.stats.hunts or 0) + 1
+				fight({ prey })
+				return
+			end
+		end
 		say("Nothing to do", "Everything in reach is done.")
 		task.wait(1)
 	end
