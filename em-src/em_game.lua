@@ -4692,6 +4692,57 @@
 		local landed, hookedSince, reelMiss = 0, nil, 0
 		local ticks, idle, idleWhy = 0, 0, nil
 		local hookSpeed, hookLast, hookLastAt = 12, nil, 0
+		-- em-110. USER: "it's got positionings wrong for fishing frenzy and still goes for
+		-- sharks?" The round's log: 14 landed, but the hook was 1.5 studs off the fish on
+		-- average and the pointer correction sat pinned at its limit (400 px). Two causes:
+		--  * The correction added to itself thirty times a second while the hook was still on
+		--    its way, so it always wound up to the limit and threw the next aim off. Replaced:
+		--    whenever the hook has come to rest, where it rests on screen is compared with
+		--    where the pointer is, and that (how the game really places the hook for a pointer
+		--    position: a straight-line fit once there are enough looks, a plain offset before)
+		--    is used to say where the pointer must go. Nothing accumulates.
+		--  * Sharks were only checked at the fish's own moment of crossing. The hook sat
+		--    waiting at the fish's height while a shark came through first, or went up or down
+		--    through a shark's path. Now any shark about to pass at the hook's height, or
+		--    between the hook and where it is going, makes the hook wait 3.8 studs to its own
+		--    side of that shark until it has gone - reeling a caught fish up included.
+		local settle = {}
+		local fitA, fitB, bias = 1, 0, 0
+		local stillSince, lastMouseY = nil, nil
+		local sharkWaits = 0
+		local function refit()
+			local count = #settle
+			if count == 0 then
+				return
+			end
+			local offsets = {}
+			for _, look in ipairs(settle) do
+				table.insert(offsets, look.h - look.m)
+			end
+			table.sort(offsets)
+			bias = offsets[math.ceil(count / 2)]
+			fitA, fitB = 1, bias
+			if count >= 8 then
+				local sumM, sumH = 0, 0
+				for _, look in ipairs(settle) do
+					sumM += look.m
+					sumH += look.h
+				end
+				local meanM, meanH = sumM / count, sumH / count
+				local top, bottom = 0, 0
+				for _, look in ipairs(settle) do
+					top += (look.m - meanM) * (look.h - meanH)
+					bottom += (look.m - meanM) ^ 2
+				end
+				-- (Only with looks spread over the screen, and only if it comes out sane.)
+				if bottom / count > 50 * 50 then
+					local slope = top / bottom
+					if slope > 0.4 and slope < 2.5 then
+						fitA, fitB = slope, meanH - slope * meanM
+					end
+				end
+			end
+		end
 		while round.live() do
 			local spot = spots and spots:FindFirstChild("Spot" .. tostring(mine("playernum", 0)))
 			local hook = spot and spot:FindFirstChild("Hook")
@@ -4712,6 +4763,29 @@
 					local speed = math.abs(hook.Position.Y - hookLast) / (now - hookLastAt)
 					if speed > hookSpeed and speed < 200 then
 						hookSpeed = speed
+					end
+				end
+				-- The hook at rest with the pointer at rest: one more look at how they line up.
+				do
+					local mouseNow = userInputService:GetMouseLocation()
+					local rate = hookLast and now > hookLastAt and math.abs(hook.Position.Y - hookLast) / math.max(now - hookLastAt, 0.01) or 99
+					local stillMouse = lastMouseY and math.abs(mouseNow.Y - lastMouseY) < 2
+					lastMouseY = mouseNow.Y
+					if not wasHooked and rate < 1.5 and stillMouse then
+						stillSince = stillSince or now
+						if now - stillSince > 0.15 then
+							local where = camera:WorldToViewportPoint(hook.Position)
+							if where.Z > 0 and math.abs(where.Y - mouseNow.Y) < 220 then
+								table.insert(settle, { m = mouseNow.Y, h = where.Y })
+								if #settle > 40 then
+									table.remove(settle, 1)
+								end
+								refit()
+							end
+							stillSince = now
+						end
+					else
+						stillSince = nil
 					end
 				end
 				if not hookLast or now - hookLastAt > 0.05 then
@@ -4753,11 +4827,48 @@
 				end
 				local function sharkBeside(height, eta)
 					for _, shark in ipairs(sharks) do
-						if math.abs(shark.height - height) < 2.6 and math.abs(shark.eta - eta) < shark.span then
+						-- (USER: "if a fish is close to a shark it should avoid the fish" - a little
+						-- extra time either side of the shark counts as close.)
+						if math.abs(shark.height - height) < 3.2 and math.abs(shark.eta - eta) < shark.span + 0.15 then
 							return shark
 						end
 					end
 					return nil
+				end
+				---A shark passing the line now or within `soon` seconds, at this height.
+				local function sharkAt(height, soon)
+					for _, shark in ipairs(sharks) do
+						if shark.eta - shark.span < soon and shark.eta + shark.span > 0 and math.abs(shark.height - height) < 3.2 then
+							return shark
+						end
+					end
+					return nil
+				end
+				---Where the hook should be heading right now on its way to `goalY`, sharks allowed for.
+				local function safeHeight(goalY)
+					local hookY = hook.Position.Y
+					local blocker = sharkAt(goalY, 0.5)
+					if not blocker then
+						for _, shark in ipairs(sharks) do
+							if shark.eta - shark.span < 0.35 and shark.eta + shark.span > 0 and (shark.height - hookY) * (shark.height - goalY) < 0 then
+								blocker = shark
+								break
+							end
+						end
+					end
+					if not blocker then
+						return goalY, false
+					end
+					local mySide = hookY >= blocker.height and 1 or -1
+					local wait = blocker.height + mySide * 3.8
+					if sharkAt(wait, 0.5) then
+						wait = blocker.height - mySide * 3.8
+					end
+					return wait, true
+				end
+				local function pointerFor(height)
+					local point, onScreen = camera:WorldToViewportPoint(Vector3.new(hook.Position.X, height, hook.Position.Z))
+					return Vector2.new(point.X, (point.Y - fitB) / fitA), onScreen
 				end
 				table.sort(fishList, function(one, two)
 					if one.gold ~= two.gold then
@@ -4802,22 +4913,29 @@
 					local x = point.Z > 0 and point.X or camera.ViewportSize.X / 2
 					-- (Lower after two seconds without landing it, in case the very top does not count.)
 					local y = (hookedSince and now - hookedSince > 2) and camera.ViewportSize.Y * 0.12 or 12
+					-- A shark about to pass above the hook: wait under it, then go on up.
+					local above
+					for _, shark in ipairs(sharks) do
+						if shark.eta - shark.span < 0.4 and shark.eta + shark.span > 0 and shark.height > hook.Position.Y + 1.5 and (not above or shark.height < above.height) then
+							above = shark
+						end
+					end
+					if above then
+						local hold = pointerFor(above.height - 3.8)
+						y = math.max(y, hold.Y)
+						sharkWaits += 1
+					end
 					mousemoveabs(x + offset.X, y + offset.Y)
 					if hookedSince and now - hookedSince > 4 then
 						reelMiss = math.max(reelMiss, now - hookedSince)
 					end
 				else
-					local point, onScreen = camera:WorldToViewportPoint(Vector3.new(hook.Position.X, wantY, hook.Position.Z))
+					local headed, waiting = safeHeight(wantY)
+					if waiting then
+						sharkWaits += 1
+					end
+					local want, onScreen = pointerFor(headed)
 					if onScreen then
-						-- Pixels to a stud at the hook, to turn its error in studs into a nudge.
-						local above = camera:WorldToViewportPoint(Vector3.new(hook.Position.X, wantY + 1, hook.Position.Z))
-						local scale = math.max(math.abs(above.Y - point.Y), 1)
-						local short = wantY - hook.Position.Y
-						if math.abs(short) < 12 then
-							-- (Up on screen is a smaller Y.)
-							lift = math.clamp(lift - short * scale * 0.25, -400, 400)
-						end
-						local want = Vector2.new(point.X, point.Y + lift)
 						mousemoveabs(want.X + offset.X, want.Y + offset.Y)
 						task.wait()
 						-- (Where the pointer really ended up tells how this executor counts the top bar.)
@@ -4839,7 +4957,7 @@
 		if idle > 0 then
 			log(("Fishing Frenzy: did nothing for %d%% of the round (%s)"):format(idle / math.max(ticks, 1) * 100, tostring(idleWhy)))
 		end
-		log(("Fishing Frenzy: %d hooked, %d landed (longest a fish hung on the hook %.1fs); at %d crossings the hook was on average %.1f studs from the fish; pointer nudged %d px; hook moves up to %.0f studs/s"):format(catches, landed, reelMiss, crossings, crossings > 0 and offSum / crossings or 0, lift, hookSpeed))
+		log(("Fishing Frenzy: %d hooked, %d landed (longest a fish hung on the hook %.1fs); at %d crossings the hook was on average %.1f studs from the fish; pointer nudged %d px; hook moves up to %.0f studs/s; hook rests at %.2f x pointer %+.0f px on screen (%d looks); held back for a shark for %.1f s"):format(catches, landed, reelMiss, crossings, crossings > 0 and offSum / crossings or 0, lift, hookSpeed, fitA, fitB, #settle, sharkWaits * 0.03))
 	end
 
 	-- The Sweeper. USER: "jump over sweeper", then (em-44, out after 24 s with 3 jumps): "make
