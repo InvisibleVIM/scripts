@@ -1738,6 +1738,8 @@
 		local name, _, short = nextCraft()
 		N.goal = name and describe(name, short) or ""
 		local woodShort = short and short.wood or 0
+		-- A standing stock of wood, so the next thing that needs it does not wait on trees.
+		woodShort = math.max(woodShort, Config.N99WoodStock - World.wood)
 		-- 1. Staying alive.
 		if World.health < World.maxHealth * 0.55 then
 			-- The heal that fits the wound: the biggest that is not mostly wasted, else the smallest.
