@@ -1559,9 +1559,52 @@
 	-- ── what hurt me: every real drop in health is written down with what was near ──
 	do
 		local lastHealth, lastNote = nil, 0
+		local seen, hooked = nil, {}
+		local function detail(why)
+			if not seen then
+				return
+			end
+			local params = RaycastParams.new()
+			params.FilterType = Enum.RaycastFilterType.Exclude
+			params.FilterDescendantsInstances = { N.character() }
+			local under = workspace:Raycast(seen.position, Vector3.new(0, -80, 0), params)
+			local near = {}
+			local folder = workspace:FindFirstChild("Characters")
+			for _, model in ipairs(folder and folder:GetChildren() or {}) do
+				local part = model:FindFirstChild("HumanoidRootPart") or model.PrimaryPart
+				if part and (part.Position - seen.position).Magnitude < 70 and not model:GetAttribute("KidId") then
+					near[#near + 1] = ("%s %d"):format(model.Name, (part.Position - seen.position).Magnitude)
+					if #near >= 6 then
+						break
+					end
+				end
+			end
+			local things = {}
+			for _, item in ipairs(N.items()) do
+				local where = N.pivot(item)
+				if where and (where - seen.position).Magnitude < 25 and (item.Name:find("Canister", 1, true) or item.Name:find("Barrel", 1, true) or item.Name:find("TNT", 1, true) or item.Name:find("Mine", 1, true) or item.Name:find("Bomb", 1, true)) then
+					things[#things + 1] = ("%s %d"):format(item.Name, (where - seen.position).Magnitude)
+				end
+			end
+			log(("DEATH DETAIL (%s): last health %d, %.1fs before; during %s %s; %s; over %s (%s) %.0f studs down; %d from fire; fire %d/%d; hunger %d; temp %s; biome %s; near: %s; explosives near: %s"):format(
+				why, seen.health, os.clock() - seen.at, seen.task, seen.detail, seen.air and "in the air" or "on the ground",
+				under and under.Instance.Name or "nothing", under and under.Material.Name or "-", under and under.Distance or -1,
+				N.gap(seen.position, N.firePosition()), World.fuel or -1, World.fuelTarget or -1, World.hunger or -1,
+				tostring(localPlayer:GetAttribute("Temperature")), tostring(workspace:GetAttribute("Biome")),
+				#near > 0 and table.concat(near, ", ") or "nothing", #things > 0 and table.concat(things, ", ") or "none"))
+		end
 		N.loop("damage", 0.1, function()
 			local hum = N.humanoid()
 			local mine = N.root()
+			if hum and not hooked[hum] then
+				hooked[hum] = true
+				table.insert(N.connections, hum.Died:Connect(function()
+					detail("died")
+				end))
+			end
+			if hum and mine and hum.Health > 0 then
+				seen = { position = mine.Position, health = hum.Health, at = os.clock(), task = N.task, detail = N.detail, air = N.hovering() }
+			end
 			if not (hum and mine) then
 				lastHealth = nil
 				return
