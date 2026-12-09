@@ -1593,6 +1593,9 @@
 				tostring(localPlayer:GetAttribute("Temperature")), tostring(workspace:GetAttribute("Biome")),
 				#near > 0 and table.concat(near, ", ") or "nothing", #things > 0 and table.concat(things, ", ") or "none"))
 		end
+		table.insert(N.connections, localPlayer.CharacterRemoving:Connect(function()
+			detail("character removed")
+		end))
 		N.loop("damage", 0.1, function()
 			local hum = N.humanoid()
 			local mine = N.root()

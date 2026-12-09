@@ -405,6 +405,41 @@
 		hoverSpot = nil
 	end
 	N.hover, N.land = hover, land
+	-- Fall guard: remembers the last solid ground, and catches the character the moment it
+	-- is dropping with nothing under it.
+	do
+		local params = RaycastParams.new()
+		params.FilterType = Enum.RaycastFilterType.Exclude
+		local lastCheck = 0
+		table.insert(N.connections, RunService.Heartbeat:Connect(function()
+			if N.inLobby or os.clock() - lastCheck < 0.1 then
+				return
+			end
+			lastCheck = os.clock()
+			local part = root()
+			if not part or hoverSpot then
+				return
+			end
+			params.FilterDescendantsInstances = { character(), workspace:FindFirstChild("Items"), workspace:FindFirstChild("Characters") }
+			local under = workspace:Raycast(part.Position, Vector3.new(0, -400, 0), params)
+			if under and under.Distance < 9 then
+				local name = under.Instance.Name:lower()
+				if not name:find("lava", 1, true) and under.Material ~= Enum.Material.Water then
+					Travel.lastSafe = Vector3.new(part.Position.X, under.Position.Y + 3.2, part.Position.Z)
+				end
+			elseif not under and part.AssemblyLinearVelocity.Y < -25 and Config.N99Auto and Config.N99Teleport then
+				local back = Travel.lastSafe or (firePosition() + Vector3.new(7, 4, 0))
+				hover(back + Vector3.new(0, 3, 0))
+				N.stats.catches = (N.stats.catches or 0) + 1
+				log(("CAUGHT A FALL: nothing under the character at y %.0f, falling at %.0f; put back on safe ground"):format(part.Position.Y, part.AssemblyLinearVelocity.Y))
+				task.delay(1.5, function()
+					if hoverSpot and (hoverSpot - (back + Vector3.new(0, 3, 0))).Magnitude < 1 then
+						land()
+					end
+				end)
+			end
+		end))
+	end
 	function N.hovering()
 		return hoverSpot ~= nil
 	end
@@ -436,7 +471,25 @@
 		repeat
 			task.wait(0.05)
 			hit = workspace:Raycast(target + Vector3.new(0, 30, 0), Vector3.new(0, -120, 0), params)
-		until hit or os.clock() - started > 2.5 or not mine.Parent
+		until hit or os.clock() - started > 6 or not mine.Parent
+		if not hit and mine.Parent then
+			-- No ground has loaded under that spot. Letting go here means falling out of the
+			-- world, which removes the character outright (three runs ended that way with
+			-- full health and no wound). Go back to the last ground it stood on instead.
+			local back = Travel.lastSafe or (firePosition() + Vector3.new(7, 4, 0))
+			log(("no ground loaded under the target after 6s; going back to safe ground %d studs away"):format(gap(back, target)))
+			hover(back + Vector3.new(0, 2, 0))
+			local waited = os.clock()
+			repeat
+				task.wait(0.05)
+				hit = workspace:Raycast(back + Vector3.new(0, 30, 0), Vector3.new(0, -120, 0), params)
+			until hit or os.clock() - waited > 6 or not mine.Parent
+			if hit then
+				land()
+			end
+			Travel.goal, Travel.why = nil, "blocked"
+			return false
+		end
 		-- Never set down on lava or water: look around for solid ground first.
 		local function deadly(result)
 			if not result then
