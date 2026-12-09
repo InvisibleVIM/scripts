@@ -15,7 +15,7 @@ if not shared then
 end
 loadstring("getfenv().LPH_NO_VIRTUALIZE = function(...) return ... end")()
 
-local BeyRivals = { connections = {}, toggleRefreshers = {}, segmentRefreshers = {}, VERSION = "em-106", alive = true }
+local BeyRivals = { connections = {}, toggleRefreshers = {}, segmentRefreshers = {}, VERSION = "em-107", alive = true }
 if shared.EpicMinigames then
 	pcall(shared.EpicMinigames.detach)
 end
@@ -9819,6 +9819,93 @@ local create, statusLabel, panel, nextOrder, makePage, rowBase, rowLabel, headin
 		Move.steer(nil)
 		Move.stop()
 		log(("Lane Jumping: crossed %d of %d runs of lanes; waited %.0f s for gaps; the nearest a car's middle came while I was in its lane was %.1f studs (it reaches about 9); my pace %.0f, fastest car %.0f studs/s"):format(crossed, #runs, waits * 0.03, closest == math.huge and -1 or closest, topPace, anySpeed))
+	end
+
+	-- Expedition Sprint (racing). USER: "in that last minigame esp the speed up pads". On the
+	-- maps recorded (Canyon, Springtime Valley) a pad is a flat touch part named `SpeedBoost`
+	-- (4 x 8, itself invisible) sitting in a small model that is the pad you see; other maps
+	-- may word it differently, so anything that can be touched and has "boost" or "speed" in
+	-- its own or its holder's name is taken. Each one gets a bright box that shows through
+	-- everything and its distance. You run it yourself.
+	EM.handlers["Expedition Sprint"] = function(round)
+		local model = round.model
+		local holder = Instance.new("Folder")
+		holder.Name = "EpicMinigamesBoosts"
+		holder.Parent = EM.gui
+		local YELLOW = Color3.fromRGB(255, 230, 40)
+		local marks, pads, lookedAt = {}, {}, 0
+		local used, lastSpeed = 0, nil
+		local function isPad(item)
+			if not (item:IsA("BasePart") and item:FindFirstChildOfClass("TouchTransmitter")) then
+				return false
+			end
+			local name = item.Name:lower()
+			local parent = item.Parent and item.Parent.Name:lower() or ""
+			return name:find("boost") ~= nil or name:find("speed") ~= nil or parent:find("boost") ~= nil
+		end
+		while round.live() do
+			local part, human = root(), humanoid()
+			local now = os.clock()
+			-- (Maps load in pieces: look again every couple of seconds.)
+			if now - lookedAt > 2 then
+				lookedAt = now
+				for _, item in ipairs(model:GetDescendants()) do
+					if not marks[item] and isPad(item) then
+						local size = Vector3.new(math.max(item.Size.X, 4), math.max(item.Size.Y, 1.5), math.max(item.Size.Z, 4))
+						local box = Instance.new("BoxHandleAdornment")
+						box.Adornee = item
+						box.Size = size + Vector3.new(0.6, 0.6, 0.6)
+						box.Color3 = YELLOW
+						box.Transparency = 0.25
+						box.AlwaysOnTop = true
+						box.ZIndex = 6
+						box.Parent = holder
+						local board = Instance.new("BillboardGui")
+						board.Adornee = item
+						board.AlwaysOnTop = true
+						board.Size = UDim2.fromOffset(120, 22)
+						board.StudsOffsetWorldSpace = Vector3.new(0, 5, 0)
+						board.Parent = holder
+						local text = Instance.new("TextLabel")
+						text.BackgroundTransparency = 1
+						text.Size = UDim2.fromScale(1, 1)
+						text.Font = Enum.Font.GothamBold
+						text.TextSize = 15
+						text.TextColor3 = YELLOW
+						text.TextStrokeTransparency = 0.2
+						text.Parent = board
+						marks[item] = { box = box, board = board, text = text }
+						table.insert(pads, item)
+					end
+				end
+			end
+			local nearest = math.huge
+			for index = #pads, 1, -1 do
+				local item = pads[index]
+				local mark = marks[item]
+				if not item.Parent then
+					mark.box:Destroy()
+					mark.board:Destroy()
+					marks[item] = nil
+					table.remove(pads, index)
+				elseif part then
+					local away = (item.Position - part.Position).Magnitude
+					mark.text.Text = ("SPEED  %d"):format(away)
+					nearest = math.min(nearest, away)
+				end
+			end
+			if human then
+				if lastSpeed and human.WalkSpeed > lastSpeed + 2 then
+					used += 1
+				end
+				lastSpeed = human.WalkSpeed
+			end
+			round.detail = #pads > 0 and ("%d speed pads marked%s"):format(#pads, nearest < math.huge and (", nearest %d studs"):format(nearest) or "") or "no speed pad found on this map yet"
+			task.wait(0.15)
+		end
+		holder:Destroy()
+		local map = tostring(val("mapname", ""))
+		log(("Expedition Sprint (%s): %d speed pads marked; your walk speed went up %d times"):format(map ~= "" and map or "map not named", #pads, used))
 	end
 
 	-- Fishing Frenzy. USER: "fishing frenzy follows mouse". Your spot (`Spots.Spot<n>`) has a
