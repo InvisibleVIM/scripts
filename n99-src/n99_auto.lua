@@ -1426,6 +1426,77 @@
 	end
 
 	fightRef = fight
+	-- ── the pelt trader: he names a pelt, takes one, and offers a choice of gear for it ──
+	local traderAfter, traderOffer = 0, nil
+	pcall(function()
+		local signal = game:GetService("ReplicatedStorage").RemoteEvents:FindFirstChild("PeltTraderUI")
+		if signal and signal:IsA("RemoteEvent") then
+			table.insert(N.connections, signal.OnClientEvent:Connect(function(...)
+				traderOffer = { ... }
+				local parts = {}
+				for index, value in ipairs(traderOffer) do
+					if type(value) == "table" then
+						local inner = {}
+						for key, item in pairs(value) do
+							inner[#inner + 1] = tostring(key) .. "=" .. tostring(type(item) == "table" and (item.Name or item[1]) or item)
+						end
+						parts[#parts + 1] = "{" .. table.concat(inner, ", ") .. "}"
+					else
+						parts[#parts + 1] = tostring(value)
+					end
+				end
+				log("pelt trader offers: " .. table.concat(parts, " | "):sub(1, 300))
+			end))
+		end
+	end)
+	local function peltTrade()
+		if not Config.N99Trader or os.clock() < traderAfter then
+			return false
+		end
+		local wantKey = "ItemRequested_" .. localPlayer.UserId
+		for _, trader in ipairs(CollectionService:GetTagged("PeltTrader")) do
+			local wanted = trader:IsDescendantOf(workspace) and trader:GetAttribute(wantKey)
+			local where = wanted and N.pivot(trader)
+			if where then
+				local pelt
+				for _, item in ipairs(N.items()) do
+					if item.Name == wanted and item.PrimaryPart and not item:GetAttribute("Locked") then
+						pelt = item
+						break
+					end
+				end
+				if pelt then
+					traderAfter = os.clock() + 25
+					say("Trading", ("%s to the pelt trader"):format(wanted))
+					if N.away(pelt) > 50 then
+						Travel.jump(pelt.PrimaryPart.Position, 12)
+					end
+					N.send("RequestStartDraggingItem", pelt)
+					local waited = os.clock()
+					while pelt.Parent and pelt:GetAttribute("Owner") ~= localPlayer.UserId and os.clock() - waited < 1.2 do
+						task.wait(0.05)
+					end
+					Travel.jump(where, 10)
+					if pelt.Parent and pelt.PrimaryPart then
+						pelt:PivotTo(CFrame.new(where + Vector3.new(0, 3, 2)))
+						task.wait(0.4)
+					end
+					traderOffer = nil
+					local result = pelt.Parent and N.ask("RequestGiveItemToNPC", trader, pelt)
+					task.wait(1)
+					log(("gave %s to the pelt trader: %s; he now wants %s"):format(wanted, type(result) == "table" and tostring(result.Success) or tostring(result), tostring(trader:GetAttribute(wantKey))))
+					if traderOffer then
+						N.send("ClaimPeltItem", trader, 1)
+						task.wait(0.6)
+						log("claimed the first thing the pelt trader offered")
+					end
+					return true
+				end
+			end
+		end
+		traderAfter = os.clock() + 20
+		return false
+	end
 	-- ── the night-skipper: a gem charges it, and the next night is skipped whole ──
 	local skipperTry = 0
 	local function chargeSkipper()
@@ -1693,7 +1764,7 @@
 		end)
 	end
 	-- ── the planner ─────────────────────────────────────────────────────────────
-	local lastState, deadSince, resting
+	local lastState, deadSince, resting, lastWasFight
 	local function step()
 		N.refresh()
 		if not N.alive_() then
@@ -1781,7 +1852,11 @@
 		while #near > 0 and near[#near].distance > reachOut() and winnable(near[#near]) do
 			near[#near] = nil
 		end
-		if #near > 0 and (Config.N99Fight or not winnable(near[1])) then
+		-- One step of chores between fights, unless something is close enough to matter.
+		local breather = lastWasFight and #near > 0 and near[1].distance > 22 and not near[1].monster
+		lastWasFight = false
+		if #near > 0 and not breather and (Config.N99Fight or not winnable(near[1])) then
+			lastWasFight = true
 			if hpLow() and atCamp() then
 				say("Resting", "healing by the fire")
 			else
@@ -1839,6 +1914,9 @@
 			return
 		end
 		if chargeSkipper() then
+			return
+		end
+		if peltTrade() then
 			return
 		end
 		do

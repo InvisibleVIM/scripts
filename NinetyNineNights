@@ -15,7 +15,7 @@ if not shared then
 end
 loadstring("getfenv().LPH_NO_VIRTUALIZE = function(...) return ... end")()
 
-local BeyRivals = { connections = {}, toggleRefreshers = {}, segmentRefreshers = {}, VERSION = "n99-47", alive = true }
+local BeyRivals = { connections = {}, toggleRefreshers = {}, segmentRefreshers = {}, VERSION = "n99-48", alive = true }
 if shared.NinetyNineNights then
 	pcall(shared.NinetyNineNights.detach)
 end
@@ -2405,7 +2405,7 @@ for key, value in pairs(PotentUniversal.DEFAULTS) do
 	Config[key] = value
 end
 -- 99 Nights settings.
-for key, value in pairs({ N99Auto = false, N99AutoStart = true, N99CampAtNight = false, N99Fight = true, N99Hunt = true, N99FightRange = 18, N99RetreatHp = 40, N99FuelMinutes = 5, N99LevelFire = true, N99Food = true, N99EatAt = 110, N99Chests = true, N99Kids = true, N99Stronghold = true, N99Loot = true, N99Scrap = true, N99CraftMap = true, N99CraftBench = true, N99CraftBeds = true, N99WoodStock = 60, N99CraftMachines = true, N99CraftFarm = true, N99FarmPlots = 3, N99Sprint = true, N99Teleport = true, N99Esp = true, N99EspFuel = false, N99EspScrap = false, N99EspFood = true, N99EspChests = true, N99EspTools = true, N99EspArmour = true, N99EspAmmo = false, N99EspHeal = true, N99EspGems = true, N99EspCoins = false, N99EspKids = true, N99EspEnemies = true, N99EspAnimals = false, N99EspNpcs = true, N99EspPlaces = false, N99EspCamp = true, N99EspTrees = false, N99EspGlow = true, N99EspDistance = true, N99EspRange = 350, N99EspPer = 10, N99Panel = true, N99Alerts = true, N99Guide = "Off", N99AutoSprint = false, N99ReachChests = false, N99ReachCoins = true, N99AssistEat = false, N99AssistFeed = false, N99AssistCook = false, N99AssistFight = false, N99AssistChop = false }) do
+for key, value in pairs({ N99Auto = false, N99AutoStart = true, N99CampAtNight = false, N99Fight = true, N99Hunt = true, N99Trader = true, N99FightRange = 18, N99RetreatHp = 40, N99FuelMinutes = 5, N99LevelFire = true, N99Food = true, N99EatAt = 110, N99Chests = true, N99Kids = true, N99Stronghold = true, N99Loot = true, N99Scrap = true, N99CraftMap = true, N99CraftBench = true, N99CraftBeds = true, N99WoodStock = 60, N99CraftMachines = true, N99CraftFarm = true, N99FarmPlots = 3, N99Sprint = true, N99Teleport = true, N99Esp = true, N99EspFuel = false, N99EspScrap = false, N99EspFood = true, N99EspChests = true, N99EspTools = true, N99EspArmour = true, N99EspAmmo = false, N99EspHeal = true, N99EspGems = true, N99EspCoins = false, N99EspKids = true, N99EspEnemies = true, N99EspAnimals = false, N99EspNpcs = true, N99EspPlaces = false, N99EspCamp = true, N99EspTrees = false, N99EspGlow = true, N99EspDistance = true, N99EspRange = 350, N99EspPer = 10, N99Panel = true, N99Alerts = true, N99Guide = "Off", N99AutoSprint = false, N99ReachChests = false, N99ReachCoins = true, N99AssistEat = false, N99AssistFeed = false, N99AssistCook = false, N99AssistFight = false, N99AssistChop = false }) do
 	Config[key] = value
 end
 Config.AntiAfk = false
@@ -8524,6 +8524,77 @@ end)()
 	end
 
 	fightRef = fight
+	-- ── the pelt trader: he names a pelt, takes one, and offers a choice of gear for it ──
+	local traderAfter, traderOffer = 0, nil
+	pcall(function()
+		local signal = game:GetService("ReplicatedStorage").RemoteEvents:FindFirstChild("PeltTraderUI")
+		if signal and signal:IsA("RemoteEvent") then
+			table.insert(N.connections, signal.OnClientEvent:Connect(function(...)
+				traderOffer = { ... }
+				local parts = {}
+				for index, value in ipairs(traderOffer) do
+					if type(value) == "table" then
+						local inner = {}
+						for key, item in pairs(value) do
+							inner[#inner + 1] = tostring(key) .. "=" .. tostring(type(item) == "table" and (item.Name or item[1]) or item)
+						end
+						parts[#parts + 1] = "{" .. table.concat(inner, ", ") .. "}"
+					else
+						parts[#parts + 1] = tostring(value)
+					end
+				end
+				log("pelt trader offers: " .. table.concat(parts, " | "):sub(1, 300))
+			end))
+		end
+	end)
+	local function peltTrade()
+		if not Config.N99Trader or os.clock() < traderAfter then
+			return false
+		end
+		local wantKey = "ItemRequested_" .. localPlayer.UserId
+		for _, trader in ipairs(CollectionService:GetTagged("PeltTrader")) do
+			local wanted = trader:IsDescendantOf(workspace) and trader:GetAttribute(wantKey)
+			local where = wanted and N.pivot(trader)
+			if where then
+				local pelt
+				for _, item in ipairs(N.items()) do
+					if item.Name == wanted and item.PrimaryPart and not item:GetAttribute("Locked") then
+						pelt = item
+						break
+					end
+				end
+				if pelt then
+					traderAfter = os.clock() + 25
+					say("Trading", ("%s to the pelt trader"):format(wanted))
+					if N.away(pelt) > 50 then
+						Travel.jump(pelt.PrimaryPart.Position, 12)
+					end
+					N.send("RequestStartDraggingItem", pelt)
+					local waited = os.clock()
+					while pelt.Parent and pelt:GetAttribute("Owner") ~= localPlayer.UserId and os.clock() - waited < 1.2 do
+						task.wait(0.05)
+					end
+					Travel.jump(where, 10)
+					if pelt.Parent and pelt.PrimaryPart then
+						pelt:PivotTo(CFrame.new(where + Vector3.new(0, 3, 2)))
+						task.wait(0.4)
+					end
+					traderOffer = nil
+					local result = pelt.Parent and N.ask("RequestGiveItemToNPC", trader, pelt)
+					task.wait(1)
+					log(("gave %s to the pelt trader: %s; he now wants %s"):format(wanted, type(result) == "table" and tostring(result.Success) or tostring(result), tostring(trader:GetAttribute(wantKey))))
+					if traderOffer then
+						N.send("ClaimPeltItem", trader, 1)
+						task.wait(0.6)
+						log("claimed the first thing the pelt trader offered")
+					end
+					return true
+				end
+			end
+		end
+		traderAfter = os.clock() + 20
+		return false
+	end
 	-- ── the night-skipper: a gem charges it, and the next night is skipped whole ──
 	local skipperTry = 0
 	local function chargeSkipper()
@@ -8791,7 +8862,7 @@ end)()
 		end)
 	end
 	-- ── the planner ─────────────────────────────────────────────────────────────
-	local lastState, deadSince, resting
+	local lastState, deadSince, resting, lastWasFight
 	local function step()
 		N.refresh()
 		if not N.alive_() then
@@ -8879,7 +8950,11 @@ end)()
 		while #near > 0 and near[#near].distance > reachOut() and winnable(near[#near]) do
 			near[#near] = nil
 		end
-		if #near > 0 and (Config.N99Fight or not winnable(near[1])) then
+		-- One step of chores between fights, unless something is close enough to matter.
+		local breather = lastWasFight and #near > 0 and near[1].distance > 22 and not near[1].monster
+		lastWasFight = false
+		if #near > 0 and not breather and (Config.N99Fight or not winnable(near[1])) then
+			lastWasFight = true
 			if hpLow() and atCamp() then
 				say("Resting", "healing by the fire")
 			else
@@ -8937,6 +9012,9 @@ end)()
 			return
 		end
 		if chargeSkipper() then
+			return
+		end
+		if peltTrade() then
 			return
 		end
 		do
@@ -9136,6 +9214,7 @@ end)()
 		toggle(page, "Rescue the missing kids", "N99Kids", "Goes to each lost kid it can see, clears what guards them, and carries them to the fire in the sack.")
 		toggle(page, "Clear the cultist stronghold", "N99Stronghold", "Goes through it wave by wave for the diamond chest and the gems the higher benches need.")
 		toggle(page, "Open chests", "N99Chests")
+		toggle(page, "Trade pelts with the pelt trader", "N99Trader", "When he is at the camp it brings him the pelt he asks for and takes what he offers.")
 		toggle(page, "Take tools, armour, bandages and ammo", "N99Loot", "Uses the game's own pick-up, which only swaps a tool for a better one.")
 		toggle(page, "Bring scrap to the grinder", "N99Scrap", "Fills the sack with junk, walks it home and grinds it.")
 		heading(page, "Crafting", "right")
