@@ -339,7 +339,7 @@
 						model = model, part = part, distance = distance, monster = MONSTERS[model.Name] == true,
 						health = hum and hum.Health or maxHealth, maxHealth = maxHealth,
 						-- Not every creature says how hard it hits; the rest are guessed from their size.
-						damage = tonumber(model:GetAttribute("AttackDamage")) or math.clamp(maxHealth * 0.22, 8, 45),
+						damage = tonumber(model:GetAttribute("AttackDamage")) or math.clamp(maxHealth * 0.35, 10, 60),
 						cooldown = tonumber(model:GetAttribute("AttackCooldown")) or 2,
 					}
 				end
@@ -725,9 +725,23 @@
 		if not (item and item.Parent) or away(item) > HAND_REACH + 3 then
 			return false
 		end
-		local ok = native("InteractionHandler", "Interactions", kind == "armour" and "Armour" or "Tool", item)
-		task.wait(0.5)
-		return ok and (item.Parent ~= workspace:FindFirstChild("Items"))
+		local count = #inventory()
+		local folder = localPlayer:FindFirstChild("Armour")
+		local worn = folder and #folder:GetChildren() or 0
+		if kind == "armour" then
+			native("InteractionHandler", "AttemptEquipArmour", nil, item)
+		else
+			-- The game's own pick-up: it turns down a worse tool and one already owned.
+			native("InteractionHandler", "AttemptHotbarItem", nil, item)
+		end
+		local started = os.clock()
+		while os.clock() - started < 1.5 do
+			if #inventory() > count or (folder and #folder:GetChildren() > worn) or item.Parent == localPlayer:FindFirstChild("Inventory") then
+				return true
+			end
+			task.wait(0.1)
+		end
+		return item.Parent ~= nil and item.Parent ~= workspace:FindFirstChild("Items") and item.Parent.Name ~= "TempStorage"
 	end
 	function Act.craft(name)
 		local result = ask("CraftItem", name)

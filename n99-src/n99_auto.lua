@@ -123,12 +123,30 @@
 		end
 		local damage = tonumber(tool:GetAttribute("WeaponDamage")) or 5
 		local seconds = foe.health / (damage / ((tonumber(tool:GetAttribute("ToolCooldown")) or 0.5) + 0.05))
-		local taken = (math.floor(seconds / foe.cooldown) + 1) * foe.damage
-		return taken < World.health - 30
+		-- Everything hostile beside it joins in, so the whole pack is counted.
+		local taken = 0
+		for _, other in ipairs(N.enemies(26, foe.part.Position)) do
+			if other.monster then
+				return false
+			end
+			seconds += other == foe and 0 or other.health / (damage / ((tonumber(tool:GetAttribute("ToolCooldown")) or 0.5) + 0.05))
+		end
+		for _, other in ipairs(N.enemies(26, foe.part.Position)) do
+			taken += (math.floor(seconds / other.cooldown) + 1) * other.damage * 0.6
+		end
+		return taken < World.health - 35
 	end
 	local dangers, dangersAt = {}, -9
 	---False when something I cannot beat is close to that spot.
 	local function safe(position)
+		-- No errand that cannot be finished and walked home from before dark.
+		if Config.N99NightHome and N.gap(position, N.firePosition()) > 70 then
+			local mine = N.root()
+			local trip = mine and (N.gap(mine.Position, position) + N.gap(position, N.firePosition())) or 0
+			if World.state ~= "Day" or trip / 19 + 15 > (World.left or 0) then
+				return false
+			end
+		end
 		if os.clock() - dangersAt > 1.5 then
 			dangersAt, dangers = os.clock(), {}
 			for _, foe in ipairs(N.enemies(900)) do
@@ -263,15 +281,27 @@
 			tier = tonumber(entry:GetAttribute("Tier")) or 1,
 		}
 	end
-	local function owns(name)
+	---How many of a thing I have: in the hotbar, as a blueprint, or already standing at the camp.
+	local function have(name)
+		local count = 0
 		for _, tool in ipairs(N.inventory()) do
 			if tool.Name == name or tool.Name == name .. " Blueprint" then
-				return true
+				count += 1
 			end
 		end
-		return false
+		local structures = workspace:FindFirstChild("Structures")
+		for _, built in ipairs(structures and structures:GetChildren() or {}) do
+			if built.Name == name then
+				count += 1
+			end
+		end
+		return count
 	end
-	---The next thing worth crafting, with what it still needs.
+	local function owns(name)
+		return have(name) > 0
+	end
+	---The next thing worth crafting, with what it still needs. Cheapest useful things first,
+	---the bench upgrade as soon as it can be paid for.
 	local function nextCraft()
 		local wants = {}
 		if Config.N99CraftMap and not owns("Map") then
@@ -280,6 +310,17 @@
 		if Config.N99CraftBench and World.bench < 5 then
 			wants[#wants + 1] = "Crafting Bench " .. (World.bench + 1)
 		end
+		if Config.N99CraftBeds then
+			for _, bed in ipairs({ "Old Bed", "Regular Bed", "Good Bed", "Giant Bed" }) do
+				if not owns(bed) then
+					wants[#wants + 1] = bed
+				end
+			end
+		end
+		if Config.N99CraftFarm and have("Farm Plot") < Config.N99FarmPlots then
+			wants[#wants + 1] = "Farm Plot"
+		end
+		local best, bestCost, bestShort, bestMissing
 		for _, name in ipairs(wants) do
 			local cost = price(name)
 			if cost and cost.tier <= World.bench and (craftFails[name] or 0) < 3 then
@@ -287,10 +328,13 @@
 					wood = math.max(0, cost.wood - World.wood), scrap = math.max(0, cost.scrap - World.scrap),
 					gems = math.max(0, cost.gems - World.gems), green = math.max(0, cost.green - World.greenGems),
 				}
-				return name, cost, short
+				local missing = short.wood + short.scrap + (short.gems + short.green) * 50
+				if not bestMissing or missing < bestMissing then
+					best, bestCost, bestShort, bestMissing = name, cost, short, missing
+				end
 			end
 		end
-		return nil
+		return best, bestCost, bestShort
 	end
 	local function describe(name, short)
 		local parts = {}
@@ -340,10 +384,19 @@
 			if distance > Config.N99FightRange + 12 then
 				break
 			end
-			if distance > 5 then
+			-- Stay just outside its bite and inside my swing: step in to hit, back out after.
+			local reach = (tonumber(foe.model:GetAttribute("AttackRange")) or 4) + (tonumber(foe.model:GetAttribute("ModelRadius")) or 2)
+			local keep = math.clamp(reach + 2.5, 6, 8.5)
+			local away = Vector3.new(mine.Position.X - foe.part.Position.X, 0, mine.Position.Z - foe.part.Position.Z)
+			if distance > keep + 1 then
 				hum:MoveTo(foe.part.Position)
+			elseif distance < keep - 0.5 and away.Magnitude > 0.1 then
+				N.sprint(true)
+				-- Back off at a slant, so a wall behind does not trap it.
+				local side = away.Unit:Cross(Vector3.yAxis)
+				hum:MoveTo(mine.Position + (away.Unit + side * 0.6).Unit * 8)
 			end
-			if distance <= 9 and os.clock() - last >= cooldown then
+			if distance <= 9.5 and os.clock() - last >= cooldown then
 				last = os.clock()
 				mine.CFrame = CFrame.lookAt(mine.Position, Vector3.new(foe.part.Position.X, mine.Position.Y, foe.part.Position.Z))
 				if Act.hit(foe.model, tool) then
@@ -354,7 +407,9 @@
 		end
 		if not foe.model.Parent or (foeHum and foeHum.Health <= 0) then
 			N.stats.kills += 1
-			log(("killed %s in %d hits"):format(foe.model.Name, landed))
+			log(("killed %s in %d hits, health %d"):format(foe.model.Name, landed, World.health))
+		else
+			log(("left the fight with %s: %d hits landed, health %d"):format(foe.model.Name, landed, World.health))
 		end
 		return true
 	end
@@ -568,7 +623,7 @@
 		end
 		say("Opening a chest", ("%s, %d studs"):format(chest.Name, N.away(chest)))
 		local where = N.pivot(chest)
-		if not walkTo(chest, N.HAND_REACH - 3, stop, 80) then
+		if not walkTo(chest, N.HAND_REACH, stop, 80) then
 			return true
 		end
 		Act.openChest(chest)
@@ -595,6 +650,27 @@
 					skip[item] = os.clock() + 300
 				end
 			end
+		end
+		return true
+	end
+	---Tools and armour lying about, from chests opened earlier or dropped by cultists.
+	local function gear()
+		local found = ground(function(_, kind, position)
+			return (kind == "tool" or kind == "armour") and inRange(position) and not _.Name:find("Kid", 1, true)
+		end)
+		local item = nearest(found, N.root().Position)
+		if not item then
+			return false
+		end
+		local name, kind = item.Name, N.kindOf(item)
+		say("Picking up", name)
+		if not walkTo(item, N.HAND_REACH - 4, calmOrFire, 80) then
+			return true
+		end
+		local took = Act.take(item, kind)
+		log(("%s %s"):format(took and "took" or "left", name))
+		if not took then
+			skip[item] = os.clock() + 600
 		end
 		return true
 	end
@@ -733,7 +809,7 @@
 		local result = Act.craft(name)
 		task.wait(0.8)
 		N.refresh()
-		local worked = result and (World.bench > before or owns(name) or not name:find("Bench", 1, true))
+		local worked = result and (World.bench > before or owns(name))
 		log(("craft %s: %s (bench %d, wood %d, scrap %d)"):format(name, worked and "done" or "refused", World.bench, World.wood, World.scrap))
 		if not worked then
 			craftFails[name] = (craftFails[name] or 0) + 1
@@ -742,7 +818,7 @@
 	end
 
 	-- ── the planner ─────────────────────────────────────────────────────────────
-	local lastState, deadSince
+	local lastState, deadSince, resting
 	local function step()
 		N.refresh()
 		if not N.alive_() then
@@ -779,6 +855,24 @@
 				return fight(near)
 			end
 		end
+		if World.health < World.maxHealth * 0.6 and need ~= "urgent" and World.hunger > 30 then
+			if World.campGap > 7 then
+				return goCamp("to heal by the fire", onlyDeath)
+			end
+			say("Resting", ("healing by the fire, %d/%d"):format(World.health, World.maxHealth))
+			resting = true
+		elseif resting and World.health < World.maxHealth * 0.9 and need ~= "urgent" and World.hunger > 30 then
+			say("Resting", ("healing by the fire, %d/%d"):format(World.health, World.maxHealth))
+		else
+			resting = false
+		end
+		if resting then
+			if World.campGap > 7 then
+				Travel.to(N.firePosition() + Vector3.new(5, 0, 0), 3, onlyDeath, 20)
+			end
+			task.wait(0.4)
+			return
+		end
 		-- 2. The fire must never go out.
 		if need == "urgent" then
 			if burnNearby(8, true) then
@@ -811,8 +905,19 @@
 		if need and burnNearby(6, woodShort == 0 or need == "urgent", calm, home) then
 			return
 		end
-		if Config.N99CraftMap or Config.N99CraftBench then
+		do
 			if placeBlueprints() or craft() then
+				return
+			end
+		end
+		if not home then
+			if coinsNearby() then
+				return
+			end
+			if Config.N99Loot and gear() then
+				return
+			end
+			if Config.N99Chests and loot(calmOrFire) then
 				return
 			end
 		end
@@ -843,12 +948,7 @@
 		if need and (burnNearby(6, true, calm) or chop(calm)) then
 			return
 		end
-		if coinsNearby() then
-			return
-		end
-		if Config.N99Chests and loot(calmOrFire) then
-			return
-		end
+
 		if #N.bagged() > 0 then
 			return unloadAtCamp()
 		end
