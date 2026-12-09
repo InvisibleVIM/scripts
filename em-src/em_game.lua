@@ -4511,6 +4511,156 @@
 		log(("Expedition Sprint (%s): %d speed pads marked; your walk speed went up %d times"):format(map ~= "" and map or "map not named", #pads, used))
 	end
 
+	-- Juggernaut. USER: "esp and aimbot the juggernaut in that gamemode. if i'm the jugg esp
+	-- the players. make the aimbot hit every bodypart at random. with smooth aiming so it's
+	-- not clipping shots from the head to the leg instantly. i should just have to hold down
+	-- the fire (hold/click m1) and it should fire the shot the right spot on its own".
+	-- One player (WorkspaceVals.controller) is the juggernaut; the rest shoot it. From the
+	-- blaster's own script: while the left button is held it fires at where the mouse points
+	-- (Mouse.Hit) every cooldown, and the shot is a bolt flying at 305 studs a second that
+	-- has to touch the juggernaut. So:
+	--  * ESP: the juggernaut glows red through everything with its distance and health; if
+	--    you are the juggernaut, every player still in the round glows orange instead.
+	--  * Aim: only while YOU hold the left button, the real pointer is carried onto the
+	--    juggernaut (a little ahead of it, for the bolt's flight time). The spot wanders over
+	--    its body: a new body part is picked at random every second or so and the aim slides
+	--    there over about a third of a second, never jumping. Let go and the mouse is yours.
+	--    Nothing is sent to the game; the gun fires itself from your held button.
+	EM.handlers["Juggernaut"] = function(round)
+		local model = round.model
+		local holder = Instance.new("Folder")
+		holder.Name = "EpicMinigamesJuggernaut"
+		holder.Parent = EM.gui
+		local marks = {}
+		local RED, ORANGE = Color3.fromRGB(255, 40, 40), Color3.fromRGB(255, 170, 40)
+		local function mark(target, anchor, colour, lift)
+			local entry = marks[target]
+			if not entry then
+				local glow = Instance.new("Highlight")
+				glow.Adornee = target
+				glow.DepthMode = Enum.HighlightDepthMode.AlwaysOnTop
+				glow.FillColor, glow.OutlineColor = colour, Color3.fromRGB(255, 255, 255)
+				glow.FillTransparency = 0.5
+				glow.Parent = holder
+				local board = Instance.new("BillboardGui")
+				board.Adornee = anchor
+				board.AlwaysOnTop = true
+				board.Size = UDim2.fromOffset(220, 26)
+				board.StudsOffsetWorldSpace = Vector3.new(0, lift, 0)
+				board.Parent = holder
+				local text = Instance.new("TextLabel")
+				text.BackgroundTransparency = 1
+				text.Size = UDim2.fromScale(1, 1)
+				text.Font = Enum.Font.GothamBold
+				text.TextSize = 16
+				text.TextColor3 = colour
+				text.TextStrokeTransparency = 0.2
+				text.Parent = board
+				entry = { glow = glow, board = board, text = text }
+				marks[target] = entry
+			end
+			return entry
+		end
+		local BOLT = 305
+		local aimPart, aimOffset, nextPick = nil, Vector3.zero, 0
+		local aimedTime, picks, lastFrame = 0, 0, os.clock()
+		local wasJugg
+		while round.live() do
+			local now = os.clock()
+			local dt = math.min(now - lastFrame, 0.1)
+			lastFrame = now
+			local part = root()
+			local name = tostring(val("controller", ""))
+			local iAmJugg = name == localPlayer.Name
+			if iAmJugg ~= wasJugg then
+				wasJugg = iAmJugg
+				log("Juggernaut: " .. (iAmJugg and "I am the juggernaut; marking the players" or ("the juggernaut is " .. (name ~= "" and name or "?") .. "; marking it")))
+			end
+			local wanted = {}
+			local jugg = not iAmJugg and name ~= "" and playersService:FindFirstChild(name) or nil
+			local body = jugg and jugg.Character
+			local torso = body and body:FindFirstChild("HumanoidRootPart")
+			local life = body and body:FindFirstChildOfClass("Humanoid")
+			if iAmJugg then
+				local count = 0
+				for _, player in ipairs(playersService:GetPlayers()) do
+					local theirs = player ~= localPlayer and player.Character
+					local their = theirs and theirs:FindFirstChild("HumanoidRootPart")
+					local human = theirs and theirs:FindFirstChildOfClass("Humanoid")
+					local inround = player:FindFirstChild("inround")
+					if their and human and human.Health > 0 and inround and inround.Value and count < 30 then
+						count += 1
+						wanted[theirs] = true
+						mark(theirs, their, ORANGE, 5).text.Text = ("%s  %d"):format(player.DisplayName, part and (their.Position - part.Position).Magnitude or 0)
+					end
+				end
+				round.detail = ("I am the juggernaut: %d players marked"):format(count)
+			elseif torso and life and life.Health > 0 then
+				wanted[body] = true
+				local away = part and (torso.Position - part.Position).Magnitude or 0
+				mark(body, torso, RED, 9).text.Text = ("JUGGERNAUT  %d studs  hp %d"):format(away, life.Health)
+				-- The aim, while the left button is held.
+				local holding = userInputService:IsMouseButtonPressed(Enum.UserInputType.MouseButton1)
+				local front = not isrbxactive or isrbxactive()
+				local camera = workspace.CurrentCamera
+				if Config.EmJuggAim ~= false and holding and front and mousemoverel and camera and part and not userInputService:GetFocusedTextBox() then
+					-- A new part of its body every second or so.
+					if not aimPart or aimPart.Parent ~= body or now >= nextPick then
+						local parts = {}
+						for _, piece in ipairs(body:GetChildren()) do
+							if piece:IsA("BasePart") and piece.Name ~= "HumanoidRootPart" and piece.Transparency < 1 then
+								table.insert(parts, piece)
+							end
+						end
+						if #parts > 0 then
+							aimPart = parts[math.random(#parts)]
+							picks += 1
+						else
+							aimPart = torso
+						end
+						nextPick = now + 0.7 + math.random() * 0.9
+					end
+					-- The spot slides across the body to the new part; it never jumps.
+					local goal = aimPart.Position - torso.Position
+					aimOffset = aimOffset:Lerp(goal, math.clamp(dt * 7, 0, 1))
+					local flight = away / BOLT
+					local spot = torso.Position + aimOffset + torso.AssemblyLinearVelocity * flight
+					local point, inFront = camera:WorldToViewportPoint(spot)
+					if point.Z > 0 then
+						local offset = Vector2.new(point.X, point.Y) - userInputService:GetMouseLocation()
+						local move = offset * math.clamp(dt * 14, 0.05, 0.5)
+						local top = 2200 * dt
+						if move.Magnitude > top then
+							move = move.Unit * top
+						end
+						if offset.Magnitude > 1.5 then
+							mousemoverel(move.X, move.Y)
+						end
+						aimedTime += dt
+						round.detail = ("aiming at the juggernaut's %s, %d studs away, hp %d"):format(aimPart.Name, away, life.Health)
+					else
+						round.detail = "the juggernaut is behind the camera: turn towards the red glow"
+					end
+				else
+					aimPart = nil
+					round.detail = ("juggernaut %d studs away, hp %d; hold the left button and the aim is done for you"):format(away, life.Health)
+				end
+			else
+				round.detail = "no juggernaut to be seen yet"
+			end
+			for target, entry in pairs(marks) do
+				if not wanted[target] or not target.Parent then
+					entry.glow:Destroy()
+					entry.board:Destroy()
+					marks[target] = nil
+				end
+			end
+			task.wait()
+		end
+		holder:Destroy()
+		log(("Juggernaut: aimed for you for %.0f s of held fire, over %d body parts"):format(aimedTime, picks))
+	end
+
 	-- Fishing Frenzy. USER: "fishing frenzy follows mouse". Your spot (`Spots.Spot<n>`) has a
 	-- `Hook` that follows the mouse up and down, and fish swim past it in `LiveFish`: Fish,
 	-- FishGold (worth more) and Shark (to be avoided). The code that moves the hook could not

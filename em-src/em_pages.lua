@@ -81,6 +81,7 @@
 		toggle(page, "Mark quest items", "EmItemEsp")
 		toggle(page, "Hide my blocks where nobody can go", "EmHideBlocks", "Block Hunt: your character stays where it is and your own camera flies over your map (nobody else sees that). Each block is placed with a real click on the highest, least reachable place the game shows green for, then closed-in corners. Keep the Roblox window in front and leave the mouse alone while it hides.")
 		hint(page, "A quest item hidden in a minigame, such as the Pest Hammer for the Odd Old Man, is shown through walls in gold with its name and distance.")
+		toggle(page, "Juggernaut: aim for me while I hold fire", "EmJuggAim", "Juggernaut: while you hold the left mouse button the pointer is carried onto the juggernaut, sliding between its body parts. Off: only the glow and distance are shown.")
 		toggle(page, "Claim the community chest", "EmGroupChest", "The hourly chest in the lobby: claimed the moment its timer runs out. You are never moved to it.")
 		toggle(page, "Grab the obby coin", "EmObbyCoin")
 		hint(page, "Takes the coin at the end of the lobby obby the moment it appears, from wherever you are: 3 coins about every 20 seconds. The wait is the game's. The game's glow and its trip back to the lobby spawn after each coin are undone.")
