@@ -270,7 +270,7 @@
 		local found = {}
 		for _, item in ipairs(N.items()) do
 			local owner = item:GetAttribute("Owner")
-			if item.PrimaryPart and not skipped(item) and (owner == nil or owner == localPlayer.UserId) then
+			if item.PrimaryPart and not skipped(item) and not item:GetAttribute("Locked") and (owner == nil or owner == localPlayer.UserId) then
 				local kind = N.kindOf(item)
 				local position = item.PrimaryPart.Position
 				if filter(item, kind, position) and safe(position) then
@@ -354,19 +354,41 @@
 		if Config.N99CraftFarm and have("Farm Plot") < Config.N99FarmPlots then
 			wants[#wants + 1] = "Farm Plot"
 		end
+		-- The bench upgrade is the one thing everything else waits on, so nothing optional
+		-- may spend wood or scrap it still needs.
+		local benchName = Config.N99CraftBench and World.bench < 5 and ("Crafting Bench " .. (World.bench + 1)) or nil
+		local benchCost = benchName and price(benchName)
+		if benchCost and (benchCost.gems > World.gems or benchCost.green > World.greenGems) and World.wood >= benchCost.wood and World.scrap >= benchCost.scrap then
+			-- Only gems are missing: the wood and scrap for it are already banked, keep that much aside.
+			benchCost = { wood = benchCost.wood, scrap = benchCost.scrap, gems = 0, green = 0, tier = benchCost.tier, gemBlocked = true }
+		end
 		local best, bestCost, bestShort, bestMissing
 		for _, name in ipairs(wants) do
 			local cost = price(name)
+			local reserved = benchCost and name ~= benchName and name ~= "Map"
+			if cost and reserved and (World.wood - cost.wood < benchCost.wood and cost.wood > 0 or World.scrap - cost.scrap < benchCost.scrap and cost.scrap > 0) then
+				cost = nil
+			end
 			if cost and cost.tier <= World.bench and (craftFails[name] or 0) < 3 then
 				local short = {
 					wood = math.max(0, cost.wood - World.wood), scrap = math.max(0, cost.scrap - World.scrap),
 					gems = math.max(0, cost.gems - World.gems), green = math.max(0, cost.green - World.greenGems),
 				}
 				local missing = short.wood + short.scrap + (short.gems + short.green) * 50
+				if name == benchName and missing < 1000 then
+					missing = -1
+				end
 				if not bestMissing or missing < bestMissing then
 					best, bestCost, bestShort, bestMissing = name, cost, short, missing
 				end
 			end
+		end
+		if not best and benchCost then
+			-- Nothing affordable: gather toward the bench.
+			return benchName, benchCost, {
+				wood = math.max(0, benchCost.wood - World.wood), scrap = math.max(0, benchCost.scrap - World.scrap),
+				gems = math.max(0, (price(benchName).gems) - World.gems), green = math.max(0, (price(benchName).green) - World.greenGems),
+			}
 		end
 		return best, bestCost, bestShort
 	end
@@ -427,66 +449,80 @@
 		local hum, mine = N.humanoid(), N.root()
 		local foeHum = foe.model:FindFirstChildOfClass("Humanoid")
 		if Config.N99Teleport then
-			-- Swings count from 60 studs, so it hangs in the air over the thing, out of its
-			-- reach, and hits until it is dead.
-			local refused, healthBefore = 0, World.health
-			local lastSpot = foe.part.Position
+			-- Swings count from 80 studs and each target has its own cooldown, so it hangs in
+			-- the air over the pack, out of reach, and hits every one of them at once.
 			local folder = workspace:FindFirstChild("Characters")
-			-- A kill turns the body into an item, so "still exists" is not "still alive".
-			local function dead()
-				return foe.model.Parent ~= folder or not foe.part.Parent or (foeHum and foeHum.Health <= 0)
+			local function dead(target)
+				local targetHum = target.model:FindFirstChildOfClass("Humanoid")
+				return target.model.Parent ~= folder or not target.part.Parent or (targetHum and targetHum.Health <= 0)
 			end
-			while N.alive and Config.N99Auto and N.alive_() and not dead() and os.clock() - started < 25 do
-				lastSpot = foe.part.Position
-				mine.Anchored = true
-				mine.AssemblyLinearVelocity = Vector3.zero
-				N.character():PivotTo(CFrame.new(lastSpot + Vector3.new(0, 36, 0)))
-				if os.clock() - last >= cooldown then
-					last = os.clock()
-					if Act.hit(foe.model, tool) then
-						landed += 1
-						refused = 0
-					else
-						refused += 1
-						if refused > (landed == 0 and 4 or 8) then
-							break
-						end
+			local healthBefore = World.health
+			local centre = foe.part.Position
+			local landed, refused, killed, names = 0, 0, 0, {}
+			local counted = {}
+			local reequipped = false
+			N.hover(centre + Vector3.new(0, 34, 0))
+			if N.gap(centre, mine.Position) > 70 then
+				task.wait(0.5)
+			end
+			Act.equip(tool, true)
+			while N.alive and Config.N99Auto and N.alive_() and os.clock() - started < 30 do
+				local pack = {}
+				for _, other in ipairs(N.enemies(48, centre)) do
+					if not other.monster and not (skipFoe[other.model] and os.clock() < skipFoe[other.model]) then
+						pack[#pack + 1] = other
 					end
+				end
+				if #pack == 0 then
+					break
+				end
+				-- Follow the nearest of them so the whole pack stays inside the reach.
+				centre = pack[1].part.Position
+				N.hover(centre + Vector3.new(0, 34, 0))
+				for _, target in ipairs(pack) do
+					counted[target.model] = counted[target.model] or { hits = 0, misses = 0, name = target.model.Name, target = target }
+					local record = counted[target.model]
+					Act.swing(target.model, tool, function(ok)
+						if ok then
+							landed += 1
+							record.hits += 1
+							record.misses = 0
+						else
+							refused += 1
+							record.misses += 1
+						end
+					end)
+				end
+				task.wait(cooldown)
+				for model, record in pairs(counted) do
+					if not record.done and dead(record.target) then
+						record.done = true
+						killed += 1
+						names[#names + 1] = record.name
+					elseif not record.done and record.misses >= 12 then
+						record.done = true
+						skipFoe[model] = os.clock() + 20
+						log(("could not hurt %s: %d counted, %d refused in a row"):format(record.name, record.hits, record.misses))
+					end
+				end
+				if landed == 0 and refused >= 4 and not reequipped then
+					reequipped = true
+					Act.equip(tool, true)
 				end
 				N.refresh()
 				if World.health < World.maxHealth * 0.3 then
 					break
 				end
-				task.wait(0.05)
 			end
-			if mine.Parent then
-				mine.Anchored = false
+			N.land()
+			N.stats.kills += killed
+			if killed > 0 then
+				log(("killed %d from the air (%s): %d swings counted, %d refused, health %d -> %d"):format(killed, table.concat(names, ", "), landed, refused, healthBefore, World.health))
 			end
-			if dead() then
-				N.stats.kills += 1
-				log(("killed %s from the air in %d hits, health %d -> %d"):format(foe.model.Name, landed, healthBefore, World.health))
-				local nextFoe
-				for _, other in ipairs(N.enemies(reachOut(), lastSpot)) do
-					if winnable(other) then
-						nextFoe = other
-						break
-					end
-				end
-				if nextFoe then
-					return fight({ nextFoe })
-				end
-				Travel.jump(lastSpot, 4)
+			if World.health < World.maxHealth * 0.3 then
+				goCamp("health is low", onlyDeath)
 			else
-				log(("gave up on %s: %d hits landed, health %d -> %d"):format(foe.model.Name, landed, healthBefore, World.health))
-				if landed == 0 then
-					-- The server will not let it be hit at all (not really there, or protected):
-					-- it is no threat and no target, so it is left out of everything for a while.
-					N.ignored[foe.model] = os.clock() + 600
-					Travel.jump(lastSpot + Vector3.new(30, 0, 0), 4)
-				else
-					skipFoe[foe.model] = os.clock() + 30
-					goCamp("could not finish " .. foe.model.Name, onlyDeath)
-				end
+				Travel.jump(centre, 4)
 			end
 			return true
 		end
@@ -565,6 +601,35 @@
 		if not close then
 			return true
 		end
+		if Config.N99Teleport then
+			-- Each item is its own little errand for the server, so a batch goes in together.
+			local batch, running, total = math.min(limit, #close, 8), 0, 0
+			say("Feeding the fire", ("%d at once"):format(batch))
+			for index = 1, batch do
+				local item = close[index]
+				local name, worth = item.Name, tonumber(item:GetAttribute("BurnFuel")) or 0
+				running += 1
+				task.spawn(function()
+					local ok, gained = pcall(Act.burn, item)
+					gained = ok and gained or 0
+					if gained <= 0 then
+						skip[item] = os.clock() + 20
+						log(("burn refused: %s (%s)"):format(name, item.Parent and "still there" or "gone from view"))
+					else
+						total += worth
+					end
+					running -= 1
+				end)
+				task.wait(0.12)
+			end
+			local waited = os.clock()
+			while running > 0 and os.clock() - waited < 6 do
+				task.wait(0.05)
+			end
+			N.refresh()
+			log(("burned a batch of %d (worth about %d): fire now %d/%d, level %s"):format(batch, total, World.fuel, World.fuelTarget, tostring(World.level)))
+			return true
+		end
 		for index = 1, math.min(limit, #close) do
 			local item = close[index]
 			if trouble() and fireNeed() ~= "urgent" then
@@ -611,6 +676,41 @@
 			return true
 		end
 		local logs = 0
+		if Config.N99Teleport then
+			local running, sent, worked = 0, 0, 0
+			for _, item in ipairs(close) do
+				if sent >= math.max(limit, 10) then
+					break
+				end
+				if item.Name == "Log" then
+					if logs >= woodShort then
+						continue
+					end
+					logs += 1
+				end
+				sent += 1
+				running += 1
+				local name = item.Name
+				task.spawn(function()
+					local ok, done = pcall(Act.scrap, item)
+					if ok and done then
+						worked += 1
+					else
+						skip[item] = os.clock() + (item.Parent and 900 or 30)
+						log(("scrap refused: %s (%s)"):format(name, item.Parent and "still there" or "gone from view"))
+					end
+					running -= 1
+				end)
+				task.wait(0.12)
+			end
+			local waited = os.clock()
+			while running > 0 and os.clock() - waited < 6 do
+				task.wait(0.05)
+			end
+			N.refresh()
+			log(("scrapped a batch: %d of %d went in; wood %d scrap %d gems %d"):format(worked, sent, World.wood, World.scrap, World.gems))
+			return true
+		end
 		for index = 1, math.min(limit, #close) do
 			local item = close[index]
 			if item.Name == "Log" then
@@ -634,8 +734,21 @@
 		return true
 	end
 	local function cookNearby(homeOnly)
+		if World.fuel <= 0 then
+			return false
+		end
+		-- Enough ready food lying about already: raw meat keeps.
+		local ready = 0
+		for _, item in ipairs(N.items()) do
+			if item:GetAttribute("RestoreHunger") and not item:GetAttribute("Cookable") and (tonumber(item:GetAttribute("RestoreHunger")) or 0) >= 20 then
+				ready += 1
+			end
+		end
+		if ready >= 8 then
+			return false
+		end
 		local raw = ground(function(item, _, position)
-			return item:GetAttribute("Cookable") and inRange(position) and (not homeOnly or nearFire(position, 70))
+			return item:GetAttribute("Cookable") and inRange(position) and N.gap(position, N.firePosition()) > 8 and (not homeOnly or nearFire(position, 70))
 		end)
 		if #raw == 0 then
 			return false
@@ -645,49 +758,142 @@
 		if not close then
 			return true
 		end
-		for index = 1, math.min(3, #close) do
-			say("Cooking", close[index].Name)
-			local name = close[index].Name
-			if Act.cook(close[index]) then
-				log("cooked " .. name)
-			else
-				skip[close[index]] = os.clock() + 30
-				log("cook refused: " .. name)
-			end
+		local sent = 0
+		for index = 1, math.min(8, #close) do
+			local item = close[index]
+			skip[item] = os.clock() + 120
+			sent += 1
+			task.spawn(function()
+				pcall(Act.cook, item)
+			end)
+			task.wait(0.12)
 		end
+		task.wait(1.2)
+		log(("put %d raw pieces on the fire (%d cooked meals ready)"):format(sent, ready))
 		return true
 	end
 
-	local function chop(stop, homeOnly)
+	local function choppable(tree, tier)
+		if not (tree.Name == "Small Tree" or tree.Name == "Fairy Small Tree" or tree.Name:find("Dead Tree", 1, true)) then
+			return nil
+		end
+		if tree:GetAttribute("Health") == nil or (tonumber(tree:GetAttribute("ToolTier")) or 0) > tier or skipped(tree) then
+			return nil
+		end
+		return tree:FindFirstChild("Trunk") or tree.PrimaryPart or tree:FindFirstChildWhichIsA("BasePart", true)
+	end
+	---Fells trees. Teleporting, every tree within the 80-stud reach is cut at the same time.
+	local function chop(stop, homeOnly, wanted)
 		local map = workspace:FindFirstChild("Map")
 		local tool = N.bestTool("tree")
 		if not (map and map:FindFirstChild("Foliage") and tool) then
 			return false
 		end
 		local tier = tonumber(tool:GetAttribute("ToolTier")) or 1
-		local best, bestScore
 		local mine = N.root()
+		local all = {}
 		for _, tree in ipairs(map.Foliage:GetChildren()) do
-			local trunk = tree:FindFirstChild("Trunk") or tree.PrimaryPart
-			if trunk then
-				local need = tonumber(tree:GetAttribute("ToolTier")) or 0
-				if need <= tier and tree.Name == "Small Tree" and not skipped(tree) and inRange(trunk.Position) and safe(trunk.Position) and (not homeOnly or nearFire(trunk.Position, 45)) then
-					-- Close to the fire first, so the logs can go straight in.
-					local score = N.gap(trunk.Position, mine.Position) + N.gap(trunk.Position, N.firePosition()) * 0.3
-					if not bestScore or score < bestScore then
-						best, bestScore = tree, score
-					end
-				end
+			local trunk = choppable(tree, tier)
+			if trunk and inRange(trunk.Position) and (not homeOnly or nearFire(trunk.Position, 45)) then
+				all[#all + 1] = { tree = tree, trunk = trunk, gap = N.gap(trunk.Position, mine.Position) }
 			end
 		end
-		if not best then
+		if #all == 0 then
 			return false
 		end
-		local trunk = best:FindFirstChild("Trunk") or best.PrimaryPart
-		say("Chopping", ("a tree %d studs from the fire"):format(N.gap(trunk.Position, N.firePosition())))
-		if clearAround(trunk.Position) then
+		table.sort(all, function(a, b)
+			return a.gap < b.gap
+		end)
+		local cooldown = swingGap(tool)
+		if Config.N99Teleport then
+			local REACH = 68
+			local function grove()
+				local here = N.root().Position
+				local found = {}
+				for _, entry in ipairs(all) do
+					if entry.tree.Parent == map.Foliage and (entry.trunk.Position - here).Magnitude <= REACH and #found < (wanted or 12) then
+						found[#found + 1] = entry
+					end
+				end
+				return found
+			end
+			local group = grove()
+			if #group < math.min(3, #all) then
+				-- Few in reach here: go to the thickest stand among the nearest trees.
+				local best, bestCount = all[1], 0
+				for index = 1, math.min(#all, 40) do
+					local count = 0
+					for other = 1, math.min(#all, 120) do
+						if N.gap(all[index].trunk.Position, all[other].trunk.Position) < 55 then
+							count += 1
+						end
+					end
+					if count > bestCount and safe(all[index].trunk.Position) then
+						best, bestCount = all[index], count
+					end
+				end
+				say("Chopping", ("going to a stand of %d trees"):format(bestCount))
+				if clearAround(best.trunk.Position) then
+					return true
+				end
+				Travel.jump(best.trunk.Position, 8)
+				group = grove()
+			end
+			if #group == 0 then
+				return false
+			end
+			say("Chopping", ("%d trees at once"):format(#group))
+			Act.equip(tool)
+			local started, counted, refused, felled = os.clock(), 0, 0, 0
+			local reequipped = false
+			while N.alive and Config.N99Auto and os.clock() - started < 20 do
+				if stop and stop() then
+					break
+				end
+				local standing = 0
+				for _, entry in ipairs(group) do
+					if entry.tree.Parent == map.Foliage then
+						standing += 1
+						Act.swing(entry.tree, tool, function(ok)
+							if ok then
+								counted += 1
+							else
+								refused += 1
+							end
+						end)
+					elseif not entry.down then
+						entry.down = true
+						felled += 1
+					end
+				end
+				if standing == 0 then
+					break
+				end
+				task.wait(cooldown)
+				if counted == 0 and refused >= 6 and not reequipped then
+					reequipped = true
+					Act.equip(tool, true)
+				end
+				if counted == 0 and refused >= 40 then
+					break
+				end
+			end
+			for _, entry in ipairs(group) do
+				if entry.tree.Parent == map.Foliage then
+					skip[entry.tree] = os.clock() + 120
+				elseif not entry.down then
+					entry.down = true
+					felled += 1
+				end
+			end
+			N.stats.trees += felled
+			log(("felled %d of %d trees in %.1fs (%d swings counted, %d refused)"):format(felled, #group, os.clock() - started, counted, refused))
+			task.wait(0.3)
 			return true
 		end
+		local best = all[1].tree
+		local trunk = all[1].trunk
+		say("Chopping", ("a tree %d studs from the fire"):format(N.gap(trunk.Position, N.firePosition())))
 		if not Travel.to(trunk.Position, 5, stop, 60) then
 			if Travel.why == "blocked" then
 				skip[best] = os.clock() + 240
@@ -696,7 +902,6 @@
 			return true
 		end
 		Act.equip(tool)
-		local cooldown = swingGap(tool)
 		local hits, misses = 0, 0
 		while N.alive and Config.N99Auto and best.Parent and hits < 80 and misses < 6 do
 			if stop and stop() then
@@ -733,6 +938,101 @@
 		return true
 	end
 
+	local function carried(name)
+		local count = 0
+		for _, tool in ipairs(N.inventory()) do
+			if tool.Name == name then
+				count += 1
+			end
+		end
+		return count
+	end
+	-- ── equipment: only real upgrades are worth a trip ───────────────────────────
+	local JUNK = { Basketball = true }
+	local function numberLike(item, words)
+		local best
+		for key, value in pairs(item:GetAttributes()) do
+			if type(value) == "number" then
+				for _, word in ipairs(words) do
+					if key:find(word, 1, true) then
+						best = math.max(best or -math.huge, value)
+					end
+				end
+			end
+		end
+		return best
+	end
+	local function slotOf(item)
+		for key, value in pairs(item:GetAttributes()) do
+			if type(value) == "string" and (key:find("Slot", 1, true) or key == "ArmourType" or key == "BodyPart") then
+				return value
+			end
+		end
+		-- "Leather Body", "Iron Body": the last word is the slot.
+		return item.Name:match("(%a+)$") or item.Name
+	end
+	local RANK = { Old = 1, Good = 2, Strong = 3, Giant = 4 }
+	local function rankOf(item)
+		return tonumber(item:GetAttribute("ToolTier")) or RANK[item.Name:match("^(%a+)") or ""] or 1.5
+	end
+	---Is this thing on the ground better than what I already carry or wear?
+	local function upgrade(item, kind)
+		local name = item.Name
+		if JUNK[name] or name:find("Kid", 1, true) then
+			return false, "not useful"
+		end
+		if kind == "armour" then
+			local value = numberLike(item, { "Armour", "Defen", "Protect" }) or 0
+			local folder = localPlayer:FindFirstChild("Armour")
+			for _, worn in ipairs(folder and folder:GetChildren() or {}) do
+				if worn.Name == name then
+					return false, "already wearing one"
+				end
+				if slotOf(worn) == slotOf(item) and (numberLike(worn, { "Armour", "Defen", "Protect" }) or 0) >= value then
+					return false, ("wearing %s, which is as good"):format(worn.Name)
+				end
+			end
+			return true
+		end
+		local toolName = item:GetAttribute("ToolName")
+		if toolName == "Consumable" then
+			return carried(name) < 3, "carrying enough"
+		end
+		if carried(name) > 0 then
+			return false, "already have one"
+		end
+		local damage = tonumber(item:GetAttribute("WeaponDamage")) or 0
+		local resource = tonumber(item:GetAttribute("WeaponResourceDamage")) or 0
+		local bestDamage, bestResource, bestBag, bestLight, hasKind = 0, 0, 0, 0, false
+		for _, tool in ipairs(N.inventory()) do
+			local mineKind = tool:GetAttribute("ToolName")
+			if mineKind == toolName then
+				hasKind = true
+			end
+			if mineKind ~= "Firearm" then
+				bestDamage = math.max(bestDamage, tonumber(tool:GetAttribute("WeaponDamage")) or 0)
+			end
+			bestResource = math.max(bestResource, tonumber(tool:GetAttribute("WeaponResourceDamage")) or 0)
+			if mineKind == "Item Bag" then
+				bestBag = math.max(bestBag, tonumber(tool:GetAttribute("Capacity")) or 0)
+			elseif mineKind == "Flashlight" then
+				bestLight = math.max(bestLight, rankOf(tool))
+			end
+		end
+		if toolName == "Item Bag" then
+			return (tonumber(item:GetAttribute("Capacity")) or 0) > bestBag, "the sack I have holds as much"
+		elseif toolName == "Flashlight" then
+			return rankOf(item) > bestLight, "have a flashlight as good"
+		elseif toolName == "GenericAxe" or toolName == "Chainsaw" or resource > 0 then
+			return resource > bestResource, "my axe cuts as well"
+		elseif toolName == "Firearm" then
+			return true
+		elseif damage > 0 then
+			return damage > bestDamage, "my weapon hits as hard"
+		end
+		return not hasKind, "have one of that kind"
+	end
+	N.upgrade = upgrade
 	local function loot(stop)
 		local chests = ground(function(_, kind, position)
 			return kind == "chest" and inRange(position)
@@ -750,7 +1050,7 @@
 		end
 		say("Opening a chest", ("%s, %d studs"):format(chest.Name, N.away(chest)))
 		local where = N.pivot(chest)
-		if not walkTo(chest, N.HAND_REACH, stop, 80) then
+		if not walkTo(chest, N.handReach(), stop, 80) then
 			return true
 		end
 		Act.openChest(chest)
@@ -762,40 +1062,28 @@
 		end)) do
 			local kind = N.kindOf(item)
 			if kind == "coin" then
-				if N.away(item) > N.HAND_REACH then
+				if N.away(item) > N.handReach() then
 					Travel.to(N.pivot(item), 6, stop, 8)
 				end
 				Act.coins(item)
-			elseif (kind == "tool" or kind == "armour") and Config.N99Loot then
-				if N.away(item) > N.HAND_REACH then
+			elseif (kind == "tool" or kind == "armour") and Config.N99Loot and (upgrade(item, kind)) then
+				if N.away(item) > N.handReach() then
 					Travel.to(N.pivot(item), 6, stop, 8)
 				end
 				local name = item.Name
 				local took = Act.take(item, kind)
-				log(("%s %s"):format(took and "took" or "left", name))
+				log(("%s %s"):format(took and "took" or "could not take", name))
 				if not took then
-					skip[item] = os.clock() + 300
+					skip[item] = os.clock() + 1e7
 				end
 			end
 		end
 		return true
 	end
-	local function carried(name)
-		local count = 0
-		for _, tool in ipairs(N.inventory()) do
-			if tool.Name == name then
-				count += 1
-			end
-		end
-		return count
-	end
 	---Tools and armour lying about, from chests opened earlier or dropped by cultists.
 	local function gear()
 		local found = ground(function(_, kind, position)
-			if _:GetAttribute("ToolName") == "Consumable" and carried(_.Name) >= 3 then
-				return false
-			end
-			return (kind == "tool" or kind == "armour") and inRange(position) and not _.Name:find("Kid", 1, true)
+			return (kind == "tool" or kind == "armour") and inRange(position) and (upgrade(_, kind))
 		end)
 		local item = nearest(found, N.root().Position)
 		if not item then
@@ -803,13 +1091,13 @@
 		end
 		local name, kind = item.Name, N.kindOf(item)
 		say("Picking up", name)
-		if not walkTo(item, N.HAND_REACH - 4, calmOrFire, 80) then
+		if not walkTo(item, N.handReach() - 4, calmOrFire, 80) then
 			return true
 		end
 		local took = Act.take(item, kind)
-		log(("%s %s"):format(took and "took" or "left", name))
+		log(("%s %s"):format(took and "took" or "could not take", name))
 		if not took then
-			skip[item] = os.clock() + 600
+			skip[item] = os.clock() + 1e7
 		end
 		return true
 	end
@@ -888,7 +1176,7 @@
 		local food, distance = nearest(ready, mine.Position)
 		if food then
 			say("Eating", food.Name)
-			if distance > N.HAND_REACH and not walkTo(food, N.HAND_REACH - 4, calmOrFire, 60) then
+			if distance > N.handReach() and not walkTo(food, N.handReach() - 4, calmOrFire, 60) then
 				return true
 			end
 			local name = food.Name
@@ -903,7 +1191,7 @@
 				if World.hunger > 185 then
 					break
 				end
-				if more ~= food and more.Parent and N.away(more) <= N.HAND_REACH and Act.eat(more) then
+				if more ~= food and more.Parent and N.away(more) <= N.handReach() and Act.eat(more) then
 					log(("ate %s, hunger %d"):format(more.Name, World.hunger))
 				end
 			end
@@ -1015,6 +1303,41 @@
 	end
 
 	fightRef = fight
+	-- ── what hurt me: every real drop in health is written down with what was near ──
+	do
+		local lastHealth, lastNote = nil, 0
+		N.loop("damage", 0.1, function()
+			local hum = N.humanoid()
+			local mine = N.root()
+			if not (hum and mine) then
+				lastHealth = nil
+				return
+			end
+			local health = hum.Health
+			if lastHealth and lastHealth - health >= 4 then
+				local nearest, nearestGap
+				local folder = workspace:FindFirstChild("Characters")
+				for _, model in ipairs(folder and folder:GetChildren() or {}) do
+					local part = model:FindFirstChild("HumanoidRootPart") or model.PrimaryPart
+					if part and not model:GetAttribute("KidId") then
+						local distance = (part.Position - mine.Position).Magnitude
+						if not nearestGap or distance < nearestGap then
+							nearest, nearestGap = model, distance
+						end
+					end
+				end
+				log(("HURT %d -> %d during %s: nearest %s at %d studs%s, hunger %d, temp %s, %d from fire, %s"):format(
+					lastHealth, health, N.task, nearest and nearest.Name or "nothing", nearestGap or -1,
+					nearest and N.ignored[nearest] and " (ignored!)" or "", World.hunger or -1, tostring(localPlayer:GetAttribute("Temperature")),
+					World.campGap or -1, mine.Anchored and "in the air" or "on the ground"))
+				-- Something I chose to ignore is biting: it is real after all.
+				if nearest and N.ignored[nearest] and nearestGap < 20 then
+					N.ignored[nearest] = nil
+				end
+			end
+			lastHealth = health
+		end)
+	end
 	-- ── the planner ─────────────────────────────────────────────────────────────
 	local lastState, deadSince, resting
 	local function step()
@@ -1126,6 +1449,18 @@
 				return
 			end
 		end
+		if woodShort > 0 then
+			-- Logs already on the ground go to the grinder before another tree comes down.
+			local logs = ground(function(item, _, position)
+				return item.Name == "Log" and inRange(position) and (not home or nearFire(position, 70))
+			end)
+			if #logs > 0 and scrapNearby(8, woodShort, home) then
+				return
+			end
+			if not home and chop(calmOrFire, false, math.clamp(math.ceil(woodShort / 2), 3, 14)) then
+				return
+			end
+		end
 		if not home then
 			if coinsNearby() then
 				return
@@ -1137,18 +1472,6 @@
 				return
 			end
 			if Config.N99Chests and loot(calmOrFire) then
-				return
-			end
-		end
-		if woodShort > 0 then
-			-- Logs already on the ground go to the grinder before another tree comes down.
-			local logs = ground(function(item, _, position)
-				return item.Name == "Log" and inRange(position) and (not home or nearFire(position, 70))
-			end)
-			if #logs > 0 and scrapNearby(8, woodShort, home) then
-				return
-			end
-			if not home and chop(calmOrFire) then
 				return
 			end
 		end

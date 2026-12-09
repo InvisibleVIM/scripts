@@ -369,6 +369,37 @@
 		end
 	end
 	---Walks to a point. Returns true once within `within` studs. `stop()` ends it early.
+	---Holds the character at a point in the air. Not by anchoring: an anchored root stops
+	---telling the server where it is, and every swing after a long jump was then refused.
+	local hoverSpot, hoverBound
+	local function hover(position)
+		hoverSpot = position
+		local mine = root()
+		if mine then
+			mine.Anchored = false
+			mine.AssemblyLinearVelocity = Vector3.zero
+			mine.CFrame = CFrame.new(position)
+		end
+		if not hoverBound then
+			hoverBound = true
+			table.insert(N.connections, RunService.Heartbeat:Connect(function()
+				local part = hoverSpot and root()
+				if part then
+					part.AssemblyLinearVelocity = Vector3.zero
+					part.AssemblyAngularVelocity = Vector3.zero
+					part.CFrame = CFrame.new(hoverSpot)
+				end
+			end))
+		end
+	end
+	local function land()
+		hoverSpot = nil
+	end
+	N.hover, N.land = hover, land
+	local function handReach()
+		return (Config.N99Auto and Config.N99Teleport and not N.inLobby) and 55 or HAND_REACH
+	end
+	N.handReach = handReach
 	---Puts the character straight at a point: beside it, on the ground, held still until
 	---that part of the map has loaded under its feet.
 	function Travel.jump(position, within)
@@ -381,27 +412,26 @@
 			return true
 		end
 		local back = flat(mine.Position - position)
-		local offset = back.Magnitude > 0.1 and back.Unit * math.min(within * 0.6, 5) or Vector3.zero
+		local offset = back.Magnitude > 0.1 and back.Unit * (within * 0.65) or Vector3.zero
 		local target = position + offset + Vector3.new(0, 4, 0)
 		local params = RaycastParams.new()
 		params.FilterType = Enum.RaycastFilterType.Exclude
 		params.FilterDescendantsInstances = { model, workspace:FindFirstChild("Items"), workspace:FindFirstChild("Characters") }
 		Travel.goal = position
-		mine.AssemblyLinearVelocity = Vector3.zero
-		model:PivotTo(CFrame.new(target) * mine.CFrame.Rotation)
+		hover(target)
 		local started = os.clock()
-		mine.Anchored = true
 		local hit
 		repeat
 			task.wait(0.05)
 			hit = workspace:Raycast(target + Vector3.new(0, 30, 0), Vector3.new(0, -120, 0), params)
 		until hit or os.clock() - started > 2.5 or not mine.Parent
+		land()
 		if mine.Parent then
+			mine.Anchored = false
 			if hit and math.abs(hit.Position.Y + 3 - target.Y) > 2.5 then
 				model:PivotTo(CFrame.new(Vector3.new(target.X, hit.Position.Y + 3.2, target.Z)) * mine.CFrame.Rotation)
 			end
 			mine.AssemblyLinearVelocity = Vector3.zero
-			mine.Anchored = false
 		end
 		Travel.goal, Travel.why = nil, nil
 		Travel.jumps = (Travel.jumps or 0) + 1
@@ -521,9 +551,21 @@
 		return best
 	end
 	local equipped
-	function Act.equip(tool)
+	function Act.equip(tool, force)
 		if not tool or tool.Parent ~= localPlayer:FindFirstChild("Inventory") then
 			return false
+		end
+		if force then
+			-- The game's own idea of what is in hand can drift from the server's (after a
+			-- bandage, the sack, a pick-up). Put it away and take it out again, both ways.
+			native("InventoryHandler", "UnequipCurrentItem")
+			task.wait(0.15)
+			native("InventoryHandler", "RequestEquipItem", nil, tool)
+			task.wait(0.1)
+			send("EquipItemHandle", "FireAllClients", tool)
+			equipped = tool
+			task.wait(0.3)
+			return true
 		end
 		local ok, current = native("InventoryHandler", "GetCurrentlyEquipped")
 		if ok and (current == tool or (type(current) == "table" and current.Model == tool)) then
@@ -547,6 +589,24 @@
 		swings += 1
 		local result = ask("ToolDamageObject", target, tool, swings .. "_" .. uid, mine.CFrame, final or nil)
 		return type(result) == "table" and result.Success == true
+	end
+	---A swing that does not wait for the answer; `done(counted)` hears it later.
+	function Act.swing(target, tool, done)
+		local mine = root()
+		if not (mine and tool and target and target.Parent) then
+			return
+		end
+		swings += 1
+		local id = swings .. "_" .. uid
+		local found = remote("ToolDamageObject")
+		task.spawn(function()
+			local ok, result = pcall(function()
+				return found:InvokeServer(target, tool, id, mine.CFrame)
+			end)
+			if done then
+				done(ok and type(result) == "table" and result.Success == true)
+			end
+		end)
 	end
 	---Moves a nearby item to a spot (the way dragging does) and lets go of it.
 	function Act.bring(item, cf)
@@ -679,22 +739,17 @@
 		if not hold(item, CFrame.new(firePosition() + Vector3.new(0, 4, 0)), beside(firePosition())) then
 			return false
 		end
+		-- Cooking takes the fire a while; the raw piece sits in it and comes out cooked.
 		if item.Parent then
 			send("RequestCookItem", fire, item)
-		end
-		local started = os.clock()
-		while item.Parent and os.clock() - started < 2 do
-			task.wait(0.1)
-		end
-		if item.Parent then
+			task.wait(0.2)
 			send("StopDraggingItem", item)
-			return false
 		end
 		N.stats.cooked += 1
 		return true
 	end
 	function Act.eat(item)
-		if not (item and item.Parent) or away(item) > HAND_REACH + 3 then
+		if not (item and item.Parent) or away(item) > handReach() + 3 then
 			return false
 		end
 		local before = World.hunger
@@ -708,7 +763,7 @@
 		return worked
 	end
 	function Act.openChest(chest)
-		if not (chest and chest.Parent) or away(chest) > HAND_REACH + 3 then
+		if not (chest and chest.Parent) or away(chest) > handReach() + 3 then
 			return false
 		end
 		local ok = native("InteractionHandler", "Interactions", "ItemChest", chest)
@@ -720,7 +775,7 @@
 		return true
 	end
 	function Act.coins(stack)
-		if not (stack and stack.Parent) or away(stack) > HAND_REACH + 3 then
+		if not (stack and stack.Parent) or away(stack) > handReach() + 3 then
 			return false
 		end
 		ask("RequestCollectCoints", stack)
@@ -734,7 +789,7 @@
 	---Puts a ground item in the sack. Only within arm's reach, like the game.
 	function Act.stash(item)
 		local bag = sack()
-		if not (bag and item and item.Parent) or away(item) > HAND_REACH + 6 or bagRoom() < 1 then
+		if not (bag and item and item.Parent) or away(item) > handReach() + 6 or bagRoom() < 1 then
 			return false
 		end
 		local count = #bagged()
@@ -770,7 +825,7 @@
 	end
 	---Takes a tool or a piece of armour off the ground through the game's own pick-up.
 	function Act.take(item, kind)
-		if not (item and item.Parent) or away(item) > HAND_REACH + 3 then
+		if not (item and item.Parent) or away(item) > handReach() + 3 then
 			return false
 		end
 		local count = #inventory()
@@ -843,6 +898,63 @@
 	N.native, N.send, N.ask, N.loop, N.sprint = native, send, ask, loop, sprint
 	N.HAND_REACH, N.SERVER_REACH, N.FOLDER = HAND_REACH, SERVER_REACH, FOLDER
 	N.pivot, N.humanoid, N.character, N.inventory, N.camp, N.mainFire = pivot, humanoid, character, inventory, camp, mainFire
+	-- ── recovery: a lost connection or a hung screen goes back to the lobby, which starts a new solo run ──
+	do
+		local TeleportService = game:GetService("TeleportService")
+		local leaving = false
+		local function rejoin(why)
+			if leaving or not (Config.N99Auto and Config.N99AutoStart) then
+				return
+			end
+			leaving = true
+			log("RECOVERY: " .. why .. "; going back to the lobby")
+			pcall(function()
+				if not isfolder(FOLDER) then
+					makefolder(FOLDER)
+				end
+				appendfile(FOLDER .. "/log.txt", ("%s RECOVERY: %s\n"):format(os.date("!%H:%M:%S"), why))
+			end)
+			for attempt = 1, 20 do
+				pcall(function()
+					TeleportService:Teleport(LOBBY_PLACE, localPlayer)
+				end)
+				task.wait(8)
+			end
+		end
+		N.rejoin = rejoin
+		table.insert(N.connections, game:GetService("GuiService").ErrorMessageChanged:Connect(function()
+			local message = game:GetService("GuiService"):GetErrorMessage()
+			if message and message ~= "" then
+				task.wait(2)
+				rejoin("the game showed: " .. message:sub(1, 80))
+			end
+		end))
+		table.insert(N.connections, localPlayer.OnTeleport:Connect(function(state)
+			if state == Enum.TeleportState.Failed then
+				leaving = false
+			end
+		end))
+		-- Stuck: down for two minutes with no return to the lobby, or five minutes in the lobby without a run starting.
+		local downSince, lobbySince = nil, os.clock()
+		loop("recovery", 2, function()
+			if N.inLobby then
+				if Config.N99Auto and Config.N99AutoStart and os.clock() - lobbySince > 300 then
+					lobbySince = os.clock()
+					rejoin("five minutes in the lobby without a run starting")
+				end
+				return
+			end
+			if alive() then
+				downSince = nil
+			else
+				downSince = downSince or os.clock()
+				if os.clock() - downSince > 120 then
+					downSince = os.clock()
+					rejoin("down for two minutes")
+				end
+			end
+		end)
+	end
 	loop("world", 0.5, function()
 		if not N.inLobby then
 			refresh()
