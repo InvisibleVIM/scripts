@@ -260,7 +260,7 @@
 	local HEAL_NAMES = { Bandage = true, MedKit = true, Medkit = true }
 	local GEM_WORDS = { "Gem", "Diamond" }
 	local NPC_WORDS = { "Trader", "Salesman", "Fairy", "Beekeeper", "Keeper", "Santa", "Elf", "Caravan" }
-	local PASSIVE = { Bunny = true, ["Arctic Fox"] = false }
+	local PASSIVE = { Bunny = true, Kiwi = true }
 	local MONSTERS = { Deer = true, Owl = true, Ram = true }
 	local function has(name, words)
 		for _, word in ipairs(words) do

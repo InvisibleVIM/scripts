@@ -379,7 +379,7 @@
 		local best, bestCost, bestShort, bestMissing
 		for _, name in ipairs(wants) do
 			local cost = price(name)
-			if cost and not essential[name] and (World.wood - cost.wood < reserve.wood and cost.wood > 0 or World.scrap - cost.scrap < reserve.scrap and cost.scrap > 0) then
+			if cost and not essential[name] and ((reserve.wood > 0 and cost.wood > 0 and World.wood - cost.wood < reserve.wood) or (reserve.scrap > 0 and cost.scrap > 0 and World.scrap - cost.scrap < reserve.scrap)) then
 				cost = nil
 			end
 			if cost and cost.tier <= World.bench and (craftFails[name] or 0) < 3 and noRoom[name] ~= World.level then
@@ -527,8 +527,15 @@
 						names[#names + 1] = record.name
 					elseif not record.done and record.misses >= 12 then
 						record.done = true
-						skipFoe[model] = os.clock() + 20
-						log(("could not hurt %s: %d counted, %d refused in a row"):format(record.name, record.hits, record.misses))
+						if record.hits == 0 then
+							-- Never once counted: it is not something that can be fought (a pet, a
+							-- harmless creature). Left out of everything unless it turns out to bite.
+							N.ignored[model] = os.clock() + 1800
+							log(("%s cannot be hurt at all; ignoring it"):format(record.name))
+						else
+							skipFoe[model] = os.clock() + 20
+							log(("could not hurt %s: %d counted, %d refused in a row"):format(record.name, record.hits, record.misses))
+						end
 					end
 				end
 				if landed == 0 and refused >= 4 and not reequipped then
@@ -1419,6 +1426,37 @@
 	end
 
 	fightRef = fight
+	-- ── the night-skipper: a gem charges it, and the next night is skipped whole ──
+	local skipperTry = 0
+	local function chargeSkipper()
+		if not Config.N99CraftMachines or os.clock() < skipperTry then
+			return false
+		end
+		local structures = workspace:FindFirstChild("Structures")
+		local machine = structures and structures:FindFirstChild("Temporal Accelerometer")
+		if not machine or machine:GetAttribute("Charged") or machine:GetAttribute("Active") then
+			return false
+		end
+		local cost = tonumber(machine:GetAttribute("UseCost")) or 1
+		-- Beds come first for gems: the Giant Bed needs one.
+		if World.gems < cost + ((have("Giant Bed") > 0 or World.bench < 4) and 0 or 1) then
+			return false
+		end
+		skipperTry = os.clock() + 20
+		say("Charging", "the Temporal Accelerometer")
+		if N.away(machine) > 40 then
+			Travel.to(N.pivot(machine), 12, onlyDeath, 30)
+		end
+		local before = World.gems
+		N.send("RequestActivateNightSkipMachine", machine)
+		task.wait(1.2)
+		N.refresh()
+		log(("night-skipper: charged %s, active %s, gems %d -> %d (cost %d)"):format(tostring(machine:GetAttribute("Charged")), tostring(machine:GetAttribute("Active")), before, World.gems, cost))
+		if not (machine:GetAttribute("Charged") or machine:GetAttribute("Active")) then
+			skipperTry = os.clock() + 120
+		end
+		return true
+	end
 	-- ── the cultist stronghold: its chest and the gems beside it stay locked until it is cleared ──
 	local strongholdAfter = 0
 	local function stronghold()
@@ -1727,6 +1765,10 @@
 		if hpLow() and World.campGap > 12 then
 			return goCamp("health is low")
 		end
+		-- Starving beats a fight that can wait: eat first unless something is on top of it.
+		if Config.N99Food and World.hunger < 45 and not N.enemies(18)[1] and eat() then
+			return
+		end
 		local near = N.enemies(math.max(reachOut(), 75))
 		for index = #near, 1, -1 do
 			-- Only the unkillable ones matter from that far.
@@ -1792,6 +1834,9 @@
 			return unloadAtCamp()
 		end
 		if need and burnNearby(6, woodShort == 0 or need == "urgent", calm, home) then
+			return
+		end
+		if chargeSkipper() then
 			return
 		end
 		do
