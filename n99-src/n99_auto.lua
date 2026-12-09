@@ -618,6 +618,11 @@
 	local function burnNearby(limit, allowLogs, stop, homeOnly)
 		local pile = ground(function(item, kind, position)
 			-- By the fire already (a refused burn leaves it there): only from close by.
+			-- Canisters and barrels are only worth the risk when the fire really needs them:
+			-- both deaths with no wound logged came seconds after one was refused by a full fire.
+			if (item.Name == "Fuel Canister" or item.Name == "Oil Barrel") and (fireNeed() == nil or World.fuel > World.fuelTarget * 0.6) then
+				return false
+			end
 			return kind == "fuel" and inRange(position) and (tonumber(item:GetAttribute("Wet")) or 0) < 1 and (allowLogs or item.Name ~= "Log") and (not homeOnly or nearFire(position, 70))
 		end)
 		if #pile == 0 then
@@ -632,6 +637,12 @@
 			-- Each item is its own little errand for the server, so a batch goes in together.
 			local batch, running, total = math.min(limit, #close, 8), 0, 0
 			say("Feeding the fire", ("%d at once"):format(batch))
+			-- From the air: nothing on the ground, and nothing that goes off, can reach it there.
+			local standing = N.root().Position
+			local lifted = not N.hovering()
+			if lifted then
+				N.hover(standing + Vector3.new(0, 34, 0))
+			end
 			for index = 1, batch do
 				local item = close[index]
 				local name, worth = item.Name, tonumber(item:GetAttribute("BurnFuel")) or 0
@@ -655,6 +666,13 @@
 			end
 			N.refresh()
 			log(("burned a batch of %d (worth about %d): fire now %d/%d, level %s"):format(batch, total, World.fuel, World.fuelTarget, tostring(World.level)))
+			if total == 0 then
+				-- The fire took none of it: it is full. No more feeding for a while.
+				World.fuelFull = os.clock()
+			end
+			if lifted and N.hovering() and not N.fighting then
+				Travel.jump(standing, 2)
+			end
 			return true
 		end
 		for index = 1, math.min(limit, #close) do
@@ -1797,7 +1815,7 @@
 		if #N.bagged() > 0 then
 			return unloadAtCamp()
 		end
-		local full = World.fuelFull and os.clock() - World.fuelFull < 60
+		local full = (World.fuelFull and os.clock() - World.fuelFull < 240) or World.fuel > World.fuelTarget * 0.93
 		if Config.N99LevelFire and not full and burnNearby(6, woodShort == 0, calmOrFire) then
 			return
 		end

@@ -1122,6 +1122,21 @@
 	N.native, N.send, N.ask, N.loop, N.sprint = native, send, ask, loop, sprint
 	N.HAND_REACH, N.SERVER_REACH, N.FOLDER = HAND_REACH, SERVER_REACH, FOLDER
 	N.pivot, N.humanoid, N.character, N.inventory, N.camp, N.mainFire = pivot, humanoid, character, inventory, camp, mainFire
+	-- ── carry itself across teleports (lobby <-> run), whether or not the hub loader is in autoexec ──
+	pcall(function()
+		local queue = queue_on_teleport or (syn and syn.queue_on_teleport) or queueonteleport
+		if queue then
+			queue([[
+				task.wait(6)
+				if game.GameId == 7326934954 and not shared.NinetyNineNights and isfile("Potent/scripts/NinetyNineNights.lua") then
+					local fn = loadstring(readfile("Potent/scripts/NinetyNineNights.lua"), "=NinetyNineNights")
+					if fn then
+						fn()
+					end
+				end
+			]])
+		end
+	end)
 	-- ── recovery: a lost connection or a hung screen goes back to the lobby, which starts a new solo run ──
 	do
 		local TeleportService = game:GetService("TeleportService")
