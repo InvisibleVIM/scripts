@@ -5374,6 +5374,50 @@
 		local model = round.model
 		local shots, gold, lastShot = 0, 0, 0
 		local done = {}
+		-- em-109. USER: "for archery it should fire the normal way when hitting targets. not
+		-- just instantly hit them without actually firing?" Same change as Balloon Platoon
+		-- (where the log shows it working: 7 shots of 7 "with the bow's own shot"): the shot is
+		-- made by the bow's own script - its click listener is called as a click would call
+		-- it, with the mouse it aims with swapped for a stand-in pointing at the bullseye for
+		-- that one call - so you draw, the arrow flies, and the bow sends its own messages.
+		-- The two messages are only sent by hand if that listener cannot be found.
+		local real, plain = 0, 0
+		local function shootWithBow(bow, point)
+			local owner = bow:FindFirstChild("WepLocalScript")
+			if not (owner and getconnections and debug and debug.getupvalues and debug.setupvalue) then
+				return false
+			end
+			for _, fn in ipairs(Move.listeners(userInputService.InputBegan)) do
+				local ok, from = pcall(function()
+					return getfenv(fn).script
+				end)
+				if ok and from == owner then
+					local slot, mouse
+					local okUp, ups = pcall(debug.getupvalues, fn)
+					for index, value in pairs(okUp and ups or {}) do
+						if typeof(value) == "Instance" and value:IsA("Mouse") then
+							slot, mouse = index, value
+							break
+						end
+					end
+					if not slot then
+						return false
+					end
+					local standIn = { Hit = CFrame.new(point), TargetFilter = mouse.TargetFilter }
+					if not pcall(debug.setupvalue, fn, slot, standIn) then
+						return false
+					end
+					-- (It reads the aim before its first wait, so the real mouse goes straight back.)
+					local ran = pcall(function()
+						task.spawn(fn, { UserInputType = Enum.UserInputType.MouseButton1, KeyCode = Enum.KeyCode.Unknown, UserInputState = Enum.UserInputState.Begin }, false)
+					end)
+					pcall(debug.setupvalue, fn, slot, mouse)
+					pcall(setthreadidentity, 8)
+					return ran
+				end
+			end
+			return false
+		end
 		while round.live() do
 			local character = character()
 			local bow = character and character:FindFirstChild("Bow")
@@ -5434,13 +5478,18 @@
 						lastShot = os.clock()
 						shots += 1
 						gold += entry.golden and 1 or 0
-						remote:FireServer("fired", hit.Instance, hit.Position, hit.Normal)
-						-- The arrow's flight, as the bow does it: a frame for every 7 studs.
-						for _ = 1, math.max(math.ceil(entry.gap / 7) - 1, 0) do
-							runService.RenderStepped:Wait()
-						end
-						if entry.target.Parent and round.live() then
-							remote:FireServer("hit", entry.target, hit.Position)
+						if shootWithBow(bow, hit.Position) then
+							real += 1
+						else
+							plain += 1
+							remote:FireServer("fired", hit.Instance, hit.Position, hit.Normal)
+							-- The arrow's flight, as the bow does it: a frame for every 7 studs.
+							for _ = 1, math.max(math.ceil(entry.gap / 7) - 1, 0) do
+								runService.RenderStepped:Wait()
+							end
+							if entry.target.Parent and round.live() then
+								remote:FireServer("hit", entry.target, hit.Position)
+							end
 						end
 						break
 					end
@@ -5449,7 +5498,7 @@
 			task.wait(0.03)
 		end
 		local score = character() and character():FindFirstChild("targethits")
-		log(("Accurate Archery: %d shots (%d golden), the game counts %s for you, limit %s"):format(shots, gold, tostring(score and score.Value), tostring(Config.EmArcheryLimit)))
+		log(("Accurate Archery: %d shots (%d golden; %d with the bow's own shot, %d by message only), the game counts %s for you, limit %s"):format(shots, gold, real, plain, tostring(score and score.Value), tostring(Config.EmArcheryLimit)))
 	end
 
 	-- Eagle Observation. USER: "space for every eagle". Birds and wolves fly past a camera and
