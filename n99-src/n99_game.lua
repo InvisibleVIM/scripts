@@ -409,7 +409,7 @@
 	end
 	function Travel.to(position, within, stop, limit)
 		within = within or 6
-		if Config.N99Teleport and Config.N99Auto then
+		if Config.N99Teleport and Config.N99Auto and not N.inLobby then
 			return Travel.jump(position, within)
 		end
 		local started, lastPlan, waypoints, index = os.clock(), -9, nil, 1

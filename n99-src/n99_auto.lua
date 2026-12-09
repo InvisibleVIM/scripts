@@ -82,11 +82,16 @@
 
 	-- ── choices ─────────────────────────────────────────────────────────────────
 	local NIGHT_RADIUS = 30
+	local clearAround
 	local skipFoe = {}
 	---The server counts swings about three a second whatever the tool says.
 	local function swingGap(tool)
 		local own = tonumber(tool:GetAttribute("ToolCooldown")) or 0.5
 		return Config.N99Teleport and math.max(0.3, own * 0.65) or own + 0.03
+	end
+	---How far out something hostile is dealt with. Teleporting, it is cleared well before it can shoot.
+	local function reachOut()
+		return Config.N99Teleport and math.max(Config.N99FightRange, 45) or Config.N99FightRange
 	end
 	local function hpLow()
 		return World.health < World.maxHealth * Config.N99RetreatHp / 100
@@ -180,8 +185,8 @@
 		if hpLow() and World.campGap > 12 then
 			return "hurt"
 		end
-		for _, foe in ipairs(N.enemies(math.max(Config.N99FightRange, 30))) do
-			if foe.distance <= Config.N99FightRange or not winnable(foe) then
+		for _, foe in ipairs(N.enemies(math.max(reachOut(), 30))) do
+			if foe.distance <= reachOut() or not winnable(foe) then
 				return "enemy"
 			end
 		end
@@ -211,10 +216,30 @@
 		return not N.alive_()
 	end
 	local skip = {}
+	local fightRef
+	---Teleporting: whatever guards a spot is killed from the air before landing there.
+	function clearAround(position)
+		if not (Config.N99Teleport and Config.N99Fight) or N.gap(position, N.root().Position) < 30 then
+			return false
+		end
+		for _, foe in ipairs(N.enemies(45, position)) do
+			if foe.monster then
+				return false
+			end
+			if winnable(foe) then
+				fightRef({ foe })
+				return true
+			end
+		end
+		return false
+	end
 	---Walks to a thing; one that cannot be reached is left alone for a few minutes.
 	local function walkTo(thing, within, stop, limit)
 		local where = N.pivot(thing)
 		if not where then
+			return false
+		end
+		if clearAround(where) then
 			return false
 		end
 		if Travel.to(where, within, stop, limit) then
@@ -356,7 +381,8 @@
 	end
 
 	-- ── tasks ───────────────────────────────────────────────────────────────────
-	local function fight(list)
+	local fight
+	function fight(list)
 		local foe = list[1]
 		for _, other in ipairs(list) do
 			-- Cornered at the fire it fights anyway; otherwise anything too strong means leaving.
@@ -386,10 +412,12 @@
 			-- reach, and hits until it is dead.
 			local refused, healthBefore = 0, World.health
 			local lastSpot = foe.part.Position
-			while N.alive and Config.N99Auto and N.alive_() and foe.model.Parent and foe.part.Parent and os.clock() - started < 25 do
-				if foeHum and foeHum.Health <= 0 then
-					break
-				end
+			local folder = workspace:FindFirstChild("Characters")
+			-- A kill turns the body into an item, so "still exists" is not "still alive".
+			local function dead()
+				return foe.model.Parent ~= folder or not foe.part.Parent or (foeHum and foeHum.Health <= 0)
+			end
+			while N.alive and Config.N99Auto and N.alive_() and not dead() and os.clock() - started < 25 do
 				lastSpot = foe.part.Position
 				mine.Anchored = true
 				mine.AssemblyLinearVelocity = Vector3.zero
@@ -401,7 +429,7 @@
 						refused = 0
 					else
 						refused += 1
-						if refused > 12 then
+						if refused > 8 then
 							break
 						end
 					end
@@ -415,10 +443,19 @@
 			if mine.Parent then
 				mine.Anchored = false
 			end
-			local dead = not foe.model.Parent or (foeHum and foeHum.Health <= 0)
-			if dead then
+			if dead() then
 				N.stats.kills += 1
 				log(("killed %s from the air in %d hits, health %d -> %d"):format(foe.model.Name, landed, healthBefore, World.health))
+				local nextFoe
+				for _, other in ipairs(N.enemies(reachOut(), lastSpot)) do
+					if winnable(other) then
+						nextFoe = other
+						break
+					end
+				end
+				if nextFoe then
+					return fight({ nextFoe })
+				end
 				Travel.jump(lastSpot, 4)
 			else
 				log(("gave up on %s: %d hits landed, health %d -> %d"):format(foe.model.Name, landed, healthBefore, World.health))
@@ -622,6 +659,9 @@
 		end
 		local trunk = best:FindFirstChild("Trunk") or best.PrimaryPart
 		say("Chopping", ("a tree %d studs from the fire"):format(N.gap(trunk.Position, N.firePosition())))
+		if clearAround(trunk.Position) then
+			return true
+		end
 		if not Travel.to(trunk.Position, 5, stop, 60) then
 			if Travel.why == "blocked" then
 				skip[best] = os.clock() + 240
@@ -769,7 +809,7 @@
 			return true
 		end
 		task.wait(0.3)
-		local guards = N.enemies(Config.N99FightRange)
+		local guards = N.enemies(reachOut())
 		if #guards > 0 then
 			return true
 		end
@@ -948,6 +988,7 @@
 		return true
 	end
 
+	fightRef = fight
 	-- ── the planner ─────────────────────────────────────────────────────────────
 	local lastState, deadSince, resting
 	local function step()
@@ -987,8 +1028,8 @@
 		if hpLow() and World.campGap > 12 then
 			return goCamp("health is low")
 		end
-		local near = N.enemies(math.max(Config.N99FightRange, 30))
-		while #near > 0 and near[#near].distance > Config.N99FightRange and winnable(near[#near]) do
+		local near = N.enemies(math.max(reachOut(), 30))
+		while #near > 0 and near[#near].distance > reachOut() and winnable(near[#near]) do
 			near[#near] = nil
 		end
 		if #near > 0 and (Config.N99Fight or not winnable(near[1])) then
@@ -998,13 +1039,13 @@
 				return fight(near)
 			end
 		end
-		if World.health < World.maxHealth * 0.6 and need ~= "urgent" and World.hunger > 30 then
+		if World.health < World.maxHealth * (Config.N99Teleport and 0.75 or 0.6) and need ~= "urgent" and World.hunger > 30 then
 			if World.campGap > 7 then
 				return goCamp("to heal by the fire", onlyDeath)
 			end
 			say("Resting", ("healing by the fire, %d/%d"):format(World.health, World.maxHealth))
 			resting = true
-		elseif resting and World.health < World.maxHealth * 0.9 and need ~= "urgent" and World.hunger > 30 then
+		elseif resting and World.health < World.maxHealth * 0.95 and need ~= "urgent" and World.hunger > 30 then
 			say("Resting", ("healing by the fire, %d/%d"):format(World.health, World.maxHealth))
 		else
 			resting = false
