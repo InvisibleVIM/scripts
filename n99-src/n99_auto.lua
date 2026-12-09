@@ -1453,7 +1453,7 @@
 		if not Config.N99Trader or os.clock() < traderAfter then
 			return false
 		end
-		local wantKey = "ItemRequested_" .. localPlayer.UserId
+		local wantKey = "ItemRequested_" .. math.floor(localPlayer.UserId)
 		for _, trader in ipairs(CollectionService:GetTagged("PeltTrader")) do
 			local wanted = trader:IsDescendantOf(workspace) and trader:GetAttribute(wantKey)
 			local where = wanted and N.pivot(trader)
@@ -1490,6 +1490,46 @@
 						task.wait(0.6)
 						log("claimed the first thing the pelt trader offered")
 					end
+					return true
+				end
+			end
+		end
+		-- He wants something that is not lying about: go and get one from the animal that drops it.
+		local SOURCE = { ["Bunny Foot"] = "Bunny", ["Wolf Pelt"] = "Wolf", ["Alpha Wolf Pelt"] = "Alpha Wolf", ["Bear Pelt"] = "Bear" }
+		for _, trader in ipairs(CollectionService:GetTagged("PeltTrader")) do
+			local wanted = trader:IsDescendantOf(workspace) and trader:GetAttribute(wantKey)
+			local animal = wanted and SOURCE[wanted]
+			local tool = animal and N.bestTool("enemy")
+			if tool then
+				local folder = workspace:FindFirstChild("Characters")
+				local target, targetGap
+				for _, model in ipairs(folder and folder:GetChildren() or {}) do
+					local part = model.Name == animal and (model:FindFirstChild("HumanoidRootPart") or model.PrimaryPart)
+					if part then
+						local distance = N.gap(part.Position, N.root().Position)
+						if not targetGap or distance < targetGap then
+							target, targetGap = model, distance
+						end
+					end
+				end
+				if target then
+					say("Hunting", ("a %s for the pelt trader's %s"):format(animal, wanted))
+					Act.equip(tool)
+					local part = target:FindFirstChild("HumanoidRootPart") or target.PrimaryPart
+					local started, swings = os.clock(), 0
+					N.fighting = true
+					while N.alive and Config.N99Auto and target.Parent == folder and part.Parent and os.clock() - started < 10 do
+						N.hover(part.Position + Vector3.new(0, 40, 0))
+						Act.swing(target, tool)
+						swings += 1
+						task.wait(swingGap(tool))
+					end
+					local spot = part.Parent and part.Position or N.root().Position - Vector3.new(0, 38, 0)
+					N.land()
+					N.fighting = false
+					Travel.jump(spot, 4)
+					log(("hunted a %s for the trader: %s after %d swings"):format(animal, target.Parent == folder and "still alive" or "dead", swings))
+					traderAfter = os.clock() + 3
 					return true
 				end
 			end
