@@ -238,6 +238,10 @@
 		if N.goal ~= "" then
 			lines[#lines + 1] = "Next: " .. N.goal
 		end
+		local m = N.multiplier
+		if m and m.nowBeds then
+			lines[#lines + 1] = ("Beds %d/4  ·  Kids home %d/4%s"):format(m.nowBeds, m.nowKids, m.last and ("  ·  last night +%d days"):format(m.last) or "")
+		end
 		local near = N.enemies(120)[1]
 		if near then
 			lines[#lines + 1] = ("<font color=\"#E5484D\">%s %d studs away</font>"):format(near.model.Name, near.distance)

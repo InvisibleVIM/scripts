@@ -434,6 +434,41 @@
 			task.wait(0.05)
 			hit = workspace:Raycast(target + Vector3.new(0, 30, 0), Vector3.new(0, -120, 0), params)
 		until hit or os.clock() - started > 2.5 or not mine.Parent
+		-- Never set down on lava or water: look around for solid ground first.
+		local function deadly(result)
+			if not result then
+				return false
+			end
+			local name = result.Instance.Name:lower()
+			return name:find("lava", 1, true) ~= nil or name:find("magma", 1, true) ~= nil or result.Material == Enum.Material.CrackedLava or result.Material == Enum.Material.Water
+		end
+		if deadly(hit) then
+			local safeHit
+			for ring = 1, 4 do
+				for turn = 0, 7 do
+					local at = target + Vector3.new(math.cos(turn * math.pi / 4), 0, math.sin(turn * math.pi / 4)) * ring * 9
+					local probe = workspace:Raycast(at + Vector3.new(0, 30, 0), Vector3.new(0, -120, 0), params)
+					if probe and not deadly(probe) then
+						safeHit, target = probe, Vector3.new(at.X, probe.Position.Y + 3.2, at.Z)
+						break
+					end
+				end
+				if safeHit then
+					break
+				end
+			end
+			if safeHit then
+				hit = safeHit
+				hover(target)
+				task.wait(0.1)
+			else
+				-- Nothing solid in reach: stay up rather than land in it.
+				Travel.why = "lava"
+				log("no safe ground to land on here; staying in the air")
+				Travel.goal = nil
+				return false
+			end
+		end
 		land()
 		if mine.Parent then
 			mine.Anchored = false
@@ -538,13 +573,18 @@
 		local folder = localPlayer:FindFirstChild("Inventory")
 		return folder and folder:GetChildren() or {}
 	end
+	---The sack that holds the most.
 	local function sack()
+		local best, bestRoom
 		for _, tool in ipairs(inventory()) do
 			if tool:GetAttribute("ToolName") == "Item Bag" or tool:HasTag("ItemBag") then
-				return tool
+				local room = tonumber(tool:GetAttribute("Capacity")) or 0
+				if not bestRoom or room > bestRoom then
+					best, bestRoom = tool, room
+				end
 			end
 		end
-		return nil
+		return best
 	end
 	local function bagged()
 		local folder = localPlayer:FindFirstChild("ItemBag")
@@ -554,21 +594,46 @@
 		local bag = sack()
 		return bag and math.max(0, (tonumber(bag:GetAttribute("Capacity")) or 5) - #bagged()) or 0
 	end
-	---The best tool I own for hitting `what` ("tree" or "enemy").
+	-- What each tool really does: swings sent and swings the server counted, per tool.
+	-- Rankings use this once there is enough of it, the tool's own numbers until then.
+	N.toolStats = {}
+	function N.noteSwings(tool, sent, counted, seconds, targets)
+		local stats = N.toolStats[tool.Name]
+		if not stats then
+			stats = { sent = 0, counted = 0, seconds = 0 }
+			N.toolStats[tool.Name] = stats
+		end
+		stats.sent += sent
+		stats.counted += counted
+		-- Seconds of swinging per target, so a pack of five does not look five times faster.
+		stats.seconds += seconds * math.max(targets, 1)
+	end
+	---Swings per second the server actually counts for this tool on one target.
+	local function swingRate(tool)
+		local stats = N.toolStats[tool.Name]
+		if stats and stats.counted >= 25 and stats.seconds > 8 then
+			return stats.counted / stats.seconds
+		end
+		return 1 / math.max(tonumber(tool:GetAttribute("ToolCooldown")) or 0.5, 0.25)
+	end
+	N.swingRate = swingRate
+	---The tool I own that does the most per second to `what` ("tree" or "enemy").
+	---Guns are left out until shooting is proven to count; they would also spend ammo.
 	local function bestTool(what)
 		local best, bestScore
 		for _, tool in ipairs(inventory()) do
 			local resource = tonumber(tool:GetAttribute("WeaponResourceDamage")) or 0
 			local damage = tonumber(tool:GetAttribute("WeaponDamage")) or 0
 			local kind = tool:GetAttribute("ToolName")
-			if kind ~= "Firearm" and kind ~= "Item Bag" and (resource > 0 or damage > 0) then
-				local score = what == "tree" and (resource * 10 + damage) or (damage * 10 + resource)
-				if not bestScore or score > bestScore then
+			if kind ~= "Firearm" and kind ~= "Item Bag" and kind ~= "Consumable" and kind ~= "Blueprint" and (resource > 0 or damage > 0) then
+				local per = what == "tree" and resource or damage
+				local score = per * swingRate(tool)
+				if per > 0 and (not bestScore or score > bestScore) then
 					best, bestScore = tool, score
 				end
 			end
 		end
-		return best
+		return best, bestScore
 	end
 	local equipped
 	function Act.equip(tool, force)

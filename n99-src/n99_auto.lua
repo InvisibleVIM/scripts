@@ -87,7 +87,8 @@
 	---The server counts swings about three a second whatever the tool says.
 	local function swingGap(tool)
 		local own = tonumber(tool:GetAttribute("ToolCooldown")) or 0.5
-		return Config.N99Teleport and math.max(0.3, own * 0.65) or own + 0.03
+		-- Sent twice as often as the tool is counted, so no counted swing is ever late.
+		return Config.N99Teleport and math.clamp(0.5 / N.swingRate(tool), 0.15, 0.4) or own + 0.03
 	end
 	---How far out something hostile is dealt with. Teleporting, it is cleared well before it can shoot.
 	local function reachOut()
@@ -245,9 +246,9 @@
 		if Travel.to(where, within, stop, limit) then
 			return true
 		end
-		if Travel.why == "blocked" then
-			skip[thing] = os.clock() + 240
-			log(("cannot reach %s, leaving it for now"):format(thing.Name))
+		if Travel.why == "blocked" or Travel.why == "lava" then
+			skip[thing] = os.clock() + (Travel.why == "lava" and 1200 or 240)
+			log(("cannot reach %s (%s), leaving it for now"):format(thing.Name, Travel.why))
 		end
 		return false
 	end
@@ -354,19 +355,23 @@
 		if Config.N99CraftFarm and have("Farm Plot") < Config.N99FarmPlots then
 			wants[#wants + 1] = "Farm Plot"
 		end
-		-- The bench upgrade is the one thing everything else waits on, so nothing optional
-		-- may spend wood or scrap it still needs.
+		-- Beds raise how many days each night counts for and the bench unlocks better beds,
+		-- so together they are the essentials: nothing optional may spend what they still need.
 		local benchName = Config.N99CraftBench and World.bench < 5 and ("Crafting Bench " .. (World.bench + 1)) or nil
 		local benchCost = benchName and price(benchName)
-		if benchCost and (benchCost.gems > World.gems or benchCost.green > World.greenGems) and World.wood >= benchCost.wood and World.scrap >= benchCost.scrap then
-			-- Only gems are missing: the wood and scrap for it are already banked, keep that much aside.
-			benchCost = { wood = benchCost.wood, scrap = benchCost.scrap, gems = 0, green = 0, tier = benchCost.tier, gemBlocked = true }
+		local essential = { [benchName or ""] = true, ["Old Bed"] = true, ["Regular Bed"] = true, ["Good Bed"] = true, ["Giant Bed"] = true }
+		local reserve = { wood = 0, scrap = 0 }
+		for _, name in ipairs(wants) do
+			local cost = essential[name] and price(name)
+			if cost and cost.tier <= World.bench then
+				reserve.wood += cost.wood
+				reserve.scrap += cost.scrap
+			end
 		end
 		local best, bestCost, bestShort, bestMissing
 		for _, name in ipairs(wants) do
 			local cost = price(name)
-			local reserved = benchCost and name ~= benchName and name ~= "Map"
-			if cost and reserved and (World.wood - cost.wood < benchCost.wood and cost.wood > 0 or World.scrap - cost.scrap < benchCost.scrap and cost.scrap > 0) then
+			if cost and not essential[name] and (World.wood - cost.wood < reserve.wood and cost.wood > 0 or World.scrap - cost.scrap < reserve.scrap and cost.scrap > 0) then
 				cost = nil
 			end
 			if cost and cost.tier <= World.bench and (craftFails[name] or 0) < 3 and noRoom[name] ~= World.level then
@@ -375,8 +380,9 @@
 					gems = math.max(0, cost.gems - World.gems), green = math.max(0, cost.green - World.greenGems),
 				}
 				local missing = short.wood + short.scrap + (short.gems + short.green) * 50
-				if name == benchName and missing < 1000 then
-					missing = -1
+				-- Among essentials, whatever can be paid for soonest goes first; beds count now, the bench later.
+				if essential[name] then
+					missing -= 100000
 				end
 				if not bestMissing or missing < bestMissing then
 					best, bestCost, bestShort, bestMissing = name, cost, short, missing
@@ -516,6 +522,7 @@
 				end
 			end
 			N.land()
+			N.noteSwings(tool, landed + refused, landed, os.clock() - started, 1)
 			N.stats.kills += killed
 			if killed > 0 then
 				log(("killed %d from the air (%s): %d swings counted, %d refused, health %d -> %d"):format(killed, table.concat(names, ", "), landed, refused, healthBefore, World.health))
@@ -887,6 +894,7 @@
 					felled += 1
 				end
 			end
+			N.noteSwings(tool, counted + refused, counted, os.clock() - started, #group)
 			N.stats.trees += felled
 			log(("felled %d of %d trees in %.1fs (%d swings counted, %d refused)"):format(felled, #group, os.clock() - started, counted, refused))
 			task.wait(0.3)
@@ -1102,6 +1110,48 @@
 		end
 		return true
 	end
+	---Jail keys: a key dropped by the guards opens the lock with the same number.
+	local CollectionService = game:GetService("CollectionService")
+	local keyTried = {}
+	local function useKeys()
+		local used = false
+		for _, key in ipairs(CollectionService:GetTagged("KeyModel")) do
+			if key:IsDescendantOf(workspace) and key.PrimaryPart and (keyTried[key] or 0) < 3 then
+				local number = key:GetAttribute("UnlocksDoor")
+				local lock
+				for _, part in ipairs(workspace.Map:GetDescendants()) do
+					if part.Name == "KeyInteraction" and part:IsA("BasePart") and part.Parent:GetAttribute("LockNumber") == number then
+						lock = part
+						break
+					end
+				end
+				if lock then
+					keyTried[key] = (keyTried[key] or 0) + 1
+					say("Unlocking", ("a jail with %s"):format(key.Name))
+					if N.away(key) > 50 then
+						Travel.jump(key.PrimaryPart.Position, 12)
+					end
+					-- Carry it to the lock the way dragging would; the game uses it on touch.
+					N.send("RequestStartDraggingItem", key)
+					local waited = os.clock()
+					while key.Parent and key:GetAttribute("Owner") ~= localPlayer.UserId and os.clock() - waited < 1.2 do
+						task.wait(0.05)
+					end
+					Travel.jump(lock.Position, 8)
+					if key.Parent and key.PrimaryPart then
+						key:PivotTo(lock.CFrame * CFrame.new(-3, 0, 0))
+						task.wait(0.3)
+						key:PivotTo(lock.CFrame)
+						task.wait(0.4)
+					end
+					local result = key:IsDescendantOf(workspace) and N.ask("KeyUsed", key, lock.Parent) or "used on touch"
+					log(("key %s on lock %s: %s"):format(key.Name, tostring(number), type(result) == "table" and tostring(result.Success) or tostring(result)))
+					used = true
+				end
+			end
+		end
+		return used
+	end
 	---A lost kid: into the sack, back to the fire, out again.
 	local function rescue()
 		local folder = workspace:FindFirstChild("Characters")
@@ -1128,6 +1178,9 @@
 		if #guards > 0 then
 			return true
 		end
+		if useKeys() then
+			return true
+		end
 		local before = #N.bagged()
 		Act.equip(N.sack())
 		local stored = Act.stash(kid)
@@ -1137,8 +1190,14 @@
 			stored = #N.bagged() > before
 		end
 		if not stored then
-			skip[kid] = os.clock() + 300
-			log(("could not pick up %s"):format(name))
+			skip[kid] = os.clock() + 90
+			local keys = 0
+			for _, key in ipairs(CollectionService:GetTagged("KeyModel")) do
+				if key:IsDescendantOf(workspace) then
+					keys += 1
+				end
+			end
+			log(("could not pick up %s yet (state %s, %d keys lying about, sack room %d)"):format(name, tostring(kid:GetAttribute("State")), keys, N.bagRoom()))
 			return true
 		end
 		log(("picked up %s"):format(name))
@@ -1455,6 +1514,23 @@
 					N.ignored[nearest] = nil
 				end
 			end
+			if lastHealth and lastHealth > 0 and health <= 0 then
+				local params = RaycastParams.new()
+				params.FilterType = Enum.RaycastFilterType.Exclude
+				params.FilterDescendantsInstances = { N.character() }
+				local under = workspace:Raycast(mine.Position, Vector3.new(0, -60, 0), params)
+				local near = {}
+				for _, foe in ipairs(N.enemies(60)) do
+					near[#near + 1] = ("%s %d"):format(foe.model.Name, foe.distance)
+					if #near >= 5 then
+						break
+					end
+				end
+				log(("DEATH DETAIL: health %d -> 0 during %s %s; standing on %s (%s) %.0f studs below; biome %s; weather %s; hunger %d; temp %s; %d from fire; %s; near: %s; velocity %.0f"):format(
+					lastHealth, N.task, N.detail, under and under.Instance:GetFullName():sub(-60) or "nothing", under and under.Material.Name or "-", under and under.Distance or -1,
+					tostring(workspace:GetAttribute("Biome")), tostring(workspace:GetAttribute("Weather")), World.hunger or -1, tostring(localPlayer:GetAttribute("Temperature")),
+					World.campGap or -1, N.hovering() and "in the air" or "on the ground", table.concat(near, ", "), mine.AssemblyLinearVelocity.Magnitude))
+			end
 			lastHealth = health
 		end)
 	end
@@ -1474,6 +1550,29 @@
 		end
 		deadSince = nil
 		if World.state ~= lastState then
+			-- How many days the last night was worth, against what the camp should give.
+			local beds, kids = 0, 0
+			for _, bed in ipairs({ "Old Bed", "Regular Bed", "Good Bed", "Giant Bed" }) do
+				if have(bed) > 0 then
+					beds += 1
+				end
+			end
+			local folder = workspace:FindFirstChild("Characters")
+			for _, model in ipairs(folder and folder:GetChildren() or {}) do
+				if model:GetAttribute("KidId") and model:GetAttribute("Rescued") then
+					kids += 1
+				end
+			end
+			N.multiplier = N.multiplier or {}
+			local m = N.multiplier
+			if World.state == "Day" and m.day then
+				m.last = World.day - m.day
+				log(("MULTIPLIER: the night moved the counter %d -> %d (+%d) with %d beds and %d kids home"):format(m.day, World.day, m.last, m.beds or 0, m.kids or 0))
+			end
+			if World.state == "Night" or not m.day then
+				m.day, m.beds, m.kids = World.day, beds, kids
+			end
+			m.nowBeds, m.nowKids = beds, kids
 			log(("%s begins: fire %d/%d level %s, hunger %d, wood %d scrap %d"):format(World.state, World.fuel, World.fuelTarget, tostring(World.level), World.hunger, World.wood, World.scrap))
 			lastState = World.state
 		end
@@ -1483,15 +1582,26 @@
 		local woodShort = short and short.wood or 0
 		-- 1. Staying alive.
 		if World.health < World.maxHealth * 0.55 then
+			-- The heal that fits the wound: the biggest that is not mostly wasted, else the smallest.
+			local missing = World.maxHealth - World.health
+			local pick, pickValue
 			for _, tool in ipairs(N.inventory()) do
-				if tool:GetAttribute("ToolName") == "Consumable" and tool:GetAttribute("RestoreHealth") then
-					local before = World.health
-					N.ask("RequestConsumeItem", tool)
-					task.wait(0.4)
-					N.refresh()
-					log(("used %s: health %d -> %d"):format(tool.Name, before, World.health))
-					return
+				local value = tool:GetAttribute("ToolName") == "Consumable" and tonumber(tool:GetAttribute("RestoreHealth"))
+				if value then
+					local fits = value <= missing + 10
+					local pickFits = pickValue and pickValue <= missing + 10
+					if not pick or (fits and (not pickFits or value > pickValue)) or (not fits and not pickFits and value < pickValue) then
+						pick, pickValue = tool, value
+					end
 				end
+			end
+			if pick then
+				local before = World.health
+				N.ask("RequestConsumeItem", pick)
+				task.wait(0.4)
+				N.refresh()
+				log(("used %s (heals %d, was missing %d): health %d -> %d"):format(pick.Name, pickValue, missing, before, World.health))
+				return
 			end
 		end
 		if hpLow() and World.campGap > 12 then
@@ -1569,6 +1679,11 @@
 				return
 			end
 		end
+		-- Kids and beds are what make each night count for more days, so they come before
+		-- everything that is not staying alive.
+		if not home and Config.N99Kids and rescue() then
+			return
+		end
 		if woodShort > 0 then
 			-- Logs already on the ground go to the grinder before another tree comes down.
 			local logs = ground(function(item, _, position)
@@ -1583,9 +1698,6 @@
 		end
 		if not home then
 			if coinsNearby() then
-				return
-			end
-			if Config.N99Kids and rescue() then
 				return
 			end
 			if Config.N99Stronghold and World.health > World.maxHealth * 0.8 and stronghold() then
