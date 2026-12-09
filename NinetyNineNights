@@ -15,7 +15,7 @@ if not shared then
 end
 loadstring("getfenv().LPH_NO_VIRTUALIZE = function(...) return ... end")()
 
-local BeyRivals = { connections = {}, toggleRefreshers = {}, segmentRefreshers = {}, VERSION = "n99-49", alive = true }
+local BeyRivals = { connections = {}, toggleRefreshers = {}, segmentRefreshers = {}, VERSION = "n99-50", alive = true }
 if shared.NinetyNineNights then
 	pcall(shared.NinetyNineNights.detach)
 end
@@ -8575,18 +8575,42 @@ end)()
 						task.wait(0.05)
 					end
 					Travel.jump(where, 10)
+					traderOffer = nil
 					if pelt.Parent and pelt.PrimaryPart then
 						pelt:PivotTo(CFrame.new(where + Vector3.new(0, 3, 2)))
 						task.wait(0.4)
 					end
-					traderOffer = nil
 					local result = pelt.Parent and N.ask("RequestGiveItemToNPC", trader, pelt)
 					task.wait(1)
 					log(("gave %s to the pelt trader: %s; he now wants %s"):format(wanted, type(result) == "table" and tostring(result.Success) or tostring(result), tostring(trader:GetAttribute(wantKey))))
-					if traderOffer then
-						N.send("ClaimPeltItem", trader, 1)
+					local offered = traderOffer and type(traderOffer[2]) == "table" and traderOffer[2]
+					if traderOffer and traderOffer[1] ~= false then
+						-- Something not owned yet first, then ammunition, then whatever is first.
+						local pick, why = 1, "first on the list"
+						local owned = {}
+						for _, tool in ipairs(N.inventory()) do
+							owned[tool.Name] = true
+						end
+						local worn = localPlayer:FindFirstChild("Armour")
+						for _, piece in ipairs(worn and worn:GetChildren() or {}) do
+							owned[piece.Name] = true
+						end
+						local chosen = false
+						for index, name in pairs(offered or {}) do
+							name = type(name) == "table" and (name.Name or name[1]) or name
+							if type(name) == "string" and type(index) == "number" and not owned[name] and not name:find("Ammo", 1, true) and not chosen then
+								pick, why, chosen = index, name .. " (not owned)", true
+							end
+						end
+						for index, name in pairs(offered or {}) do
+							name = type(name) == "table" and (name.Name or name[1]) or name
+							if type(name) == "string" and type(index) == "number" and name:find("Ammo", 1, true) and not chosen then
+								pick, why, chosen = index, name, true
+							end
+						end
+						N.send("ClaimPeltItem", trader, pick)
 						task.wait(0.6)
-						log("claimed the first thing the pelt trader offered")
+						log(("claimed offer %d from the pelt trader: %s"):format(pick, why))
 					end
 					return true
 				end
