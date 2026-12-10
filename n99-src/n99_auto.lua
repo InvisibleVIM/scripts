@@ -2596,7 +2596,27 @@
 				local health = World.health
 				N.lightning.dodged += 1
 				N.hover(from + away * 55 + Vector3.new(0, wasHovering and 0 or 4, 0))
-				task.wait(wait_ + 1.6)
+				-- Whatever job is running may carry the character straight back under the bolt
+				-- (seen: stepped aside, the scrap run walked back in, hit for 21). The spot is
+				-- watched until the bolt has landed and left again each time.
+				local landed = os.clock() + wait_ + 1.6
+				local again = 0
+				while os.clock() < landed do
+					task.wait(0.12)
+					local now_ = N.root()
+					if now_ then
+						local gap_ = (Vector3.new(where.X, 0, where.Z) - Vector3.new(now_.Position.X, 0, now_.Position.Z)).Magnitude
+						if gap_ < 32 then
+							again += 1
+							local out_ = Vector3.new(now_.Position.X - where.X, 0, now_.Position.Z - where.Z)
+							out_ = out_.Magnitude > 1 and out_.Unit or away
+							N.hover(Vector3.new(where.X, now_.Position.Y, where.Z) + out_ * 60)
+						end
+					end
+				end
+				if again > 0 then
+					N.lightning.again = (N.lightning.again or 0) + again
+				end
 				N.refresh()
 				local hurt = World.health < health - 3
 				if hurt then
@@ -4787,9 +4807,13 @@
 			-- at once; every long job watches N.danger and stops.
 			if Config.N99Auto and not LOBBY and health > 0 and os.clock() - (N.danger or 0) > 2 then
 				local why
-				for _, foe in ipairs(N.enemies(45)) do
+				for _, foe in ipairs(N.enemies(130)) do
 					if foe.monster then
-						why = ("%s %d studs away"):format(foe.model.Name, foe.distance)
+						-- anywhere near: camp jobs only for a while; close: out at once
+						N.homeUntil = os.clock() + 20
+						if foe.distance <= 45 then
+							why = ("%s %d studs away"):format(foe.model.Name, foe.distance)
+						end
 						break
 					end
 				end
@@ -4993,6 +5017,12 @@
 		end
 		-- 3. Night and dusk: be home.
 		local home = Config.N99CampAtNight and (World.state == "Night" or (World.left < (Config.N99Teleport and 0 or World.campGap / 22) + 10))
+		-- Just pulled away from one of the night's unkillable things: camp jobs only for a
+		-- while, instead of walking straight back out to it (the Cat set the lifeguard off
+		-- four times in twenty seconds).
+		if os.clock() < (N.homeUntil or 0) then
+			home = true
+		end
 		if home and World.campGap > NIGHT_RADIUS then
 			return goCamp(World.state == "Night" and "it is night" or "night is coming")
 		end
