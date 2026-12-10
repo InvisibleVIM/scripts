@@ -2044,3 +2044,7 @@ Next steps in order: Koala Kid; finish alien raid + compare Alien Shotgun/Dissol
 - An item carried in from far away is refused (nil) until it is dropped beside the machine and picked up again there (StopDragging, 0.6 s, StartDragging, 0.8 s). Then 100% taken.
 - Output is 3 items per input, so only feed while <30 Biofuel lie about (waste becomes the fire's fuel); otherwise the heap grows.
 - Lesson: never count success by a client-side instance disappearing when a game LocalScript may destroy it locally; use the remote's return value.
+- n99-197..200: Biofuel is burned as soon as the fire has room (25 each can't be refused); fire burns ~11 fuel/min at level 6, so the processor can only absorb ~0.15 item/min - it is a fuel source, not a real item sink. Stopping the over-hunting is the actual cure.
+- Scrapper has the same "held item carried from far is refused" rule as the Biofuel Processor: after `StopDraggingItem` over the grinder the game's own handler takes it seconds later. Wait for the item to leave the world before logging "refused" (every Cultist Gem was logged refused while gems kept rising).
+- A probe launched in parallel with execute-file reads the OLD instance (`local N = shared.X` captured before the new one registers): run the version check after the deploy call returns.
+- Kids' NeedsBandage: buy from the Tool Smith with idle coins (RequestPurchaseExtra "Bandage") rather than logging "none to give".

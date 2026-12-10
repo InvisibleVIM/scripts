@@ -1072,14 +1072,24 @@
 			task.spawn(ask, "RequestScrapItem", scrapper, item)
 		end
 		local waited = os.clock()
-		while total() <= before and os.clock() - waited < 2.5 do
+		-- Late in a long run the totals move seconds after the thing is taken (gems 88 -> 89
+		-- showed only at the next batch, so every gem was written down as refused); the thing
+		-- leaving the world is the answer that comes first.
+		while total() <= before and item:IsDescendantOf(workspace) and os.clock() - waited < 2 do
 			task.wait(0.05)
 		end
-		if total() <= before then
-			if item.Parent then
-				send("StopDraggingItem", item)
+		if total() <= before and item:IsDescendantOf(workspace) then
+			-- Asked for while still held, a thing brought from far is turned down (the Biofuel
+			-- Processor does the same); let go over the grinder it falls in and the game's own
+			-- handler takes it a few seconds later - gems rose one batch after each "refusal".
+			send("StopDraggingItem", item)
+			waited = os.clock()
+			while total() <= before and item:IsDescendantOf(workspace) and os.clock() - waited < 3.5 do
+				task.wait(0.05)
 			end
-			return false
+			if total() <= before and item:IsDescendantOf(workspace) then
+				return false
+			end
 		end
 		N.stats.scrapped += 1
 		return true

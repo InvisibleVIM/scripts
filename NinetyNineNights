@@ -15,7 +15,7 @@ if not shared then
 end
 loadstring("getfenv().LPH_NO_VIRTUALIZE = function(...) return ... end")()
 
-local BeyRivals = { connections = {}, toggleRefreshers = {}, segmentRefreshers = {}, VERSION = "n99-196", alive = true }
+local BeyRivals = { connections = {}, toggleRefreshers = {}, segmentRefreshers = {}, VERSION = "n99-200", alive = true }
 if shared.NinetyNineNights then
 	pcall(shared.NinetyNineNights.detach)
 end
@@ -6475,14 +6475,24 @@ local create, statusLabel, panel, nextOrder, makePage, rowBase, rowLabel, headin
 			task.spawn(ask, "RequestScrapItem", scrapper, item)
 		end
 		local waited = os.clock()
-		while total() <= before and os.clock() - waited < 2.5 do
+		-- Late in a long run the totals move seconds after the thing is taken (gems 88 -> 89
+		-- showed only at the next batch, so every gem was written down as refused); the thing
+		-- leaving the world is the answer that comes first.
+		while total() <= before and item:IsDescendantOf(workspace) and os.clock() - waited < 2 do
 			task.wait(0.05)
 		end
-		if total() <= before then
-			if item.Parent then
-				send("StopDraggingItem", item)
+		if total() <= before and item:IsDescendantOf(workspace) then
+			-- Asked for while still held, a thing brought from far is turned down (the Biofuel
+			-- Processor does the same); let go over the grinder it falls in and the game's own
+			-- handler takes it a few seconds later - gems rose one batch after each "refusal".
+			send("StopDraggingItem", item)
+			waited = os.clock()
+			while total() <= before and item:IsDescendantOf(workspace) and os.clock() - waited < 3.5 do
+				task.wait(0.05)
 			end
-			return false
+			if total() <= before and item:IsDescendantOf(workspace) then
+				return false
+			end
 		end
 		N.stats.scrapped += 1
 		return true
@@ -13181,13 +13191,37 @@ end)()
 							end
 							if not item and wanted == "Bandage" then
 								-- My own spare, but never the last two.
-								local mine = {}
+								local mine, kits = {}, 0
 								for _, tool in ipairs(N.inventory()) do
 									if tool.Name == "Bandage" then
 										mine[#mine + 1] = tool
+									elseif tool.Name == "MedKit" then
+										kits += 1
 									end
 								end
-								item = #mine > 2 and mine[1] or nil
+								item = #mine + kits > 2 and mine[1] or nil
+								-- The Tool Smith sells them from any distance and coins pile up unused
+								-- (3,150 in hand while two kids asked for a bandage all day).
+								local coins = tonumber(localPlayer:GetAttribute("Coins")) or 0
+								if not item and Config.N99Shops ~= false and coins >= 400 then
+									say("Kid care", ("buying a Bandage for %s"):format(title))
+									local had = #mine
+									N.send("RequestPurchaseExtra", "Bandage")
+									local deadline = os.clock() + 4
+									while os.clock() < deadline and not item do
+										task.wait(0.2)
+										local now = {}
+										for _, tool in ipairs(N.inventory()) do
+											if tool.Name == "Bandage" then
+												now[#now + 1] = tool
+											end
+										end
+										if #now > had then
+											item = now[#now]
+										end
+									end
+									log(("KID %s: bought a Bandage for it: %s; coins %d -> %s"):format(title, item and "received" or "NOT received", coins, tostring(localPlayer:GetAttribute("Coins"))))
+								end
 							end
 							if not item then
 								log(("KID %s needs a %s and there is none to give"):format(title, wanted))
@@ -14306,10 +14340,13 @@ end)()
 		-- Each thing comes back as three Biofuel (25 fuel apiece), so feeding it faster than the
 		-- fire burns only swaps one heap for a bigger one: 16 steaks became 48 Biofuel. It
 		-- runs only while fewer than 30 Biofuel lie about - the waste then is the fire's fuel.
-		local count, lists, biofuel = {}, {}, 0
+		local count, lists, biofuel, cans = {}, {}, 0, {}
 		for _, item in ipairs(N.items()) do
 			if item.Name == "Biofuel" then
 				biofuel += 1
+				if item.PrimaryPart and #cans < 8 and N.gap(item.PrimaryPart.Position, processor:GetPivot().Position) < 40 then
+					cans[#cans + 1] = item
+				end
 			end
 			local keep = TIDY_KEEP[item.Name]
 			if keep and item.PrimaryPart and not item:GetAttribute("Locked") and item:GetAttribute("Owner") == nil and allow:GetAttribute((item.Name:gsub("%W", "_"))) then
@@ -14317,6 +14354,43 @@ end)()
 				lists[item.Name] = lists[item.Name] or {}
 				table.insert(lists[item.Name], item)
 			end
+		end
+		-- The Biofuel is burned as soon as the fire has room for it (25 apiece cannot be
+		-- refused the way a barrel can), not only when the bar falls to 80%: 102 of them lay
+		-- waiting with the fire at 89%.
+		local room = math.floor(((World.fuelTarget or 0) - (World.fuel or 0)) / 27)
+		if #cans > 0 and room >= 2 and Config.N99LevelFire then
+			local batch = math.min(#cans, room, 8)
+			say("Tidying", ("%d Biofuel onto the fire"):format(batch))
+			local before = World.fuel
+			N.hover(processor:GetPivot().Position + Vector3.new(0, 20, 0))
+			task.wait(0.5)
+			local running, took = 0, 0
+			for index = 1, batch do
+				running += 1
+				task.spawn(function()
+					local ok, gained = pcall(Act.burn, cans[index])
+					if ok and (gained or 0) > 0 then
+						took += 1
+					end
+					running -= 1
+				end)
+				task.wait(0.12)
+			end
+			local waited = os.clock()
+			while running > 0 and os.clock() - waited < 6 do
+				task.wait(0.05)
+			end
+			N.land()
+			N.refresh()
+			N.tidy.burned = (N.tidy.burned or 0) + took
+			if (N.tidy.burned or 0) <= 40 or took < batch then
+				log(("TIDY: burned %d of %d Biofuel: fire %d -> %d/%d (%d burned in all, %d left)"):format(took, batch, before, World.fuel, World.fuelTarget, N.tidy.burned, biofuel - took))
+			end
+			if took == 0 then
+				tidyAfter = os.clock() + 120
+			end
+			return true
 		end
 		if biofuel >= 30 then
 			N.tidy.note = biofuel .. " Biofuel waiting to be burned; nothing more is fed until the fire uses it"
