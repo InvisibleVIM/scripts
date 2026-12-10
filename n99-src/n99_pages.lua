@@ -124,7 +124,7 @@
 		UI.slider(page, "Tree farm size", "N99FarmTrees", 10, 150, 10, function(value)
 			return ("%d trees"):format(value)
 		end)
-		UI.slider(page, "Farm plots", "N99FarmPlots", 1, 10, 1, function(value)
+		UI.slider(page, "Farm plots", "N99FarmPlots", 1, 17, 1, function(value)
 			return ("%d"):format(value)
 		end)
 		local goal = UI.infoLine(page, 40)

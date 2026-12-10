@@ -1310,6 +1310,14 @@
 	---Open spots for a structure of this size, best first.
 	function Build.spots(name, radius)
 		local inner, outer = Build.limits()
+		-- Things the game lets stand anywhere (farm plots carry PlaceAnywhere) are not held
+		-- to the camp ring: a crowded camp had no room left for a sixth plot within 70 studs.
+		pcall(function()
+			local template = ReplicatedStorage.Assets.StructureTemplates:FindFirstChild(name)
+			if name == "Farm Plot" or (template and template:GetAttribute("PlaceAnywhere")) then
+				outer = math.max(outer, 170)
+			end
+		end)
 		local centre = firePosition()
 		local taken = Build.occupied()
 		local sector = sectorOf(name)

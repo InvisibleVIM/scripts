@@ -428,6 +428,9 @@
 	end
 	---The next thing worth crafting, with what it still needs. Cheapest useful things first,
 	---the bench upgrade as soon as it can be paid for.
+	if Config.N99FarmPlots == 3 and not Config.N99FarmBumped then
+		Config.N99FarmPlots, Config.N99FarmBumped = 10, true
+	end
 	local function nextCraft()
 		local wants = {}
 		if Config.N99CraftMap and not owns("Map") then
@@ -452,6 +455,9 @@
 				end
 			end
 		end
+		-- (The setting now starts at ten.) Each is 10 wood, a night is nine days and a plot bears every two, and
+		-- carrots (Carrot Cake), pumpkins (taming a bear or a mammoth) and corn all come
+		-- from them. Three plots left 3 carrots and no pumpkin at Day 480.
 		if Config.N99CraftFarm and have("Farm Plot") < Config.N99FarmPlots then
 			wants[#wants + 1] = "Farm Plot"
 		end
@@ -3220,7 +3226,11 @@
 			beesAfter = os.clock() + 300
 			return false
 		end
-		if held < math.min(wantFor, 15) then
+		-- The fairy's boxes are bought once and kept, so they come before the hives (eleven
+		-- hives at forty flowers each meant her shelf was never reached: 45 flowers in hand
+		-- and two boxes unbought at Day 473).
+		local boxFirst = box and held >= (tonumber(box:GetAttribute("Price")) or 20)
+		if not boxFirst and held < math.min(wantFor, 15) then
 			say("Picking flowers", ("for %s"):format(#hives > 0 and "the beehives" or ("the fairy's " .. box.Name)))
 			local got, stops = pickFlowers(wantFor - held + 4)
 			N.land()
@@ -3230,7 +3240,7 @@
 			end
 			return true
 		end
-		if #hives > 0 then
+		if #hives > 0 and not boxFirst then
 			local hive = hives[1]
 			local before, had = flowersHeld(), tonumber(hive:GetAttribute("NumberFlowers")) or 0
 			say("Planting flowers", ("in a beehive (%d in it)"):format(had))
@@ -3261,7 +3271,8 @@
 				task.wait(0.6)
 			end
 			local planted, reason = 0, nil
-			for _ = 1, 40 do
+			-- Forty fills a hive; more is thrown away (one was taken from 37 to 77).
+			for _ = 1, math.max(40 - had, 1) do
 				local result = N.ask("RequestPlantBeehiveFlower", hive)
 				if not (type(result) == "table" and result.Success) then
 					reason = type(result) == "table" and tostring(result.Reason) or tostring(result)
@@ -5360,6 +5371,10 @@
 			return nil
 		end
 		if known and known.n > 0 then
+			-- Pumpkins are for taming once a kid has had its one taste.
+			if item.Name == "Pumpkin" and not known.fav then
+				return nil
+			end
 			if known.mood <= -2 or (known.gain <= 0 and known.n >= 2) or (known.gain <= 0 and os.clock() - (known.at or 0) < 120) then
 				return nil
 			end
@@ -5526,6 +5541,13 @@
 		getgenv().N99Crock = ok and type(data) == "table" and data or {}
 	end
 	N.crock = getgenv().N99Crock
+	-- A Carrot Cake is only ever Cake + Carrot + Carrot; anything else written down as one
+	-- was a mislabelled pot.
+	for key, entry in pairs(N.crock) do
+		if type(entry) == "table" and entry.meal == "Carrot Cake" and key ~= "Cake + Carrot + Carrot" then
+			N.crock[key] = nil
+		end
+	end
 	local potPending
 	getgenv().N99PotRefused = getgenv().N99PotRefused or {}
 	local potRefused = getgenv().N99PotRefused
@@ -5584,12 +5606,10 @@
 						local sorted = { inside[1], inside[2], inside[3] }
 						table.sort(sorted)
 						potHeld = table.concat(sorted, " + ")
-						if potPending then
-							potPending.key = potHeld
-						else
+						-- Only when the planner did not fill it itself: it knows what it put in.
+						if not potPending or os.clock() - potPending.at > 40 then
 							potPending = { key = potHeld, at = os.clock(), worth = 0 }
 						end
-						potPending.at = os.clock()
 					end
 				elseif slot then
 					inside[slot] = nil
@@ -5607,7 +5627,8 @@
 					meals += 1
 				end
 			elseif (item:GetAttribute("RestoreHunger") or item:GetAttribute("CrockpotIngredient")) and not POT_NO[item.Name] and not item:GetAttribute("CrockPotBanned") and item:GetAttribute("ToolName") ~= "Consumable" and not item:GetAttribute("Locked") and item:GetAttribute("Owner") == nil then
-				if not (potRefused[item.Name] and os.clock() < potRefused[item.Name]) and item.PrimaryPart and not item:GetAttribute("Cookable") then
+				-- Pumpkins are kept for taming (a bear or a mammoth asks for several).
+				if not (potRefused[item.Name] and os.clock() < potRefused[item.Name]) and item.PrimaryPart and not item:GetAttribute("Cookable") and item.Name ~= "Pumpkin" then
 					stock[item.Name] = stock[item.Name] or {}
 					table.insert(stock[item.Name], item)
 					worthOf[item.Name] = tonumber(item:GetAttribute("RestoreHunger")) or 0
@@ -5656,8 +5677,13 @@
 				worthOf[name] = worthOf[name] or 0
 			end
 		end
+		-- Carrots are for Carrot Cake first: plain Stew only gets them when there are plenty.
+		local carrotsForStew = #(stock.Carrot or {}) >= 10
 		local best, bestScore, bestKey
 		local function consider(trio)
+			if not carrotsForStew and table.find(trio, "Carrot") and not table.find(inPot, "Carrot") then
+				return
+			end
 			local need = {}
 			for index = #inPot + 1, 3 do
 				need[trio[index]] = (need[trio[index]] or 0) + 1
@@ -5897,7 +5923,7 @@
 			task.wait(0.6)
 		end
 		N.land()
-		potPending = { key = potHeld or bestKey, at = os.clock(), worth = worth }
+		potPending = { key = (#inPot == 0) and bestKey or potHeld or bestKey, at = os.clock(), worth = worth }
 		potAfter = os.clock() + 14
 		return true
 	end
