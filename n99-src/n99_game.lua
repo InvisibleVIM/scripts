@@ -1568,7 +1568,14 @@
 						end
 					end
 				end
-				if best and bestGap < 120 then
+				-- Not when it was pushed out by something better (the Chainsaw takes the axe's
+				-- slot; fetching the axe back threw the Chainsaw out again).
+				local stillWanted = true
+				if best and N.upgrade then
+					local ok, better = pcall(N.upgrade, best, N.kindOf(best))
+					stillWanted = not ok or better == true
+				end
+				if best and bestGap < 120 and stillWanted then
 					N.wantBack[best] = true
 					log(("%s left the hotbar and lies %d studs away: going to fetch it back"):format(name, bestGap))
 				end

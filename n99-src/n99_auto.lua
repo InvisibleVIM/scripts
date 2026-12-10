@@ -1297,6 +1297,7 @@
 		local resource = tonumber(item:GetAttribute("WeaponResourceDamage")) or 0
 		local bestDamage, bestResource, bestBag, bestLight, hasKind = 0, 0, 0, 0, false
 		local bestTier, bestRate = 0, 0
+		local bestCutRate, bestCutTier = 0, 0
 		for _, tool in ipairs(N.inventory()) do
 			local mineKind = tool:GetAttribute("ToolName")
 			if mineKind == toolName then
@@ -1312,6 +1313,10 @@
 				end
 			end
 			bestResource = math.max(bestResource, tonumber(tool:GetAttribute("WeaponResourceDamage")) or 0)
+			if (tonumber(tool:GetAttribute("WeaponResourceDamage")) or 0) > 0 then
+				bestCutRate = math.max(bestCutRate, (tonumber(tool:GetAttribute("WeaponResourceDamage")) or 0) / math.max(tonumber(tool:GetAttribute("ToolCooldown")) or 1, 0.1))
+				bestCutTier = math.max(bestCutTier, tonumber(tool:GetAttribute("ToolTier")) or 0)
+			end
 			if mineKind == "Item Bag" then
 				bestBag = math.max(bestBag, tonumber(tool:GetAttribute("Capacity")) or 0)
 			elseif mineKind == "Flashlight" then
@@ -1323,7 +1328,13 @@
 		elseif toolName == "Flashlight" then
 			return rankOf(item) > bestLight, "have a flashlight as good"
 		elseif toolName == "GenericAxe" or toolName == "Chainsaw" or resource > 0 then
-			return resource > bestResource, "my axe cuts as well"
+			-- What it cuts in a second, and what it is allowed to cut at all: the Chainsaw
+			-- is 45 a hit against the trimmed Strong Axe's 54, but four hits a second to
+			-- two (180 against 108) and tier 4 to tier 3. Five of them were forged and left
+			-- lying because only the single hit was compared.
+			local cutRate = resource / math.max(tonumber(item:GetAttribute("ToolCooldown")) or 1, 0.1)
+			local cutTier = tonumber(item:GetAttribute("ToolTier")) or 0
+			return (cutTier > bestCutTier and cutRate >= bestCutRate * 0.8) or (cutTier >= bestCutTier and cutRate > bestCutRate * 1.05), "my axe cuts as well"
 		elseif toolName == "Firearm" then
 			return true
 		elseif damage > 0 then
@@ -4300,11 +4311,24 @@
 		for _, piece in ipairs(worn and worn:GetChildren() or {}) do
 			carried[piece.Name] = true
 		end
+		-- Anything already forged and lying anywhere (tools and armour are not "items"), or
+		-- forged earlier on this server, is not forged again.
+		getgenv().N99AnvilMade = getgenv().N99AnvilMade and getgenv().N99AnvilMade.job == game.JobId and getgenv().N99AnvilMade or { job = game.JobId, made = {} }
+		for name in pairs(getgenv().N99AnvilMade.made) do
+			anvil.made[name] = true
+		end
+		local lying = {}
+		local itemFolder = workspace:FindFirstChild("Items")
+		for _, item in ipairs(itemFolder and itemFolder:GetChildren() or {}) do
+			if item:GetAttribute("Interaction") ~= "Item" then
+				lying[item.Name] = true
+			end
+		end
 		local pick, pickNeeds, wantsGems, prey, preyFor
 		local shortAtCamp, fireAt = {}, N.firePosition()
 		for _, folder in ipairs(recipes:GetChildren()) do
 			local name = folder:GetAttribute("RecipeName")
-			if name and not folder:GetAttribute("Cooldown") and not folder:GetAttribute("Building") and not carried[name] and not stock[name] and not anvil.made[name] then
+			if name and not folder:GetAttribute("Cooldown") and not folder:GetAttribute("Building") and not carried[name] and not stock[name] and not lying[name] and not anvil.made[name] then
 				local needs, ready = {}, true
 				local index = 1
 				while folder:GetAttribute("Ingredient" .. index) do
@@ -4390,6 +4414,7 @@
 		task.wait(2)
 		if refused == 0 then
 			anvil.made[name] = true
+			getgenv().N99AnvilMade.made[name] = true
 		end
 		log(("ANVIL %s: selected %s; %d ingredients added, %d refused; building=%s cooldown=%s"):format(tostring(name), tostring(workshop:GetAttribute("SelectedRecipe")), added, refused, tostring(pick:GetAttribute("Building")), tostring(pick:GetAttribute("Cooldown"))))
 		anvil.after = os.clock() + (refused > 0 and 300 or 20)
