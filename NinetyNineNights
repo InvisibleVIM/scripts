@@ -15,7 +15,7 @@ if not shared then
 end
 loadstring("getfenv().LPH_NO_VIRTUALIZE = function(...) return ... end")()
 
-local BeyRivals = { connections = {}, toggleRefreshers = {}, segmentRefreshers = {}, VERSION = "n99-70", alive = true }
+local BeyRivals = { connections = {}, toggleRefreshers = {}, segmentRefreshers = {}, VERSION = "n99-72", alive = true }
 if shared.NinetyNineNights then
 	pcall(shared.NinetyNineNights.detach)
 end
@@ -8771,6 +8771,192 @@ end)()
 			end))
 		end
 	end)
+	-- ── reward choices ("Choose an Upgrade!"): each option is weighed against what is owned ──
+	-- The game claims by NAME (ClaimPeltItem(trader, itemName)) from the Select button's own
+	-- handler, which also closes the window; pressing that button is the reliable way.
+	local function template(name)
+		local storage = game:GetService("ReplicatedStorage")
+		for _, folderName in ipairs({ "Items", "Tools", "Assets" }) do
+			local folder = storage:FindFirstChild(folderName)
+			local found = folder and folder:FindFirstChild(name, true)
+			if found then
+				return found
+			end
+		end
+		for _, item in ipairs(N.items()) do
+			if item.Name == name then
+				return item
+			end
+		end
+		return nil
+	end
+	---How much an offered thing is worth right now, and why.
+	function N.rewardValue(name)
+		local model = template(name)
+		local function attr(key)
+			return model and model:GetAttribute(key)
+		end
+		local owned, count = {}, {}
+		for _, tool in ipairs(N.inventory()) do
+			owned[tool.Name] = tool
+			count[tool.Name] = (count[tool.Name] or 0) + 1
+		end
+		local worn = localPlayer:FindFirstChild("Armour")
+		if name:find("Ammo", 1, true) then
+			local gun = name:gsub("Explosive ", ""):gsub("Heavy ", ""):gsub(" Ammo", "")
+			for toolName in pairs(owned) do
+				if toolName:find(gun, 1, true) then
+					return 70, "ammunition for the " .. toolName .. " I carry"
+				end
+			end
+			return 6, "ammunition for a gun I do not have"
+		end
+		local armour = tonumber(attr("Armour"))
+		if armour or name:find("Body", 1, true) or name:find("Helmet", 1, true) or name:find("Shield", 1, true) then
+			local slot, best = attr("ArmourSlot"), 0
+			for _, piece in ipairs(worn and worn:GetChildren() or {}) do
+				if slot == nil or piece:GetAttribute("ArmourSlot") == slot then
+					best = math.max(best, tonumber(piece:GetAttribute("Armour")) or 0)
+				end
+			end
+			for _, tool in pairs(owned) do
+				if tool:GetAttribute("Armour") and (slot == nil or tool:GetAttribute("ArmourSlot") == slot) then
+					best = math.max(best, tonumber(tool:GetAttribute("Armour")) or 0)
+				end
+			end
+			if armour and armour > best then
+				return 90 + armour * 10, ("armour %.2f, better than the %.2f I have"):format(armour, best)
+			elseif not armour and best == 0 then
+				return 85, "armour, and I have none for that slot"
+			end
+			return 5, "armour no better than mine"
+		end
+		local damage, chop = tonumber(attr("WeaponDamage")), tonumber(attr("WeaponResourceDamage"))
+		if damage or chop then
+			local value, why = 5, "a weapon or tool no better than mine"
+			if damage then
+				local every = math.max((tonumber(attr("ToolCooldown")) or 0.5) * 0.95, 0.25)
+				local _, mine = N.bestTool("enemy")
+				if damage / every > (mine or 0) * 1.05 then
+					value, why = 100, ("a weapon doing %.0f a second against my best %.0f"):format(damage / every, mine or 0)
+				end
+			end
+			if chop then
+				local mine = 0
+				for _, tool in pairs(owned) do
+					mine = math.max(mine, tonumber(tool:GetAttribute("WeaponResourceDamage")) or 0)
+				end
+				if chop > mine then
+					value, why = math.max(value, 95), ("an axe cutting %d against my %d"):format(chop, mine)
+				end
+			end
+			return value, why
+		end
+		if attr("ToolName") == "Item Bag" or name:find("Sack", 1, true) then
+			local capacity, mine = tonumber(attr("Capacity")) or 0, 0
+			for _, tool in pairs(owned) do
+				mine = math.max(mine, tonumber(tool:GetAttribute("Capacity")) or 0)
+			end
+			return capacity > mine and 92 or 4, capacity > mine and "a bigger sack" or "a sack no bigger than mine"
+		end
+		if attr("ToolName") == "Firearm" then
+			return owned[name] and 8 or 55, owned[name] and "a gun I already have" or "a gun I do not have yet"
+		end
+		if attr("RestoreHealth") or name == "Bandage" or name == "MedKit" then
+			local have = (count.Bandage or 0) + (count.MedKit or 0)
+			return have < 4 and 60 or 30, ("healing (I carry %d)"):format(have)
+		end
+		if name == "Cake" then
+			return 65, "cake, which the kids ask for"
+		end
+		if name:find("Gem", 1, true) then
+			return 97, "a gem"
+		end
+		if attr("RestoreHunger") then
+			return 15, "food"
+		end
+		if owned[name] then
+			return 3, "something I already carry"
+		end
+		return 20, model and "useful, nothing like it owned" or "unknown thing, not owned"
+	end
+	do
+		local handled
+		N.loop("rewards", 0.2, function()
+			if not Config.N99Auto or LOBBY then
+				return
+			end
+			local gui = localPlayer.PlayerGui:FindFirstChild("Interface")
+			local window = gui and gui:FindFirstChild("PeltTrader")
+			if not (window and window.Visible) then
+				handled = nil
+				return
+			end
+			if handled and os.clock() - handled < 3 then
+				return
+			end
+			handled = os.clock()
+			local content = window:FindFirstChild("ItemsContent", true)
+			local options, notes = {}, {}
+			for index = 1, 4 do
+				local slot = content and content:FindFirstChild("Pelt" .. index)
+				local label = slot and slot.Visible and slot:FindFirstChild("ItemName")
+				local button = slot and slot:FindFirstChild("SelectButton", true)
+				if label and button and label.Text ~= "" then
+					local value, why = N.rewardValue(label.Text)
+					options[#options + 1] = { name = label.Text, button = button, value = value, why = why }
+					notes[#notes + 1] = ("%s = %d (%s)"):format(label.Text, value, why)
+				end
+			end
+			if #options == 0 then
+				return
+			end
+			table.sort(options, function(a, b)
+				return a.value > b.value
+			end)
+			local pick = options[1]
+			local before = 0
+			for _, tool in ipairs(N.inventory()) do
+				if tool.Name == pick.name then
+					before += 1
+				end
+			end
+			local around = {}
+			for _, item in ipairs(N.items()) do
+				if item.Name == pick.name then
+					around[item] = true
+				end
+			end
+			local pressed = 0
+			for _, connection in ipairs(getconnections(pick.button.MouseButton1Down)) do
+				pcall(function()
+					connection:Fire()
+				end)
+				pressed += 1
+			end
+			local waited = os.clock()
+			local got = false
+			while os.clock() - waited < 4 and not (got and not window.Visible) do
+				local now = 0
+				for _, tool in ipairs(N.inventory()) do
+					if tool.Name == pick.name then
+						now += 1
+					end
+				end
+				if now > before then
+					got = true
+				end
+				for _, item in ipairs(N.items()) do
+					if item.Name == pick.name and not around[item] then
+						got = true
+					end
+				end
+				task.wait(0.1)
+			end
+			N.lastReward = { at = os.clock(), name = pick.name, got = got }
+			log(("REWARD choice: %s -> took %s; %s; window %s"):format(table.concat(notes, "; "), pick.name, pressed == 0 and "could not press Select" or (got and "received" or "not seen arriving yet"), window.Visible and "STILL OPEN" or "closed"))
+		end)
+	end
 	local function peltTrade()
 		if not Config.N99Trader or os.clock() < traderAfter then
 			return false
@@ -8807,34 +8993,10 @@ end)()
 					local result = pelt.Parent and N.ask("RequestGiveItemToNPC", trader, pelt)
 					task.wait(1)
 					log(("gave %s to the pelt trader: %s; he now wants %s"):format(wanted, type(result) == "table" and tostring(result.Success) or tostring(result), tostring(trader:GetAttribute(wantKey))))
-					local offered = traderOffer and type(traderOffer[2]) == "table" and traderOffer[2]
-					if traderOffer and traderOffer[1] ~= false then
-						-- Something not owned yet first, then ammunition, then whatever is first.
-						local pick, why = 1, "first on the list"
-						local owned = {}
-						for _, tool in ipairs(N.inventory()) do
-							owned[tool.Name] = true
-						end
-						local worn = localPlayer:FindFirstChild("Armour")
-						for _, piece in ipairs(worn and worn:GetChildren() or {}) do
-							owned[piece.Name] = true
-						end
-						local chosen = false
-						for index, name in pairs(offered or {}) do
-							name = type(name) == "table" and (name.Name or name[1]) or name
-							if type(name) == "string" and type(index) == "number" and not owned[name] and not name:find("Ammo", 1, true) and not chosen then
-								pick, why, chosen = index, name .. " (not owned)", true
-							end
-						end
-						for index, name in pairs(offered or {}) do
-							name = type(name) == "table" and (name.Name or name[1]) or name
-							if type(name) == "string" and type(index) == "number" and name:find("Ammo", 1, true) and not chosen then
-								pick, why, chosen = index, name, true
-							end
-						end
-						N.send("ClaimPeltItem", trader, pick)
-						task.wait(0.6)
-						log(("claimed offer %d from the pelt trader: %s"):format(pick, why))
+					-- The choice he then offers is read and answered by the reward picker below.
+					local waitPick = os.clock()
+					while os.clock() - waitPick < 6 and not (N.lastReward and N.lastReward.at > waitPick) do
+						task.wait(0.1)
 					end
 					return true
 				end
@@ -8895,12 +9057,16 @@ end)()
 				rod = tool
 			end
 		end
-		local water, waterGap
+		-- The best water this rod can fish: higher-tier water gives better catches (the guides
+		-- name Cultist Gems from the top tier with a Strong Rod); nearest of that tier.
+		local rodTier = rod and (tonumber(rod:GetAttribute("ToolTier")) or 1) or 0
+		local water, waterGap, waterTier
 		for _, part in ipairs(rod and CollectionService:GetTagged("Water") or {}) do
-			if part:IsA("BasePart") and part:IsDescendantOf(workspace) and not part:GetAttribute("IsLava") and inRange(part.Position) then
+			local tier = tonumber(part:GetAttribute("FishingSpotTier")) or 1
+			if part:IsA("BasePart") and part:IsDescendantOf(workspace) and not part:GetAttribute("IsLava") and inRange(part.Position) and tier <= rodTier and safe(part.Position) then
 				local distance = N.gap(part.Position, N.firePosition())
-				if not waterGap or distance < waterGap then
-					water, waterGap = part, distance
+				if not waterTier or tier > waterTier or (tier == waterTier and distance < waterGap) then
+					water, waterGap, waterTier = part, distance, tier
 				end
 			end
 		end
@@ -8916,7 +9082,7 @@ end)()
 		task.wait(0.6)
 		Act.equip(rod, true)
 		local started = os.clock()
-		while N.alive and Config.N99Auto and N.alive_() and casts < 4 and os.clock() - started < 75 do
+		while N.alive and Config.N99Auto and N.alive_() and casts < 6 and os.clock() - started < 110 do
 			N.refresh()
 			if #N.enemies(30) > 0 or World.health < World.maxHealth * 0.7 then
 				break
@@ -8945,9 +9111,11 @@ end)()
 		N.fighting = false
 		Travel.jump(Travel.lastSafe or N.firePosition() + Vector3.new(7, 4, 0), 3)
 		N.stats.fish = (N.stats.fish or 0) + #caught
-		log(("fished %d casts: caught %s (rod XP %s)"):format(casts, #caught > 0 and table.concat(caught, ", ") or "nothing", tostring(rod:GetAttribute("XP"))))
-		-- A while between sessions, so it stays one activity among several.
-		fishAfter = os.clock() + (#caught > 0 and 150 or 400)
+		log(("fished %d casts in tier-%s water with the %s: caught %s (rod XP %s/%s)"):format(casts, tostring(waterTier), rod.Name, #caught > 0 and table.concat(caught, ", ") or "nothing", tostring(rod:GetAttribute("XP")), tostring(rod:GetAttribute("LevelUpXP"))))
+		-- Until the rod is the Strong one (and whenever the camp is out of gems) fishing comes
+		-- round often; otherwise it stays one activity among several.
+		local keen = not rod.Name:find("^Strong") or (World.gems or 0) == 0
+		fishAfter = os.clock() + (#caught > 0 and (keen and 45 or 150) or 300)
 		return true
 	end
 	-- ── tool upgrades: a rod or flute that has earned its level is taken to the toolsmith's bench ──
@@ -10050,6 +10218,9 @@ end)()
 				return
 			end
 			local near = N.enemies(22)[1]
+			if near and mine.Position.Y - N.pivot(near.model).Y > 40 then
+				near = nil
+			end
 			local hurt = hum.Health < (guardHealth or hum.Health) - 5
 			if hum.Health < hum.MaxHealth * 0.6 then
 				N.hover(N.firePosition() + Vector3.new(0, 70, 0))
