@@ -3241,7 +3241,7 @@
 		return true
 	end
 	local function junglePit()
-		if Config.N99Jungle == false or os.clock() < pitAfter or N.campAlarm or World.state == "Night" or World.left < 70 or World.health < World.maxHealth * 0.85 then
+		if Config.N99Jungle == false or os.clock() < pitAfter or N.campAlarm or World.state == "Night" or World.left < 70 or World.health < World.maxHealth * 0.95 then
 			return false
 		end
 		pitAfter = os.clock() + 60
@@ -3275,13 +3275,15 @@
 					-- swings count from 80 studs.
 					local zone = works:FindFirstChild("InZonePart") or works:WaitForChild("InZonePart", 3)
 					local middle = zone and zone.Position or spot
-					local post = middle + Vector3.new(0, 20, 0)
+					local post = middle + Vector3.new(0, 24, 0)
 					N.pit.ended = nil
 					N.send("RequestStartJungleArena", pit)
 					task.wait(0.4)
 					N.hover(post)
 					local quiet, kills, why = os.clock(), 0, "time"
-					local warned = 0
+					local warned, healed = 0, 0
+					local started_ = os.clock()
+					local seenFoes = {}
 					local tool
 					while N.alive_() and Config.N99Auto and os.clock() - started < 420 do
 						N.refresh()
@@ -3291,14 +3293,36 @@
 						elseif os.clock() - (N.danger or 0) < 5 then
 							why = "the lifeguard pulled it out"
 							break
-						elseif World.health < World.maxHealth * 0.5 then
-							why = ("health %d"):format(World.health)
-							N.hover(N.firePosition() + Vector3.new(0, 70, 0))
-							N.bailed = os.clock()
+						elseif N.pit.ended or (N.gui.popups["fight pits complete!"] or 0) > started_ then
+							why = N.pit.ended and "the game said the arena ended" or "the screen said: fight pits complete!"
+							N.pit.ended = N.pit.ended or os.clock()
 							break
-						elseif N.pit.ended then
-							why = "the game said the arena ended"
-							break
+						end
+						-- Seen live: boars and jungle cultists reach 20 studs up and took 50 health in
+						-- eight seconds. The pit cannot be left without losing it, so wounds are
+						-- patched on the spot; only with nothing left to patch with does it leave.
+						if World.health < World.maxHealth * 0.62 then
+							local patch
+							for _, tool in ipairs(N.inventory()) do
+								if tool.Name == "Bandage" or tool.Name == "MedKit" or tool:GetAttribute("RestoreHealth") then
+									if not patch or tool.Name == "Bandage" then
+										patch = tool
+									end
+								end
+							end
+							if patch then
+								local before_ = World.health
+								N.ask("RequestConsumeItem", patch)
+								task.wait(0.2)
+								N.refresh()
+								healed += 1
+								log(("JUNGLE PIT: used %s in the pit, health %d -> %d"):format(patch.Name, before_, World.health))
+							elseif World.health < World.maxHealth * 0.4 then
+								why = ("health %d and nothing to heal with"):format(World.health)
+								N.hover(N.firePosition() + Vector3.new(0, 70, 0))
+								N.bailed = os.clock()
+								break
+							end
 						end
 						-- what the screen says: the return-to-the-pit countdown must never be showing
 						local gui = localPlayer:FindFirstChild("PlayerGui") and localPlayer.PlayerGui:FindFirstChild("Interface")
@@ -3317,6 +3341,9 @@
 								pack[#pack + 1] = foe
 								healths[#healths + 1] = foe.health
 							end
+						end
+						for _, foe in ipairs(pack) do
+							seenFoes[foe.model] = true
 						end
 						if #pack > 0 then
 							quiet = os.clock()
@@ -3350,6 +3377,13 @@
 					end
 					N.fighting = false
 					N.refresh()
+					kills = 0
+					for model in pairs(seenFoes) do
+						local hum_ = model:FindFirstChildOfClass("Humanoid")
+						if not model.Parent or (hum_ and hum_.Health <= 0) then
+							kills += 1
+						end
+					end
 					local done = N.pit.ended ~= nil and kills > 0
 					if done then
 						N.pit.cleared += 1
@@ -5290,7 +5324,7 @@
 						break
 					end
 				end
-				if not why and lastHealth and lastHealth - health >= 4 and (N.task ~= "Fighting" and N.task ~= "Defending the camp" and N.task ~= "Clearing the stronghold" and N.task ~= "Fight pit" or health < hum.MaxHealth * 0.5) then
+				if not why and lastHealth and lastHealth - health >= 4 and (N.task ~= "Fighting" and N.task ~= "Defending the camp" and N.task ~= "Clearing the stronghold" and N.task ~= "Fight pit" or health < hum.MaxHealth * (N.task == "Fight pit" and 0.3 or 0.5)) then
 					why = ("hit for %d during %s"):format(lastHealth - health, tostring(N.task))
 				end
 				-- A jellyfish on the line stings (12 to 18, nothing near, only while fishing the

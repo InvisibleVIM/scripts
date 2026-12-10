@@ -1986,3 +1986,10 @@ Next steps in order: Koala Kid; finish alien raid + compare Alien Shotgun/Dissol
 - RULE for every unattended script: never rely on VirtualUser alone; send real input on a timer and verify by surviving past 20 idle minutes.
 - Recovery itself worked: disconnect -> lobby -> new solo run in ~30 s, no user action.
 - LOBBY CLAIMS VERIFIED on that visit: "5 badges, 0 daily quests; diamonds 263 -> 282" (`RequestClaimBadgeDiamonds:FireServer(id)` for each `Player.UnclaimedBadges` attribute).
+
+### 99 Nights n99-134..135 (2026-12-10)
+- ANTI-IDLE VERIFIED: a run passed 25+ minutes with no user input and no disconnect with the 50-second pointer nudge.
+- FIGHT PIT inside the zone VERIFIED: fought from 20 above the zone's middle, "POPUP: fight pits complete!" after 23 s with the return-to-the-pit warning never showing. Cost: boars and jungle cultists reach 20+ studs up (97 -> 46 health in 8 s). Now: post 24 above, enters only at 95% health, patches itself with a bandage/medkit below 62% without leaving, leaves only below 40% with nothing to heal with; completion is read from the game's pop-up as well as the JungleArenaEnded event; kills counted by which seen enemies are gone.
+- The lifeguard's "hit outside a fight" rule has a per-task floor: Fight pit 30%, other fights 50%.
+- POPUP lines worth acting on (seen): "fight pits complete!", "the stronghold opens again later", "the cat has woken up", "night is approaching", "received <item>", "<player> built a <thing>", "blueprint purchased!", "it has started to rain and thunder".
+- This game picks one event per run (`workspace.SelectedEvent`, e.g. FrogInvasion); alien content only exists on runs where the alien event was picked.
