@@ -329,9 +329,11 @@
 			cells[name] = text(cell, { Position = UDim2.fromOffset(8, 13), Size = UDim2.new(1, -10, 0, 18), FontFace = TITLE, TextSize = 16 })
 		end
 		-- progression: beds and kids
-		local camp = section(38)
+		local camp = section(55)
 		local bedsLabel = text(camp, { Position = UDim2.fromOffset(14, 2), Size = UDim2.new(1, -28, 0, 16), TextSize = 12 })
 		local kidsLabel = text(camp, { Position = UDim2.fromOffset(14, 19), Size = UDim2.new(1, -28, 0, 16), TextSize = 12 })
+		-- pets, honey and coins: the side businesses, one quiet line
+		local extraLabel = text(camp, { Position = UDim2.fromOffset(14, 36), Size = UDim2.new(1, -28, 0, 16), TextSize = 12, TextColor3 = MUTED })
 		-- objectives: what comes next, and what Full Auto is doing this moment
 		rule()
 		local nextRow = section(48)
@@ -490,6 +492,20 @@
 			set(cells.MULTIPLIER, ("x%d"):format(each), each >= 9 and GOOD or TEXT)
 			set(bedsLabel, ("Beds  %d / 4"):format(now.beds or 0), (now.beds or 0) >= 4 and GOOD or TEXT)
 			set(kidsLabel, ("Kids  %d / 4%s"):format(now.kids or 0, (now.friends or 0) > 0 and ("  ·  %d befriended"):format(now.friends) or ""), (now.kids or 0) >= 4 and GOOD or TEXT)
+			do
+				local me = game:GetService("Players").LocalPlayer
+				local bits = {}
+				local pets, most = tonumber(me:GetAttribute("CurrentPets")), tonumber(me:GetAttribute("MaxPets"))
+				if pets and most then
+					bits[#bits + 1] = ("Pets %d / %d"):format(pets, most)
+				end
+				local honey = tonumber(workspace:GetAttribute("TotalHoney"))
+				if honey and (tonumber(workspace:GetAttribute("TotalMaxHoney")) or 0) > 0 then
+					bits[#bits + 1] = ("Honey %d (+%d/min)"):format(honey, tonumber(workspace:GetAttribute("TotalHoneyPerMinute")) or 0)
+				end
+				bits[#bits + 1] = ("Coins %d"):format(tonumber(me:GetAttribute("Coins")) or 0)
+				set(extraLabel, table.concat(bits, "  ·  "), MUTED)
+			end
 			set(nextLabel, N.goal ~= "" and N.goal or "Nothing left to craft", N.goal ~= "" and TEXT or MUTED)
 			if Config.N99Auto then
 				set(autoLabel, (tostring(N.task or "") .. "  " .. tostring(N.detail or "")), TEXT)
