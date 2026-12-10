@@ -81,8 +81,49 @@
 		return workspace:Raycast(from, point - from, params) == nil
 	end
 
-	-- My own paintballs: the ones that appear right in front of the camera. Their speed in the
-	-- first moments is the speed of whatever gun is in my hands.
+	-- bp-9, USER: "it's aiming at the wrong spots to hit them". Found by recording my own
+	-- shots and then reading the game's own code (First Person Controller + "6 | Projectiles"):
+	--   * the paintball does NOT leave the camera along the crosshair. It leaves the gun's
+	--     barrel (about 8 studs from the camera) and flies toward the point where the
+	--     screen-centre ray first hits the MAP (players are ignored; 2,500 studs if nothing);
+	--   * its speed is exactly the equipped gun's `velocity` (High Tech Sniper 925), and my
+	--     own measuring had read that gun as 379 and 774, which doubled the lead and the drop;
+	--   * flight: forward v*cos(pitch)*t, up v*sin(pitch)*t - 23.1*t^2 (gravity 46.2, as used).
+	-- So the crosshair has to be put where the map behind the target lines up with the path
+	-- from the barrel, and the speed is taken from the game.
+	B.aim.barrel = Vector3.new(0.78, -0.66, -8)
+	if not Config.BPPingFixed then
+		Config.BPPingFixed = true
+		Config.BPPing = false
+	end
+	if Config.BPCentre == nil then
+		Config.BPCentre = true
+	end
+	local barrelSamples = {}
+	task.spawn(function()
+		local library
+		while B.alive do
+			pcall(function()
+				if not library then
+					setthreadidentity(2)
+					local ok, found = pcall(require, game:GetService("ReplicatedStorage").Framework.Library)
+					setthreadidentity(8)
+					library = ok and found or nil
+				end
+				local id, gun = library.GunCmds.GetEquipped(localPlayer)
+				if type(gun) == "table" and tonumber(gun.velocity) then
+					if B.aim.gunId ~= id then
+						B.aim.gunId = id
+						barrelSamples = {}
+					end
+					B.aim.gun = tostring(gun.displayName or id)
+					B.aim.listed = tonumber(gun.velocity)
+				end
+			end)
+			pcall(setthreadidentity, 8)
+			task.wait(1)
+		end
+	end)
 	task.spawn(function()
 		local seen = setmetatable({}, { __mode = "k" })
 		local recent = {}
@@ -105,7 +146,30 @@
 							local gun = workspace.__DEBRIS.Guns:FindFirstChild(localPlayer.Name)
 							local handle = gun and gun:FindFirstChild("Handle")
 							local firing = ((not isrbxactive) or isrbxactive()) and now - clickedAt < 0.25
-							seen[ball] = { at = now, mine = firing and handle ~= nil and (ball.Position - handle.Position).Magnitude < 7 }
+							local mine = firing and handle ~= nil and (ball.Position - handle.Position).Magnitude < 7
+							seen[ball] = { at = now, mine = mine }
+							if mine then
+								-- Where my paintballs start, as seen from the camera: the gun's barrel.
+								table.insert(barrelSamples, camera.CFrame:PointToObjectSpace(ball.Position))
+								if #barrelSamples > 21 then
+									table.remove(barrelSamples, 1)
+								end
+								if #barrelSamples >= 3 then
+									local function middle(axis)
+										local values = {}
+										for _, sample in ipairs(barrelSamples) do
+											values[#values + 1] = sample[axis]
+										end
+										table.sort(values)
+										return values[math.ceil(#values / 2)]
+									end
+									local offset = Vector3.new(middle("X"), middle("Y"), middle("Z"))
+									if offset.Magnitude < 20 then
+										B.aim.barrel = offset
+										B.aim.barrelKnown = #barrelSamples
+									end
+								end
+							end
 						elseif note.mine and not note.done then
 							-- Timed over a stretch of its flight, not from the moment it appears: the
 							-- first frame or two it has not started moving (bp-1 read the starter gun
@@ -143,23 +207,80 @@
 		end)
 		return math.clamp(value, 0, 0.5)
 	end
+	local function gunSpeed()
+		if Config.BPSpeed > 0 then
+			return Config.BPSpeed
+		end
+		return math.max(B.aim.listed or B.aim.speed, 60)
+	end
+	B.aim.gunSpeed = gunSpeed
+	local mapParams = RaycastParams.new()
+	mapParams.FilterType = Enum.RaycastFilterType.Include
 	local function solve(camera, part)
-		local from = camera.CFrame.Position
-		local speed = math.max(Config.BPSpeed > 0 and Config.BPSpeed or B.aim.speed, 60)
+		local eye = camera.CFrame.Position
+		local from = camera.CFrame:PointToWorldSpace(B.aim.barrel)
+		local speed = gunSpeed()
 		local velocity = part.AssemblyLinearVelocity
 		-- Players jump; following every hop throws the aim up and down. Sideways movement is
 		-- led in full, up-and-down only a little.
 		velocity = Vector3.new(velocity.X, velocity.Y * 0.25, velocity.Z)
 		-- Where I see them is already old (about my ping), and my shot takes the trip back to
 		-- count, so they are led by that too, not only by the paintball's flight.
+		-- Hits are decided on my own screen (my paintball against where I see them), so no
+		-- allowance for ping is needed; with it on, runners were led about 2 studs too far
+		-- (measured over real shots, bp-9). Kept as an option, off by default.
 		local behind = Config.BPPing and latency() or 0
-		local point = part.Position
+		-- Every character carries one big invisible Hitbox (4.5 x 6.5 studs, measured) that a
+		-- paintball counts against, and one hit is a kill wherever it lands. Its middle is the
+		-- spot with the most room for error on every side: a head sits only 1.2 studs under
+		-- its top edge. So with "Middle of the hitbox" on, head and body both mean that spot.
+		local anchor = part.Position
+		if Config.BPCentre and (part.Name == "Head" or part.Name == "UpperTorso" or part.Name == "LowerTorso") then
+			local box = part.Parent and part.Parent:FindFirstChild("Hitbox")
+			if box and box:IsA("BasePart") then
+				anchor = box.Position
+			end
+		end
+		local point = anchor
 		local time = 0
 		for _ = 1, 3 do
 			time = (point - from).Magnitude / speed
-			point = part.Position + velocity * (time + behind) * (Config.BPLead / 100)
+			point = anchor + velocity * (time + behind) * (Config.BPLead / 100)
 		end
-		return point + Vector3.new(0, 0.5 * DROP * time * time * (Config.BPDrop / 100), 0), time, velocity
+		-- The launch direction from the barrel that carries the paintball through that point.
+		local flat = Vector3.new(point.X - from.X, 0, point.Z - from.Z)
+		local across, rise = math.max(flat.Magnitude, 0.01), point.Y - from.Y
+		local pitch = math.atan2(rise, across)
+		for _ = 1, 3 do
+			time = across / (speed * math.max(math.cos(pitch), 0.05))
+			pitch = math.atan2(rise + 0.5 * DROP * time * time * (Config.BPDrop / 100), across)
+		end
+		local launch = flat.Unit * math.cos(pitch) + Vector3.new(0, math.sin(pitch), 0)
+		-- The game sends the paintball from the barrel toward wherever the crosshair's ray meets
+		-- the map. So the crosshair goes on the spot along the launch line that the map ray
+		-- actually lands on: start at the target's distance and follow the hit a few times.
+		local map = workspace:FindFirstChild("__MAP")
+		mapParams.FilterDescendantsInstances = { map }
+		local along = (point - from).Magnitude
+		local best, bestMiss
+		for _ = 1, 4 do
+			local spot = from + launch * along
+			local ray = (spot - eye).Unit
+			local hit = map and workspace:Raycast(eye, ray * 2500, mapParams)
+			local landed = hit and hit.Position or (eye + ray * 2500)
+			local reach = (landed - from):Dot(launch)
+			-- How far off the launch line the paintball would really be sent, as an angle.
+			local miss = ((landed - from) - launch * reach).Magnitude / math.max(reach, 1)
+			if not bestMiss or miss < bestMiss then
+				best, bestMiss = spot, miss
+			end
+			if miss < 0.0005 then
+				break
+			end
+			along = math.max(reach, 3)
+		end
+		B.aim.parallax = bestMiss
+		return best, time, velocity
 	end
 
 	---Head most of the time and the body otherwise; if neither can be hit, a leg or an arm.
@@ -396,7 +517,7 @@
 			end
 			local error = Vector2.new(screen.X, screen.Y) - at
 			local far = error.Magnitude
-			B.aim.state = ("on %s, %s%s (%.2fs flight, gun %.0f studs/s)"):format(B.aim.target, B.aim.part, B.aim.hidden and ", behind cover" or "", flight, Config.BPSpeed > 0 and Config.BPSpeed or B.aim.speed)
+			B.aim.state = ("on %s, %s%s (%.2fs flight, gun %.0f studs/s)"):format(B.aim.target, B.aim.part, B.aim.hidden and ", behind cover" or "", flight, gunSpeed())
 			B.aim.miss = (B.aim.miss or far) * 0.97 + far * 0.03
 			-- Learn the sensitivity: how much of the last movement showed up as less error. Only
 			-- from decent-sized movements, and never by much at once, or a target changing
