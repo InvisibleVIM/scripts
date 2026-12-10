@@ -4,6 +4,7 @@
 	local page = makePage("Home", "Aim assist.", "Play")
 	heading(page, "Aim assist", "left", "Hold a mouse button and it brings your aim onto the nearest enemy in the circle. It moves your own mouse, so it needs the Roblox window in front.")
 	toggle(page, "Help me aim", "BPAim", "Only while a mouse button is held.")
+	UI.keybind(page, "Aim key", "BPAimKey", "Press it in game to switch Help me aim on or off. Click the box and press a key to change it; Backspace clears it.")
 	toggle(page, "Left click too", "BPLeftToo", "Off: right click only. On: holding or auto clicking the left button aims as well.")
 	UI.slider(page, "Circle size", "BPFov", 60, 700, 10, function(value)
 		return ("%d px"):format(value)

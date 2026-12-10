@@ -23,6 +23,22 @@
 	if Config.BPWallCheck ~= nil then
 		Config.BPWallCheck = nil
 	end
+	-- USER (bp-7): "allow me add a keybind for the aimbot. default it to E". The key switches
+	-- "Help me aim" on and off; it can be changed or cleared (Backspace) on the Home page.
+	if Config.BPAimKey == nil then
+		Config.BPAimKey = "E"
+	end
+	table.insert(B.connections, UserInputService.InputBegan:Connect(function(input, typing)
+		if typing or UI.capturing or input.UserInputType ~= Enum.UserInputType.Keyboard or UserInputService:GetFocusedTextBox() then
+			return
+		end
+		if Config.BPAimKey == "None" or input.KeyCode.Name ~= Config.BPAimKey then
+			return
+		end
+		Config.BPAim = not Config.BPAim
+		pcall(UI.refreshAll)
+		pcall(UI.toast, "Aim assist", Config.BPAim and "On" or "Off", 1.5)
+	end))
 	local DROP = 46.2
 	local HEAD, BODY = { "Head" }, { "UpperTorso", "LowerTorso" }
 	local LIMBS = { "LeftUpperLeg", "RightUpperLeg", "LeftLowerLeg", "RightLowerLeg", "LeftUpperArm", "RightUpperArm", "LeftLowerArm", "RightLowerArm", "LeftFoot", "RightFoot", "LeftHand", "RightHand" }
