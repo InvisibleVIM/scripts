@@ -979,14 +979,14 @@
 						worked += 1
 					else
 						skip[item] = os.clock() + (item.Parent and 900 or 30)
-						log(("scrap refused: %s (%s)"):format(name, item.Parent and "still there" or "gone from view"))
+						log(("scrap refused: %s (%s; %s)"):format(name, item.Parent and "still there" or "gone from view", tostring(N.scrapWhy)))
 					end
 					running -= 1
 				end)
 				task.wait(0.12)
 			end
 			local waited = os.clock()
-			while running > 0 and os.clock() - waited < 6 do
+			while running > 0 and os.clock() - waited < 10 do
 				task.wait(0.05)
 			end
 			N.refresh()

@@ -15,7 +15,7 @@ if not shared then
 end
 loadstring("getfenv().LPH_NO_VIRTUALIZE = function(...) return ... end")()
 
-local BeyRivals = { connections = {}, toggleRefreshers = {}, segmentRefreshers = {}, VERSION = "n99-200", alive = true }
+local BeyRivals = { connections = {}, toggleRefreshers = {}, segmentRefreshers = {}, VERSION = "n99-203", alive = true }
 if shared.NinetyNineNights then
 	pcall(shared.NinetyNineNights.detach)
 end
@@ -6457,45 +6457,73 @@ local create, statusLabel, panel, nextOrder, makePage, rowBase, rowLabel, headin
 		return gained
 	end
 	---Grinds one item at the scrapper (logs become wood, junk becomes scrap).
+	-- Measured live (Day 1076) with the grinder's own touch zone switched off on this client:
+	-- RequestScrapItem(Campground.CraftingBench, item) answers nil while the thing is still
+	-- held from a pick-up made far away, and {Success=true} (gems 96 -> 97 at once) after
+	-- it is let go over the grinder and picked up again there. The game's own Touched handler
+	-- hides the thing on this client before the server answers and puts it back two seconds
+	-- later when refused, so neither "it left the world" nor the camp totals (which other
+	-- things move at the same moment) is the answer - the reply is.
+	local scrapping = 0
 	function Act.scrap(item)
 		local site = camp()
 		local scrapper = site and site:FindFirstChild("Scrapper")
 		if not (scrapper and item and item.Parent) or away(item) > SERVER_REACH then
+			N.scrapWhy = ("out of reach (%d studs)"):format(item and item.Parent and away(item) or -1)
 			return false
 		end
-		local function total()
-			return (tonumber(site:GetAttribute("TotalWood")) or 0) + (tonumber(site:GetAttribute("TotalScrap")) or 0) + (tonumber(site:GetAttribute("TotalGems")) or 0) + (tonumber(site:GetAttribute("TotalGreenGems")) or 0)
-		end
-		local before = total()
+		local bench = site:FindFirstChild("CraftingBench")
+		local zone = bench and bench:FindFirstChild("TouchZone")
+		local target = zone and bench or scrapper
 		local part = scrapper:FindFirstChild("Main") or scrapper.PrimaryPart or scrapper:FindFirstChildWhichIsA("BasePart", true)
-		if not hold(item, part.CFrame + Vector3.new(0, 5, 0), beside(part.Position)) then
-			return false
+		local drop = zone and CFrame.new(zone.Position + Vector3.new(0, 2, 0)) or (part.CFrame + Vector3.new(0, 5, 0))
+		scrapping += 1
+		if zone then
+			zone.CanTouch = false
 		end
-		if item.Parent then
-			task.spawn(ask, "RequestScrapItem", scrapper, item)
+		local function finish(result)
+			scrapping -= 1
+			if zone and scrapping <= 0 then
+				scrapping = 0
+				zone.CanTouch = true
+			end
+			if result then
+				N.stats.scrapped += 1
+			elseif item:IsDescendantOf(workspace) then
+				send("StopDraggingItem", item)
+			end
+			return result
 		end
-		local waited = os.clock()
-		-- Late in a long run the totals move seconds after the thing is taken (gems 88 -> 89
-		-- showed only at the next batch, so every gem was written down as refused); the thing
-		-- leaving the world is the answer that comes first.
-		while total() <= before and item:IsDescendantOf(workspace) and os.clock() - waited < 2 do
+		if not hold(item, drop, beside(part.Position)) then
+			N.scrapWhy = ("could not pick it up from %d studs (owner %s)"):format(item.Parent and away(item) or -1, tostring(item:GetAttribute("Owner")))
+			return finish(false)
+		end
+		local function taken()
+			local result = ask("RequestScrapItem", target, item)
+			return type(result) == "table" and result.Success == true
+		end
+		if taken() then
+			return finish(true)
+		end
+		send("StopDraggingItem", item)
+		task.wait(0.6)
+		if not item:IsDescendantOf(workspace) then
+			return finish(true)
+		end
+		send("RequestStartDraggingItem", item)
+		local again = os.clock()
+		while item.Parent and item:GetAttribute("Owner") ~= localPlayer.UserId and os.clock() - again < 1.2 do
 			task.wait(0.05)
 		end
-		if total() <= before and item:IsDescendantOf(workspace) then
-			-- Asked for while still held, a thing brought from far is turned down (the Biofuel
-			-- Processor does the same); let go over the grinder it falls in and the game's own
-			-- handler takes it a few seconds later - gems rose one batch after each "refusal".
-			send("StopDraggingItem", item)
-			waited = os.clock()
-			while total() <= before and item:IsDescendantOf(workspace) and os.clock() - waited < 3.5 do
-				task.wait(0.05)
-			end
-			if total() <= before and item:IsDescendantOf(workspace) then
-				return false
+		if item:IsDescendantOf(workspace) and item.PrimaryPart then
+			item:PivotTo(drop)
+			task.wait(0.35)
+			if taken() then
+				return finish(true)
 			end
 		end
-		N.stats.scrapped += 1
-		return true
+		N.scrapWhy = "the grinder said no twice (held, and picked up again beside it)"
+		return finish(false)
 	end
 	function Act.cook(item)
 		local fire = mainFire()
@@ -8879,14 +8907,14 @@ end)()
 						worked += 1
 					else
 						skip[item] = os.clock() + (item.Parent and 900 or 30)
-						log(("scrap refused: %s (%s)"):format(name, item.Parent and "still there" or "gone from view"))
+						log(("scrap refused: %s (%s; %s)"):format(name, item.Parent and "still there" or "gone from view", tostring(N.scrapWhy)))
 					end
 					running -= 1
 				end)
 				task.wait(0.12)
 			end
 			local waited = os.clock()
-			while running > 0 and os.clock() - waited < 6 do
+			while running > 0 and os.clock() - waited < 10 do
 				task.wait(0.05)
 			end
 			N.refresh()
