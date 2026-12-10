@@ -15,7 +15,7 @@ if not shared then
 end
 loadstring("getfenv().LPH_NO_VIRTUALIZE = function(...) return ... end")()
 
-local BeyRivals = { connections = {}, toggleRefreshers = {}, segmentRefreshers = {}, VERSION = "n99-52", alive = true }
+local BeyRivals = { connections = {}, toggleRefreshers = {}, segmentRefreshers = {}, VERSION = "n99-53", alive = true }
 if shared.NinetyNineNights then
 	pcall(shared.NinetyNineNights.detach)
 end
@@ -5658,7 +5658,9 @@ local create, statusLabel, panel, nextOrder, makePage, rowBase, rowLabel, headin
 	local GEM_WORDS = { "Gem", "Diamond" }
 	local NPC_WORDS = { "Trader", "Salesman", "Fairy", "Beekeeper", "Keeper", "Santa", "Elf", "Caravan" }
 	local PASSIVE = { Bunny = true, Kiwi = true }
-	local MONSTERS = { Deer = true, Owl = true, Ram = true }
+	-- The night creatures that carry no attack data and cannot be fought. The Cat hit for
+	-- 21-24 a time from 5-10 studs on several nights before it was on this list.
+	local MONSTERS = { Deer = true, Owl = true, Ram = true, Cat = true }
 	local function has(name, words)
 		for _, word in ipairs(words) do
 			if name:find(word, 1, true) then
