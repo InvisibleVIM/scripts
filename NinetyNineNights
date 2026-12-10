@@ -15,7 +15,7 @@ if not shared then
 end
 loadstring("getfenv().LPH_NO_VIRTUALIZE = function(...) return ... end")()
 
-local BeyRivals = { connections = {}, toggleRefreshers = {}, segmentRefreshers = {}, VERSION = "n99-218", alive = true }
+local BeyRivals = { connections = {}, toggleRefreshers = {}, segmentRefreshers = {}, VERSION = "n99-219", alive = true }
 if shared.NinetyNineNights then
 	pcall(shared.NinetyNineNights.detach)
 end
@@ -11120,9 +11120,20 @@ end)()
 					guns[tool.Name] = true
 				end
 			end
+			-- what already lies unused: 196 Revolver Ammo and 194 Rifle Ammo were on the ground
+			-- at Day 1300 while more was bought every restock
+			local lying = {}
+			for _, item in ipairs(N.items()) do
+				if item.Name:find("Ammo", 1, true) or item.Name == "Honey Beenade" then
+					lying[item.Name] = (lying[item.Name] or 0) + 1
+				end
+			end
 			local pick, pickWorth
 			for _, entry in ipairs(keeper:GetChildren()) do
 				local name, price, stock = tostring(entry:GetAttribute("Name")), tonumber(entry:GetAttribute("Price")) or 1e9, tonumber(entry:GetAttribute("Stock")) or 0
+				if (lying[name] or 0) >= 12 then
+					stock = 0
+				end
 				local worth
 				-- honey is kept for the next pollination first; only the tablet outranks it
 				local poll_ = shops:FindFirstChild("Pollination")
@@ -13265,6 +13276,20 @@ end)()
 									break
 								end
 							end
+							-- Measured (Day 1346): a MedKit handed to Koala Kid answered Success and
+							-- cleared NeedsBandage, and 19 MedKits lay about the map unused while the
+							-- Tool Smith turned every further bandage down (RejectExtra("Bandage")).
+							if not item and wanted == "Bandage" then
+								for _, candidate in ipairs(N.items()) do
+									if candidate.Name == "MedKit" and candidate.PrimaryPart and not candidate:GetAttribute("Locked") and candidate:GetAttribute("Owner") == nil then
+										item = candidate
+										break
+									end
+								end
+								if item then
+									wanted = "MedKit"
+								end
+							end
 							if not item and wanted == "Bandage" then
 								-- My own spare, but never the last two.
 								local mine, kits = {}, 0
@@ -13276,10 +13301,18 @@ end)()
 									end
 								end
 								item = #mine + kits > 2 and mine[1] or nil
+								if not item and kits > 2 then
+									for _, tool in ipairs(N.inventory()) do
+										if tool.Name == "MedKit" then
+											item, wanted = tool, "MedKit"
+											break
+										end
+									end
+								end
 								-- The Tool Smith sells them from any distance and coins pile up unused
 								-- (3,150 in hand while two kids asked for a bandage all day).
 								local coins = tonumber(localPlayer:GetAttribute("Coins")) or 0
-								if not item and Config.N99Shops ~= false and coins >= 400 then
+								if not item and Config.N99Shops ~= false and coins >= 400 and os.clock() > (N.bandageRefused or 0) then
 									say("Kid care", ("buying a Bandage for %s"):format(title))
 									local had = #mine
 									N.send("RequestPurchaseExtra", "Bandage")
@@ -13297,6 +13330,10 @@ end)()
 										end
 									end
 									log(("KID %s: bought a Bandage for it: %s; coins %d -> %s"):format(title, item and "received" or "NOT received", coins, tostring(localPlayer:GetAttribute("Coins"))))
+									if not item then
+										-- the smith has stopped selling them: not asked again for half an hour
+										N.bandageRefused = os.clock() + 1800
+									end
 								end
 							end
 							if not item then
