@@ -462,6 +462,7 @@
 		if Config.N99CraftMachines and Config.N99Bees ~= false and have("Bee Box") < 5 then
 			wants[#wants + 1] = "Bee Box"
 		end
+		-- (The bench refuses "Enchanted Farm Plot"; it is not asked for.)
 		if Config.N99CraftFarm and have("Farm Plot") < Config.N99FarmPlots then
 			wants[#wants + 1] = "Farm Plot"
 		end

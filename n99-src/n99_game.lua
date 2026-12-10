@@ -1314,7 +1314,7 @@
 		-- to the camp ring: a crowded camp had no room left for a sixth plot within 70 studs.
 		pcall(function()
 			local template = ReplicatedStorage.Assets.StructureTemplates:FindFirstChild(name)
-			if name == "Farm Plot" or (template and template:GetAttribute("PlaceAnywhere")) then
+			if name:find("Farm Plot", 1, true) or (template and template:GetAttribute("PlaceAnywhere")) then
 				outer = math.max(outer, 170)
 			end
 		end)

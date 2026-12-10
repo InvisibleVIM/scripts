@@ -15,7 +15,7 @@ if not shared then
 end
 loadstring("getfenv().LPH_NO_VIRTUALIZE = function(...) return ... end")()
 
-local BeyRivals = { connections = {}, toggleRefreshers = {}, segmentRefreshers = {}, VERSION = "n99-184", alive = true }
+local BeyRivals = { connections = {}, toggleRefreshers = {}, segmentRefreshers = {}, VERSION = "n99-186", alive = true }
 if shared.NinetyNineNights then
 	pcall(shared.NinetyNineNights.detach)
 end
@@ -6717,7 +6717,7 @@ local create, statusLabel, panel, nextOrder, makePage, rowBase, rowLabel, headin
 		-- to the camp ring: a crowded camp had no room left for a sixth plot within 70 studs.
 		pcall(function()
 			local template = ReplicatedStorage.Assets.StructureTemplates:FindFirstChild(name)
-			if name == "Farm Plot" or (template and template:GetAttribute("PlaceAnywhere")) then
+			if name:find("Farm Plot", 1, true) or (template and template:GetAttribute("PlaceAnywhere")) then
 				outer = math.max(outer, 170)
 			end
 		end)
@@ -8352,6 +8352,7 @@ end)()
 		if Config.N99CraftMachines and Config.N99Bees ~= false and have("Bee Box") < 5 then
 			wants[#wants + 1] = "Bee Box"
 		end
+		-- (The bench refuses "Enchanted Farm Plot"; it is not asked for.)
 		if Config.N99CraftFarm and have("Farm Plot") < Config.N99FarmPlots then
 			wants[#wants + 1] = "Farm Plot"
 		end
