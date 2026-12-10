@@ -5387,6 +5387,7 @@
 		N.kidTaste[id] = N.kidTaste[id] or {}
 		return N.kidTaste[id][food], N.kidTaste[id]
 	end
+	local foodCount = {}
 	---The kid a food is kept for: the one who called it a favourite, or is reported to.
 	local function keptFor(name)
 		for id, book in pairs(N.kidTaste) do
@@ -5409,7 +5410,20 @@
 		local restores = tonumber(item:GetAttribute("RestoreHunger")) or 0
 		local owner = keptFor(item.Name)
 		if owner and owner ~= tostring(kid:GetAttribute("KidId")) then
-			return nil
+			-- ...unless there is a heap of it and this kid, whose own favourite is still
+			-- unknown, has never had a taste (127 strawberries lay about untried by Squid Kid).
+			local mine = N.kidTaste[tostring(kid:GetAttribute("KidId"))] or {}
+			local hasFav = false
+			for _, entry in pairs(mine) do
+				if type(entry) == "table" and entry.fav then
+					hasFav = true
+					break
+				end
+			end
+			if hasFav or (mine[item.Name] and (mine[item.Name].n or 0) > 0) or (foodCount[item.Name] or 0) < 20 then
+				return nil
+			end
+			return restores * 2 + 260
 		end
 		local known = tasteOf(kid, item.Name)
 		if known and known.refused and os.clock() - known.refused < 180 and os.clock() >= known.refused then
@@ -5458,6 +5472,12 @@
 	local function feedKids()
 		if not Config.N99Kids or os.clock() < feedAfter or (tonumber(workspace:GetAttribute("CultistsAtFire")) or 0) > 0 then
 			return false
+		end
+		table.clear(foodCount)
+		for _, item in ipairs(N.items()) do
+			if item:GetAttribute("RestoreHunger") then
+				foodCount[item.Name] = (foodCount[item.Name] or 0) + 1
+			end
 		end
 		local folder = workspace:FindFirstChild("Characters")
 		for _, kid in ipairs(folder and folder:GetChildren() or {}) do
@@ -5569,6 +5589,78 @@
 			end
 		end
 		feedAfter = os.clock() + 10
+		return false
+	end
+	-- ── a taste of everything: while a kid's favourite is unknown, one piece of each raw
+	-- thing nobody has cooked yet (ribs, frog legs, the odd fish) is put on the fire so the
+	-- kid can be handed it. ──
+	local tasteCookAfter, tasteCooked = 0, {}
+	local function tasteCook()
+		if os.clock() < tasteCookAfter or World.fuel <= 0 or N.campAlarm then
+			return false
+		end
+		tasteCookAfter = os.clock() + 45
+		local folder = workspace:FindFirstChild("Characters")
+		local wanting = {}
+		for _, kid in ipairs(folder and folder:GetChildren() or {}) do
+			local id = kid:GetAttribute("KidId")
+			if id and kid:GetAttribute("Friending") then
+				local book, hasFav = N.kidTaste[tostring(id)] or {}, false
+				for _, entry in pairs(book) do
+					if type(entry) == "table" and entry.fav then
+						hasFav = true
+						break
+					end
+				end
+				if not hasFav and not KID_HINT[tostring(id)] then
+					wanting[#wanting + 1] = book
+				end
+			end
+		end
+		if #wanting == 0 then
+			tasteCookAfter = os.clock() + 300
+			return false
+		end
+		local lying, raws = {}, {}
+		for _, item in ipairs(N.items()) do
+			lying[item.Name] = true
+			if item:GetAttribute("Cookable") and item:GetAttribute("RestoreHunger") and item.PrimaryPart and not item:GetAttribute("Locked") and item:GetAttribute("Owner") == nil and inRange(item.PrimaryPart.Position) then
+				raws[item.Name] = raws[item.Name] or item
+			end
+		end
+		for name, item in pairs(raws) do
+			local cooked = "Cooked " .. name
+			local untried = false
+			for _, book in ipairs(wanting) do
+				if not (book[cooked] and (book[cooked].n or 0) > 0) then
+					untried = true
+				end
+			end
+			if untried and not lying[cooked] and not (tasteCooked[name] and os.clock() - tasteCooked[name] < 600) and safe(item.PrimaryPart.Position) then
+				tasteCooked[name] = os.clock()
+				say("Cooking", ("one %s for a kid to try"):format(name))
+				if N.away(item) > 45 then
+					N.hover(item.PrimaryPart.Position + Vector3.new(0, 9, 0))
+					task.wait(0.35)
+				end
+				N.send("RequestStartDraggingItem", item)
+				local held = os.clock()
+				while item.Parent and item:GetAttribute("Owner") ~= localPlayer.UserId and os.clock() - held < 1.2 do
+					task.wait(0.05)
+				end
+				local fire = N.firePosition()
+				N.hover(fire + Vector3.new(9, 8, 0))
+				task.wait(0.4)
+				if item.Parent and item.PrimaryPart then
+					item:PivotTo(CFrame.new(fire + Vector3.new(11, 5, 0)))
+					task.wait(0.3)
+				end
+				local ok = item.Parent and Act.cook(item)
+				N.land()
+				log(("TASTE: put one %s on the fire for a kid to try: %s"):format(name, ok and "cooking" or "not taken"))
+				return true
+			end
+		end
 		return false
 	end
 	-- ── the crock pot: three ingredients in, one prepared meal out eleven seconds later.
@@ -6853,7 +6945,7 @@
 		if upgradeTools() then
 			return
 		end
-		if kidCare() or feedKids() or stew() or gemMachines() then
+		if kidCare() or feedKids() or tasteCook() or stew() or gemMachines() then
 			return true
 		end
 		if frogCave() then
