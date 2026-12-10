@@ -554,7 +554,7 @@
 			task.wait(0.25)
 		end
 		local killed = 0
-		while N.alive_() and Config.N99Auto and os.clock() - started < 45 and not hpLow() do
+		while N.alive_() and Config.N99Auto and os.clock() - started < 45 and not hpLow() and os.clock() - (N.danger or 0) > 4 do
 			N.refresh()
 			local mine = campRaiders(true)
 			if #mine == 0 then
@@ -644,7 +644,7 @@
 				task.wait(0.5)
 			end
 			Act.equip(tool, true)
-			while N.alive and Config.N99Auto and N.alive_() and os.clock() - started < 30 do
+			while N.alive and Config.N99Auto and N.alive_() and os.clock() - started < 30 and os.clock() - (N.danger or 0) > 4 do
 				-- A fight that is being lost is left at once: at the stronghold one took the
 				-- character from 100 to 23 in eight seconds with nothing checking.
 				N.refresh()
@@ -3993,7 +3993,7 @@
 			end
 		end
 		local index = 1
-		while N.alive and Config.N99Auto and N.alive_() and os.clock() - started < 420 do
+		while N.alive and Config.N99Auto and N.alive_() and os.clock() - started < 420 and os.clock() - (N.danger or 0) > 4 do
 			N.refresh()
 			if N.campAlarm then
 				defendCamp()
