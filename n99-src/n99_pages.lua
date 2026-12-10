@@ -118,6 +118,7 @@
 		toggle(page, "Mine meteor craters", "N99Meteor", "After a meteor shower, mines the crater nodes with the axe for the shards the meteor anvil's recipes need.")
 		toggle(page, "Forge at the anvil", "N99Anvil", "Builds the workshop's anvil and forges each recipe once its ingredients are lying about. Recipes that need gems wait until the night skipper has enough.")
 		toggle(page, "Hunt for the forge", "N99AnvilHunt", "Kills the animal a recipe is short of (mammoth tusks, pelts) from the air and brings what it drops home.")
+		toggle(page, "Cook in the crock pot", "N99Stew", "Builds a crock pot and keeps it cooking: three ingredients make one meal worth far more than its parts. Every mix it tries is written down and the best is repeated.")
 		toggle(page, "Tree farm", "N99TreeFarm", "Plants loose saplings in one patch beside the camp and fells the whole patch each morning when they have grown.")
 		UI.slider(page, "Tree farm size", "N99FarmTrees", 10, 150, 10, function(value)
 			return ("%d trees"):format(value)

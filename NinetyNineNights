@@ -15,7 +15,7 @@ if not shared then
 end
 loadstring("getfenv().LPH_NO_VIRTUALIZE = function(...) return ... end")()
 
-local BeyRivals = { connections = {}, toggleRefreshers = {}, segmentRefreshers = {}, VERSION = "n99-142", alive = true }
+local BeyRivals = { connections = {}, toggleRefreshers = {}, segmentRefreshers = {}, VERSION = "n99-149", alive = true }
 if shared.NinetyNineNights then
 	pcall(shared.NinetyNineNights.detach)
 end
@@ -2411,7 +2411,7 @@ for key, value in pairs(PotentUniversal.DEFAULTS) do
 	Config[key] = value
 end
 -- 99 Nights settings.
-for key, value in pairs({ N99Auto = false, N99AutoStart = true, N99CampAtNight = false, N99Fight = true, N99Hunt = true, N99Upgrades = true, N99Fish = true, N99Trader = true, N99FightRange = 18, N99RetreatHp = 40, N99FuelMinutes = 5, N99LevelFire = true, N99Food = true, N99EatAt = 110, N99Chests = true, N99Kids = true, N99Stronghold = true, N99AntiIdle = true, N99King = true, N99Jungle = true, N99Meteor = true, N99Bees = true, N99LobbyClaims = true, N99Tame = true, N99DefendCamp = true, N99Shops = true, N99Recover = true, N99HudScale = 100, N99HudX = -1, N99HudY = -1, N99HudAlpha = 8, N99HudFolded = false, N99Anvil = true, N99AnvilHunt = true, N99AlienRaid = true, N99Ice = true, N99Guns = true, N99MotherTree = true, N99TreeFarm = true, N99FarmTrees = 80, N99Diamonds = true, N99Loot = true, N99Scrap = true, N99CraftMap = true, N99CraftBench = true, N99CraftBeds = true, N99WoodStock = 60, N99ScrapStock = 400, N99CraftMachines = true, N99CraftFarm = true, N99FarmPlots = 3, N99Sprint = true, N99Teleport = true, N99Esp = true, N99EspFuel = false, N99EspScrap = false, N99EspFood = true, N99EspChests = true, N99EspTools = true, N99EspArmour = true, N99EspAmmo = false, N99EspHeal = true, N99EspGems = true, N99EspCoins = false, N99EspKids = true, N99EspEnemies = true, N99EspAnimals = false, N99EspNpcs = true, N99EspPlaces = false, N99EspCamp = true, N99EspTrees = false, N99EspGlow = true, N99EspDistance = true, N99EspRange = 350, N99EspPer = 10, N99Panel = true, N99Alerts = true, N99Guide = "Off", N99AutoSprint = false, N99ReachChests = false, N99ReachCoins = true, N99AssistEat = false, N99AssistFeed = false, N99AssistCook = false, N99AssistFight = false, N99AssistChop = false }) do
+for key, value in pairs({ N99Auto = false, N99AutoStart = true, N99CampAtNight = false, N99Fight = true, N99Hunt = true, N99Upgrades = true, N99Fish = true, N99Trader = true, N99FightRange = 18, N99RetreatHp = 40, N99FuelMinutes = 5, N99LevelFire = true, N99Food = true, N99EatAt = 110, N99Chests = true, N99Kids = true, N99Stronghold = true, N99AntiIdle = true, N99King = true, N99Jungle = true, N99Meteor = true, N99Bees = true, N99LobbyClaims = true, N99Tame = true, N99DefendCamp = true, N99Shops = true, N99Recover = true, N99HudScale = 100, N99HudX = -1, N99HudY = -1, N99HudAlpha = 8, N99HudFolded = false, N99Anvil = true, N99Stew = true, N99AnvilHunt = true, N99AlienRaid = true, N99Ice = true, N99Guns = true, N99MotherTree = true, N99TreeFarm = true, N99FarmTrees = 80, N99Diamonds = true, N99Loot = true, N99Scrap = true, N99CraftMap = true, N99CraftBench = true, N99CraftBeds = true, N99WoodStock = 60, N99ScrapStock = 400, N99CraftMachines = true, N99CraftFarm = true, N99FarmPlots = 3, N99Sprint = true, N99Teleport = true, N99Esp = true, N99EspFuel = false, N99EspScrap = false, N99EspFood = true, N99EspChests = true, N99EspTools = true, N99EspArmour = true, N99EspAmmo = false, N99EspHeal = true, N99EspGems = true, N99EspCoins = false, N99EspKids = true, N99EspEnemies = true, N99EspAnimals = false, N99EspNpcs = true, N99EspPlaces = false, N99EspCamp = true, N99EspTrees = false, N99EspGlow = true, N99EspDistance = true, N99EspRange = 350, N99EspPer = 10, N99Panel = true, N99Alerts = true, N99Guide = "Off", N99AutoSprint = false, N99ReachChests = false, N99ReachCoins = true, N99AssistEat = false, N99AssistFeed = false, N99AssistCook = false, N99AssistFight = false, N99AssistChop = false }) do
 	Config[key] = value
 end
 Config.AntiAfk = false
@@ -8228,7 +8228,7 @@ end)()
 		if Config.N99CraftMachines then
 			-- The night-skipper first (it shortens the whole run), then free fuel.
 			-- The lightning rod first: storms hit for a quarter of full health a strike, anywhere.
-			for _, machine in ipairs({ "Lightning Rod", "Temporal Accelerometer", "Oil Drill" }) do
+			for _, machine in ipairs({ "Lightning Rod", "Temporal Accelerometer", "Oil Drill", "Crock Pot" }) do
 				if not owns(machine) then
 					wants[#wants + 1] = machine
 				end
@@ -9270,6 +9270,34 @@ end)()
 		end
 		return true
 	end
+	-- Coins answer from any distance and all together (verified: 84 stacks, the farthest
+	-- 2,016 studs off and not even loaded, gone in two seconds: 645 -> 1,065 coins).
+	N.loop("coinsweep", 4, function()
+		if LOBBY or not Config.N99Auto or Config.N99Loot == false or not N.alive_() then
+			return
+		end
+		local folder = workspace:FindFirstChild("Items")
+		local before, sent = tonumber(localPlayer:GetAttribute("Coins")) or 0, 0
+		for _, item in ipairs(folder and folder:GetChildren() or {}) do
+			if item:GetAttribute("Interaction") == "Currency" then
+				sent += 1
+				task.spawn(function()
+					pcall(N.ask, "RequestCollectCoints", item)
+				end)
+				if sent >= 120 then
+					break
+				end
+			end
+		end
+		if sent > 0 then
+			task.wait(1.5)
+			local now = tonumber(localPlayer:GetAttribute("Coins")) or 0
+			N.stats.coins += sent
+			if now > before then
+				log(("COINS: %d stacks taken from afar: %d -> %d coins"):format(sent, before, now))
+			end
+		end
+	end)
 	local function coinsNearby()
 		local stacks = ground(function(_, kind, position)
 			return kind == "coin" and N.gap(position, N.root().Position) < 40
@@ -9762,6 +9790,19 @@ end)()
 	end
 	-- ── fishing: the server decides when something bites; no minigame is needed to land it ──
 	local fishAfter = 0
+	local fishHops = 0
+	if not getgenv().N99FishStats then
+		local ok, data = pcall(function()
+			return game:GetService("HttpService"):JSONDecode(readfile("NinetyNineNights/fishstats.json"))
+		end)
+		getgenv().N99FishStats = ok and type(data) == "table" and data or {}
+	end
+	N.fishStats = getgenv().N99FishStats
+	for _, kind in ipairs({ "hot", "plain", "pond" }) do
+		local book = N.fishStats[kind] or {}
+		book.casts, book.catches, book.seconds, book.items = book.casts or 0, book.catches or 0, book.seconds or 0, book.items or {}
+		N.fishStats[kind] = book
+	end
 	local function fish()
 		if not Config.N99Fish or os.clock() < fishAfter or World.health < World.maxHealth * 0.8 then
 			return false
@@ -9812,6 +9853,72 @@ end)()
 				end
 			end
 		end
+		-- The splashing patches ("FishHotspot" parts, Active=true while they splash): is a cast
+		-- into one better than a cast into plain water? Both are timed, cast by cast, and kept
+		-- between runs; until each has a fair sample the two take turns, then the better is used.
+		local stats = N.fishStats
+		local mode = "plain"
+		local hotPatch, patchSpent
+		if waterTier ~= "alien pond" then
+			local hot, hotGap
+			for _, patch in ipairs(CollectionService:GetTagged("FishHotspot")) do
+				if patch:IsA("BasePart") and patch:IsDescendantOf(workspace) and patch:GetAttribute("Active") == true and inRange(patch.Position) and safe(patch.Position) then
+					local zone = patch.Parent and patch.Parent.Parent
+					local tier = zone and tonumber(zone:GetAttribute("FishingSpotTier") or (zone.Parent and zone.Parent:GetAttribute("FishingSpotTier"))) or 1
+					local gap = N.gap(patch.Position, N.firePosition())
+					if tier == waterTier and (not hotGap or gap < hotGap) then
+						hot, hotGap = patch, gap
+					end
+				end
+			end
+			local function rate(kind)
+				local book = stats[kind]
+				return book.seconds > 0 and book.catches / book.seconds or 0
+			end
+			local wantHot = hot and (stats.hot.casts < 6 or stats.plain.casts < 6) and stats.hot.casts <= stats.plain.casts
+			-- Measured: 6 casts into a patch bit after 1.1 s each, 6 into plain water after
+			-- 12.3 s each, the same kinds of catch. Six of each is sample enough.
+			if hot and stats.hot.casts >= 6 and stats.plain.casts >= 6 then
+				wantHot = rate("hot") >= rate("plain")
+			end
+			if hot and wantHot then
+				local near, nearGap
+				for _, part in ipairs(CollectionService:GetTagged("Water")) do
+					if part:IsA("BasePart") and part:IsDescendantOf(workspace) then
+						local gap = N.gap(part.Position, hot.Position)
+						if not nearGap or gap < nearGap then
+							near, nearGap = part, gap
+						end
+					end
+				end
+				if near and nearGap < 60 then
+					hotPatch = hot
+					mode, water = "hot", near
+					spot = Vector3.new(hot.Position.X, near.Position.Y + near.Size.Y / 2 + 0.2, hot.Position.Z)
+				end
+			end
+			if mode == "plain" then
+				-- Plain means plain: the point of this water farthest from every patch.
+				local far, farGap
+				for dx = -10, 10, 5 do
+					for dz = -10, 10, 5 do
+						local point = spot + Vector3.new(dx, 0, dz)
+						local nearest = math.huge
+						for _, patch in ipairs(CollectionService:GetTagged("FishHotspot")) do
+							if patch:IsA("BasePart") and patch:IsDescendantOf(workspace) then
+								nearest = math.min(nearest, N.gap(patch.Position, point))
+							end
+						end
+						if not farGap or nearest > farGap then
+							far, farGap = point, nearest
+						end
+					end
+				end
+				spot = far or spot
+			end
+		else
+			mode = "pond"
+		end
 		-- Never beside one of the night's unkillable things: they reach a hovering character.
 		for _, foe in ipairs(N.enemies(160, spot)) do
 			if foe.monster then
@@ -9820,15 +9927,36 @@ end)()
 				return false
 			end
 		end
+		-- Whatever stands by the water is killed first (it used to end the session at once:
+		-- "fished 0 casts", three times in a row at one pond).
+		local shore = {}
+		for _, foe in ipairs(N.enemies(45, spot)) do
+			if winnable(foe) then
+				shore[#shore + 1] = foe
+			end
+		end
+		if #shore > 0 and Config.N99Fight then
+			fight(shore)
+		end
 		local caught, casts = {}, 0
 		N.fighting = true
 		N.hover(spot + Vector3.new(0, 14, 0))
 		task.wait(0.6)
 		Act.equip(rod, true)
 		local started = os.clock()
-		while N.alive and Config.N99Auto and N.alive_() and casts < 6 and os.clock() - started < 110 and not N.campAlarm do
+		-- A splashing patch bites within a second or two, so it is fished much longer.
+		while N.alive and Config.N99Auto and N.alive_() and casts < (mode == "hot" and 24 or 6) and os.clock() - started < (mode == "hot" and 70 or 110) and not N.campAlarm do
 			N.refresh()
+			if hotPatch and hotPatch:GetAttribute("Active") ~= true then
+				-- A patch is spent after about six catches; the next splashing one is fished
+				-- straight away.
+				log(("FISH: the patch stopped splashing after %d casts"):format(casts))
+				patchSpent = true
+				break
+			end
 			if #N.enemies(30) > 0 or World.health < World.maxHealth * 0.7 or os.clock() - (N.danger or 0) < 5 then
+				local close = N.enemies(30)[1]
+				log(("FISH: stopped after %d casts: %s"):format(casts, close and ("%s %d studs away"):format(close.model.Name, close.distance) or (World.health < World.maxHealth * 0.7 and "health" or "the lifeguard fired")))
 				break
 			end
 			casts += 1
@@ -9843,9 +9971,18 @@ end)()
 			while not done and os.clock() - waited < 25 and not N.campAlarm and os.clock() - (N.danger or 0) > 5 do
 				task.wait(0.1)
 			end
+			local book = stats[mode]
+			if book and (done or os.clock() - waited >= 25) then
+				book.casts += 1
+				book.seconds += os.clock() - waited
+			end
 			if type(result) == "table" and result.Item then
 				N.send("ConfirmCatchItem")
 				caught[#caught + 1] = tostring(result.Item)
+				if book then
+					book.catches += 1
+					book.items[tostring(result.Item)] = (book.items[tostring(result.Item)] or 0) + 1
+				end
 				task.wait(0.7)
 			end
 			N.send("EndCatching")
@@ -9855,11 +9992,28 @@ end)()
 		N.fighting = false
 		Travel.jump(Travel.lastSafe or N.firePosition() + Vector3.new(7, 4, 0), 3)
 		N.stats.fish = (N.stats.fish or 0) + #caught
-		log(("fished %d casts in tier-%s water with the %s: caught %s (rod XP %s/%s)"):format(casts, tostring(waterTier), rod.Name, #caught > 0 and table.concat(caught, ", ") or "nothing", tostring(rod:GetAttribute("XP")), tostring(rod:GetAttribute("LevelUpXP"))))
+		pcall(function()
+			writefile("NinetyNineNights/fishstats.json", game:GetService("HttpService"):JSONEncode(stats))
+		end)
+		local function line(kind)
+			local book = stats[kind]
+			return ("%s %d casts, %d catches, %.1fs a cast"):format(kind, book.casts, book.catches, book.casts > 0 and book.seconds / book.casts or 0)
+		end
+		log(("fished %d casts (%s) in tier-%s water with the %s: caught %s (rod XP %s/%s) | so far: %s; %s"):format(casts, mode == "hot" and "INTO A SPLASHING PATCH" or mode == "plain" and "plain water" or mode, tostring(waterTier), rod.Name, #caught > 0 and table.concat(caught, ", ") or "nothing", tostring(rod:GetAttribute("XP")), tostring(rod:GetAttribute("LevelUpXP")), line("hot"), line("plain")))
 		-- Until the rod is the Strong one (and whenever the camp is out of gems) fishing comes
 		-- round often; otherwise it stays one activity among several.
 		local keen = not rod.Name:find("^Strong") or (World.gems or 0) == 0
 		fishAfter = os.clock() + (#caught > 0 and (keen and 45 or 150) or 300)
+		if patchSpent and #caught > 0 then
+			fishHops = (fishHops or 0) + 1
+			if fishHops < 4 then
+				fishAfter = os.clock() + 1
+			else
+				fishHops = 0
+			end
+		else
+			fishHops = 0
+		end
 		return true
 	end
 	-- ── tool upgrades: a rod or flute that has earned its level is taken to the toolsmith's bench ──
@@ -10592,8 +10746,23 @@ end)()
 		if #list == 0 then
 			return 0
 		end
+		-- The thickest patches first: each stop then takes a handful at once instead of one
+		-- (measured before this: 21 flowers from 16 stops).
+		local at, crowd = {}, {}
+		for index, flower in ipairs(list) do
+			at[index] = flower:GetPivot().Position
+		end
+		for index = 1, #list do
+			local count = 0
+			for other = 1, #list do
+				if (at[index] - at[other]).Magnitude < 24 then
+					count += 1
+				end
+			end
+			crowd[list[index]] = count - N.gap(at[index], fire) / 400
+		end
 		table.sort(list, function(a, b)
-			return N.gap(a:GetPivot().Position, fire) < N.gap(b:GetPivot().Position, fire)
+			return crowd[a] > crowd[b]
 		end)
 		local before, started, stops = flowersHeld(), os.clock(), 0
 		N.fighting = true
@@ -10616,19 +10785,26 @@ end)()
 					end
 					stops += 1
 					N.hover(spot + Vector3.new(0, 12, 0))
-					task.wait(0.45)
+					task.wait(0.3)
+					-- Every flower in reach is asked for in the same moment.
+					local running = 0
 					for _, flower in ipairs(list) do
 						if flower.Parent and N.gap(flower:GetPivot().Position, spot) < 26 then
-							local result = N.ask("RequestPickFlower", flower)
-							if type(result) == "table" and result.Success then
-								pcall(function()
-									flower:Destroy()
-								end)
-							end
-							if N.campAlarm or os.clock() - (N.danger or 0) < 5 then
-								break
-							end
+							running += 1
+							task.spawn(function()
+								local ok, result = pcall(N.ask, "RequestPickFlower", flower)
+								if ok and type(result) == "table" and result.Success then
+									pcall(function()
+										flower:Destroy()
+									end)
+								end
+								running -= 1
+							end)
 						end
+					end
+					local waited = os.clock()
+					while running > 0 and os.clock() - waited < 1.5 do
+						task.wait(0.03)
 					end
 				end
 			end
@@ -10799,9 +10975,23 @@ end)()
 			-- planting only counts from beside the hive (its prompt reaches 10 studs; from
 			-- afar the server says nothing), so it always goes there
 			local tried = 1
-			if #N.enemies(40, hive:GetPivot().Position) > 0 then
-				beesAfter = os.clock() + 30
-				return false
+			local pack = {}
+			for _, foe in ipairs(N.enemies(40, hive:GetPivot().Position)) do
+				if foe.monster then
+					beesAfter = os.clock() + 30
+					return false
+				end
+				if winnable(foe) then
+					pack[#pack + 1] = foe
+				end
+			end
+			if #pack > 0 then
+				-- Seen live: something stood by the empty hive for seven minutes and every
+				-- visit was called off. Whatever it is gets killed first.
+				log(("BEES: %d hostile by the hive (%s): clearing them first"):format(#pack, pack[1].model.Name))
+				fight(pack)
+				beesAfter = os.clock() + 2
+				return true
 			end
 			do
 				N.fighting = true
@@ -12839,6 +13029,7 @@ end)()
 			end))
 		end
 	end
+	local KID_HINT = { DinoKid = "Carrot Cake", KrakenKid = "Salmon", KoalaKid = "Strawberr" }
 	---How a kid's words rate the food: 2 loved, 1 liked, -1 only "ok", -2 hated.
 	local function mood(text)
 		text = string.lower(text or "")
@@ -12865,6 +13056,9 @@ end)()
 	local function appetite(kid, item)
 		local restores = tonumber(item:GetAttribute("RestoreHunger")) or 0
 		local known = tasteOf(kid, item.Name)
+		if known and known.refused and os.clock() - known.refused < 180 and os.clock() >= known.refused then
+			return nil
+		end
 		if known and known.n > 0 then
 			if known.mood <= -2 or (known.gain <= 0 and known.n >= 2) or (known.gain <= 0 and os.clock() - (known.at or 0) < 120) then
 				return nil
@@ -12875,8 +13069,13 @@ end)()
 		if item:GetAttribute("Cookable") then
 			return nil
 		end
+		-- What players report as favourites goes to the front of the queue to be confirmed.
+		local hint = KID_HINT[tostring(kid:GetAttribute("KidId"))]
+		if hint and item.Name:find(hint, 1, true) then
+			return restores * 2 + 300
+		end
 		-- Untried food gets one go ahead of the usual, so every kid's word on every food is heard.
-		return restores + 25
+		return restores * 2 + 25
 	end
 	local function feedKids()
 		if not Config.N99Kids or os.clock() < feedAfter or (tonumber(workspace:GetAttribute("CultistsAtFire")) or 0) > 0 then
@@ -12890,7 +13089,11 @@ end)()
 				local food, worth
 				for _, item in ipairs(N.items()) do
 					local restores = tonumber(item:GetAttribute("RestoreHunger"))
-					if restores and item.Name ~= "Cake" and (restores >= 20 or hunger < 70) and item.PrimaryPart and not item:GetAttribute("Locked") and N.gap(item.PrimaryPart.Position, where) < 150 then
+					-- A food this kid has never been handed is fetched from anywhere and tried once,
+					-- whatever its label says: a favourite fills double ("MY FAVOURITE!!!!!!!",
+					-- Kraken Kid, Cooked Salmon: +68 where the others get +34).
+					local untried = restores and not item:GetAttribute("Cookable") and (tasteOf(kid, item.Name) or { n = 0 }).n == 0
+					if restores and item.Name ~= "Cake" and (restores >= 20 or hunger < 70 or untried) and item.PrimaryPart and not item:GetAttribute("Locked") and (N.gap(item.PrimaryPart.Position, where) < 150 or (untried and inRange(item.PrimaryPart.Position) and safe(item.PrimaryPart.Position))) then
 						-- What this kid has liked best and been filled most by; untried food by its label.
 						local score = appetite(kid, item)
 						if score and (not worth or score > worth) then
@@ -12909,6 +13112,7 @@ end)()
 				end
 				say("Feeding", ("%s (%d hunger) with %s"):format(tostring(kid:GetAttribute("PingName")), hunger, food.Name))
 				local name = food.Name
+				local labelWorth = food:GetAttribute("RestoreHunger")
 				if N.away(food) > 50 then
 					Travel.jump(food.PrimaryPart.Position, 10)
 				end
@@ -12953,11 +13157,19 @@ end)()
 				known = known or { n = 0, gain = 0, mood = 0 }
 				book[name] = known
 				local gain = now - hunger
-				if ok or known.n == 0 then
+				if now >= 199 and gain > 0 then
+					-- Filled to the brim: the real worth is at least the label (a Stew is 100).
+					gain = math.max(gain, tonumber(labelWorth) or 0)
+				end
+				-- Only a bite that was taken says anything about taste; a hand-over the server
+				-- turned down is just tried again later.
+				if ok then
 					known.gain = (known.gain * known.n + gain) / (known.n + 1)
 					known.n += 1
+					known.at = os.clock()
+				else
+					known.refused = os.clock()
 				end
-				known.at = os.clock()
 				if said then
 					-- The glad phrases vary bite to bite, so liking is their average; a complaint
 					-- ("gross", "ok...") is taken at its word at once.
@@ -12976,6 +13188,246 @@ end)()
 		end
 		feedAfter = os.clock() + 10
 		return false
+	end
+	-- ── the crock pot: three ingredients in, one prepared meal out eleven seconds later.
+	-- Verified live: RequestCrockpotItem:InvokeServer(pot, item) with the item un-parented
+	-- works from 814 studs; three Carrots (10 hunger each) came out as a Stew worth 100, and
+	-- Squid Kid took it ("so good!!"). The server turns down every other request made in a
+	-- hurry, so each ingredient is offered again after a pause. Which three things make which
+	-- meal is written down (crock.json) and the most filling known recipe is cooked; a mix
+	-- never tried is tried once. ──
+	local potAfter = 0
+	if not getgenv().N99Crock then
+		local ok, data = pcall(function()
+			return HttpService:JSONDecode(readfile("NinetyNineNights/crock.json"))
+		end)
+		getgenv().N99Crock = ok and type(data) == "table" and data or {}
+	end
+	N.crock = getgenv().N99Crock
+	local potPending
+	local potRefused = {}
+	local POT_NO = { Cake = true, ["Cooked Salmon"] = true }
+	for _, name in ipairs({ "Stew", "Berry", "Chilli", "Hearty Stew", "Shark", "Seafood Chowder", "Steak Dinner", "Pumpkin Soup", "BBQ Ribs", "Carrot Cake", "Jar o' Jelly", "Candy Apple", "Cotton Candy", "Pumpkin Pie", "Candy Corn", "Turkey Legs", "Casserole", "Berry Juice", "Roast Turkey", "Corn on the Cob", "Stuffed Peppers", "Stuffing Bowl", "Sweet Potato Pie", "Spicy Swordfish", "Candied Yams", "Cranberry Swordfish", "Hearty Thanksgiving Meal", "Strawberry", "Candied Meat", "Meat? Sandwich", "Giant Lollypop", "Rock Cake" }) do
+		POT_NO[name] = true
+	end
+	local function crockPot()
+		local structures = workspace:FindFirstChild("Structures")
+		return structures and (structures:FindFirstChild("Crock Pot") or structures:FindFirstChild("Spooky Crock Pot") or structures:FindFirstChild("Thanksgiving Crock Pot"))
+	end
+	do
+		local folder = workspace:FindFirstChild("Items")
+		if folder then
+			table.insert(N.connections, folder.ChildAdded:Connect(function(item)
+				task.wait(0.3)
+				local pot = crockPot()
+				if potPending and pot and item.Parent and item:GetAttribute("PreparedMeal") and os.clock() - potPending.at < 60 and N.gap(item:GetPivot().Position, pot:GetPivot().Position) < 40 then
+					local worth = tonumber(item:GetAttribute("RestoreHunger")) or 0
+					N.crock[potPending.key] = { meal = item.Name, hunger = worth, n = ((N.crock[potPending.key] or {}).n or 0) + 1 }
+					log(("CROCK POT: %s -> %s (%d hunger, the three were worth %d)"):format(potPending.key, item.Name, worth, potPending.worth))
+					potPending = nil
+					pcall(function()
+						writefile("NinetyNineNights/crock.json", HttpService:JSONEncode(N.crock))
+					end)
+				end
+			end))
+		end
+	end
+	local function stew()
+		if Config.N99Stew == false or os.clock() < potAfter or N.campAlarm then
+			return false
+		end
+		potAfter = os.clock() + 15
+		local pot = crockPot()
+		if not pot or pot:GetAttribute("Cooking") or pot:GetAttribute("CanTake") then
+			return false
+		end
+		local fire = N.firePosition()
+		local stock, worthOf, meals = {}, {}, 0
+		for _, item in ipairs(N.items()) do
+			if item:GetAttribute("PreparedMeal") then
+				if N.gap(item:GetPivot().Position, fire) < 150 then
+					meals += 1
+				end
+			elseif (item:GetAttribute("RestoreHunger") or item:GetAttribute("CrockpotIngredient")) and not POT_NO[item.Name] and not item:GetAttribute("CrockPotBanned") and item:GetAttribute("ToolName") ~= "Consumable" and not item:GetAttribute("Locked") and item:GetAttribute("Owner") == nil then
+				if not (potRefused[item.Name] and os.clock() < potRefused[item.Name]) and item.PrimaryPart then
+					stock[item.Name] = stock[item.Name] or {}
+					table.insert(stock[item.Name], item)
+					worthOf[item.Name] = tonumber(item:GetAttribute("RestoreHunger")) or 0
+				end
+			end
+		end
+		-- A dozen meals standing by is plenty for four kids and me.
+		if meals >= 12 then
+			potAfter = os.clock() + 60
+			return false
+		end
+		local inPot = {}
+		for index = 1, tonumber(pot:GetAttribute("Ingredients")) or 0 do
+			local name = pot:GetAttribute("Ingredient" .. index)
+			if name then
+				inPot[#inPot + 1] = name
+			end
+		end
+		-- The eight most plentiful things; cooked food the kids already like is used last.
+		local names = {}
+		for name, list in pairs(stock) do
+			names[#names + 1] = name
+		end
+		table.sort(names, function(a, b)
+			local x, y = #stock[a] - (a:find("Cooked") and 1000 or 0), #stock[b] - (b:find("Cooked") and 1000 or 0)
+			return x > y
+		end)
+		while #names > 8 do
+			table.remove(names)
+		end
+		-- What the pot already holds (Squid Kid drops things in too) has to be on the list.
+		for _, name in ipairs(inPot) do
+			if not table.find(names, name) then
+				names[#names + 1] = name
+				stock[name] = stock[name] or {}
+				worthOf[name] = worthOf[name] or 0
+			end
+		end
+		local best, bestScore, bestKey
+		local function consider(trio)
+			local need = {}
+			for index = #inPot + 1, 3 do
+				need[trio[index]] = (need[trio[index]] or 0) + 1
+			end
+			for name, count in pairs(need) do
+				if #(stock[name] or {}) < count + 2 then
+					return
+				end
+			end
+			local sorted = table.clone(trio)
+			table.sort(sorted)
+			local key = table.concat(sorted, " + ")
+			local known = N.crock[key]
+			local raw = 0
+			for _, name in ipairs(trio) do
+				raw += worthOf[name] or 0
+			end
+			-- A known meal by what it fills beyond its parts; an untried mix once, ahead of all.
+			local score = known and (known.hunger - raw * 0.3) or 500
+			for _, name in ipairs(trio) do
+				score += math.min(#(stock[name] or {}), 60) / 20
+			end
+			if not bestScore or score > bestScore then
+				best, bestScore, bestKey = trio, score, key
+			end
+		end
+		for a = 1, #names do
+			for b = a, #names do
+				for c = b, #names do
+					local trio = { names[a], names[b], names[c] }
+					-- What already sits in the pot has to be part of it.
+					local left, fits = table.clone(trio), true
+					for _, name in ipairs(inPot) do
+						local at = table.find(left, name)
+						if at then
+							table.remove(left, at)
+						else
+							fits = false
+						end
+					end
+					if fits then
+						local ordered = table.clone(inPot)
+						for _, name in ipairs(left) do
+							ordered[#ordered + 1] = name
+						end
+						consider(ordered)
+					end
+				end
+			end
+		end
+		if not best then
+			potAfter = os.clock() + 60
+			return false
+		end
+		say("Cooking", ("in the crock pot: %s%s"):format(bestKey, N.crock[bestKey] and (" (makes %s)"):format(N.crock[bestKey].meal) or " (first try)"))
+		local worth = 0
+		for _, name in ipairs(best) do
+			worth += worthOf[name] or 0
+		end
+		-- It only takes things while I am beside it (from afar the server says nothing: the
+		-- first test's carrots went in on the moments the errands passed the camp).
+		local potAt = pot:GetPivot().Position
+		if #N.enemies(40, potAt) > 0 then
+			potAfter = os.clock() + 20
+			return false
+		end
+		N.hover(potAt + Vector3.new(0, 7, 0))
+		task.wait(0.5)
+		local used = {}
+		for index = #inPot + 1, 3 do
+			local name = best[index]
+			local added = false
+			for _ = 1, 5 do
+				local item
+				for _, candidate in ipairs(stock[name]) do
+					if candidate.Parent and not used[candidate] then
+						item = candidate
+						break
+					end
+				end
+				if not item then
+					break
+				end
+				-- The pot only takes what lies right beside it (a Carrot 17 studs off went in
+				-- while I was 682 studs away; fish 48 and 58 studs off did not), so the thing
+				-- is carried to the pot first.
+				if N.gap(item.PrimaryPart.Position, potAt) > 12 then
+					if N.away(item) > 50 then
+						N.hover(item.PrimaryPart.Position + Vector3.new(0, 9, 0))
+						task.wait(0.35)
+					end
+					N.send("RequestStartDraggingItem", item)
+					local held = os.clock()
+					while item.Parent and item:GetAttribute("Owner") ~= localPlayer.UserId and os.clock() - held < 1.2 do
+						task.wait(0.05)
+					end
+					N.hover(potAt + Vector3.new(0, 7, 0))
+					task.wait(0.3)
+					if item.Parent and item.PrimaryPart then
+						item:PivotTo(CFrame.new(potAt + Vector3.new(3 + index, 3, 2)))
+						task.wait(0.4)
+					end
+					N.send("StopDraggingItem", item)
+					task.wait(0.35)
+				end
+				local home = item.Parent
+				local before = tonumber(pot:GetAttribute("Ingredients")) or 0
+				pcall(function()
+					item.Parent = nil
+				end)
+				local result = N.ask("RequestCrockpotItem", pot, item)
+				if type(result) == "table" and result.Success then
+					used[item] = true
+					added = true
+					break
+				end
+				pcall(function()
+					item.Parent = home
+				end)
+				task.wait(1.6)
+				if pot:GetAttribute("Cooking") or (tonumber(pot:GetAttribute("Ingredients")) or 0) > before then
+					added = true
+					break
+				end
+			end
+			if not added then
+				log(("CROCK POT: %s was not taken (pot holds %s)"):format(name, tostring(pot:GetAttribute("Ingredients"))))
+				potRefused[name] = os.clock() + 600
+				potAfter = os.clock() + 20
+				N.land()
+				return true
+			end
+			task.wait(0.6)
+		end
+		N.land()
+		potPending = { key = bestKey, at = os.clock(), worth = worth }
+		potAfter = os.clock() + 14
+		return true
 	end
 	-- ── the night-skipper: a gem charges it, and the next night is skipped whole ──
 	local skipperTry = 0
@@ -13563,7 +14015,7 @@ end)()
 		if upgradeTools() then
 			return
 		end
-		if kidCare() or feedKids() then
+		if kidCare() or feedKids() or stew() then
 			return true
 		end
 		if remoteJobs() or shops() or bees() or taming() or anvilCraft() or gemFragments() or haulFar() or treeFarm() or motherTree() then
@@ -13828,6 +14280,7 @@ end)()
 		toggle(page, "Mine meteor craters", "N99Meteor", "After a meteor shower, mines the crater nodes with the axe for the shards the meteor anvil's recipes need.")
 		toggle(page, "Forge at the anvil", "N99Anvil", "Builds the workshop's anvil and forges each recipe once its ingredients are lying about. Recipes that need gems wait until the night skipper has enough.")
 		toggle(page, "Hunt for the forge", "N99AnvilHunt", "Kills the animal a recipe is short of (mammoth tusks, pelts) from the air and brings what it drops home.")
+		toggle(page, "Cook in the crock pot", "N99Stew", "Builds a crock pot and keeps it cooking: three ingredients make one meal worth far more than its parts. Every mix it tries is written down and the best is repeated.")
 		toggle(page, "Tree farm", "N99TreeFarm", "Plants loose saplings in one patch beside the camp and fells the whole patch each morning when they have grown.")
 		UI.slider(page, "Tree farm size", "N99FarmTrees", 10, 150, 10, function(value)
 			return ("%d trees"):format(value)
