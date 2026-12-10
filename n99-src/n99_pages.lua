@@ -226,6 +226,7 @@
 			return "Copied"
 		end)
 		heading(page, "Staying in the game", "right")
+		toggle(page, "Never go idle", "N99AntiIdle", "Nudges the pointer one pixel and back every 50 seconds, so Roblox never disconnects you for being idle 20 minutes while Full Auto plays.")
 		toggle(page, "Come back after a disconnect", "N99Recover", "If the game drops the connection, shows an error, or the character stays down for two minutes, Full Auto goes back to the lobby and starts a new solo run by itself.")
 		local armed = 0
 		button(page, "Leave this run for the lobby", function()

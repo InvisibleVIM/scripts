@@ -1700,6 +1700,12 @@ function PotentUniversal.install(host)
 					local virtual = game:GetService("VirtualUser")
 					virtual:CaptureController()
 					virtual:ClickButton2(Vector2.new())
+					-- The click alone did not stop "disconnected for being idle 20 minutes" (a
+					-- Day-313 run of 99 Nights ended on it): a real pointer nudge goes with it.
+					local vim = game:GetService("VirtualInputManager")
+					local spot = game:GetService("UserInputService"):GetMouseLocation()
+					vim:SendMouseMoveEvent(spot.X + 1, spot.Y, game)
+					vim:SendMouseMoveEvent(spot.X, spot.Y, game)
 				end)
 			end
 		end)

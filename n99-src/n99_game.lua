@@ -1425,6 +1425,29 @@
 			]])
 		end
 	end)
+	-- ── staying connected. A Day-313 run ended with "You were disconnected for being idle
+	-- 20 minutes": the hub's Anti-AFK (a VirtualUser click when Roblox reports idleness) was
+	-- on and did not count here. Real input does: every 50 seconds the pointer is nudged a
+	-- pixel and back through the same input path a hand uses, and the VirtualUser click is
+	-- sent as well. ──
+	loop("antiidle", 50, function()
+		if Config.N99AntiIdle == false then
+			return
+		end
+		pcall(function()
+			local vim = game:GetService("VirtualInputManager")
+			local at = game:GetService("UserInputService"):GetMouseLocation()
+			vim:SendMouseMoveEvent(at.X + 1, at.Y, game)
+			task.wait(0.05)
+			vim:SendMouseMoveEvent(at.X, at.Y, game)
+		end)
+		pcall(function()
+			local virtual = game:GetService("VirtualUser")
+			virtual:CaptureController()
+			virtual:ClickButton2(Vector2.new())
+		end)
+		N.antiIdleAt = os.clock()
+	end)
 	-- ── recovery: a lost connection or a hung screen goes back to the lobby, which starts a new solo run ──
 	do
 		local TeleportService = game:GetService("TeleportService")
