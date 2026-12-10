@@ -5031,7 +5031,71 @@
 		end)
 	end
 	-- ── befriended kids have to be fed: hand each hungry one the most filling food at camp ──
-	local feedAfter, feedRefused = 0, {}
+	-- Each kid says something when it is handed food ("so good!!", "carrots are ok...",
+	-- "Gross... raw food" - and raw food takes hunger AWAY). What every kid said about every
+	-- food, and what it really did to its hunger, is written down and kept between runs, and
+	-- each kid is handed what it has liked best.
+	local feedAfter = 0
+	local TASTE_FILE = "NinetyNineNights/kidtaste.json"
+	local HttpService = game:GetService("HttpService")
+	if not getgenv().N99KidTaste then
+		local ok, data = pcall(function()
+			return HttpService:JSONDecode(readfile(TASTE_FILE))
+		end)
+		getgenv().N99KidTaste = ok and type(data) == "table" and data or {}
+	end
+	N.kidTaste = getgenv().N99KidTaste
+	N.kidSaid = {}
+	do
+		local remote = game:GetService("ReplicatedStorage"):FindFirstChild("RemoteEvents")
+		remote = remote and remote:FindFirstChild("KidChatMessage")
+		if remote then
+			table.insert(N.connections, remote.OnClientEvent:Connect(function(kid, text)
+				if typeof(kid) == "Instance" and type(text) == "string" then
+					N.kidSaid[kid] = { text = text, at = os.clock() }
+				end
+			end))
+		end
+	end
+	---How a kid's words rate the food: 2 loved, 1 liked, -1 only "ok", -2 hated.
+	local function mood(text)
+		text = string.lower(text or "")
+		if text:find("gross") or text:find("yuck") or text:find("eww") or text:find("hate") or text:find("disgust") or text:find("raw") then
+			return -2
+		end
+		if text:find(" ok") or text:find("okay") or text:find("meh") or text:find("fine") or text:find("i guess") or text:find("not my") then
+			return -1
+		end
+		if text:find("so good") or text:find("love") or text:find("favo") or text:find("best") or text:find("delicious") then
+			return 2
+		end
+		if text ~= "" then
+			return 1
+		end
+		return 0
+	end
+	local function tasteOf(kid, food)
+		local id = tostring(kid:GetAttribute("KidId"))
+		N.kidTaste[id] = N.kidTaste[id] or {}
+		return N.kidTaste[id][food], N.kidTaste[id]
+	end
+	---How much this kid should want this food; nil when it should never get it.
+	local function appetite(kid, item)
+		local restores = tonumber(item:GetAttribute("RestoreHunger")) or 0
+		local known = tasteOf(kid, item.Name)
+		if known and known.n > 0 then
+			if known.mood <= -2 or (known.gain <= 0 and known.n >= 2) or (known.gain <= 0 and os.clock() - (known.at or 0) < 120) then
+				return nil
+			end
+			return known.gain + known.mood * 15
+		end
+		-- Never tried on this kid: raw food is "gross" to every kid heard so far.
+		if item:GetAttribute("Cookable") then
+			return nil
+		end
+		-- Untried food gets one go ahead of the usual, so every kid's word on every food is heard.
+		return restores + 25
+	end
 	local function feedKids()
 		if not Config.N99Kids or os.clock() < feedAfter or (tonumber(workspace:GetAttribute("CultistsAtFire")) or 0) > 0 then
 			return false
@@ -5044,10 +5108,10 @@
 				local food, worth
 				for _, item in ipairs(N.items()) do
 					local restores = tonumber(item:GetAttribute("RestoreHunger"))
-					if restores and item.Name ~= "Cake" and (restores >= 20 or hunger < 70) and item.PrimaryPart and not feedRefused[item.Name] and not item:GetAttribute("Locked") and N.gap(item.PrimaryPart.Position, where) < 150 then
-						-- Cooked food first, then whatever fills most without overshooting badly.
-						local score = restores + (item.Name:find("Cooked") and 100 or 0)
-						if not worth or score > worth then
+					if restores and item.Name ~= "Cake" and (restores >= 20 or hunger < 70) and item.PrimaryPart and not item:GetAttribute("Locked") and N.gap(item.PrimaryPart.Position, where) < 150 then
+						-- What this kid has liked best and been filled most by; untried food by its label.
+						local score = appetite(kid, item)
+						if score and (not worth or score > worth) then
 							food, worth = item, score
 						end
 					end
@@ -5097,11 +5161,34 @@
 					task.wait(0.2)
 				end
 				local now = tonumber(kid:GetAttribute("Hunger")) or 0
-				if now <= hunger then
-					feedRefused[name] = true
+				-- Its words arrive with the bite; a moment for them.
+				local heard = os.clock()
+				while ok and not (N.kidSaid[kid] and N.kidSaid[kid].at >= fed - 1) and os.clock() - heard < 1.5 do
+					task.wait(0.1)
 				end
+				local said = ok and N.kidSaid[kid] and N.kidSaid[kid].at >= fed - 1 and N.kidSaid[kid].text or nil
+				local known, book = tasteOf(kid, name)
+				known = known or { n = 0, gain = 0, mood = 0 }
+				book[name] = known
+				local gain = now - hunger
+				if ok or known.n == 0 then
+					known.gain = (known.gain * known.n + gain) / (known.n + 1)
+					known.n += 1
+				end
+				known.at = os.clock()
+				if said then
+					-- The glad phrases vary bite to bite, so liking is their average; a complaint
+					-- ("gross", "ok...") is taken at its word at once.
+					local felt = mood(said)
+					known.heard = (known.heard or 0) + 1
+					known.mood = felt < 0 and felt or ((known.mood or 0) < 0 and felt or ((known.mood or 0) * (known.heard - 1) + felt) / known.heard)
+					known.said = said
+				end
+				pcall(function()
+					writefile(TASTE_FILE, HttpService:JSONEncode(N.kidTaste))
+				end)
 				feedAfter = os.clock() + 2
-				log(("FEED %s with %s: %s, hunger %d -> %d%s"):format(tostring(kid:GetAttribute("PingName")), name, ok and "taken" or "refused", hunger, now, now <= hunger and " (did not count; this food will not be tried again)" or ""))
+				log(("FEED %s with %s: %s, hunger %d -> %d, said %s (liking %.1f, usual gain %.0f over %d)"):format(tostring(kid:GetAttribute("PingName")), name, ok and "taken" or "refused", hunger, now, said and ('"' .. said .. '"') or "nothing", known.mood, known.gain, known.n))
 				return true
 			end
 		end
