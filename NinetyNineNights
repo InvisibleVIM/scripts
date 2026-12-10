@@ -15,7 +15,7 @@ if not shared then
 end
 loadstring("getfenv().LPH_NO_VIRTUALIZE = function(...) return ... end")()
 
-local BeyRivals = { connections = {}, toggleRefreshers = {}, segmentRefreshers = {}, VERSION = "n99-156", alive = true }
+local BeyRivals = { connections = {}, toggleRefreshers = {}, segmentRefreshers = {}, VERSION = "n99-158", alive = true }
 if shared.NinetyNineNights then
 	pcall(shared.NinetyNineNights.detach)
 end
@@ -9043,6 +9043,9 @@ end)()
 			-- Crock-pot meals are for the kids (a Stew fills one from 100 to full); one is
 			-- kept in hand and the rest are left where the kids are fed from.
 			if item:GetAttribute("PreparedMeal") then
+				if name == "Carrot Cake" then
+					return false, "Dino Kid's favourite"
+				end
 				return carried(name) < 1, "meals stay out for the kids"
 			end
 			return carried(name) < 3, "carrying enough"
@@ -9865,14 +9868,16 @@ end)()
 		local mode = "plain"
 		local hotPatch, patchSpent
 		if waterTier ~= "alien pond" then
-			local hot, hotGap
+			local hot, hotGap, hotTier
 			for _, patch in ipairs(CollectionService:GetTagged("FishHotspot")) do
 				if patch:IsA("BasePart") and patch:IsDescendantOf(workspace) and patch:GetAttribute("Active") == true and inRange(patch.Position) and safe(patch.Position) then
 					local zone = patch.Parent and patch.Parent.Parent
 					local tier = zone and tonumber(zone:GetAttribute("FishingSpotTier") or (zone.Parent and zone.Parent:GetAttribute("FishingSpotTier"))) or 1
 					local gap = N.gap(patch.Position, N.firePosition())
-					if tier == waterTier and (not hotGap or gap < hotGap) then
-						hot, hotGap = patch, gap
+					-- The best tier this rod may fish that is splashing right now; a splashing
+					-- patch of a lower tier still beats plain water of the top one twelve to one.
+					if type(waterTier) == "number" and tier <= rodTier and (not hotGap or tier > hotTier or (tier == hotTier and gap < hotGap)) then
+						hot, hotGap, hotTier = patch, gap, tier
 					end
 				end
 			end
@@ -9898,6 +9903,7 @@ end)()
 				end
 				if near and nearGap < 60 then
 					hotPatch = hot
+					waterTier = hotTier or waterTier
 					mode, water = "hot", near
 					spot = Vector3.new(hot.Position.X, near.Position.Y + near.Size.Y / 2 + 0.2, hot.Position.Z)
 				end
@@ -13373,6 +13379,23 @@ end)()
 				end
 			end
 		end
+		-- Carrot Cake (two Carrots and a Cake) is Dino Kid's favourite. Cakes are also what a
+		-- kid asks for by name, so two are always left alone; with an empty pot and cakes to
+		-- spare, a couple of Carrot Cakes are kept ready.
+		if #inPot == 0 then
+			local cakes, carrotCakes = {}, 0
+			for _, item in ipairs(N.items()) do
+				if item.Name == "Cake" and item.PrimaryPart and not item:GetAttribute("Locked") and item:GetAttribute("Owner") == nil then
+					cakes[#cakes + 1] = item
+				elseif item.Name == "Carrot Cake" and N.gap(item:GetPivot().Position, fire) < 150 then
+					carrotCakes += 1
+				end
+			end
+			if #cakes >= 3 and #(stock.Carrot or {}) >= 2 and carrotCakes < 2 and not (potRefused.Cake and os.clock() < potRefused.Cake) then
+				stock.Cake, worthOf.Cake = cakes, 50
+				best, bestKey = { "Carrot", "Carrot", "Cake" }, "Cake + Carrot + Carrot"
+			end
+		end
 		if not best then
 			potAfter = os.clock() + 60
 			return false
@@ -13521,6 +13544,9 @@ end)()
 	local frogAfter = 0
 	N.frog = { note = "", tries = 0 }
 	local function frogCave()
+		if getgenv().N99FrogDone == game.JobId then
+			N.frog.done = true
+		end
 		if Config.N99FrogCave == false or os.clock() < frogAfter or N.frog.done or N.campAlarm or World.state ~= "Day" or (World.left or 0) < 70 or World.health < World.maxHealth * 0.8 then
 			N.frog.why = ("off=%s wait=%.0f done=%s alarm=%s state=%s left=%s health=%s"):format(tostring(Config.N99FrogCave == false), frogAfter - os.clock(), tostring(N.frog.done), tostring(N.campAlarm), tostring(World.state), tostring(World.left), tostring(World.health))
 			return false
@@ -13732,6 +13758,9 @@ end)()
 			log(("FROG CAVE: chest asked to open (NotClickable=%s); lying by it: %s"):format(tostring(chest:GetAttribute("NotClickable")), table.concat(loot, ", ")))
 		end
 		N.frog.done = kingDead
+		if kingDead then
+			getgenv().N99FrogDone = game.JobId
+		end
 		frogAfter = os.clock() + (kingDead and 1e9 or 300)
 		return leave(kingDead and ("cleared: Frog King dead, %d kills"):format(kills) or ("stopped with %d kills"):format(kills))
 	end
