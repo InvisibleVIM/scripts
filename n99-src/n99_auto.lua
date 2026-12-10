@@ -2626,6 +2626,39 @@
 			end
 			return texts
 		end
+		-- The game's own pop-up messages ("not enough coins", "the Pelt Trader has arrived",
+		-- warnings) are made as "MessageToDestroy" labels: each is read as it appears.
+		N.gui.popups = {}
+		do
+			local gui = localPlayer:FindFirstChild("PlayerGui")
+			if gui then
+				table.insert(N.connections, gui.DescendantAdded:Connect(function(made)
+					if made.Name ~= "MessageToDestroy" or LOBBY then
+						return
+					end
+					task.wait(0.15)
+					local words = {}
+					if (made:IsA("TextLabel") or made:IsA("TextButton")) and made.Text ~= "" then
+						words[#words + 1] = made.Text
+					end
+					for _, child in ipairs(made:GetDescendants()) do
+						if (child:IsA("TextLabel") or child:IsA("TextButton")) and #child.Text > 2 and #words < 3 then
+							words[#words + 1] = child.Text
+						end
+					end
+					local line = table.concat(words, " | "):gsub("<[^>]+>", ""):sub(1, 160)
+					if line ~= "" then
+						local last = N.gui.popups[line]
+						N.gui.popups[line] = os.clock()
+						table.insert(N.gui.recent, 1, { name = "PopUp", texts = { line }, at = os.clock() })
+						N.gui.recent[13] = nil
+						if not last or os.clock() - last > 60 then
+							log(("POPUP: %s"):format(line))
+						end
+					end
+				end))
+			end
+		end
 		N.loop("screen", 0.5, function()
 			if LOBBY or not Config.N99Auto then
 				return
