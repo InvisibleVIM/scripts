@@ -3079,6 +3079,167 @@
 			end))
 		end
 	end
+	-- ── the Cultist King: four Cultist Gems on the palace's podiums call him out
+	-- (RequestAddCultistPalaceGem:InvokeServer(gem, podium), from the game's own code); he
+	-- drops the antler the Infernal Helmet is forged from. NOT YET SEEN LIVE (no palace on
+	-- the maps played since this was written), so it is cautious: by day, at full health,
+	-- with gems to spare, fought from the air, and left the moment health drops a third. ──
+	local kingAfter = 0
+	N.king = { tries = 0, note = "" }
+	local function cultistKing()
+		if Config.N99King == false or os.clock() < kingAfter or N.campAlarm then
+			return false
+		end
+		kingAfter = os.clock() + 60
+		local map = workspace:FindFirstChild("Map")
+		local marks = map and map:FindFirstChild("Landmarks")
+		local palace = marks and marks:FindFirstChild("Kings Palace")
+		local podiums = palace and palace:FindFirstChild("Functional") and palace.Functional:FindFirstChild("Podiums")
+		if not podiums then
+			N.kingWants = false
+			return false
+		end
+		local empty = {}
+		for _, podium in ipairs(podiums:GetChildren()) do
+			if not podium:GetAttribute("GemAdded") then
+				empty[#empty + 1] = podium
+			end
+		end
+		local centre = palace:GetPivot().Position
+		local king
+		local folder = workspace:FindFirstChild("Characters")
+		for _, model in ipairs(folder and folder:GetChildren() or {}) do
+			local hum = model:FindFirstChildOfClass("Humanoid")
+			if model.Name:find("King", 1, true) and hum and hum.Health > 0 and N.pivot(model) and N.gap(N.pivot(model), centre) < 400 then
+				king = model
+			end
+		end
+		N.kingWants = #empty > 0 and not king and N.king.tries < 2
+		if N.kingWants and (World.gems or 0) >= 6 then
+			N.holdGems = true
+		end
+		local ready = World.state == "Day" and World.left > 120 and World.health >= World.maxHealth * 0.9 and N.multiplier and (N.multiplier.nowBeds or 0) >= 4 and (N.multiplier.nowKids or 0) >= 4
+		if not ready then
+			return false
+		end
+		for _, foe in ipairs(N.enemies(220, centre)) do
+			if foe.monster then
+				return false
+			end
+		end
+		local storage = game:GetService("ReplicatedStorage"):FindFirstChild("TempStorage")
+		if not king and #empty > 0 then
+			if (World.gems or 0) < 8 or N.king.tries >= 2 then
+				return false
+			end
+			local gems = {}
+			for _, item in ipairs(N.items()) do
+				if item.Name == "Cultist Gem" and not item:GetAttribute("Locked") and item:GetAttribute("Interaction") == "Item" then
+					gems[#gems + 1] = item
+				end
+			end
+			if #gems < #empty then
+				N.king.note = ("%d loose Cultist Gems of the %d the podiums need"):format(#gems, #empty)
+				return false
+			end
+			N.king.tries += 1
+			say("Cultist King", ("setting %d gems on the palace podiums"):format(#empty))
+			N.hover(centre + Vector3.new(0, 60, 0))
+			task.wait(1)
+			local placed = 0
+			for index, podium in ipairs(empty) do
+				local gem = gems[index]
+				local home = gem.Parent
+				pcall(function()
+					gem.Parent = storage
+				end)
+				local result = N.ask("RequestAddCultistPalaceGem", gem, podium)
+				if type(result) == "table" and result.Success then
+					placed += 1
+				else
+					pcall(function()
+						if gem.Parent ~= home then
+							gem.Parent = home
+						end
+					end)
+				end
+				task.wait(0.4)
+			end
+			log(("CULTIST KING: %d of %d gems set on the podiums"):format(placed, #empty))
+			task.wait(3)
+			for _, model in ipairs(folder and folder:GetChildren() or {}) do
+				local hum = model:FindFirstChildOfClass("Humanoid")
+				if model.Name:find("King", 1, true) and hum and hum.Health > 0 then
+					king = model
+				end
+			end
+			if not king then
+				kingAfter = os.clock() + 20
+				return true
+			end
+		end
+		if not king then
+			return false
+		end
+		local hum = king:FindFirstChildOfClass("Humanoid")
+		local started, health, start = os.clock(), World.health, hum.Health
+		local why = "time"
+		local tool
+		N.fighting = true
+		say("Cultist King", ("fighting him, %d health"):format(hum.Health))
+		while N.alive_() and Config.N99Auto and os.clock() - started < 240 do
+			N.refresh()
+			if not king.Parent or hum.Health <= 0 then
+				why = "he is dead"
+				break
+			elseif N.campAlarm then
+				why = "the camp was attacked"
+				break
+			elseif os.clock() - (N.danger or 0) < 5 then
+				why = "the lifeguard pulled it out"
+				break
+			elseif World.health < World.maxHealth * 0.65 then
+				why = ("health %d"):format(World.health)
+				N.hover(N.firePosition() + Vector3.new(0, 70, 0))
+				N.bailed = os.clock()
+				break
+			end
+			local at = N.pivot(king)
+			if not at then
+				why = "lost sight of him"
+				break
+			end
+			N.hover(at + Vector3.new(math.random(-12, 12), 58 + math.random(-3, 6), math.random(-12, 12)))
+			local best = N.bestWeapon({ hum.Health })
+			if best and best ~= tool then
+				tool = best
+				Act.equip(tool, true)
+			end
+			if not tool then
+				why = "no weapon"
+				break
+			end
+			-- his guards die with the same swings
+			Act.swing(king, tool)
+			for _, foe in ipairs(N.enemies(45, at)) do
+				if not foe.monster and foe.model ~= king then
+					Act.swing(foe.model, tool)
+				end
+			end
+			say("Cultist King", ("%d of %d health left"):format(hum.Health, start))
+			task.wait(math.max(N.swingEvery(tool), 0.2))
+		end
+		N.fighting = false
+		N.refresh()
+		local dead = not king.Parent or hum.Health <= 0
+		N.king.note = why
+		log(("CULTIST KING: %s after %.0fs (%s); his health %d -> %d; mine %d -> %d"):format(dead and "KILLED" or "left", os.clock() - started, why, start, dead and 0 or hum.Health, health, World.health))
+		N.hover(N.firePosition() + Vector3.new(16, 30, 0))
+		task.wait(0.4)
+		N.land()
+		kingAfter = os.clock() + (dead and 30 or 240)
+		return true
+	end
 	local function junglePit()
 		if Config.N99Jungle == false or os.clock() < pitAfter or N.campAlarm or World.state == "Night" or World.left < 70 or World.health < World.maxHealth * 0.85 then
 			return false
@@ -3832,7 +3993,7 @@
 		end
 		-- While a recipe wants gems and the camp has plenty banked, loose gems are kept out of
 		-- the grinder so three can gather.
-		N.holdGems = wantsGems and (World.gems or 0) >= 6
+		N.holdGems = (wantsGems or N.kingWants) and (World.gems or 0) >= 6
 		if not pick then
 			return false
 		end
@@ -5373,7 +5534,7 @@
 		if remoteJobs() or shops() or bees() or taming() or anvilCraft() or gemFragments() or haulFar() or treeFarm() or motherTree() then
 			return true
 		end
-		if N.multiplier and (N.multiplier.nowBeds or 0) >= 4 and (thawIce() or junglePit() or alienRaid()) then
+		if N.multiplier and (N.multiplier.nowBeds or 0) >= 4 and (thawIce() or junglePit() or cultistKing() or alienRaid()) then
 			return true
 		end
 		if deliverTrinkets() then
