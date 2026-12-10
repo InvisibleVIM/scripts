@@ -709,8 +709,49 @@
 	-- Measured live on bears and wolves: the server counts one swing per target roughly every
 	-- ToolCooldown (Poison Spear 0.45 -> 2.1/s, Strong Axe 0.5 -> 1.8/s, Morningstar 1.0 -> 1.2/s),
 	-- each for the tool's listed damage (the Poison Spear adds 4 on some hits).
+	-- ── firearms ──
+	-- Verified live: a shot is RegisterProjectile(gun, id, explosive) followed by
+	-- ProjectileDamageEnemy(target, id, hitId, part); a Raygun took 33 off an Alpha Wolf in
+	-- six shots from 46 studs up. A gun hits one target a shot, a melee swing every target.
+	local function isGun(tool)
+		return tool:GetAttribute("ToolName") == "Firearm"
+	end
+	local function gunAmmo(tool)
+		local kind = tool:GetAttribute("AmmoType") or "RifleAmmo"
+		if kind == "Infinite" or kind == "AutoReload" then
+			return math.huge, kind
+		end
+		if kind == "Energy" then
+			local cost = tonumber(tool:GetAttribute("EnergyCost")) or 10
+			return math.floor((tonumber(localPlayer:GetAttribute("EnergyAmmo")) or 0) / cost), kind
+		end
+		return (tonumber(tool:GetAttribute("Ammo")) or 0) + (tonumber(localPlayer:GetAttribute(kind)) or 0) + (tonumber(localPlayer:GetAttribute("Explosive" .. kind)) or 0), kind
+	end
+	---Seconds a shot costs on average, reloads included.
+	local function gunEvery(tool)
+		local gap = tonumber(tool:GetAttribute("FireRate")) or 0.35
+		local magazine = tonumber(tool:GetAttribute("MagazineSize"))
+		local reload = tonumber(tool:GetAttribute("ReloadTime")) or 0
+		if tool:GetAttribute("AmmoType") == "Energy" then
+			-- Energy runs dry after a handful of shots and trickles back.
+			return gap * 2.5
+		end
+		if magazine and magazine > 0 then
+			return (magazine * gap + reload) / magazine
+		end
+		return gap
+	end
+	N.isGun, N.gunAmmo, N.gunEvery = isGun, gunAmmo, gunEvery
 	---Seconds between swings the server counts for this tool on one target.
 	local function swingEvery(tool)
+		if isGun(tool) then
+			-- What the server really counted, once there are enough shots to judge by.
+			local shot = N.toolStats[tool.Name]
+			if shot and shot.counted >= 6 and shot.seconds > 4 then
+				return math.clamp(shot.seconds / shot.counted, 0.2, 6)
+			end
+			return gunEvery(tool)
+		end
 		local stats = N.toolStats[tool.Name]
 		if stats and stats.counted >= 12 and stats.seconds > 5 then
 			return math.clamp(stats.seconds / stats.counted, 0.2, 3)
@@ -725,6 +766,9 @@
 		if what == "tree" then
 			return tonumber(tool:GetAttribute("WeaponResourceDamage")) or 0
 		end
+		if isGun(tool) then
+			return (tonumber(tool:GetAttribute("ProjectileDamage")) or 0) * (tonumber(tool:GetAttribute("ShotCount")) or 1)
+		end
 		local listed = tonumber(tool:GetAttribute("WeaponDamage")) or 0
 		local stats = N.toolStats[tool.Name]
 		if stats and (stats.dealtHits or 0) >= 10 then
@@ -733,16 +777,20 @@
 		return listed
 	end
 	N.swingRate, N.swingEvery, N.hitDamage = swingRate, swingEvery, hitDamage
-	local function usable(tool)
+	local function usable(tool, what)
 		local kind = tool:GetAttribute("ToolName")
-		return kind ~= "Firearm" and kind ~= "Item Bag" and kind ~= "Consumable" and kind ~= "Blueprint"
+		if kind == "Firearm" then
+			-- A gun counts while it has enough shots left to matter, and only against enemies.
+			return what ~= "tree" and Config.N99Guns ~= false and gunAmmo(tool) >= 4
+		end
+		return kind ~= "Item Bag" and kind ~= "Consumable" and kind ~= "Blueprint"
 	end
 	---The tool that does the most per second to `what` ("tree" or "enemy").
 	---Guns are left out until shooting is proven to count; they would also spend ammo.
 	local function bestTool(what)
 		local best, bestScore
 		for _, tool in ipairs(inventory()) do
-			local per = usable(tool) and hitDamage(tool, what) or 0
+			local per = usable(tool, what) and hitDamage(tool, what) or 0
 			if per > 0 then
 				local score = per * swingRate(tool)
 				if not bestScore or score > bestScore then
@@ -758,12 +806,22 @@
 	function N.bestWeapon(healths)
 		local best, bestTime, bestDps
 		for _, tool in ipairs(inventory()) do
-			local per = usable(tool) and hitDamage(tool, "enemy") or 0
+			local per = usable(tool, "enemy") and hitDamage(tool, "enemy") or 0
 			if per > 0 then
 				local every = swingEvery(tool)
 				local slowest = 0
-				for _, health in ipairs(healths) do
-					slowest = math.max(slowest, (math.ceil(math.max(health, 1) / per) - 1) * every)
+				if isGun(tool) then
+					-- One target a shot: the pack takes the sum of its members, and the gun must
+					-- have the shots for all of it.
+					local shots = 0
+					for _, health in ipairs(healths) do
+						shots += math.ceil(math.max(health, 1) / per)
+					end
+					slowest = shots > gunAmmo(tool) and math.huge or shots * every
+				else
+					for _, health in ipairs(healths) do
+						slowest = math.max(slowest, (math.ceil(math.max(health, 1) / per) - 1) * every)
+					end
 				end
 				local dps = per / every
 				if not bestTime or slowest < bestTime - 0.05 or (math.abs(slowest - bestTime) <= 0.05 and dps > bestDps) then
@@ -817,6 +875,54 @@
 	function Act.swing(target, tool, done)
 		local mine = root()
 		if not (mine and tool and target and target.Parent) then
+			return
+		end
+		if isGun(tool) then
+			-- One shot per firing interval, whichever target asks first.
+			local gap = tonumber(tool:GetAttribute("FireRate")) or 0.35
+			if N.reloading and os.clock() < N.reloading then
+				return
+			end
+			if os.clock() - (N.lastShot or 0) < gap then
+				return
+			end
+			N.lastShot = os.clock()
+			local shots, kind = gunAmmo(tool)
+			local loaded = tonumber(tool:GetAttribute("Ammo"))
+			if kind ~= "Energy" and kind ~= "Infinite" and loaded ~= nil and loaded <= 0 then
+				if shots > 0 then
+					N.reloading = os.clock() + (tonumber(tool:GetAttribute("ReloadTime")) or 2) + 0.2
+					task.spawn(function()
+						pcall(function()
+							remote("RequestReloadFirearm"):InvokeServer(tool)
+						end)
+					end)
+				end
+				if done then
+					done(false)
+				end
+				return
+			end
+			local _, shotId = native("ProjectileClass", "GetProjectileId")
+			local _, hitId = native("EnemyHandler", "GetHitRegId")
+			swings += 1
+			shotId = shotId or (900000 + swings)
+			hitId = hitId or (swings .. "_" .. uid)
+			local part = target:FindFirstChild("Torso") or target:FindFirstChild("HumanoidRootPart") or target.PrimaryPart
+			local explosive = kind ~= "Energy" and (tonumber(localPlayer:GetAttribute("Explosive" .. tostring(kind))) or 0) > 0
+			task.spawn(function()
+				local ok, result = pcall(function()
+					local registered = remote("RegisterProjectile"):InvokeServer(tool, shotId, explosive)
+					if not (type(registered) == "table" and registered.Success) then
+						return registered
+					end
+					return remote("ProjectileDamageEnemy"):InvokeServer(target, shotId, hitId, part)
+				end)
+				N.stats.shots = (N.stats.shots or 0) + 1
+				if done then
+					done(ok and type(result) == "table" and result.Success == true)
+				end
+			end)
 			return
 		end
 		swings += 1

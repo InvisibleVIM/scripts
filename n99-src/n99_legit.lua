@@ -264,7 +264,18 @@
 		end
 		local m = N.multiplier
 		if m and m.nowBeds then
-			lines[#lines + 1] = ("Beds %d/4  ·  Kids home %d/4%s"):format(m.nowBeds, m.nowKids, m.last and ("  ·  last night +%d days"):format(m.last) or "")
+			-- Counted now, not at the last daybreak: a kid rescued at noon shows at noon.
+			local home, friends = 0, 0
+			for _, model in ipairs(workspace:FindFirstChild("Characters") and workspace.Characters:GetChildren() or {}) do
+				if model:GetAttribute("KidId") and model:GetAttribute("Rescued") then
+					home += 1
+					if model:GetAttribute("Friending") then
+						friends += 1
+					end
+				end
+			end
+			m.nowKids = home
+			lines[#lines + 1] = ("Beds %d/4  ·  Kids home %d/4 (%d befriended)%s"):format(m.nowBeds, home, friends, m.last and ("  ·  last night +%d days"):format(m.last) or "")
 		end
 		local near = N.enemies(120)[1]
 		if near then

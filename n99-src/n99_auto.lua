@@ -3320,10 +3320,12 @@
 		if Config.N99LevelFire and not full and burnNearby(6, woodShort == 0, calmOrFire) then
 			return
 		end
-		if (woodShort > 0 or Config.N99LevelFire) and chop(calmOrFire) then
+		if fish() then
 			return
 		end
-		if fish() then
+		-- Trees are felled for wood that is wanted, not for its own sake: with the fire full
+		-- and the stock met this used to chop for ever and bury the camp in logs.
+		if (woodShort > 0 or (Config.N99LevelFire and not full)) and chop(calmOrFire) then
 			return
 		end
 		-- Spare time goes on hunting: cultists drop the gems the night-skipper burns, and

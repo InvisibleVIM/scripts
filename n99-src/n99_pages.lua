@@ -67,9 +67,10 @@
 			if not N.inLobby and N.inventory then
 				for _, tool in ipairs(N.inventory()) do
 					local per = N.hitDamage and N.hitDamage(tool, "enemy") or 0
-					if per > 0 and tool:GetAttribute("ToolName") ~= "Firearm" then
+					if per > 0 then
 						local stats = N.toolStats[tool.Name]
-						lines[#lines + 1] = ("%s: %.0f a hit, every %.2fs = %.0f a second%s"):format(tool.Name, per, N.swingEvery(tool), per / N.swingEvery(tool), stats and stats.counted >= 12 and "" or " (not measured yet)")
+						local note = N.isGun(tool) and (" (gun, one target a shot, %s shots left)"):format(tostring(N.gunAmmo(tool))) or (stats and stats.counted >= 12 and "" or " (not measured yet)")
+						lines[#lines + 1] = ("%s: %.0f a hit, every %.2fs = %.0f a second%s"):format(tool.Name, per, N.swingEvery(tool), per / N.swingEvery(tool), note)
 					end
 				end
 			end
@@ -83,6 +84,7 @@
 		toggle(page, "Keep feeding it to level up", "N99LevelFire", "Spare fuel goes in the fire, which raises its level and opens more of the map.")
 		heading(page, "Gathering", "right")
 		toggle(page, "Rescue the missing kids", "N99Kids", "Goes to each lost kid it can see, clears what guards them, and carries them to the fire in the sack.")
+		toggle(page, "Use firearms", "N99Guns", "Guns are weighed against melee for each fight by time to kill and by the shots left, and fired when they win.")
 		toggle(page, "Clear the cultist stronghold", "N99Stronghold", "Goes through it wave by wave for the diamond chest and the gems the higher benches need.")
 		toggle(page, "Collect every diamond", "N99Diamonds", "Takes each diamond the moment it appears, from anywhere on the map, and keeps trying until it has been credited.")
 		toggle(page, "Open chests", "N99Chests")
