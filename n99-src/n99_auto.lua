@@ -507,6 +507,16 @@
 			end
 			Act.equip(tool, true)
 			while N.alive and Config.N99Auto and N.alive_() and os.clock() - started < 30 do
+				-- A fight that is being lost is left at once: at the stronghold one took the
+				-- character from 100 to 23 in eight seconds with nothing checking.
+				N.refresh()
+				if World.health < World.maxHealth * 0.5 then
+					N.hover(N.firePosition() + Vector3.new(0, 70, 0))
+					N.bailed = os.clock()
+					log(("left the fight at %d health (was %d): over the camp to heal"):format(World.health, healthBefore))
+					task.wait(0.8)
+					break
+				end
 				local pack = {}
 				for _, other in ipairs(N.enemies(42, centre)) do
 					if not other.monster and not (skipFoe[other.model] and os.clock() < skipFoe[other.model]) then
@@ -754,6 +764,11 @@
 		end
 		local pile = ground(function(item, kind, position)
 			if not inRange(position) or (homeOnly and not nearFire(position, 70)) then
+				return false
+			end
+			-- Forest-gem fragments are not for the grinder: four of them lying together merge
+			-- into the green gem the last bench and its machines need.
+			if item.Name:find("Fragment", 1, true) then
 				return false
 			end
 			return ((kind == "scrap" or kind == "gem") and Config.N99Scrap) or (item.Name == "Log" and woodShort > 0)
@@ -2216,6 +2231,214 @@
 		haulAfter = os.clock() + 3
 		return true
 	end
+	-- ── one-off world objectives that answer from anywhere ──
+	-- Verified live on the 06:38 run: RequestBuildAnvilPiece(workshop, piece) built all three
+	-- anvil pieces from 800 studs away (WorkshopComplete=true), and RequestPlaceOwlFeather(
+	-- feather, slot) filled the Owl Nest's five slots from 1,088 studs (Completed=true; a fourth
+	-- forest-gem fragment appeared in the world straight after).
+	local remoteJobsAfter = 0
+	local function remoteJobs()
+		if os.clock() < remoteJobsAfter then
+			return false
+		end
+		remoteJobsAfter = os.clock() + 20
+		local map = workspace:FindFirstChild("Map")
+		local marks = map and map:FindFirstChild("Landmarks")
+		local storage = game:GetService("ReplicatedStorage"):FindFirstChild("TempStorage")
+		local did = false
+		local workshop = marks and marks:FindFirstChild("ToolWorkshop")
+		if workshop and not workshop:GetAttribute("WorkshopComplete") then
+			local built, refused = 0, 0
+			for _, item in ipairs(N.items()) do
+				if item:GetAttribute("AnvilPiece") or item.Name:find("^Anvil ") then
+					local home = item.Parent
+					pcall(function()
+						item.Parent = storage
+					end)
+					local result = N.ask("RequestBuildAnvilPiece", workshop, item)
+					if type(result) == "table" and result.Success then
+						built += 1
+					else
+						refused += 1
+						pcall(function()
+							item.Parent = home
+						end)
+					end
+					task.wait(0.4)
+				end
+			end
+			if built + refused > 0 then
+				task.wait(1)
+				log(("ANVIL: %d pieces built, %d refused -> workshop %s"):format(built, refused, workshop:GetAttribute("WorkshopComplete") and "COMPLETE" or "not complete yet"))
+				did = true
+			end
+		end
+		for _, nest in ipairs(CollectionService:GetTagged("OwlNest")) do
+			local slots = nest:FindFirstChild("Functional") and nest.Functional:FindFirstChild("PlacedFeathers")
+			if slots and not nest:GetAttribute("Completed") then
+				local empty, feathers = {}, {}
+				for _, slot in ipairs(slots:GetChildren()) do
+					if slot:HasTag("PlacedOwlFeather") and not slot:GetAttribute("Placed") then
+						empty[#empty + 1] = slot
+					end
+				end
+				for _, item in ipairs(N.items()) do
+					if item.Name == "Feather" and not item:GetAttribute("Locked") then
+						feathers[#feathers + 1] = item
+					end
+				end
+				local placed = 0
+				for index = 1, math.min(#empty, #feathers) do
+					local feather = feathers[index]
+					N.send("RequestStartDraggingItem", feather)
+					local home = feather.Parent
+					pcall(function()
+						feather.Parent = storage
+					end)
+					local result = N.ask("RequestPlaceOwlFeather", feather, empty[index])
+					if type(result) == "table" and result.Success then
+						placed += 1
+					else
+						pcall(function()
+							feather.Parent = home
+						end)
+					end
+					task.wait(0.15)
+				end
+				if placed > 0 then
+					task.wait(1.5)
+					log(("OWL NEST: placed %d feathers (%s of %s) -> %s"):format(placed, tostring(nest:GetAttribute("FeathersPlaced")), tostring(nest:GetAttribute("FeathersTotal")), nest:GetAttribute("Completed") and "COMPLETE" or "more wanted"))
+					did = true
+				end
+			end
+		end
+		return did
+	end
+	-- ── ice: blocks are chopped open with the axe, freeing what is frozen inside ──
+	-- Seen live: 40 blocks tagged Resource=IceBlock (snow chests 150 health, the Ice Temple's
+	-- 800 with two forest-gem fragments inside, frozen cultists, and the "Frozen Cultist"
+	-- landmarks that hold a Cake). Each hit costs body temperature (TempDropPerHit).
+	local iceAfter, iceTried = 0, {}
+	local function thawIce()
+		if os.clock() < iceAfter or Config.N99Ice == false or World.health < World.maxHealth * 0.8 or (World.temperature or 100) < 70 then
+			return false
+		end
+		local tool = N.bestTool("tree")
+		if not tool then
+			iceAfter = os.clock() + 120
+			return false
+		end
+		local best, bestGap
+		local function consider(model)
+			if (tonumber(model:GetAttribute("Health")) or 0) > 0 and (iceTried[model] or 0) < 3 then
+				local at = N.pivot(model)
+				if at and inRange(at) and safe(at) then
+					local gap = N.gap(at, N.root().Position)
+					if not bestGap or gap < bestGap then
+						best, bestGap = model, gap
+					end
+				end
+			end
+		end
+		for _, model in ipairs(CollectionService:GetTagged("IceBlock")) do
+			if model:IsDescendantOf(workspace) then
+				consider(model)
+			end
+		end
+		for _, item in ipairs(N.items()) do
+			local block = item:FindFirstChild("IceBlock")
+			if block and block:GetAttribute("Resource") == "IceBlock" then
+				consider(block)
+			end
+		end
+		if not best then
+			iceAfter = os.clock() + 90
+			return false
+		end
+		iceTried[best] = (iceTried[best] or 0) + 1
+		local at = N.pivot(best)
+		local owner = best.Parent and best.Parent.Name or "?"
+		say("Thawing", ("ice on %s, %d studs away"):format(owner, bestGap))
+		if clearAround(at) then
+			iceTried[best] -= 1
+			return true
+		end
+		local before, warmth = tonumber(best:GetAttribute("Health")) or 0, World.temperature or 100
+		N.fighting = true
+		N.hover(at + Vector3.new(0, 46, 0))
+		task.wait(0.7)
+		Act.equip(tool, true)
+		local started, counted = os.clock(), 0
+		local every = math.max(N.swingEvery(tool) * 0.5, 0.2)
+		while N.alive_() and Config.N99Auto and best.Parent and (tonumber(best:GetAttribute("Health")) or 0) > 0 and os.clock() - started < 45 do
+			N.refresh()
+			if World.health < World.maxHealth * 0.6 or (World.temperature or 100) < 35 then
+				break
+			end
+			Act.swing(best, tool, function(ok)
+				if ok then
+					counted += 1
+				end
+			end)
+			task.wait(every)
+		end
+		N.land()
+		N.fighting = false
+		local left = best.Parent and tonumber(best:GetAttribute("Health")) or 0
+		N.refresh()
+		log(("ICE on %s: health %d -> %d in %.0fs (%d swings counted), my warmth %d -> %d%s"):format(owner, before, left, os.clock() - started, counted, warmth, World.temperature or -1, (left <= 0 or not best.Parent) and " - THAWED" or ""))
+		Travel.jump(Travel.lastSafe or N.firePosition() + Vector3.new(7, 4, 0), 3)
+		iceAfter = os.clock() + ((World.temperature or 100) < 60 and 60 or 4)
+		return true
+	end
+	-- ── forest-gem fragments: every loose one is brought to one spot by the fire to merge ──
+	local fragAfter = 0
+	local function gemFragments()
+		if os.clock() < fragAfter or World.health < 70 then
+			return false
+		end
+		local fire = N.firePosition()
+		local spot = fire + Vector3.new(-18, 3, 6)
+		for _, item in ipairs(N.items()) do
+			-- Only loose ones: a fragment still inside ice has no Interaction yet.
+			if item.Name:find("Forest Fragment", 1, true) and item:GetAttribute("Interaction") == "Item" and item.PrimaryPart then
+				if N.gap(item.PrimaryPart.Position, spot) > 5 then
+					local from = item.PrimaryPart.Position
+					say("Gem fragments", ("bringing one home from %d studs"):format(N.gap(from, fire)))
+					N.hover(from + Vector3.new(0, 45, 0))
+					task.wait(0.9)
+					N.send("RequestStartDraggingItem", item)
+					local waited = os.clock()
+					while item:GetAttribute("Owner") ~= localPlayer.UserId and os.clock() - waited < 1.6 do
+						task.wait(0.05)
+					end
+					local mine = item:GetAttribute("Owner") == localPlayer.UserId
+					N.hover(spot + Vector3.new(0, 8, 0))
+					task.wait(0.9)
+					if mine and item.Parent and item.PrimaryPart then
+						item:PivotTo(CFrame.new(spot))
+						task.wait(0.5)
+					end
+					N.send("StopDraggingItem", item)
+					N.land()
+					task.wait(1.2)
+					local pieces, whole = 0, 0
+					for _, other in ipairs(N.items()) do
+						if other.Name:find("Forest Fragment", 1, true) and other.PrimaryPart and N.gap(other.PrimaryPart.Position, spot) < 8 then
+							pieces += tonumber(other:GetAttribute("NumberPieces")) or 1
+						elseif other.Name == "Gem of the Forest" then
+							whole += 1
+						end
+					end
+					log(("FRAGMENT: %s from %d studs; %d pieces now together by the fire, %d whole forest gems in the world"):format(mine and "brought" or "could not take hold of it", N.gap(from, fire), pieces, whole))
+					fragAfter = os.clock() + (mine and 2 or 120)
+					return true
+				end
+			end
+		end
+		fragAfter = os.clock() + 30
+		return false
+	end
 	-- ── the Mother Tree: acorns carried to its root tips until three roots reach a pool ──
 	-- Verified live (Day 745 run): each of the tree's three roots ends in a "TreeRootNode"; an
 	-- Acorn that is really lying 4-60 studs from that node (the server checks where the acorn
@@ -2840,7 +3063,7 @@
 				log(("STRONGHOLD: cleared in %ds"):format(os.clock() - started))
 				return true
 			end
-			if World.health < World.maxHealth * 0.5 then
+			if World.health < World.maxHealth * 0.65 or (N.bailed and os.clock() - N.bailed < 3) then
 				goCamp("to heal before going back in", onlyDeath)
 				local waited = os.clock()
 				while N.alive_() and World.health < World.maxHealth * 0.9 and os.clock() - waited < 40 do
@@ -2869,6 +3092,8 @@
 					end)
 					local opened = doors()
 					stops += 1
+					-- The wave is started by the touch; wait for it from the air, not among them.
+					N.hover(stop.Position + Vector3.new(0, 50, 0))
 					task.wait(2.6)
 					log(("STRONGHOLD: stood in %s, opened %d doors, %d enemies about"):format(stop.Parent.Name, opened, #N.enemies(110, centre)))
 				end
@@ -3240,7 +3465,10 @@
 		if kidCare() or feedKids() then
 			return true
 		end
-		if haulFar() or treeFarm() or motherTree() then
+		if remoteJobs() or gemFragments() or haulFar() or treeFarm() or motherTree() then
+			return true
+		end
+		if N.multiplier and (N.multiplier.nowBeds or 0) >= 4 and thawIce() then
 			return true
 		end
 		if deliverTrinkets() then
