@@ -2319,6 +2319,79 @@
 	-- feather, slot) filled the Owl Nest's five slots from 1,088 studs (Completed=true; a fourth
 	-- forest-gem fragment appeared in the world straight after).
 	local remoteJobsAfter, scannerTried = 0, {}
+	-- ── the Tool Smith sells for coins from any distance (verified: 25 coins gone and a
+	-- Bandage in the inventory from 1,166 studs away). A rod if none is owned, then bandages
+	-- while few are carried; their price climbs 25 a time, so coins are kept in hand. ──
+	local shopAfter = 0
+	N.shop = { bought = {} }
+	local function shops()
+		if Config.N99Shops == false or os.clock() < shopAfter then
+			return false
+		end
+		shopAfter = os.clock() + 30
+		local map = workspace:FindFirstChild("Map")
+		local smith = map and map:FindFirstChild("Landmarks") and map.Landmarks:FindFirstChild("ToolSmith")
+		local bag = localPlayer:FindFirstChild("Inventory")
+		local coins = tonumber(localPlayer:GetAttribute("Coins")) or 0
+		if not (smith and bag) then
+			return false
+		end
+		local rods, heals = 0, 0
+		for _, tool in ipairs(bag:GetChildren()) do
+			if tool.Name:find("Rod", 1, true) then
+				rods += 1
+			elseif tool.Name == "Bandage" or tool.Name == "MedKit" then
+				heals += 1
+			end
+		end
+		local function bought(what, count)
+			local deadline = os.clock() + 4
+			while os.clock() < deadline and count() == 0 do
+				task.wait(0.2)
+			end
+			local ok = count() > 0
+			N.shop.bought[#N.shop.bought + 1] = what .. (ok and "" or " (refused)")
+			log(("SHOP: bought %s from the Tool Smith: %s; coins %d -> %s"):format(what, ok and "received" or "NOT received", coins, tostring(localPlayer:GetAttribute("Coins"))))
+			return ok
+		end
+		if rods == 0 and Config.N99Fish and coins >= 20 and not N.shop.rod then
+			N.shop.rod = true
+			say("Shopping", "an Old Rod from the Tool Smith")
+			N.send("RequestPurchaseTool", "Old Rod")
+			return bought("Old Rod", function()
+				for _, tool in ipairs(bag:GetChildren()) do
+					if tool.Name:find("Rod", 1, true) then
+						return 1
+					end
+				end
+				return 0
+			end)
+		end
+		local gui = localPlayer:FindFirstChild("PlayerGui") and localPlayer.PlayerGui:FindFirstChild("Interface")
+		local row = gui and gui:FindFirstChild("ToolSmith") and gui.ToolSmith:FindFirstChild("ExtrasFrame") and gui.ToolSmith.ExtrasFrame:FindFirstChild("Bandage")
+		local price = row and row:FindFirstChild("CraftButton") and tonumber((row.CraftButton.TextLabel.Text:match("%d+"))) or (25 + 25 * (N.shop.bandages or 0))
+		if heals < 3 and coins >= price + 60 then
+			say("Shopping", ("a Bandage for %d coins"):format(price))
+			N.send("RequestPurchaseExtra", "Bandage")
+			N.shop.bandages = (N.shop.bandages or 0) + 1
+			local had = heals
+			local ok = bought("a Bandage", function()
+				local now = 0
+				for _, tool in ipairs(bag:GetChildren()) do
+					if tool.Name == "Bandage" or tool.Name == "MedKit" then
+						now += 1
+					end
+				end
+				return now > had and 1 or 0
+			end)
+			-- the window's own price label only moves when the window does the buying
+			if ok and row and row:FindFirstChild("CraftButton") then
+				row.CraftButton.TextLabel.Text = tostring(price + 25) .. " Coins"
+			end
+			return ok
+		end
+		return false
+	end
 	local function remoteJobs()
 		if os.clock() < remoteJobsAfter then
 			return false
@@ -3368,13 +3441,15 @@
 			local folder = workspace:FindFirstChild("Characters")
 			for _, model in ipairs(folder and folder:GetChildren() or {}) do
 				local id = model:GetAttribute("KidId")
+				-- The same model comes back when a carried kid is set down, so "back" is
+				-- checked on every pass, not only the first time a model is seen.
+				if id and N.kidsAway[id] then
+					log(("KID WATCH: %s is back in the world after %.0fs (task %s, working %s)"):format(tostring(model:GetAttribute("PingName") or id), os.clock() - N.kidsAway[id].at, tostring(model:GetAttribute("SelectedTask")), tostring(model:GetAttribute("Working"))))
+					N.kidsAway[id] = nil
+				end
 				if id and not watched[model] then
 					watched[model] = true
 					local title = tostring(model:GetAttribute("PingName") or id)
-					if N.kidsAway[id] then
-						log(("KID WATCH: %s is back in the world after %.0fs (task %s, working %s)"):format(title, os.clock() - N.kidsAway[id].at, tostring(model:GetAttribute("SelectedTask")), tostring(model:GetAttribute("Working"))))
-						N.kidsAway[id] = nil
-					end
 					model.AncestryChanged:Connect(function(_, parent)
 						if model.Parent ~= folder and not N.kidsAway[id] then
 							local attrs = {}
@@ -3962,7 +4037,7 @@
 		if kidCare() or feedKids() then
 			return true
 		end
-		if remoteJobs() or anvilCraft() or gemFragments() or haulFar() or treeFarm() or motherTree() then
+		if remoteJobs() or shops() or anvilCraft() or gemFragments() or haulFar() or treeFarm() or motherTree() then
 			return true
 		end
 		if N.multiplier and (N.multiplier.nowBeds or 0) >= 4 and (thawIce() or alienRaid()) then
