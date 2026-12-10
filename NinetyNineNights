@@ -15,7 +15,7 @@ if not shared then
 end
 loadstring("getfenv().LPH_NO_VIRTUALIZE = function(...) return ... end")()
 
-local BeyRivals = { connections = {}, toggleRefreshers = {}, segmentRefreshers = {}, VERSION = "n99-163", alive = true }
+local BeyRivals = { connections = {}, toggleRefreshers = {}, segmentRefreshers = {}, VERSION = "n99-165", alive = true }
 if shared.NinetyNineNights then
 	pcall(shared.NinetyNineNights.detach)
 end
@@ -13092,7 +13092,7 @@ end)()
 	local function keptFor(name)
 		for id, book in pairs(N.kidTaste) do
 			local known = book[name]
-			if type(known) == "table" and known.said and string.lower(known.said):find("favo") then
+			if type(known) == "table" and (known.fav or (known.said and string.lower(known.said):find("favo"))) then
 				return id
 			end
 		end
@@ -13120,11 +13120,29 @@ end)()
 			if known.mood <= -2 or (known.gain <= 0 and known.n >= 2) or (known.gain <= 0 and os.clock() - (known.at or 0) < 120) then
 				return nil
 			end
-			return known.gain + known.mood * 15
+			-- A favourite fills far more than its label (Koala Kid's 10-point Strawberry gave
+			-- +68, Kraken Kid's 34-point Cooked Salmon +68) and is what the kid is given
+			-- whenever there is one.
+			if (known.said and string.lower(known.said):find("favo")) or (restores > 0 and known.gain >= restores * 1.8) then
+				known.fav = true
+			end
+			return known.gain + known.mood * 15 + (known.fav and 150 or 0)
 		end
 		-- Never tried on this kid: raw food is "gross" to every kid heard so far.
 		if item:GetAttribute("Cookable") then
 			return nil
+		end
+		-- A kid whose favourite is still unknown tries everything new before the usual.
+		local _, book = tasteOf(kid, item.Name)
+		local hasFavourite = false
+		for _, entry in pairs(book) do
+			if type(entry) == "table" and entry.fav then
+				hasFavourite = true
+				break
+			end
+		end
+		if not hasFavourite and not KID_HINT[tostring(kid:GetAttribute("KidId"))] then
+			return restores * 2 + 260
 		end
 		-- What players report as favourites goes to the front of the queue to be confirmed.
 		local hint = KID_HINT[tostring(kid:GetAttribute("KidId"))]
@@ -13149,8 +13167,12 @@ end)()
 					-- A food this kid has never been handed is fetched from anywhere and tried once,
 					-- whatever its label says: a favourite fills double ("MY FAVOURITE!!!!!!!",
 					-- Kraken Kid, Cooked Salmon: +68 where the others get +34).
-					local untried = restores and not item:GetAttribute("Cookable") and (tasteOf(kid, item.Name) or { n = 0 }).n == 0
-					if restores and item.Name ~= "Cake" and (restores >= 20 or hunger < 70 or untried) and item.PrimaryPart and not item:GetAttribute("Locked") and (N.gap(item.PrimaryPart.Position, where) < 150 or (untried and inRange(item.PrimaryPart.Position) and safe(item.PrimaryPart.Position))) then
+					local tasted = restores and tasteOf(kid, item.Name)
+					local untried = restores and not item:GetAttribute("Cookable") and (tasted or { n = 0 }).n == 0
+					-- a favourite is fetched from wherever it lies, whatever its label
+					local favoured = tasted and (tasted.n or 0) > 0 and (tasted.fav or (restores > 0 and (tasted.gain or 0) >= restores * 1.8))
+					untried = untried or favoured
+					if restores and item.Name ~= "Cake" and (restores >= 20 or hunger < 70 or untried) and item.PrimaryPart and not item:GetAttribute("Locked") and (N.gap(item.PrimaryPart.Position, where) < 150 or ((untried or favoured) and inRange(item.PrimaryPart.Position) and safe(item.PrimaryPart.Position))) then
 						-- What this kid has liked best and been filled most by; untried food by its label.
 						local score = appetite(kid, item)
 						if score and (not worth or score > worth) then
@@ -13268,6 +13290,14 @@ end)()
 	for _, name in ipairs({ "Stew", "Berry", "Chilli", "Hearty Stew", "Shark", "Seafood Chowder", "Steak Dinner", "Pumpkin Soup", "BBQ Ribs", "Carrot Cake", "Jar o' Jelly", "Candy Apple", "Cotton Candy", "Pumpkin Pie", "Candy Corn", "Turkey Legs", "Casserole", "Berry Juice", "Roast Turkey", "Corn on the Cob", "Stuffed Peppers", "Stuffing Bowl", "Sweet Potato Pie", "Spicy Swordfish", "Candied Yams", "Cranberry Swordfish", "Hearty Thanksgiving Meal", "Strawberry", "Candied Meat", "Meat? Sandwich", "Giant Lollypop", "Rock Cake" }) do
 		POT_NO[name] = true
 	end
+	-- Mixes worth one try for what they might turn out to be (Jar o' Jelly is on the game's
+	-- own list of pot meals; Squid Kid's favourite is still unknown).
+	local POT_TRY = {
+		["Jellyfish + Jellyfish + Jellyfish"] = true, ["Honeycomb + Honeycomb + Honeycomb"] = true,
+		["Pumpkin + Pumpkin + Pumpkin"] = true, ["Chilli + Chilli + Chilli"] = true,
+		["Cooked Ribs + Cooked Ribs + Pumpkin"] = true, ["Corn + Corn + Corn"] = true,
+		["Apple + Apple + Apple"] = true, ["Honeycomb + Jellyfish + Jellyfish"] = true,
+	}
 	local function crockPot()
 		local structures = workspace:FindFirstChild("Structures")
 		return structures and (structures:FindFirstChild("Crock Pot") or structures:FindFirstChild("Spooky Crock Pot") or structures:FindFirstChild("Thanksgiving Crock Pot"))
@@ -13365,6 +13395,16 @@ end)()
 		while #names > 8 do
 			table.remove(names)
 		end
+		for key in pairs(POT_TRY) do
+			if not N.crock[key] then
+				for name in key:gmatch("[^+]+") do
+					name = name:match("^%s*(.-)%s*$")
+					if stock[name] and not table.find(names, name) then
+						names[#names + 1] = name
+					end
+				end
+			end
+		end
 		-- What the pot already holds (Squid Kid drops things in too) has to be on the list.
 		for _, name in ipairs(inPot) do
 			if not table.find(names, name) then
@@ -13392,8 +13432,12 @@ end)()
 			for _, name in ipairs(trio) do
 				raw += worthOf[name] or 0
 			end
-			-- A known meal by what it fills beyond its parts; an untried mix once, ahead of all.
-			local score = known and (known.hunger - raw * 0.3) or 500
+			-- Any three things make a Stew (100) unless they are a real recipe, so an untried
+			-- mix is assumed to be Stew too; only the listed recipes are tried for their own sake.
+			local score = (known and known.hunger or 100) - raw * 0.3
+			if not known and POT_TRY[key] then
+				score = 500
+			end
 			for _, name in ipairs(trio) do
 				score += math.min(#(stock[name] or {}), 60) / 20
 			end
