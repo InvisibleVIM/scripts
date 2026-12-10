@@ -354,7 +354,8 @@
 		end
 		if Config.N99CraftMachines then
 			-- The night-skipper first (it shortens the whole run), then free fuel.
-			for _, machine in ipairs({ "Temporal Accelerometer", "Oil Drill" }) do
+			-- The lightning rod first: storms hit for a quarter of full health a strike, anywhere.
+			for _, machine in ipairs({ "Lightning Rod", "Temporal Accelerometer", "Oil Drill" }) do
 				if not owns(machine) then
 					wants[#wants + 1] = machine
 				end
@@ -1561,6 +1562,73 @@
 		traderAfter = os.clock() + 20
 		return false
 	end
+	-- ── fishing: the server decides when something bites; no minigame is needed to land it ──
+	local fishAfter = 0
+	local function fish()
+		if not Config.N99Fish or os.clock() < fishAfter or World.health < World.maxHealth * 0.8 then
+			return false
+		end
+		local rod
+		for _, tool in ipairs(N.inventory()) do
+			if tool:GetAttribute("ToolName") == "Fishing Rod" then
+				rod = tool
+			end
+		end
+		local water, waterGap
+		for _, part in ipairs(rod and CollectionService:GetTagged("Water") or {}) do
+			if part:IsA("BasePart") and part:IsDescendantOf(workspace) and not part:GetAttribute("IsLava") and inRange(part.Position) then
+				local distance = N.gap(part.Position, N.firePosition())
+				if not waterGap or distance < waterGap then
+					water, waterGap = part, distance
+				end
+			end
+		end
+		if not water then
+			fishAfter = os.clock() + 120
+			return false
+		end
+		say("Fishing", ("with the %s"):format(rod.Name))
+		local spot = water.Position + Vector3.new(0, water.Size.Y / 2 + 0.2, 0)
+		local caught, casts = {}, 0
+		N.fighting = true
+		N.hover(spot + Vector3.new(0, 14, 0))
+		task.wait(0.6)
+		Act.equip(rod, true)
+		local started = os.clock()
+		while N.alive and Config.N99Auto and N.alive_() and casts < 4 and os.clock() - started < 75 do
+			N.refresh()
+			if #N.enemies(30) > 0 or World.health < World.maxHealth * 0.7 then
+				break
+			end
+			casts += 1
+			local done, result = false, nil
+			task.spawn(function()
+				local ok, value = pcall(function()
+					return N.send and game:GetService("ReplicatedStorage").RemoteEvents.StartCatchTimer:InvokeServer(rod, water, spot)
+				end)
+				result, done = ok and value or nil, true
+			end)
+			local waited = os.clock()
+			while not done and os.clock() - waited < 25 do
+				task.wait(0.1)
+			end
+			if type(result) == "table" and result.Item then
+				N.send("ConfirmCatchItem")
+				caught[#caught + 1] = tostring(result.Item)
+				task.wait(0.7)
+			end
+			N.send("EndCatching")
+			task.wait(0.3)
+		end
+		N.land()
+		N.fighting = false
+		Travel.jump(Travel.lastSafe or N.firePosition() + Vector3.new(7, 4, 0), 3)
+		N.stats.fish = (N.stats.fish or 0) + #caught
+		log(("fished %d casts: caught %s (rod XP %s)"):format(casts, #caught > 0 and table.concat(caught, ", ") or "nothing", tostring(rod:GetAttribute("XP"))))
+		-- A while between sessions, so it stays one activity among several.
+		fishAfter = os.clock() + (#caught > 0 and 150 or 400)
+		return true
+	end
 	-- ── the night-skipper: a gem charges it, and the next night is skipped whole ──
 	local skipperTry = 0
 	local function chargeSkipper()
@@ -1798,8 +1866,8 @@
 						end
 					end
 				end
-				log(("HURT %d -> %d during %s: nearest %s at %d studs%s, hunger %d, temp %s, %d from fire, %s"):format(
-					lastHealth, health, N.task, nearest and nearest.Name or "nothing", nearestGap or -1,
+				log(("HURT %d -> %d during %s [weather %s]: nearest %s at %d studs%s, hunger %d, temp %s, %d from fire, %s"):format(
+					lastHealth, health, N.task, tostring(workspace:GetAttribute("Weather")), nearest and nearest.Name or "nothing", nearestGap or -1,
 					nearest and N.ignored[nearest] and " (ignored!)" or "", World.hunger or -1, tostring(localPlayer:GetAttribute("Temperature")),
 					World.campGap or -1, N.hovering() and "in the air" or "on the ground"))
 				-- Something I chose to ignore is biting: it is real after all.
@@ -1881,7 +1949,7 @@
 			local missing = World.maxHealth - World.health
 			local pick, pickValue
 			for _, tool in ipairs(N.inventory()) do
-				local value = tool:GetAttribute("ToolName") == "Consumable" and tonumber(tool:GetAttribute("RestoreHealth"))
+				local value = tonumber(tool:GetAttribute("RestoreHealth")) or (tool.Name == "MedKit" and 100) or (tool.Name == "Bandage" and 50) or nil
 				if value then
 					local fits = value <= missing + 10
 					local pickFits = pickValue and pickValue <= missing + 10
@@ -2058,6 +2126,9 @@
 			return
 		end
 		if (woodShort > 0 or Config.N99LevelFire) and chop(calmOrFire) then
+			return
+		end
+		if fish() then
 			return
 		end
 		-- Spare time goes on hunting: cultists drop the gems the night-skipper burns, and

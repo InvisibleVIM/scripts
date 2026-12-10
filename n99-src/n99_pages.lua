@@ -69,6 +69,7 @@
 		toggle(page, "Rescue the missing kids", "N99Kids", "Goes to each lost kid it can see, clears what guards them, and carries them to the fire in the sack.")
 		toggle(page, "Clear the cultist stronghold", "N99Stronghold", "Goes through it wave by wave for the diamond chest and the gems the higher benches need.")
 		toggle(page, "Open chests", "N99Chests")
+		toggle(page, "Fish when there is a rod", "N99Fish", "A few casts at the nearest water every few minutes, for fish, keys and whatever else comes up.")
 		toggle(page, "Trade pelts with the pelt trader", "N99Trader", "When he is at the camp it brings him the pelt he asks for and takes what he offers.")
 		toggle(page, "Take tools, armour, bandages and ammo", "N99Loot", "Uses the game's own pick-up, which only swaps a tool for a better one.")
 		toggle(page, "Bring scrap to the grinder", "N99Scrap", "Fills the sack with junk, walks it home and grinds it.")

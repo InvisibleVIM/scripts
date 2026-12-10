@@ -15,7 +15,7 @@ if not shared then
 end
 loadstring("getfenv().LPH_NO_VIRTUALIZE = function(...) return ... end")()
 
-local BeyRivals = { connections = {}, toggleRefreshers = {}, segmentRefreshers = {}, VERSION = "n99-50", alive = true }
+local BeyRivals = { connections = {}, toggleRefreshers = {}, segmentRefreshers = {}, VERSION = "n99-52", alive = true }
 if shared.NinetyNineNights then
 	pcall(shared.NinetyNineNights.detach)
 end
@@ -2405,7 +2405,7 @@ for key, value in pairs(PotentUniversal.DEFAULTS) do
 	Config[key] = value
 end
 -- 99 Nights settings.
-for key, value in pairs({ N99Auto = false, N99AutoStart = true, N99CampAtNight = false, N99Fight = true, N99Hunt = true, N99Trader = true, N99FightRange = 18, N99RetreatHp = 40, N99FuelMinutes = 5, N99LevelFire = true, N99Food = true, N99EatAt = 110, N99Chests = true, N99Kids = true, N99Stronghold = true, N99Loot = true, N99Scrap = true, N99CraftMap = true, N99CraftBench = true, N99CraftBeds = true, N99WoodStock = 60, N99CraftMachines = true, N99CraftFarm = true, N99FarmPlots = 3, N99Sprint = true, N99Teleport = true, N99Esp = true, N99EspFuel = false, N99EspScrap = false, N99EspFood = true, N99EspChests = true, N99EspTools = true, N99EspArmour = true, N99EspAmmo = false, N99EspHeal = true, N99EspGems = true, N99EspCoins = false, N99EspKids = true, N99EspEnemies = true, N99EspAnimals = false, N99EspNpcs = true, N99EspPlaces = false, N99EspCamp = true, N99EspTrees = false, N99EspGlow = true, N99EspDistance = true, N99EspRange = 350, N99EspPer = 10, N99Panel = true, N99Alerts = true, N99Guide = "Off", N99AutoSprint = false, N99ReachChests = false, N99ReachCoins = true, N99AssistEat = false, N99AssistFeed = false, N99AssistCook = false, N99AssistFight = false, N99AssistChop = false }) do
+for key, value in pairs({ N99Auto = false, N99AutoStart = true, N99CampAtNight = false, N99Fight = true, N99Hunt = true, N99Fish = true, N99Trader = true, N99FightRange = 18, N99RetreatHp = 40, N99FuelMinutes = 5, N99LevelFire = true, N99Food = true, N99EatAt = 110, N99Chests = true, N99Kids = true, N99Stronghold = true, N99Loot = true, N99Scrap = true, N99CraftMap = true, N99CraftBench = true, N99CraftBeds = true, N99WoodStock = 60, N99CraftMachines = true, N99CraftFarm = true, N99FarmPlots = 3, N99Sprint = true, N99Teleport = true, N99Esp = true, N99EspFuel = false, N99EspScrap = false, N99EspFood = true, N99EspChests = true, N99EspTools = true, N99EspArmour = true, N99EspAmmo = false, N99EspHeal = true, N99EspGems = true, N99EspCoins = false, N99EspKids = true, N99EspEnemies = true, N99EspAnimals = false, N99EspNpcs = true, N99EspPlaces = false, N99EspCamp = true, N99EspTrees = false, N99EspGlow = true, N99EspDistance = true, N99EspRange = 350, N99EspPer = 10, N99Panel = true, N99Alerts = true, N99Guide = "Off", N99AutoSprint = false, N99ReachChests = false, N99ReachCoins = true, N99AssistEat = false, N99AssistFeed = false, N99AssistCook = false, N99AssistFight = false, N99AssistChop = false }) do
 	Config[key] = value
 end
 Config.AntiAfk = false
@@ -7452,7 +7452,8 @@ end)()
 		end
 		if Config.N99CraftMachines then
 			-- The night-skipper first (it shortens the whole run), then free fuel.
-			for _, machine in ipairs({ "Temporal Accelerometer", "Oil Drill" }) do
+			-- The lightning rod first: storms hit for a quarter of full health a strike, anywhere.
+			for _, machine in ipairs({ "Lightning Rod", "Temporal Accelerometer", "Oil Drill" }) do
 				if not owns(machine) then
 					wants[#wants + 1] = machine
 				end
@@ -8659,6 +8660,73 @@ end)()
 		traderAfter = os.clock() + 20
 		return false
 	end
+	-- ── fishing: the server decides when something bites; no minigame is needed to land it ──
+	local fishAfter = 0
+	local function fish()
+		if not Config.N99Fish or os.clock() < fishAfter or World.health < World.maxHealth * 0.8 then
+			return false
+		end
+		local rod
+		for _, tool in ipairs(N.inventory()) do
+			if tool:GetAttribute("ToolName") == "Fishing Rod" then
+				rod = tool
+			end
+		end
+		local water, waterGap
+		for _, part in ipairs(rod and CollectionService:GetTagged("Water") or {}) do
+			if part:IsA("BasePart") and part:IsDescendantOf(workspace) and not part:GetAttribute("IsLava") and inRange(part.Position) then
+				local distance = N.gap(part.Position, N.firePosition())
+				if not waterGap or distance < waterGap then
+					water, waterGap = part, distance
+				end
+			end
+		end
+		if not water then
+			fishAfter = os.clock() + 120
+			return false
+		end
+		say("Fishing", ("with the %s"):format(rod.Name))
+		local spot = water.Position + Vector3.new(0, water.Size.Y / 2 + 0.2, 0)
+		local caught, casts = {}, 0
+		N.fighting = true
+		N.hover(spot + Vector3.new(0, 14, 0))
+		task.wait(0.6)
+		Act.equip(rod, true)
+		local started = os.clock()
+		while N.alive and Config.N99Auto and N.alive_() and casts < 4 and os.clock() - started < 75 do
+			N.refresh()
+			if #N.enemies(30) > 0 or World.health < World.maxHealth * 0.7 then
+				break
+			end
+			casts += 1
+			local done, result = false, nil
+			task.spawn(function()
+				local ok, value = pcall(function()
+					return N.send and game:GetService("ReplicatedStorage").RemoteEvents.StartCatchTimer:InvokeServer(rod, water, spot)
+				end)
+				result, done = ok and value or nil, true
+			end)
+			local waited = os.clock()
+			while not done and os.clock() - waited < 25 do
+				task.wait(0.1)
+			end
+			if type(result) == "table" and result.Item then
+				N.send("ConfirmCatchItem")
+				caught[#caught + 1] = tostring(result.Item)
+				task.wait(0.7)
+			end
+			N.send("EndCatching")
+			task.wait(0.3)
+		end
+		N.land()
+		N.fighting = false
+		Travel.jump(Travel.lastSafe or N.firePosition() + Vector3.new(7, 4, 0), 3)
+		N.stats.fish = (N.stats.fish or 0) + #caught
+		log(("fished %d casts: caught %s (rod XP %s)"):format(casts, #caught > 0 and table.concat(caught, ", ") or "nothing", tostring(rod:GetAttribute("XP"))))
+		-- A while between sessions, so it stays one activity among several.
+		fishAfter = os.clock() + (#caught > 0 and 150 or 400)
+		return true
+	end
 	-- ── the night-skipper: a gem charges it, and the next night is skipped whole ──
 	local skipperTry = 0
 	local function chargeSkipper()
@@ -8896,8 +8964,8 @@ end)()
 						end
 					end
 				end
-				log(("HURT %d -> %d during %s: nearest %s at %d studs%s, hunger %d, temp %s, %d from fire, %s"):format(
-					lastHealth, health, N.task, nearest and nearest.Name or "nothing", nearestGap or -1,
+				log(("HURT %d -> %d during %s [weather %s]: nearest %s at %d studs%s, hunger %d, temp %s, %d from fire, %s"):format(
+					lastHealth, health, N.task, tostring(workspace:GetAttribute("Weather")), nearest and nearest.Name or "nothing", nearestGap or -1,
 					nearest and N.ignored[nearest] and " (ignored!)" or "", World.hunger or -1, tostring(localPlayer:GetAttribute("Temperature")),
 					World.campGap or -1, N.hovering() and "in the air" or "on the ground"))
 				-- Something I chose to ignore is biting: it is real after all.
@@ -8979,7 +9047,7 @@ end)()
 			local missing = World.maxHealth - World.health
 			local pick, pickValue
 			for _, tool in ipairs(N.inventory()) do
-				local value = tool:GetAttribute("ToolName") == "Consumable" and tonumber(tool:GetAttribute("RestoreHealth"))
+				local value = tonumber(tool:GetAttribute("RestoreHealth")) or (tool.Name == "MedKit" and 100) or (tool.Name == "Bandage" and 50) or nil
 				if value then
 					local fits = value <= missing + 10
 					local pickFits = pickValue and pickValue <= missing + 10
@@ -9158,6 +9226,9 @@ end)()
 		if (woodShort > 0 or Config.N99LevelFire) and chop(calmOrFire) then
 			return
 		end
+		if fish() then
+			return
+		end
 		-- Spare time goes on hunting: cultists drop the gems the night-skipper burns, and
 		-- everything else drops meat and pelts.
 		if Config.N99Hunt and World.health > World.maxHealth * 0.8 then
@@ -9278,6 +9349,7 @@ end)()
 		toggle(page, "Rescue the missing kids", "N99Kids", "Goes to each lost kid it can see, clears what guards them, and carries them to the fire in the sack.")
 		toggle(page, "Clear the cultist stronghold", "N99Stronghold", "Goes through it wave by wave for the diamond chest and the gems the higher benches need.")
 		toggle(page, "Open chests", "N99Chests")
+		toggle(page, "Fish when there is a rod", "N99Fish", "A few casts at the nearest water every few minutes, for fish, keys and whatever else comes up.")
 		toggle(page, "Trade pelts with the pelt trader", "N99Trader", "When he is at the camp it brings him the pelt he asks for and takes what he offers.")
 		toggle(page, "Take tools, armour, bandages and ammo", "N99Loot", "Uses the game's own pick-up, which only swaps a tool for a better one.")
 		toggle(page, "Bring scrap to the grinder", "N99Scrap", "Fills the sack with junk, walks it home and grinds it.")
