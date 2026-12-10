@@ -1943,3 +1943,12 @@ Next steps in order: Koala Kid; finish alien raid + compare Alien Shotgun/Dissol
 - BEES: honey is capped by `TotalMaxHoney` (sum of hive MaxHoney: 30 at level 2). `ReplicatedStorage.Shops.Pollination` attrs HoneyRequired1/2/3 (20/60/150), PollinationComplete. `RequestPollinateServer:FireServer()` (implemented: at >= step 1 and (>= step 3 or >= 90% of the cap); UNVERIFIED). Badges with permanent diamonds: buy the Bee Box Recipe Tablet (360 honey) and pollinate 10 times (carries across runs). Non-tablet purchases wait until honey >= price + step 3.
 - Jungle Temple re-fills daily: skull keys respawn and its podiums empty again, so it is re-opened each day (fragments, Cultist Gems, Poison Armour). Fragments are only hauled while `N.greenWanted`.
 - Fragments merge by NumberPieces; two 3-piece lumps do not merge (need a single).
+
+### 99 Nights n99-119..121 (2026-12-10) — verified live
+- PICK-UPS: the game's own `AttemptHotbarItem` / `AttemptEquipArmour` silently refuse anything its tier table calls a downgrade and never ask the server. `RequestHotbarItem:InvokeServer(tool)` (tool parked in TempStorage) and `RequestEquipArmour:InvokeServer(armour)` work directly and from any distance (Poison Claws taken from 233 studs; Thorn Body equipped over a trimmed Iron Body). `Act.take` uses the game's path when close, else/then the direct request.
+- Weapon worth: compare damage PER SECOND as well as per hit (Poison Claws 11/0.15 s). Measured: claws land every 0.26 s for ~9 -> on a par with the Morningstar; `N.bestWeapon` picks claws for 45-hp wolves, Morningstar for 60+.
+- Armour worth = Armour + 0.5 x ReflectDamage (Thorn Body 0.45 + 20% reflect).
+- POLLINATION verified from afar: "pollinated the Giant Beehive with 76 honey: done; honey now 0; next steps 50/60/70"; two more hives appeared (6 now).
+- Thorn Body forging verified (needed 3 loose Cultist Gems; `N.holdGems` keeps them out of the grinder once 6 gems are banked).
+- Still not on this map / untested: Fairy shop, Cultist King palace, alien raid, Frog Gate keys. FrogCave exists here (its chest opens from afar). Logging Camp has a `SawmillLever` (logs -> planks); wood is not short, not automated. Caves have `CaveDetonator`/`CaveTeleport` (CaveModules) — not explored.
+- Damage audit trick: parse HURT lines by "task / nearest (far)" to find what is costing health; "(far)" in a Thunderstorm = lightning.
