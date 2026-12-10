@@ -119,6 +119,7 @@
 		toggle(page, "Forge at the anvil", "N99Anvil", "Builds the workshop's anvil and forges each recipe once its ingredients are lying about. Recipes that need gems wait until the night skipper has enough.")
 		toggle(page, "Hunt for the forge", "N99AnvilHunt", "Kills the animal a recipe is short of (mammoth tusks, pelts) from the air and brings what it drops home.")
 		toggle(page, "Cook in the crock pot", "N99Stew", "Builds a crock pot and keeps it cooking: three ingredients make one meal worth far more than its parts. Every mix it tries is written down and the best is repeated.")
+		toggle(page, "Frog cave and Frog King", "N99FrogCave", "On frog-invasion maps: puts eight Frog Keys in the cave gate, fights the waves and the Frog King from the air by day, and opens the Frog Chest. Leaves at once when health runs low.")
 		toggle(page, "Tree farm", "N99TreeFarm", "Plants loose saplings in one patch beside the camp and fells the whole patch each morning when they have grown.")
 		UI.slider(page, "Tree farm size", "N99FarmTrees", 10, 150, 10, function(value)
 			return ("%d trees"):format(value)

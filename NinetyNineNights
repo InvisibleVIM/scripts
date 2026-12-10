@@ -15,7 +15,7 @@ if not shared then
 end
 loadstring("getfenv().LPH_NO_VIRTUALIZE = function(...) return ... end")()
 
-local BeyRivals = { connections = {}, toggleRefreshers = {}, segmentRefreshers = {}, VERSION = "n99-149", alive = true }
+local BeyRivals = { connections = {}, toggleRefreshers = {}, segmentRefreshers = {}, VERSION = "n99-156", alive = true }
 if shared.NinetyNineNights then
 	pcall(shared.NinetyNineNights.detach)
 end
@@ -2411,7 +2411,7 @@ for key, value in pairs(PotentUniversal.DEFAULTS) do
 	Config[key] = value
 end
 -- 99 Nights settings.
-for key, value in pairs({ N99Auto = false, N99AutoStart = true, N99CampAtNight = false, N99Fight = true, N99Hunt = true, N99Upgrades = true, N99Fish = true, N99Trader = true, N99FightRange = 18, N99RetreatHp = 40, N99FuelMinutes = 5, N99LevelFire = true, N99Food = true, N99EatAt = 110, N99Chests = true, N99Kids = true, N99Stronghold = true, N99AntiIdle = true, N99King = true, N99Jungle = true, N99Meteor = true, N99Bees = true, N99LobbyClaims = true, N99Tame = true, N99DefendCamp = true, N99Shops = true, N99Recover = true, N99HudScale = 100, N99HudX = -1, N99HudY = -1, N99HudAlpha = 8, N99HudFolded = false, N99Anvil = true, N99Stew = true, N99AnvilHunt = true, N99AlienRaid = true, N99Ice = true, N99Guns = true, N99MotherTree = true, N99TreeFarm = true, N99FarmTrees = 80, N99Diamonds = true, N99Loot = true, N99Scrap = true, N99CraftMap = true, N99CraftBench = true, N99CraftBeds = true, N99WoodStock = 60, N99ScrapStock = 400, N99CraftMachines = true, N99CraftFarm = true, N99FarmPlots = 3, N99Sprint = true, N99Teleport = true, N99Esp = true, N99EspFuel = false, N99EspScrap = false, N99EspFood = true, N99EspChests = true, N99EspTools = true, N99EspArmour = true, N99EspAmmo = false, N99EspHeal = true, N99EspGems = true, N99EspCoins = false, N99EspKids = true, N99EspEnemies = true, N99EspAnimals = false, N99EspNpcs = true, N99EspPlaces = false, N99EspCamp = true, N99EspTrees = false, N99EspGlow = true, N99EspDistance = true, N99EspRange = 350, N99EspPer = 10, N99Panel = true, N99Alerts = true, N99Guide = "Off", N99AutoSprint = false, N99ReachChests = false, N99ReachCoins = true, N99AssistEat = false, N99AssistFeed = false, N99AssistCook = false, N99AssistFight = false, N99AssistChop = false }) do
+for key, value in pairs({ N99Auto = false, N99AutoStart = true, N99CampAtNight = false, N99Fight = true, N99Hunt = true, N99Upgrades = true, N99Fish = true, N99Trader = true, N99FightRange = 18, N99RetreatHp = 40, N99FuelMinutes = 5, N99LevelFire = true, N99Food = true, N99EatAt = 110, N99Chests = true, N99Kids = true, N99Stronghold = true, N99AntiIdle = true, N99King = true, N99Jungle = true, N99Meteor = true, N99Bees = true, N99LobbyClaims = true, N99Tame = true, N99DefendCamp = true, N99Shops = true, N99Recover = true, N99HudScale = 100, N99HudX = -1, N99HudY = -1, N99HudAlpha = 8, N99HudFolded = false, N99Anvil = true, N99FrogCave = true, N99Stew = true, N99AnvilHunt = true, N99AlienRaid = true, N99Ice = true, N99Guns = true, N99MotherTree = true, N99TreeFarm = true, N99FarmTrees = 80, N99Diamonds = true, N99Loot = true, N99Scrap = true, N99CraftMap = true, N99CraftBench = true, N99CraftBeds = true, N99WoodStock = 60, N99ScrapStock = 400, N99CraftMachines = true, N99CraftFarm = true, N99FarmPlots = 3, N99Sprint = true, N99Teleport = true, N99Esp = true, N99EspFuel = false, N99EspScrap = false, N99EspFood = true, N99EspChests = true, N99EspTools = true, N99EspArmour = true, N99EspAmmo = false, N99EspHeal = true, N99EspGems = true, N99EspCoins = false, N99EspKids = true, N99EspEnemies = true, N99EspAnimals = false, N99EspNpcs = true, N99EspPlaces = false, N99EspCamp = true, N99EspTrees = false, N99EspGlow = true, N99EspDistance = true, N99EspRange = 350, N99EspPer = 10, N99Panel = true, N99Alerts = true, N99Guide = "Off", N99AutoSprint = false, N99ReachChests = false, N99ReachCoins = true, N99AssistEat = false, N99AssistFeed = false, N99AssistCook = false, N99AssistFight = false, N99AssistChop = false }) do
 	Config[key] = value
 end
 Config.AntiAfk = false
@@ -9040,6 +9040,11 @@ end)()
 		end
 		local toolName = item:GetAttribute("ToolName")
 		if toolName == "Consumable" then
+			-- Crock-pot meals are for the kids (a Stew fills one from 100 to full); one is
+			-- kept in hand and the rest are left where the kids are fed from.
+			if item:GetAttribute("PreparedMeal") then
+				return carried(name) < 1, "meals stay out for the kids"
+			end
 			return carried(name) < 3, "carrying enough"
 		end
 		if carried(name) > 0 then
@@ -13205,7 +13210,8 @@ end)()
 	end
 	N.crock = getgenv().N99Crock
 	local potPending
-	local potRefused = {}
+	getgenv().N99PotRefused = getgenv().N99PotRefused or {}
+	local potRefused = getgenv().N99PotRefused
 	local POT_NO = { Cake = true, ["Cooked Salmon"] = true }
 	for _, name in ipairs({ "Stew", "Berry", "Chilli", "Hearty Stew", "Shark", "Seafood Chowder", "Steak Dinner", "Pumpkin Soup", "BBQ Ribs", "Carrot Cake", "Jar o' Jelly", "Candy Apple", "Cotton Candy", "Pumpkin Pie", "Candy Corn", "Turkey Legs", "Casserole", "Berry Juice", "Roast Turkey", "Corn on the Cob", "Stuffed Peppers", "Stuffing Bowl", "Sweet Potato Pie", "Spicy Swordfish", "Candied Yams", "Cranberry Swordfish", "Hearty Thanksgiving Meal", "Strawberry", "Candied Meat", "Meat? Sandwich", "Giant Lollypop", "Rock Cake" }) do
 		POT_NO[name] = true
@@ -13232,12 +13238,39 @@ end)()
 			end))
 		end
 	end
+	local potHeld, potWatched
 	local function stew()
 		if Config.N99Stew == false or os.clock() < potAfter or N.campAlarm then
 			return false
 		end
 		potAfter = os.clock() + 15
 		local pot = crockPot()
+		if pot and potWatched ~= pot then
+			-- The pot names what is in it (Squid Kid drops things in too); the recipe book
+			-- goes by that, not by what was meant to go in.
+			potWatched = pot
+			local inside = {}
+			table.insert(N.connections, pot.AttributeChanged:Connect(function(key)
+				local slot = tonumber(key:match("^Ingredient(%d)$"))
+				local value = pot:GetAttribute(key)
+				if slot and value then
+					inside[slot] = value
+					if inside[1] and inside[2] and inside[3] then
+						local sorted = { inside[1], inside[2], inside[3] }
+						table.sort(sorted)
+						potHeld = table.concat(sorted, " + ")
+						if potPending then
+							potPending.key = potHeld
+						else
+							potPending = { key = potHeld, at = os.clock(), worth = 0 }
+						end
+						potPending.at = os.clock()
+					end
+				elseif slot then
+					inside[slot] = nil
+				end
+			end))
+		end
 		if not pot or pot:GetAttribute("Cooking") or pot:GetAttribute("CanTake") then
 			return false
 		end
@@ -13249,7 +13282,7 @@ end)()
 					meals += 1
 				end
 			elseif (item:GetAttribute("RestoreHunger") or item:GetAttribute("CrockpotIngredient")) and not POT_NO[item.Name] and not item:GetAttribute("CrockPotBanned") and item:GetAttribute("ToolName") ~= "Consumable" and not item:GetAttribute("Locked") and item:GetAttribute("Owner") == nil then
-				if not (potRefused[item.Name] and os.clock() < potRefused[item.Name]) and item.PrimaryPart then
+				if not (potRefused[item.Name] and os.clock() < potRefused[item.Name]) and item.PrimaryPart and not item:GetAttribute("Cookable") then
 					stock[item.Name] = stock[item.Name] or {}
 					table.insert(stock[item.Name], item)
 					worthOf[item.Name] = tonumber(item:GetAttribute("RestoreHunger")) or 0
@@ -13362,7 +13395,14 @@ end)()
 		for index = #inPot + 1, 3 do
 			local name = best[index]
 			local added = false
-			for _ = 1, 5 do
+			-- The answer is often nothing at all even when the thing went in a moment later
+			-- (a Steak logged as "not taken" was sitting in the pot), so the pot's own count
+			-- is what is believed, and each thing gets several patient tries.
+			for _ = 1, 7 do
+				if (tonumber(pot:GetAttribute("Ingredients")) or 0) >= index or pot:GetAttribute("Cooking") then
+					added = true
+					break
+				end
 				local item
 				for _, candidate in ipairs(stock[name]) do
 					if candidate.Parent and not used[candidate] then
@@ -13376,7 +13416,7 @@ end)()
 				-- The pot only takes what lies right beside it (a Carrot 17 studs off went in
 				-- while I was 682 studs away; fish 48 and 58 studs off did not), so the thing
 				-- is carried to the pot first.
-				if N.gap(item.PrimaryPart.Position, potAt) > 12 then
+				do
 					if N.away(item) > 50 then
 						N.hover(item.PrimaryPart.Position + Vector3.new(0, 9, 0))
 						task.wait(0.35)
@@ -13388,12 +13428,24 @@ end)()
 					end
 					N.hover(potAt + Vector3.new(0, 7, 0))
 					task.wait(0.3)
+					-- Right on top of the pot, where its touch zone is: the game's own pot
+					-- code then takes it, exactly as when a player drops food in.
+					local zone = pot:FindFirstChild("TouchZone")
+					local top = zone and zone.Position or potAt + Vector3.new(0, 3, 0)
 					if item.Parent and item.PrimaryPart then
-						item:PivotTo(CFrame.new(potAt + Vector3.new(3 + index, 3, 2)))
-						task.wait(0.4)
+						item:PivotTo(CFrame.new(top + Vector3.new(0, 1, 0)))
+						task.wait(0.3)
 					end
 					N.send("StopDraggingItem", item)
-					task.wait(0.35)
+					local dropped = os.clock()
+					while os.clock() - dropped < 1.2 and item.Parent and (tonumber(pot:GetAttribute("Ingredients")) or 0) < index and not pot:GetAttribute("Cooking") do
+						task.wait(0.05)
+					end
+					if (tonumber(pot:GetAttribute("Ingredients")) or 0) >= index or pot:GetAttribute("Cooking") or not item.Parent then
+						used[item] = true
+						added = true
+						break
+					end
 				end
 				local home = item.Parent
 				local before = tonumber(pot:GetAttribute("Ingredients")) or 0
@@ -13425,7 +13477,7 @@ end)()
 			task.wait(0.6)
 		end
 		N.land()
-		potPending = { key = bestKey, at = os.clock(), worth = worth }
+		potPending = { key = potHeld or bestKey, at = os.clock(), worth = worth }
 		potAfter = os.clock() + 14
 		return true
 	end
@@ -13459,6 +13511,229 @@ end)()
 			skipperTry = os.clock() + 120
 		end
 		return true
+	end
+	-- ── the Frog Cave (frog invasion maps): a cave 12,800 studs off the map, reached by the
+	-- Frog Whirlpool. Its gate has eight locks; Frog Keys lie all over the map. Verified live:
+	-- RequestAddFrogKey:InvokeServer(key, lock) opened all eight from above the cave with keys
+	-- that were not even loaded. Behind the gate: three waves of frogs and then the Frog King
+	-- (WaveF), and a Frog Chest that says "You must defeat the frog ..." until he is dead.
+	-- Everything is fought from the air, by day, and it leaves at once when health runs low. ──
+	local frogAfter = 0
+	N.frog = { note = "", tries = 0 }
+	local function frogCave()
+		if Config.N99FrogCave == false or os.clock() < frogAfter or N.frog.done or N.campAlarm or World.state ~= "Day" or (World.left or 0) < 70 or World.health < World.maxHealth * 0.8 then
+			N.frog.why = ("off=%s wait=%.0f done=%s alarm=%s state=%s left=%s health=%s"):format(tostring(Config.N99FrogCave == false), frogAfter - os.clock(), tostring(N.frog.done), tostring(N.campAlarm), tostring(World.state), tostring(World.left), tostring(World.health))
+			return false
+		end
+		frogAfter = os.clock() + 60
+		if not (N.multiplier and (N.multiplier.nowBeds or 0) >= 4 and (N.multiplier.nowKids or 0) >= 4) then
+			frogAfter = os.clock() + 120
+			return false
+		end
+		local map = workspace:FindFirstChild("Map")
+		local cave = map and map:FindFirstChild("Landmarks") and map.Landmarks:FindFirstChild("FrogCave")
+		local works = cave and cave:FindFirstChild("Functional")
+		local tool = N.bestTool("enemy")
+		if not works or not tool or N.frog.tries >= 4 then
+			frogAfter = os.clock() + 600
+			return false
+		end
+		-- Straight from the Items folder: most keys lie unloaded (no parts), which the gate
+		-- does not mind.
+		local keys = {}
+		local itemsFolder = workspace:FindFirstChild("Items")
+		for _, item in ipairs(itemsFolder and itemsFolder:GetChildren() or {}) do
+			if item.Name == "Frog Key" and item:GetAttribute("Owner") == nil then
+				keys[#keys + 1] = item
+			end
+		end
+		if getgenv().N99FrogGate == game.JobId then
+			N.frog.gateOpen = true
+		end
+		if not N.frog.gateOpen and #keys < 8 then
+			N.frog.note = ("%d of 8 frog keys on the map"):format(#keys)
+			frogAfter = os.clock() + 240
+			return false
+		end
+		local at = cave:GetPivot().Position
+		local started, health = os.clock(), World.health
+		N.frog.tries += 1
+		say("Frog cave", "going down")
+		N.fighting, N.hoverFree = true, true
+		local function leave(why)
+			N.hover(N.firePosition() + Vector3.new(10, 30, 0))
+			task.wait(0.4)
+			N.hoverFree, N.fighting = false, false
+			N.land()
+			N.refresh()
+			N.frog.note = why
+			log(("FROG CAVE: %s after %ds; health %d -> %d"):format(why, os.clock() - started, health, World.health))
+			return true
+		end
+		N.hover(at + Vector3.new(0, 70, 0))
+		local gate
+		local waited = os.clock()
+		while os.clock() - waited < 7 and not (gate and gate:FindFirstChild("Functional")) do
+			task.wait(0.3)
+			gate = works:FindFirstChild("FrogGate")
+		end
+		if not (gate and gate:FindFirstChild("Functional")) then
+			frogAfter = os.clock() + 300
+			return leave("the gate never loaded")
+		end
+		if not gate:GetAttribute("Unlocked") then
+			local used = 0
+			for _, lock in ipairs(gate.Functional:GetChildren()) do
+				if lock.Name == "FrogLock" and not lock:GetAttribute("Unlocked") then
+					used += 1
+					local key = keys[used]
+					if not key then
+						break
+					end
+					local home = key.Parent
+					pcall(function()
+						key.Parent = game:GetService("ReplicatedStorage"):FindFirstChild("TempStorage")
+					end)
+					local result = N.ask("RequestAddFrogKey", key, lock)
+					if not (type(result) == "table" and result.Success) then
+						pcall(function()
+							key.Parent = home
+						end)
+					end
+					task.wait(0.3)
+				end
+			end
+			task.wait(1)
+			log(("FROG CAVE: %d keys put in the gate: unlocked=%s"):format(used, tostring(gate:GetAttribute("Unlocked"))))
+		end
+		N.frog.gateOpen = gate:GetAttribute("Unlocked") == true
+		if N.frog.gateOpen then
+			getgenv().N99FrogGate = game.JobId
+		end
+		if not N.frog.gateOpen then
+			frogAfter = os.clock() + 300
+			return leave("the gate is still locked")
+		end
+		local chest = works:FindFirstChild("Loot") and works.Loot:FindFirstChild("Frog Chest")
+		local level = tonumber(works:GetAttribute("Level")) or 1
+		local waves = works:FindFirstChild(level <= 2 and "EnemyWaves12" or "EnemyWaves345") or works:FindFirstChild("EnemyWaves12")
+		local zone = waves and waves:FindFirstChild("Wave1") and waves.Wave1:FindFirstChild("TriggerZone")
+		local folder = workspace:FindFirstChild("Characters")
+		local quiet, touched, kills, kingSeen, kingDead = os.clock(), 0, 0, nil, false
+		while N.alive and Config.N99Auto and N.alive_() and os.clock() - started < 300 do
+			N.refresh()
+			if N.campAlarm then
+				return leave("the camp is under attack")
+			end
+			if World.health < World.maxHealth * 0.55 or (N.danger and N.danger > started) then
+				frogAfter = os.clock() + 90
+				return leave(("health fell to %d%s"):format(World.health, kingSeen and " against the Frog King" or ""))
+			end
+			if World.state ~= "Day" or (World.left or 0) < 25 then
+				frogAfter = os.clock() + 60
+				return leave("night is coming")
+			end
+			-- nearest hostile thing in the cave
+			local target, targetGap
+			for _, model in ipairs(folder and folder:GetChildren() or {}) do
+				local part = model:FindFirstChild("HumanoidRootPart")
+				local humanoid = model:FindFirstChildOfClass("Humanoid")
+				if part and humanoid and humanoid.Health > 0 and model.Name:find("Frog", 1, true) and N.gap(part.Position, at) < 260 then
+					local gap = N.gap(part.Position, N.root().Position)
+					if not targetGap or gap < targetGap then
+						target, targetGap = model, gap
+					end
+				end
+			end
+			if target then
+				quiet = os.clock()
+				local king = target.Name:find("King", 1, true) ~= nil
+				local humanoid = target:FindFirstChildOfClass("Humanoid")
+				if king and not kingSeen then
+					kingSeen = true
+					local attrs = {}
+					for key, value in pairs(target:GetAttributes()) do
+						attrs[#attrs + 1] = key .. "=" .. tostring(value)
+					end
+					table.sort(attrs)
+					log(("FROG KING: health %s; %s"):format(tostring(humanoid.MaxHealth), table.concat(attrs, ", "):sub(1, 700)))
+				end
+				say("Frog cave", ("%s (%d health)"):format(target.Name, humanoid.Health))
+				local began, mine = os.clock(), World.health
+				while target.Parent == folder and humanoid.Health > 0 and os.clock() - began < 12 and N.alive_() and not N.campAlarm do
+					local part = target:FindFirstChild("HumanoidRootPart")
+					if not part then
+						break
+					end
+					N.hover(part.Position + Vector3.new(0, king and 58 or 42, 0))
+					tool = N.bestTool("enemy") or tool
+					Act.equip(tool)
+					Act.swing(target, tool)
+					task.wait(swingGap(tool))
+					N.refresh()
+					if World.health < World.maxHealth * 0.55 then
+						break
+					end
+				end
+				if target.Parent ~= folder or humanoid.Health <= 0 then
+					kills += 1
+					if king then
+						kingDead = true
+						log(("FROG KING: dead; my health %d -> %d"):format(mine, World.health))
+					end
+				elseif king then
+					log(("FROG KING: 12s on him: his health %d of %d, mine %d -> %d"):format(humanoid.Health, humanoid.MaxHealth, mine, World.health))
+				end
+			else
+				if kingDead or (chest and chest:GetAttribute("Interaction") == "ItemChest" and not chest:GetAttribute("NotClickable") and kills > 0) then
+					break
+				end
+				-- nothing about: start the first wave (the others follow on their own)
+				if zone and zone.Parent and os.clock() - touched > 5 then
+					touched = os.clock()
+					N.hover(zone.Position + Vector3.new(0, 50, 0))
+					task.wait(0.3)
+					pcall(function()
+						firetouchinterest(N.root(), zone, 0)
+						task.wait(0.1)
+						firetouchinterest(N.root(), zone, 1)
+					end)
+					task.wait(2)
+					if not target and os.clock() - quiet > 12 and kills == 0 then
+						-- the touch from the air started nothing: a moment on the ground in the zone
+						Travel.exact(zone.Position + Vector3.new(0, 2, 0), 0.5)
+						pcall(function()
+							firetouchinterest(N.root(), zone, 0)
+							task.wait(0.1)
+							firetouchinterest(N.root(), zone, 1)
+						end)
+						N.hover(zone.Position + Vector3.new(0, 50, 0))
+						task.wait(1.5)
+					end
+				end
+				if os.clock() - quiet > 45 then
+					frogAfter = os.clock() + 300
+					return leave(("nothing came for 45s (%d killed)"):format(kills))
+				end
+				task.wait(0.3)
+			end
+		end
+		if chest and chest.Parent then
+			N.hover(chest:GetPivot().Position + Vector3.new(0, 30, 0))
+			task.wait(0.5)
+			N.send("RequestOpenItemChest", chest)
+			task.wait(2.5)
+			local loot = {}
+			for _, item in ipairs(N.items()) do
+				if N.gap(item:GetPivot().Position, chest:GetPivot().Position) < 40 then
+					loot[#loot + 1] = item.Name
+				end
+			end
+			log(("FROG CAVE: chest asked to open (NotClickable=%s); lying by it: %s"):format(tostring(chest:GetAttribute("NotClickable")), table.concat(loot, ", ")))
+		end
+		N.frog.done = kingDead
+		frogAfter = os.clock() + (kingDead and 1e9 or 300)
+		return leave(kingDead and ("cleared: Frog King dead, %d kills"):format(kills) or ("stopped with %d kills"):format(kills))
 	end
 	-- ── the cultist stronghold: its chest and the gems beside it stay locked until it is cleared ──
 	local strongholdAfter = 0
@@ -13775,7 +14050,7 @@ end)()
 						break
 					end
 				end
-				if not why and lastHealth and lastHealth - health >= 4 and (N.task ~= "Fighting" and N.task ~= "Defending the camp" and N.task ~= "Clearing the stronghold" and N.task ~= "Fight pit" or health < hum.MaxHealth * (N.task == "Fight pit" and 0.3 or 0.5)) then
+				if not why and lastHealth and lastHealth - health >= 4 and (N.task ~= "Fighting" and N.task ~= "Defending the camp" and N.task ~= "Clearing the stronghold" and N.task ~= "Fight pit" and N.task ~= "Frog cave" or health < hum.MaxHealth * (N.task == "Fight pit" and 0.3 or 0.5)) then
 					why = ("hit for %d during %s"):format(lastHealth - health, tostring(N.task))
 				end
 				-- A jellyfish on the line stings (12 to 18, nothing near, only while fishing the
@@ -14016,6 +14291,9 @@ end)()
 			return
 		end
 		if kidCare() or feedKids() or stew() then
+			return true
+		end
+		if frogCave() then
 			return true
 		end
 		if remoteJobs() or shops() or bees() or taming() or anvilCraft() or gemFragments() or haulFar() or treeFarm() or motherTree() then
@@ -14281,6 +14559,7 @@ end)()
 		toggle(page, "Forge at the anvil", "N99Anvil", "Builds the workshop's anvil and forges each recipe once its ingredients are lying about. Recipes that need gems wait until the night skipper has enough.")
 		toggle(page, "Hunt for the forge", "N99AnvilHunt", "Kills the animal a recipe is short of (mammoth tusks, pelts) from the air and brings what it drops home.")
 		toggle(page, "Cook in the crock pot", "N99Stew", "Builds a crock pot and keeps it cooking: three ingredients make one meal worth far more than its parts. Every mix it tries is written down and the best is repeated.")
+		toggle(page, "Frog cave and Frog King", "N99FrogCave", "On frog-invasion maps: puts eight Frog Keys in the cave gate, fights the waves and the Frog King from the air by day, and opens the Frog Chest. Leaves at once when health runs low.")
 		toggle(page, "Tree farm", "N99TreeFarm", "Plants loose saplings in one patch beside the camp and fells the whole patch each morning when they have grown.")
 		UI.slider(page, "Tree farm size", "N99FarmTrees", 10, 150, 10, function(value)
 			return ("%d trees"):format(value)
