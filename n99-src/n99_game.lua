@@ -1157,20 +1157,25 @@
 	function Act.take(item, kind)
 		-- Picking up is the one thing the server wants done from right beside the item:
 		-- from 55 studs it refused the Morningstar and left it parked out of sight.
-		if not (item and item.Parent) or away(item) > 9 then
+		if not (item and item.Parent) then
 			return false
 		end
+		-- Verified live: RequestHotbarItem took Poison Claws from 233 studs, so distance is
+		-- no bar to asking the server directly; only the game's own pick-up wants to be close.
+		local direct = away(item) > 9
 		local count = #inventory()
 		local folder = localPlayer:FindFirstChild("Armour")
 		local worn = folder and #folder:GetChildren() or 0
-		if kind == "armour" then
+		if direct then
+			-- straight to the server, below
+		elseif kind == "armour" then
 			native("InteractionHandler", "AttemptEquipArmour", nil, item)
 		else
 			-- The game's own pick-up: it turns down a worse tool and one already owned.
 			native("InteractionHandler", "AttemptHotbarItem", nil, item)
 		end
 		local started = os.clock()
-		while os.clock() - started < 1.5 do
+		while not direct and os.clock() - started < 1.5 do
 			if #inventory() > count or (folder and #folder:GetChildren() > worn) or item.Parent == localPlayer:FindFirstChild("Inventory") then
 				return true
 			end
@@ -1181,7 +1186,29 @@
 		if item.Parent and item.Parent.Name == "TempStorage" then
 			item.Parent = workspace:FindFirstChild("Items")
 		end
-		return item.Parent ~= nil and item.Parent ~= workspace:FindFirstChild("Items")
+		if item.Parent ~= nil and item.Parent ~= workspace:FindFirstChild("Items") then
+			return true
+		end
+		-- The game's own pick-up turns down anything its tier table calls a downgrade
+		-- (Poison Claws against a Morningstar, a Thorn Body against a trimmed Iron Body) and
+		-- never asks the server. What to carry is decided here, so the server is asked directly.
+		if item.Parent == workspace:FindFirstChild("Items") then
+			local storage = game:GetService("ReplicatedStorage"):FindFirstChild("TempStorage")
+			if kind ~= "armour" and storage then
+				pcall(function()
+					item.Parent = storage
+				end)
+			end
+			local result = ask(kind == "armour" and "RequestEquipArmour" or "RequestHotbarItem", item)
+			if type(result) == "table" and result.Success then
+				task.wait(0.3)
+				return true
+			end
+			if item.Parent and item.Parent.Name == "TempStorage" then
+				item.Parent = workspace:FindFirstChild("Items")
+			end
+		end
+		return false
 	end
 	function Act.craft(name)
 		local result = ask("CraftItem", name)

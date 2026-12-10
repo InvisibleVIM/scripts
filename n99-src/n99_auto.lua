@@ -1239,13 +1239,18 @@
 			return false, "not useful"
 		end
 		if kind == "armour" then
-			local value = numberLike(item, { "Armour", "Defen", "Protect" }) or 0
+			-- what it stops, plus half of what it throws back at the attacker (Thorn Body:
+			-- 0.45 and 20% reflected beats a plain 0.45)
+			local function armourWorth(piece)
+				return (numberLike(piece, { "Armour", "Defen", "Protect" }) or 0) + (tonumber(piece:GetAttribute("ReflectDamage")) or 0) * 0.5
+			end
+			local value = armourWorth(item)
 			local folder = localPlayer:FindFirstChild("Armour")
 			for _, worn in ipairs(folder and folder:GetChildren() or {}) do
 				if worn.Name == name then
 					return false, "already wearing one"
 				end
-				if slotOf(worn) == slotOf(item) and (numberLike(worn, { "Armour", "Defen", "Protect" }) or 0) >= value then
+				if slotOf(worn) == slotOf(item) and armourWorth(worn) >= value then
 					return false, ("wearing %s, which is as good"):format(worn.Name)
 				end
 			end
@@ -1261,7 +1266,7 @@
 		local damage = tonumber(item:GetAttribute("WeaponDamage")) or 0
 		local resource = tonumber(item:GetAttribute("WeaponResourceDamage")) or 0
 		local bestDamage, bestResource, bestBag, bestLight, hasKind = 0, 0, 0, 0, false
-		local bestTier = 0
+		local bestTier, bestRate = 0, 0
 		for _, tool in ipairs(N.inventory()) do
 			local mineKind = tool:GetAttribute("ToolName")
 			if mineKind == toolName then
@@ -1269,6 +1274,7 @@
 			end
 			if mineKind ~= "Firearm" then
 				local mineDamage = tonumber(tool:GetAttribute("WeaponDamage")) or 0
+				bestRate = math.max(bestRate, mineDamage / math.max(tonumber(tool:GetAttribute("ToolCooldown")) or 1, 0.1))
 				if mineDamage > bestDamage then
 					bestDamage, bestTier = mineDamage, tonumber(tool:GetAttribute("ToolTier")) or 0
 				elseif mineDamage == bestDamage then
@@ -1293,7 +1299,11 @@
 		elseif damage > 0 then
 			-- Level on damage, the higher tier wins (the Obsidiron Hammer matches the
 			-- Morningstar's 42 but is tier 5 and carries a shockwave).
-			return damage > bestDamage or (damage == bestDamage and (tonumber(item:GetAttribute("ToolTier")) or 0) > bestTier), "my weapon hits as hard"
+			-- A fast weapon can out-damage a heavy one (Poison Claws: 11 every 0.15 s is
+			-- 73 a second against the Morningstar's 42), so damage a second counts too; which
+			-- of them is then used is decided by what each is measured to do in a fight.
+			local rate = damage / math.max(tonumber(item:GetAttribute("ToolCooldown")) or 1, 0.1)
+			return damage > bestDamage or rate > bestRate * 1.1 or (damage == bestDamage and (tonumber(item:GetAttribute("ToolTier")) or 0) > bestTier), "my weapon hits as hard"
 		end
 		return not hasKind, "have one of that kind"
 	end

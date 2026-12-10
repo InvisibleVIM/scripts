@@ -15,7 +15,7 @@ if not shared then
 end
 loadstring("getfenv().LPH_NO_VIRTUALIZE = function(...) return ... end")()
 
-local BeyRivals = { connections = {}, toggleRefreshers = {}, segmentRefreshers = {}, VERSION = "n99-118", alive = true }
+local BeyRivals = { connections = {}, toggleRefreshers = {}, segmentRefreshers = {}, VERSION = "n99-121", alive = true }
 if shared.NinetyNineNights then
 	pcall(shared.NinetyNineNights.detach)
 end
@@ -6554,20 +6554,25 @@ local create, statusLabel, panel, nextOrder, makePage, rowBase, rowLabel, headin
 	function Act.take(item, kind)
 		-- Picking up is the one thing the server wants done from right beside the item:
 		-- from 55 studs it refused the Morningstar and left it parked out of sight.
-		if not (item and item.Parent) or away(item) > 9 then
+		if not (item and item.Parent) then
 			return false
 		end
+		-- Verified live: RequestHotbarItem took Poison Claws from 233 studs, so distance is
+		-- no bar to asking the server directly; only the game's own pick-up wants to be close.
+		local direct = away(item) > 9
 		local count = #inventory()
 		local folder = localPlayer:FindFirstChild("Armour")
 		local worn = folder and #folder:GetChildren() or 0
-		if kind == "armour" then
+		if direct then
+			-- straight to the server, below
+		elseif kind == "armour" then
 			native("InteractionHandler", "AttemptEquipArmour", nil, item)
 		else
 			-- The game's own pick-up: it turns down a worse tool and one already owned.
 			native("InteractionHandler", "AttemptHotbarItem", nil, item)
 		end
 		local started = os.clock()
-		while os.clock() - started < 1.5 do
+		while not direct and os.clock() - started < 1.5 do
 			if #inventory() > count or (folder and #folder:GetChildren() > worn) or item.Parent == localPlayer:FindFirstChild("Inventory") then
 				return true
 			end
@@ -6578,7 +6583,29 @@ local create, statusLabel, panel, nextOrder, makePage, rowBase, rowLabel, headin
 		if item.Parent and item.Parent.Name == "TempStorage" then
 			item.Parent = workspace:FindFirstChild("Items")
 		end
-		return item.Parent ~= nil and item.Parent ~= workspace:FindFirstChild("Items")
+		if item.Parent ~= nil and item.Parent ~= workspace:FindFirstChild("Items") then
+			return true
+		end
+		-- The game's own pick-up turns down anything its tier table calls a downgrade
+		-- (Poison Claws against a Morningstar, a Thorn Body against a trimmed Iron Body) and
+		-- never asks the server. What to carry is decided here, so the server is asked directly.
+		if item.Parent == workspace:FindFirstChild("Items") then
+			local storage = game:GetService("ReplicatedStorage"):FindFirstChild("TempStorage")
+			if kind ~= "armour" and storage then
+				pcall(function()
+					item.Parent = storage
+				end)
+			end
+			local result = ask(kind == "armour" and "RequestEquipArmour" or "RequestHotbarItem", item)
+			if type(result) == "table" and result.Success then
+				task.wait(0.3)
+				return true
+			end
+			if item.Parent and item.Parent.Name == "TempStorage" then
+				item.Parent = workspace:FindFirstChild("Items")
+			end
+		end
+		return false
 	end
 	function Act.craft(name)
 		local result = ask("CraftItem", name)
@@ -8926,13 +8953,18 @@ end)()
 			return false, "not useful"
 		end
 		if kind == "armour" then
-			local value = numberLike(item, { "Armour", "Defen", "Protect" }) or 0
+			-- what it stops, plus half of what it throws back at the attacker (Thorn Body:
+			-- 0.45 and 20% reflected beats a plain 0.45)
+			local function armourWorth(piece)
+				return (numberLike(piece, { "Armour", "Defen", "Protect" }) or 0) + (tonumber(piece:GetAttribute("ReflectDamage")) or 0) * 0.5
+			end
+			local value = armourWorth(item)
 			local folder = localPlayer:FindFirstChild("Armour")
 			for _, worn in ipairs(folder and folder:GetChildren() or {}) do
 				if worn.Name == name then
 					return false, "already wearing one"
 				end
-				if slotOf(worn) == slotOf(item) and (numberLike(worn, { "Armour", "Defen", "Protect" }) or 0) >= value then
+				if slotOf(worn) == slotOf(item) and armourWorth(worn) >= value then
 					return false, ("wearing %s, which is as good"):format(worn.Name)
 				end
 			end
@@ -8948,7 +8980,7 @@ end)()
 		local damage = tonumber(item:GetAttribute("WeaponDamage")) or 0
 		local resource = tonumber(item:GetAttribute("WeaponResourceDamage")) or 0
 		local bestDamage, bestResource, bestBag, bestLight, hasKind = 0, 0, 0, 0, false
-		local bestTier = 0
+		local bestTier, bestRate = 0, 0
 		for _, tool in ipairs(N.inventory()) do
 			local mineKind = tool:GetAttribute("ToolName")
 			if mineKind == toolName then
@@ -8956,6 +8988,7 @@ end)()
 			end
 			if mineKind ~= "Firearm" then
 				local mineDamage = tonumber(tool:GetAttribute("WeaponDamage")) or 0
+				bestRate = math.max(bestRate, mineDamage / math.max(tonumber(tool:GetAttribute("ToolCooldown")) or 1, 0.1))
 				if mineDamage > bestDamage then
 					bestDamage, bestTier = mineDamage, tonumber(tool:GetAttribute("ToolTier")) or 0
 				elseif mineDamage == bestDamage then
@@ -8980,7 +9013,11 @@ end)()
 		elseif damage > 0 then
 			-- Level on damage, the higher tier wins (the Obsidiron Hammer matches the
 			-- Morningstar's 42 but is tier 5 and carries a shockwave).
-			return damage > bestDamage or (damage == bestDamage and (tonumber(item:GetAttribute("ToolTier")) or 0) > bestTier), "my weapon hits as hard"
+			-- A fast weapon can out-damage a heavy one (Poison Claws: 11 every 0.15 s is
+			-- 73 a second against the Morningstar's 42), so damage a second counts too; which
+			-- of them is then used is decided by what each is measured to do in a fight.
+			local rate = damage / math.max(tonumber(item:GetAttribute("ToolCooldown")) or 1, 0.1)
+			return damage > bestDamage or rate > bestRate * 1.1 or (damage == bestDamage and (tonumber(item:GetAttribute("ToolTier")) or 0) > bestTier), "my weapon hits as hard"
 		end
 		return not hasKind, "have one of that kind"
 	end
