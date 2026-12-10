@@ -15,7 +15,7 @@ if not shared then
 end
 loadstring("getfenv().LPH_NO_VIRTUALIZE = function(...) return ... end")()
 
-local BeyRivals = { connections = {}, toggleRefreshers = {}, segmentRefreshers = {}, VERSION = "n99-216", alive = true }
+local BeyRivals = { connections = {}, toggleRefreshers = {}, segmentRefreshers = {}, VERSION = "n99-217", alive = true }
 if shared.NinetyNineNights then
 	pcall(shared.NinetyNineNights.detach)
 end
@@ -5760,9 +5760,17 @@ local create, statusLabel, panel, nextOrder, makePage, rowBase, rowLabel, headin
 		end
 		return "other"
 	end
+	-- Late in a long run the Items folder holds six thousand things and the planner asked for
+	-- the list nine times a second (a fresh 6,000-entry table each time); one list is kept
+	-- for a fifth of a second. Nobody changes the list itself.
+	local itemList, itemListAt = {}, 0
 	local function items()
-		local folder = workspace:FindFirstChild("Items")
-		return folder and folder:GetChildren() or {}
+		local now = os.clock()
+		if now - itemListAt > 0.2 then
+			local folder = workspace:FindFirstChild("Items")
+			itemList, itemListAt = folder and folder:GetChildren() or {}, now
+		end
+		return itemList
 	end
 	-- Traders, their animals and carts, kids, pets and every other friendly thing: never a target.
 	local FRIENDLY = { "Horse", "Caravan", "Cart", "Trader", "Salesman", "Merchant", "Fairy", "Keeper", "Santa", "Elf", "Child", "Kid", "Pet", "Villager", "Smith", "Wagon" }
