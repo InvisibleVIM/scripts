@@ -476,6 +476,53 @@
 		end
 		return result
 	end
+	-- ── the camp comes first: cultists at the fire are killed the moment they show up,
+	-- whatever else was going on and however far away it was ──
+	local function campRaiders(fromMe)
+		local out = {}
+		if Config.N99DefendCamp == false or not Config.N99Fight or LOBBY then
+			return out
+		end
+		local fire = N.firePosition()
+		for _, foe in ipairs(N.enemies(fromMe and 160 or 85, (not fromMe) and fire or nil)) do
+			if foe.model.Name:find("Cultist", 1, true) and N.gap(foe.part.Position, fire) <= 85 then
+				out[#out + 1] = foe
+			end
+		end
+		return out
+	end
+	N.loop("campwatch", 0.5, function()
+		N.campAlarm = N.alive_() and Config.N99Auto and #campRaiders() > 0 or false
+	end)
+	local function defendCamp()
+		if not N.campAlarm or hpLow() then
+			return false
+		end
+		local raiders = campRaiders()
+		if #raiders == 0 then
+			return false
+		end
+		local started, from, health = os.clock(), World.campGap, World.health
+		say("Defending the camp", ("%d cultists at the fire"):format(#raiders))
+		if World.campGap > 60 then
+			N.hover(N.firePosition() + Vector3.new(0, 45, 0))
+			task.wait(0.25)
+		end
+		local killed = 0
+		while N.alive_() and Config.N99Auto and os.clock() - started < 45 and not hpLow() do
+			N.refresh()
+			local mine = campRaiders(true)
+			if #mine == 0 then
+				break
+			end
+			killed += #mine
+			fight(mine)
+		end
+		N.refresh()
+		log(("CAMP DEFENCE: came from %d studs, %d cultists at the fire, cleared in %.1fs (%d still there); health %d -> %d"):format(from, #raiders, os.clock() - started, #campRaiders(), health, World.health))
+		return true
+	end
+	N.defendCamp = defendCamp
 	function fightInner(list)
 		local foe = list[1]
 		for _, other in ipairs(list) do
@@ -1903,7 +1950,7 @@
 		task.wait(0.6)
 		Act.equip(rod, true)
 		local started = os.clock()
-		while N.alive and Config.N99Auto and N.alive_() and casts < 6 and os.clock() - started < 110 do
+		while N.alive and Config.N99Auto and N.alive_() and casts < 6 and os.clock() - started < 110 and not N.campAlarm do
 			N.refresh()
 			if #N.enemies(30) > 0 or World.health < World.maxHealth * 0.7 then
 				break
@@ -1917,7 +1964,7 @@
 				result, done = ok and value or nil, true
 			end)
 			local waited = os.clock()
-			while not done and os.clock() - waited < 25 do
+			while not done and os.clock() - waited < 25 and not N.campAlarm do
 				task.wait(0.1)
 			end
 			if type(result) == "table" and result.Item then
@@ -1981,6 +2028,26 @@
 					end)
 				end
 				task.wait(2)
+				-- The better tool is not handed over: it is left lying by the bench (seen live:
+				-- "accepted", nothing carried, a Good Rod on the ground 13 studs from the smith).
+				-- Take it at once, and mark it as mine so the gear pass fetches it if this misses.
+				if ok then
+					local at = N.pivot(bench)
+					for _, item in ipairs(N.items()) do
+						local family_ = item:GetAttribute("ToolName")
+						if (family_ == "Fishing Rod" or family_ == "Taming Flute") and item.PrimaryPart and N.gap(item.PrimaryPart.Position, at) < 40 then
+							N.wantBack[item] = true
+							if N.away(item) > 6 then
+								Travel.to(item.PrimaryPart.Position, 4, onlyDeath, 10)
+							end
+							local took = Act.take(item, "tool")
+							log(("upgrade: the new %s lay by the bench: %s"):format(item.Name, took and "taken" or "could not take it yet"))
+							if took then
+								N.wantBack[item] = nil
+							end
+						end
+					end
+				end
 				local now = {}
 				for _, mine in ipairs(N.inventory()) do
 					if mine:GetAttribute("ToolName") == "Fishing Rod" or mine:GetAttribute("ToolName") == "Taming Flute" then
@@ -2388,6 +2455,11 @@
 			log(("SHOP: bought %s from the Tool Smith: %s; coins %d -> %s"):format(what, ok and "received" or "NOT received", coins, tostring(localPlayer:GetAttribute("Coins"))))
 			return ok
 		end
+		for item in pairs(N.wantBack) do
+			if item.Parent and item.Name:find("Rod", 1, true) then
+				rods += 1
+			end
+		end
 		if rods == 0 and Config.N99Fish and coins >= 20 and not N.shop.rod then
 			N.shop.rod = true
 			say("Shopping", "an Old Rod from the Tool Smith")
@@ -2738,7 +2810,7 @@
 		Act.equip(tool, true)
 		local started, counted = os.clock(), 0
 		local every = math.max(N.swingEvery(tool) * 0.5, 0.2)
-		while N.alive_() and Config.N99Auto and best.Parent and (tonumber(best:GetAttribute("Health")) or 0) > 0 and os.clock() - started < 90 do
+		while N.alive_() and Config.N99Auto and not N.campAlarm and best.Parent and (tonumber(best:GetAttribute("Health")) or 0) > 0 and os.clock() - started < 90 do
 			N.refresh()
 			if World.health < World.maxHealth * 0.6 then
 				break
@@ -2931,6 +3003,10 @@
 		local started, idle = os.clock(), 0
 		while N.alive_() and Config.N99Auto and os.clock() - started < 200 do
 			N.refresh()
+			if N.campAlarm then
+				notes[#notes + 1] = "left to defend the camp"
+				break
+			end
 			if World.health < World.maxHealth * 0.6 or (N.bailed and os.clock() - N.bailed < 3) then
 				notes[#notes + 1] = ("left at %d health"):format(World.health)
 				break
@@ -3664,6 +3740,9 @@
 		local index = 1
 		while N.alive and Config.N99Auto and N.alive_() and os.clock() - started < 420 do
 			N.refresh()
+			if N.campAlarm then
+				defendCamp()
+			end
 			say("Clearing the stronghold", ("stop %d of %d, %d still locked"):format(math.min(index, #route), #route, lockedLoot()))
 			if lockedLoot() == 0 then
 				log(("STRONGHOLD: cleared in %ds"):format(os.clock() - started))
@@ -3976,6 +4055,9 @@
 		end
 		-- Starving beats a fight that can wait: eat first unless something is on top of it.
 		if Config.N99Food and World.hunger < 45 and not N.enemies(18)[1] and eat() then
+			return
+		end
+		if defendCamp() then
 			return
 		end
 		local near = N.enemies(math.max(reachOut(), 75))
