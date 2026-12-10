@@ -1711,7 +1711,8 @@
 			-- for the camp to grow rather than hammering the same ground.
 			placeFails[blueprint] = attempt + 1
 			if placeFails[blueprint] >= 3 then
-				placeRetry[blueprint] = { at = os.clock() + 300, level = World.level }
+				-- (a defence with no room left can wait an hour; it was tried every five minutes)
+				placeRetry[blueprint] = { at = os.clock() + (blueprintDefence and 3600 or 300), level = World.level }
 			end
 		end
 		return true
@@ -6549,6 +6550,14 @@
 			return true
 		end
 		local spot = entry:GetPivot().Position
+		-- In through the cave's own door first (RequestCaveTeleport:InvokeServer("EntranceN",
+		-- server time + 0.5), from the game's code): flown to directly, the fortress waves
+		-- never started.
+		local door = "Entrance" .. (room:match("(%d+)$") or "1")
+		local lastExit, lastReset = tonumber(localPlayer:GetAttribute("LastCaveExit")) or 0, tonumber(workspace:GetAttribute("LastCaveReset")) or 0
+		local entered = N.ask("RequestCaveTeleport", door, workspace:GetServerTimeNow() + 0.5)
+		task.wait(1.6)
+		log(("CAVE %s: asked to enter by %s: %s (last exit %.0f, last reset %.0f, locked %s); now %d studs from its fortress"):format(room, door, type(entered) == "table" and tostring(entered.Success) or tostring(entered), lastExit, lastReset, tostring(workspace:GetAttribute("CavesLocked")), N.gap(N.root().Position, spot)))
 		N.hover(spot + Vector3.new(0, 90, 0))
 		local waited = os.clock()
 		local waves, zone
