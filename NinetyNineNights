@@ -15,7 +15,7 @@ if not shared then
 end
 loadstring("getfenv().LPH_NO_VIRTUALIZE = function(...) return ... end")()
 
-local BeyRivals = { connections = {}, toggleRefreshers = {}, segmentRefreshers = {}, VERSION = "n99-215", alive = true }
+local BeyRivals = { connections = {}, toggleRefreshers = {}, segmentRefreshers = {}, VERSION = "n99-216", alive = true }
 if shared.NinetyNineNights then
 	pcall(shared.NinetyNineNights.detach)
 end
@@ -10612,7 +10612,10 @@ end)()
 					return false
 				end
 			end
-			return true
+			-- ...and only when it would be taken once it lay at the camp: seven trips to
+			-- the caves fetched Impact Grenades and a Spear that then stayed on the ground.
+			local ok, better = pcall(upgrade, item, kind)
+			return ok and better and true or false
 		end
 		return false
 	end

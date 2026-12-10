@@ -2649,7 +2649,10 @@
 					return false
 				end
 			end
-			return true
+			-- ...and only when it would be taken once it lay at the camp: seven trips to
+			-- the caves fetched Impact Grenades and a Spear that then stayed on the ground.
+			local ok, better = pcall(upgrade, item, kind)
+			return ok and better and true or false
 		end
 		return false
 	end
