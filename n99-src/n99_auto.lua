@@ -2732,7 +2732,10 @@
 				local name, price, stock = tostring(entry:GetAttribute("Name")), tonumber(entry:GetAttribute("Price")) or 1e9, tonumber(entry:GetAttribute("Stock")) or 0
 				local worth
 				if stock > 0 and price <= honey and (N.bees.far[entry] or 0) < 2 then
-					if name == "Bee Stinger Spear" and not owned[name] then
+					if name == "Bee Box Recipe Tablet" and not N.bees.tablet then
+						-- its badge pays diamonds for good
+						worth = 300
+					elseif name == "Bee Stinger Spear" and not owned[name] then
 						worth = 100
 					elseif name:find("Ammo", 1, true) and guns[(name:gsub(" Ammo", ""))] then
 						worth = 60
@@ -2764,11 +2767,49 @@
 				if ok then
 					N.bees.far[pick] = 0
 					N.bees.bought[#N.bees.bought + 1] = name
+					if name == "Bee Box Recipe Tablet" then
+						N.bees.tablet = true
+					end
 				end
 				log(("BEES: bought %s from the Beekeeper %s: %s; honey %d -> %d, stock %d -> %d"):format(name, tried >= 1 and "standing at the shop" or "from afar", ok and "done" or "nothing happened", honey, now, stock, left))
 				if tried >= 1 then
 					N.land()
 				end
+				return true
+			end
+		end
+		-- 1b. the Giant Beehive: pollinating spends all honey and empties the hives, but
+		-- lifts what every hive makes and spawns more hives and flowers; ten of them are a
+		-- badge that pays diamonds. Done when the honey is at the strongest step it can
+		-- reach (or the hives are full), and not while the tablet is within reach.
+		do
+			local poll = shops and shops:FindFirstChild("Pollination")
+			local first, third = poll and tonumber(poll:GetAttribute("HoneyRequired1")), poll and tonumber(poll:GetAttribute("HoneyRequired3"))
+			local cap = tonumber(workspace:GetAttribute("TotalMaxHoney")) or 0
+			local savingForTablet = not N.bees.tablet and cap >= 360
+			if poll and first and not poll:GetAttribute("PollinationComplete") and not workspace:GetAttribute("Pollinating") and honey >= first and (honey >= (third or 1e9) or honey >= cap * 0.9) and not savingForTablet and os.clock() > (N.bees.pollAfter or 0) then
+				N.bees.pollAfter = os.clock() + 120
+				local giant = marks and marks:FindFirstChild("Giant Beehive")
+				say("Pollinating", ("the Giant Beehive with %d honey"):format(honey))
+				N.send("RequestPollinateServer")
+				task.wait(2)
+				local now = tonumber(workspace:GetAttribute("TotalHoney")) or 0
+				if now >= honey - 1 and giant and #N.enemies(50, giant:GetPivot().Position) == 0 then
+					-- nothing from afar: once more from beside it
+					N.fighting = true
+					N.hover(giant:GetPivot().Position + Vector3.new(0, 8, 0))
+					task.wait(0.7)
+					N.send("RequestPollinateServer")
+					task.wait(2)
+					N.fighting = false
+					N.land()
+					now = tonumber(workspace:GetAttribute("TotalHoney")) or 0
+				end
+				local ok = now < honey - 1
+				if ok then
+					N.bees.pollinated = (N.bees.pollinated or 0) + 1
+				end
+				log(("BEES: pollinated the Giant Beehive with %d honey (steps %s/%s/%s): %s; honey now %d, %s a minute, next steps %s/%s/%s"):format(honey, tostring(first), tostring(poll:GetAttribute("HoneyRequired2")), tostring(third), ok and "done" or "nothing happened", now, tostring(workspace:GetAttribute("TotalHoneyPerMinute")), tostring(poll:GetAttribute("HoneyRequired1")), tostring(poll:GetAttribute("HoneyRequired2")), tostring(poll:GetAttribute("HoneyRequired3"))))
 				return true
 			end
 		end
@@ -3007,15 +3048,17 @@
 		local training = tier < 3
 		if pets >= most then
 			if training then
-				for index = #N.tame.tamed, 1, -1 do
-					local pet = N.tame.tamed[index]
-					if pet.Parent then
+				-- every pet of mine in the world, not only the ones this session remembers
+				-- (a reload forgot them and taming then stood still at 2/2 for good)
+				local folder_ = workspace:FindFirstChild("Characters")
+				for _, pet in ipairs(folder_ and folder_:GetChildren() or {}) do
+					if pet:GetAttribute("Tamed") and pet:GetAttribute("OwnerId") == localPlayer.UserId then
 						N.send("CommandPet", pet, "Release")
 						N.tame.released += 1
-						log(("TAME: let %s go again (only tamed for the flute's experience)"):format(pet.Name))
+						log(("TAME: let %s (%s) go again (only tamed for the flute's experience)"):format(pet.Name, tostring(pet:GetAttribute("PetName"))))
 					end
-					table.remove(N.tame.tamed, index)
 				end
+				table.clear(N.tame.tamed)
 				task.wait(1)
 				N.ask("UpdateOwnedPets")
 				return true
