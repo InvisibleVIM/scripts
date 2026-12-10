@@ -15,7 +15,7 @@ if not shared then
 end
 loadstring("getfenv().LPH_NO_VIRTUALIZE = function(...) return ... end")()
 
-local BeyRivals = { connections = {}, toggleRefreshers = {}, segmentRefreshers = {}, VERSION = "n99-136", alive = true }
+local BeyRivals = { connections = {}, toggleRefreshers = {}, segmentRefreshers = {}, VERSION = "n99-138", alive = true }
 if shared.NinetyNineNights then
 	pcall(shared.NinetyNineNights.detach)
 end
@@ -5817,6 +5817,17 @@ local create, statusLabel, panel, nextOrder, makePage, rowBase, rowLabel, headin
 	---telling the server where it is, and every swing after a long jump was then refused.
 	local hoverSpot, hoverBound
 	local function hover(position)
+		-- For five seconds after the lifeguard has pulled the character out, nothing may
+		-- carry it away from the camp again: jobs that were mid-step kept flying it straight
+		-- back to what had just hurt it (taming did, twice in two seconds, for 48 health).
+		if N.danger and os.clock() - N.danger < 5 and not N.hoverFree then
+			local site = camp()
+			local fire = site and site:FindFirstChild("MainFire")
+			local at = fire and fire:GetPivot().Position
+			if at and (Vector3.new(position.X, 0, position.Z) - Vector3.new(at.X, 0, at.Z)).Magnitude > 60 then
+				return
+			end
+		end
 		hoverSpot = position
 		local mine = root()
 		if mine then
@@ -10370,7 +10381,9 @@ end)()
 	-- each food it asks for; repeated until it is tame. ──
 	local tameAfter, tameFails = 0, {}
 	local FLUTE_TIME = { 2.75, 3, 3.5, 5 }
-	N.tame = { tamed = {}, released = 0, tries = 0, note = "", xp = {} }
+	-- what each kind of animal is worth to the flute is kept across reloads of the script
+	getgenv().N99TameXp = getgenv().N99TameXp or {}
+	N.tame = { tamed = {}, released = 0, tries = 0, note = "", xp = getgenv().N99TameXp }
 	-- ── what the screen says. Every window, banner or pop-up of the game's own interface
 	-- that becomes visible is read and written to the log with its text, so nothing the game
 	-- tells the player goes unseen (a standing rule for every script: read the prompts, act
@@ -13126,7 +13139,9 @@ end)()
 				if why and (World.campGap or 0) > 25 then
 					N.danger = os.clock()
 					N.bailed = os.clock()
+					N.hoverFree = true
 					N.hover(N.firePosition() + Vector3.new(0, 70, 0))
+					N.hoverFree = false
 					log(("LIFEGUARD: %s -> over the camp at once (health %d, was doing %s %s)"):format(why, health, tostring(N.task), tostring(N.detail)))
 				end
 			end

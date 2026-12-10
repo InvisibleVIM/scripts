@@ -2599,7 +2599,9 @@
 	-- each food it asks for; repeated until it is tame. ──
 	local tameAfter, tameFails = 0, {}
 	local FLUTE_TIME = { 2.75, 3, 3.5, 5 }
-	N.tame = { tamed = {}, released = 0, tries = 0, note = "", xp = {} }
+	-- what each kind of animal is worth to the flute is kept across reloads of the script
+	getgenv().N99TameXp = getgenv().N99TameXp or {}
+	N.tame = { tamed = {}, released = 0, tries = 0, note = "", xp = getgenv().N99TameXp }
 	-- ── what the screen says. Every window, banner or pop-up of the game's own interface
 	-- that becomes visible is read and written to the log with its text, so nothing the game
 	-- tells the player goes unseen (a standing rule for every script: read the prompts, act
@@ -5355,7 +5357,9 @@
 				if why and (World.campGap or 0) > 25 then
 					N.danger = os.clock()
 					N.bailed = os.clock()
+					N.hoverFree = true
 					N.hover(N.firePosition() + Vector3.new(0, 70, 0))
+					N.hoverFree = false
 					log(("LIFEGUARD: %s -> over the camp at once (health %d, was doing %s %s)"):format(why, health, tostring(N.task), tostring(N.detail)))
 				end
 			end

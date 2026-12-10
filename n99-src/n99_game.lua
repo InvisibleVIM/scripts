@@ -414,6 +414,17 @@
 	---telling the server where it is, and every swing after a long jump was then refused.
 	local hoverSpot, hoverBound
 	local function hover(position)
+		-- For five seconds after the lifeguard has pulled the character out, nothing may
+		-- carry it away from the camp again: jobs that were mid-step kept flying it straight
+		-- back to what had just hurt it (taming did, twice in two seconds, for 48 health).
+		if N.danger and os.clock() - N.danger < 5 and not N.hoverFree then
+			local site = camp()
+			local fire = site and site:FindFirstChild("MainFire")
+			local at = fire and fire:GetPivot().Position
+			if at and (Vector3.new(position.X, 0, position.Z) - Vector3.new(at.X, 0, at.Z)).Magnitude > 60 then
+				return
+			end
+		end
 		hoverSpot = position
 		local mine = root()
 		if mine then
