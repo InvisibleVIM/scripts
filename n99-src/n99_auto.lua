@@ -2258,6 +2258,35 @@
 				break
 			end
 		end
+		-- A gem a chest dropped where nothing is streamed in (the alien ship's stone chests are
+		-- opened from the camp and leave their loot 10,000 studs away): it has no parts here,
+		-- only a pivot. Going above that spot streams it in; then it is hauled like the rest.
+		if not first and World.health >= 85 then
+			for _, item in ipairs(N.items()) do
+				if not item.PrimaryPart and item.Name:find("Gem", 1, true) and not item:GetAttribute("Locked") and (haulTried[item] or 0) < 2 then
+					local spot = item:GetPivot().Position
+					if N.gap(spot, fire) > 2500 and spot.Magnitude > 10 then
+						haulTried[item] = (haulTried[item] or 0) + 1
+						say("Hauling", ("going to where a %s lies unloaded, %d studs away"):format(item.Name, N.gap(spot, fire)))
+						N.hover(spot + Vector3.new(0, 45, 0))
+						local waited = os.clock()
+						while os.clock() - waited < 5 and not item.PrimaryPart and World.health >= 60 do
+							task.wait(0.1)
+						end
+						log(("HAUL: went to an unloaded %s: %s after %.1fs, health %d"):format(item.Name, item.PrimaryPart and "it loaded" or "it never loaded", os.clock() - waited, World.health))
+						if item.PrimaryPart then
+							haulTried[item] = 0
+							first = item
+						else
+							N.hover(fire + Vector3.new(16, 6, 0))
+							task.wait(0.5)
+							N.land()
+						end
+						break
+					end
+				end
+			end
+		end
 		if not first or World.health < 70 then
 			haulAfter = os.clock() + 20
 			return false
