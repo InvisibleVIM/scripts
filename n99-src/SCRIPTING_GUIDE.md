@@ -1934,3 +1934,12 @@ Next steps in order: Koala Kid; finish alien raid + compare Alien Shotgun/Dissol
 - The Cat (jungle night monster) lunges: LIFEGUARD fired 4x in 20 s as the planner kept leaving camp. TODO: stay at camp while a monster is within ~120 studs.
 - RULE: never redeploy or Auto-off during "Clearing the stronghold" / "Fight pit" / "Fighting" — poll `N.task` first (a redeploy mid-stronghold logged a false "gave up").
 - Client module folders worth reading for new mechanics: JungleBiomeModules, FrogInvasionModules (Frog Gate takes Frog Keys: `RequestAddFrogKey:InvokeServer(key, lock)`; "Frog Key here - need fishing rod"), MeteorShowerModules, BeeBiomeModules, CaveModules, HardModeClient, UpdateParty, StructureModules.
+
+### 99 Nights n99-112..118 (2026-12-10)
+- Lightning: one step aside is not enough — the running job can carry the character back under the bolt (hit for 21). The handler now watches the spot every 0.12 s until the bolt has landed and steps out again each time.
+- After a monster comes within 130 studs: `N.homeUntil` = 20 s of camp-only jobs (the `home` flag), within 45 studs = LIFEGUARD.
+- Taming XP measured at tier 2: Kiwi +100 (6 s, 1 Berry) >> Wolf +30 (17 s) > Frog +20 > Bunny +15. Alpha Wolf +200 at tier 3. Strong flute: XP 400 at tier 2 -> tier 3 (needs 3000 for nothing more), MaxPets becomes 3. Pets carry `Tamed`, `OwnerId`, `PetName`, `PetCommand`. Training releases EVERY own pet in the world (a reload forgets the session list); with the strong flute the weakest pet is only released when a 1.5x tougher animal with all its food available can be tamed.
+- An upgraded flute/rod lying by the bench must block buying a new one (scan N.items() for ToolName).
+- BEES: honey is capped by `TotalMaxHoney` (sum of hive MaxHoney: 30 at level 2). `ReplicatedStorage.Shops.Pollination` attrs HoneyRequired1/2/3 (20/60/150), PollinationComplete. `RequestPollinateServer:FireServer()` (implemented: at >= step 1 and (>= step 3 or >= 90% of the cap); UNVERIFIED). Badges with permanent diamonds: buy the Bee Box Recipe Tablet (360 honey) and pollinate 10 times (carries across runs). Non-tablet purchases wait until honey >= price + step 3.
+- Jungle Temple re-fills daily: skull keys respawn and its podiums empty again, so it is re-opened each day (fragments, Cultist Gems, Poison Armour). Fragments are only hauled while `N.greenWanted`.
+- Fragments merge by NumberPieces; two 3-piece lumps do not merge (need a single).

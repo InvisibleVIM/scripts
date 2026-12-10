@@ -15,7 +15,7 @@ if not shared then
 end
 loadstring("getfenv().LPH_NO_VIRTUALIZE = function(...) return ... end")()
 
-local BeyRivals = { connections = {}, toggleRefreshers = {}, segmentRefreshers = {}, VERSION = "n99-117", alive = true }
+local BeyRivals = { connections = {}, toggleRefreshers = {}, segmentRefreshers = {}, VERSION = "n99-118", alive = true }
 if shared.NinetyNineNights then
 	pcall(shared.NinetyNineNights.detach)
 end
@@ -10418,7 +10418,10 @@ end)()
 			for _, entry in ipairs(keeper:GetChildren()) do
 				local name, price, stock = tostring(entry:GetAttribute("Name")), tonumber(entry:GetAttribute("Price")) or 1e9, tonumber(entry:GetAttribute("Stock")) or 0
 				local worth
-				if stock > 0 and price <= honey and (N.bees.far[entry] or 0) < 2 then
+				-- honey is kept for the next pollination first; only the tablet outranks it
+				local poll_ = shops:FindFirstChild("Pollination")
+				local hold = (poll_ and not poll_:GetAttribute("PollinationComplete") and name ~= "Bee Box Recipe Tablet") and (tonumber(poll_:GetAttribute("HoneyRequired3")) or 0) or 0
+				if stock > 0 and price + hold <= honey and (N.bees.far[entry] or 0) < 2 then
 					if name == "Bee Box Recipe Tablet" and not N.bees.tablet then
 						-- its badge pays diamonds for good
 						worth = 300
@@ -10694,6 +10697,28 @@ end)()
 		end
 		return false
 	end
+	---Every food the animal asks for, enough for every step, is lying about.
+	local function tameFoodReady(animal)
+		local steps = tonumber(animal:GetAttribute("RequiredTamingSteps")) or 3
+		for slot = 1, 3 do
+			local kind = animal:GetAttribute("Food" .. slot .. "Type")
+			if kind then
+				local have = 0
+				for _, item in ipairs(N.items()) do
+					if (item.Name == kind or item.Name == "Cooked " .. kind) and not item:GetAttribute("Locked") then
+						have += 1
+						if have >= steps then
+							break
+						end
+					end
+				end
+				if have < steps then
+					return false
+				end
+			end
+		end
+		return true
+	end
 	local function taming()
 		if Config.N99Tame == false or os.clock() < tameAfter or N.campAlarm or World.state == "Night" or World.health < World.maxHealth * 0.8 then
 			return false
@@ -10712,6 +10737,14 @@ end)()
 			end
 		end
 		if not flute then
+			-- one of mine lying about (an upgrade leaves the new one by the smith's bench):
+			-- that one is fetched, another is not bought
+			for _, item in ipairs(N.items()) do
+				if item:GetAttribute("ToolName") == "Taming Flute" then
+					N.wantBack[item] = true
+					return false
+				end
+			end
 			local coins = tonumber(localPlayer:GetAttribute("Coins")) or 0
 			if coins >= 20 and not N.tame.asked then
 				N.tame.asked = true
@@ -10765,7 +10798,7 @@ end)()
 			for _, animal in ipairs(folder_ and folder_:GetChildren() or {}) do
 				local hum = animal:FindFirstChildOfClass("Humanoid")
 				local level = math.clamp((tonumber(animal:GetAttribute("TamingDifficulty")) or 99) - offset, 1, 10)
-				if animal:GetAttribute("CanBeTamed") and not animal:GetAttribute("Tamed") and hum and hum.Health > 0 and FLUTE_TIME[level] and (tameFails[animal.Name] or 0) < 4 and hum.MaxHealth >= weakestHp * 1.5 then
+				if animal:GetAttribute("CanBeTamed") and not animal:GetAttribute("Tamed") and hum and hum.Health > 0 and FLUTE_TIME[level] and (tameFails[animal.Name] or 0) < 4 and hum.MaxHealth >= weakestHp * 1.5 and tameFoodReady(animal) then
 					better = animal
 					break
 				end
@@ -10789,21 +10822,8 @@ end)()
 			local part = animal:FindFirstChild("HumanoidRootPart") or animal.PrimaryPart
 			local level = math.clamp((tonumber(animal:GetAttribute("TamingDifficulty")) or 99) - offset, 1, 10)
 			if animal:GetAttribute("CanBeTamed") and not animal:GetAttribute("Tamed") and not animal:GetAttribute("TamingInProgress") and hum and hum.Health > 0 and part and FLUTE_TIME[level] and (tameFails[animal] or 0) < 2 and (tameFails[animal.Name] or 0) < 4 then
-				-- every food it will ask for has to be lying about already
-				local fed = true
-				for slot = 1, 3 do
-					local kind = animal:GetAttribute("Food" .. slot .. "Type")
-					if kind then
-						local have = false
-						for _, item in ipairs(N.items()) do
-							if (item.Name == kind or item.Name == "Cooked " .. kind) and not item:GetAttribute("Locked") then
-								have = true
-								break
-							end
-						end
-						fed = fed and have
-					end
-				end
+				-- every food it will ask for has to be lying about already, for every step
+				local fed = tameFoodReady(animal)
 				if fed then
 					local steps = tonumber(animal:GetAttribute("RequiredTamingSteps")) or 3
 					-- Training picks by measured experience a second; a kind not tried yet is
