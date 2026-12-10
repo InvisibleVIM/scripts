@@ -6413,14 +6413,25 @@
 			tidyAfter = os.clock() + 300
 			return false
 		end
-		local count, lists = {}, {}
+		-- Each thing comes back as three Biofuel (25 fuel apiece), so feeding it faster than the
+		-- fire burns only swaps one heap for a bigger one: 16 steaks became 48 Biofuel. It
+		-- runs only while fewer than 30 Biofuel lie about - the waste then is the fire's fuel.
+		local count, lists, biofuel = {}, {}, 0
 		for _, item in ipairs(N.items()) do
+			if item.Name == "Biofuel" then
+				biofuel += 1
+			end
 			local keep = TIDY_KEEP[item.Name]
 			if keep and item.PrimaryPart and not item:GetAttribute("Locked") and item:GetAttribute("Owner") == nil and allow:GetAttribute((item.Name:gsub("%W", "_"))) then
 				count[item.Name] = (count[item.Name] or 0) + 1
 				lists[item.Name] = lists[item.Name] or {}
 				table.insert(lists[item.Name], item)
 			end
+		end
+		if biofuel >= 30 then
+			N.tidy.note = biofuel .. " Biofuel waiting to be burned; nothing more is fed until the fire uses it"
+			tidyAfter = os.clock() + 120
+			return false
 		end
 		local worst, over
 		for name, total in pairs(count) do
@@ -6439,11 +6450,28 @@
 		table.sort(lists[worst], function(a, b)
 			return N.gap(a.PrimaryPart.Position, fire) > N.gap(b.PrimaryPart.Position, fire)
 		end)
-		local first
-		for _, item in ipairs(lists[worst]) do
-			if safe(item.PrimaryPart.Position) and inRange(item.PrimaryPart.Position) then
-				first = item
-				break
+		-- of forty tried, the one with the most of its kind around it: a full load per trip
+		local first, crowd = nil, -1
+		local pool = lists[worst]
+		for try = 1, math.min(40, #pool) do
+			local item = pool[try <= 10 and try or math.random(#pool)]
+			local at = item.PrimaryPart.Position
+			if safe(at) and inRange(at) then
+				local around = 0
+				for _, other in ipairs(pool) do
+					if N.gap(other.PrimaryPart.Position, at) < 45 then
+						around += 1
+						if around >= 8 then
+							break
+						end
+					end
+				end
+				if around > crowd then
+					first, crowd = item, around
+				end
+				if crowd >= 8 then
+					break
+				end
 			end
 		end
 		if not first then
@@ -6484,32 +6512,64 @@
 			end
 			task.wait(0.05)
 		end
-		N.hover(at + Vector3.new(0, 9, 0))
-		task.wait(0.8)
-		-- The game's own touch handler sends the request when the thing lands on the zone;
-		-- anything it missed is asked for directly (verified: Success=true for a log).
+		local grabbed = 0
 		for _, item in ipairs(batch) do
-			if item.Parent and item.PrimaryPart and item:GetAttribute("Owner") == localPlayer.UserId then
+			if item.Parent and item:GetAttribute("Owner") == localPlayer.UserId then
+				grabbed += 1
+			end
+		end
+		local fromGap = N.gap(first.PrimaryPart and first.PrimaryPart.Position or at, at)
+		N.hover(at + Vector3.new(0, 9, 0))
+		-- Measured with the machine's touch zone switched off on this client: six steaks set
+		-- on it and asked for directly all came back Success=true (0.3 s and 1.2 s apart
+		-- alike) and 18 Biofuel (25 fuel each) lay beside it seconds later. Through the game's
+		-- own touch handler most were lost: it deletes the thing on this client first and its
+		-- request often failed, so the count lied. So: zone off, ask, count the answers.
+		-- A thing carried in from far away is refused (nil, three ways tried) until it has
+		-- been let go beside the machine and picked up again there; then it is taken every time
+		-- (4 of 4 from 1,245 studs).
+		task.wait(1.2)
+		local gone = 0
+		zone.CanTouch = false
+		for index, item in ipairs(batch) do
+			if item:IsDescendantOf(workspace) and item.PrimaryPart and item:GetAttribute("Owner") == localPlayer.UserId then
+				item:PivotTo(CFrame.new(zone.Position + Vector3.new(0, 1 + index * 0.4, 0)))
+			end
+		end
+		task.wait(0.3)
+		for _, item in ipairs(batch) do
+			N.send("StopDraggingItem", item)
+		end
+		task.wait(0.6)
+		for _, item in ipairs(batch) do
+			if item:IsDescendantOf(workspace) then
+				N.send("RequestStartDraggingItem", item)
+			end
+		end
+		task.wait(0.8)
+		for _, item in ipairs(batch) do
+			if item:IsDescendantOf(workspace) and item.PrimaryPart and item:GetAttribute("Owner") == localPlayer.UserId then
 				item:PivotTo(CFrame.new(zone.Position + Vector3.new(0, 1, 0)))
-				task.wait(0.3)
-				if item:IsDescendantOf(workspace) then
-					pcall(N.ask, "RequestProcessToBiofuel", processor, item)
-					task.wait(0.15)
+				local taken = false
+				for attempt = 1, 3 do
+					task.wait(0.3)
+					local ok, result = pcall(N.ask, "RequestProcessToBiofuel", processor, item)
+					if ok and type(result) == "table" and result.Success then
+						taken = true
+						break
+					end
 				end
-				if item:IsDescendantOf(workspace) then
+				if taken then
+					gone += 1
+				else
 					N.send("StopDraggingItem", item)
 				end
-			elseif item.Parent then
+			elseif item:IsDescendantOf(workspace) then
 				N.send("StopDraggingItem", item)
 			end
 		end
-		task.wait(0.8)
-		local gone = 0
-		for _, item in ipairs(batch) do
-			if not item:IsDescendantOf(workspace) then
-				gone += 1
-			end
-		end
+		zone.CanTouch = true
+		task.wait(1.5)
 		watch:Disconnect()
 		N.land()
 		N.refresh()
@@ -6519,11 +6579,11 @@
 			came[#came + 1] = total .. " " .. name
 		end
 		N.tidy.note = ("%d %s taken; gave back: %s"):format(gone, worst, #came > 0 and table.concat(came, ", ") or "nothing seen")
-		if N.tidy.fed <= 40 or N.tidy.fed % 80 < 8 then
-			log(("TIDY: %d of %d spare %s into the biofuel processor (%d fed in all); fire %d -> %d; appeared by it: %s"):format(gone, #batch, worst, N.tidy.fed, fuelBefore, World.fuel, #came > 0 and table.concat(came, ", ") or "nothing"))
+		if N.tidy.fed <= 40 or N.tidy.fed % 80 < 8 or gone < #batch then
+			log(("TIDY: %d of %d spare %s (held %d, from %d studs) into the biofuel processor (%d fed in all); fire %d -> %d; appeared by it: %s"):format(gone, #batch, worst, grabbed, fromGap, N.tidy.fed, fuelBefore, World.fuel, #came > 0 and table.concat(came, ", ") or "nothing"))
 		end
 		if gone == 0 then
-			tidyAfter = os.clock() + 180
+			tidyAfter = os.clock() + 40
 		end
 		return true
 	end
