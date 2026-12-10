@@ -2542,6 +2542,219 @@
 		fragAfter = os.clock() + 30
 		return false
 	end
+	-- ── the alien command ship: the raid that the repaired ship by the fire leads to ──
+	-- The beam that boards it only moves the character to workspace attribute
+	-- AlienCommandShipCF, so the planner goes straight there. Known from the game's own code and
+	-- from guides: doors open when the right dead alien is shown to their face scanner
+	-- (CheckFaceScan), a pad wants five dead Alien Engineers (RequestCropCircleSnap), an airlock
+	-- lever throws three engineers out (RequestPullAlienAirlockLever), prison levers free the
+	-- alien trader (RequestPullAlienPrisonLever), and the last room's chest ends it. Every
+	-- visit does one bounded piece of work and comes home, so camp life carries on between.
+	local raid = { after = 0, visits = 0, quiet = 0, point = 0, pulled = {}, shown = {}, snapped = {} }
+	N.raid = raid
+	local function alienRaid()
+		if Config.N99AlienRaid == false or raid.done or os.clock() < raid.after or World.health < World.maxHealth * 0.9 or (N.shipSockets or 1) > 0 then
+			return false
+		end
+		local map = workspace:FindFirstChild("Map")
+		local ship = map and map:FindFirstChild("Landmarks") and map.Landmarks:FindFirstChild("Alien Command Ship")
+		if not ship then
+			raid.after = os.clock() + 300
+			return false
+		end
+		local centre = ship:GetPivot().Position
+		local function inShip(position)
+			return position and N.gap(position, centre) < 600
+		end
+		-- One stay aboard: bodies vanish once nobody is on the ship (seen live: six kills, no
+		-- bodies left a minute later), so each body is shown to its scanner straight after the
+		-- fight, before leaving. The airlock lever is NOT pulled: it throws three engineers out
+		-- of the ship and the pad needs five engineer bodies.
+		local notes = {}
+		local scannersLeft, fought = 0, 0
+		raid.visits += 1
+		local before = World.health
+		local function useBodies()
+			local bodies = {}
+			for _, item in ipairs(N.items()) do
+				if item.PrimaryPart and inShip(item.PrimaryPart.Position) and (item:GetAttribute("Dead") or item:GetAttribute("RagdollBody")) then
+					bodies[item.Name] = bodies[item.Name] or {}
+					table.insert(bodies[item.Name], item)
+				end
+			end
+			scannersLeft = 0
+			for _, scanner in ipairs(CollectionService:GetTagged("FaceScanner")) do
+				if scanner:IsDescendantOf(ship) and not scanner:GetAttribute("Done") then
+					scannersLeft += 1
+					local body = (bodies[scanner:GetAttribute("ScanTarget") or ""] or {})[1] or (bodies[scanner:GetAttribute("ScanTarget2") or ""] or {})[1]
+					if body and not scanner:GetAttribute("Scanning") and (raid.shown[scanner] or 0) < os.clock() then
+						raid.shown[scanner] = os.clock() + 20
+						N.send("RequestStartDraggingItem", body)
+						task.wait(0.2)
+						N.send("CheckFaceScan", scanner, body)
+						local waited = os.clock()
+						while not scanner:GetAttribute("Done") and os.clock() - waited < 6 do
+							task.wait(0.2)
+						end
+						notes[#notes + 1] = ("scanner for %s shown a %s -> %s"):format(tostring(scanner:GetAttribute("ScanTarget")), body.Name, scanner:GetAttribute("Done") and "accepted" or "not yet")
+						if scanner:GetAttribute("Done") then
+							scannersLeft -= 1
+						end
+					end
+				end
+			end
+			for _, circle in ipairs(CollectionService:GetTagged("AlienCropCircle")) do
+				if circle:IsDescendantOf(ship) and not circle:GetAttribute("CropCircleComplete") then
+					local wanted = circle:GetAttribute("AlienType") or "Alien"
+					local placed = 0
+					for _, body in ipairs(bodies[wanted] or {}) do
+						if not raid.snapped[body] then
+							raid.snapped[body] = true
+							N.send("RequestStartDraggingItem", body)
+							local result = N.ask("RequestCropCircleSnap", circle, body)
+							if (type(result) == "table" and result.Success) or result == true then
+								placed += 1
+							end
+						end
+					end
+					if placed > 0 then
+						notes[#notes + 1] = ("pad: %d dead %s placed, complete=%s"):format(placed, wanted, tostring(circle:GetAttribute("CropCircleComplete")))
+					end
+				end
+			end
+			for _, thing in ipairs(ship:GetDescendants()) do
+				local kind = thing:GetAttribute("Interaction")
+				if (kind == "PrisonLever" or kind == "SawmillLever") and (raid.pulled[thing] or 0) < 1 then
+					raid.pulled[thing] = 1
+					N.send("RequestPullAlienPrisonLever", thing)
+					notes[#notes + 1] = "pulled a prison lever"
+				end
+			end
+		end
+		-- Rooms wake when someone walks into them and their trigger zones are not visible from
+		-- here, so every piece of floor in the ship is stood on in turn: a grid over the hull,
+		-- keeping the points that really have ship floor just underneath.
+		if not raid.stops then
+			raid.stops = {}
+			local building = ship:FindFirstChild("Building")
+			local ok, box, size = pcall(function()
+				return building:GetBoundingBox()
+			end)
+			if ok and box then
+				local params = RaycastParams.new()
+				params.FilterDescendantsInstances = { ship }
+				params.FilterType = Enum.RaycastFilterType.Include
+				local seen = {}
+				for x = -size.X / 2, size.X / 2, 36 do
+					for z = -size.Z / 2, size.Z / 2, 36 do
+						local top = (box * CFrame.new(x, size.Y / 2 + 5, z)).Position
+						local from = top
+						-- Every floor under this column, top to bottom.
+						for _ = 1, 6 do
+							local hit = workspace:Raycast(from, Vector3.new(0, -size.Y - 20, 0), params)
+							if not hit then
+								break
+							end
+							if hit.Normal.Y > 0.7 then
+								local key = ("%d,%d,%d"):format(hit.Position.X / 30, hit.Position.Y / 18, hit.Position.Z / 30)
+								if not seen[key] then
+									seen[key] = true
+									raid.stops[#raid.stops + 1] = hit.Position
+								end
+							end
+							from = hit.Position - Vector3.new(0, 3, 0)
+						end
+					end
+				end
+			end
+			for _, thing in ipairs(ship:GetDescendants()) do
+				if thing:IsA("Model") and (thing:GetAttribute("AlienDoor") or thing:HasTag("AlienCropCircle") or thing:GetAttribute("Interaction")) then
+					raid.stops[#raid.stops + 1] = thing:GetPivot().Position
+				end
+			end
+			log(("ALIEN RAID: %d places to stand on aboard"):format(#raid.stops))
+		end
+		local stops = raid.stops
+		say("Alien ship", "going aboard")
+		N.hover(centre + Vector3.new(0, 56, 0))
+		task.wait(1.2)
+		local started, idle = os.clock(), 0
+		while N.alive_() and Config.N99Auto and os.clock() - started < 200 do
+			N.refresh()
+			if World.health < World.maxHealth * 0.6 or (N.bailed and os.clock() - N.bailed < 3) then
+				notes[#notes + 1] = ("left at %d health"):format(World.health)
+				break
+			end
+			local pack = {}
+			for _, foe in ipairs(N.enemies(600, centre)) do
+				if not foe.monster and winnable(foe) then
+					pack[#pack + 1] = foe
+				end
+			end
+			if #pack > 0 then
+				idle = 0
+				raid.quiet = 0
+				say("Alien ship", ("%d aliens aboard"):format(#pack))
+				local mine = N.root().Position
+				table.sort(pack, function(a, b)
+					return N.gap(a.part.Position, mine) < N.gap(b.part.Position, mine)
+				end)
+				local near = {}
+				for _, foe in ipairs(pack) do
+					if N.gap(foe.part.Position, pack[1].part.Position) < 42 then
+						near[#near + 1] = foe
+					end
+				end
+				fought += #near
+				fight(near)
+				useBodies()
+			else
+				useBodies()
+				idle += 1
+				if idle > #stops + 2 then
+					-- The whole ship walked and nothing woke.
+					raid.quiet += 3
+					break
+				end
+				-- Nobody about: stand where the next room begins, which is what wakes it.
+				if #stops > 0 then
+					raid.point = raid.point % #stops + 1
+					local stop = stops[raid.point]
+					say("Alien ship", ("looking into room %d of %d"):format(raid.point, #stops))
+					N.hover(stop + Vector3.new(0, 4, 0))
+					task.wait(0.7)
+					if #N.enemies(600, centre) > 0 then
+						notes[#notes + 1] = ("place %d woke %d aliens"):format(raid.point, #N.enemies(600, centre))
+						N.hover(stop + Vector3.new(0, 50, 0))
+						task.wait(0.3)
+					end
+				end
+			end
+		end
+		local pack = { n = fought }
+		N.refresh()
+		local chestsShut = 0
+		for _, item in ipairs(N.items()) do
+			if item:GetAttribute("LootTable") and item.PrimaryPart and inShip(item.PrimaryPart.Position) and (item:GetAttribute("Locked") or not item:GetAttribute(tostring(localPlayer.UserId) .. "Opened")) then
+				chestsShut += 1
+			end
+		end
+		log(("ALIEN RAID visit %d: %s; aliens fought %d; scanners left %d; chests still shut %d; health %d -> %d"):format(raid.visits, #notes > 0 and table.concat(notes, ", ") or "nothing new", fought, scannersLeft, chestsShut, before, World.health))
+		-- Home between visits, so the camp, the kids and the fire are never left for long.
+		N.hover(N.firePosition() + Vector3.new(0, 60, 0))
+		task.wait(0.6)
+		Travel.jump(Travel.lastSafe and N.gap(Travel.lastSafe, N.firePosition()) < 200 and Travel.lastSafe or N.firePosition() + Vector3.new(7, 4, 0), 3)
+		if scannersLeft == 0 and chestsShut == 0 and raid.quiet >= 3 then
+			raid.done = true
+			log("ALIEN RAID: every scanner answered, every chest open and nothing left alive - finished")
+		elseif raid.quiet >= 14 or raid.visits >= 60 then
+			raid.done = true
+			log(("ALIEN RAID: stopping after %d visits with %d scanners and %d chests left; nothing more wakes up"):format(raid.visits, scannersLeft, chestsShut))
+		end
+		-- Camp life gets a turn between stays aboard.
+		raid.after = os.clock() + (fought > 0 and 75 or 150)
+		return true
+	end
 	-- ── the Mother Tree: acorns carried to its root tips until three roots reach a pool ──
 	-- Verified live (Day 745 run): each of the tree's three roots ends in a "TreeRootNode"; an
 	-- Acorn that is really lying 4-60 studs from that node (the server checks where the acorn
@@ -3571,7 +3784,7 @@
 		if remoteJobs() or gemFragments() or haulFar() or treeFarm() or motherTree() then
 			return true
 		end
-		if N.multiplier and (N.multiplier.nowBeds or 0) >= 4 and thawIce() then
+		if N.multiplier and (N.multiplier.nowBeds or 0) >= 4 and (thawIce() or alienRaid()) then
 			return true
 		end
 		if deliverTrinkets() then
