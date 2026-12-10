@@ -1924,3 +1924,13 @@ Next steps in order: Koala Kid; finish alien raid + compare Alien Shotgun/Dissol
 - FLOWERS/BEES: `RequestPickFlower:InvokeServer(flower)` within ~30 studs (tag "Flower"; Player attr Flowers). `RequestPlantBeehiveFlower:InvokeServer(hive)` only from beside the hive (prompt 10 studs); hive levels at 1/15/40 flowers; honey = workspace TotalHoney / TotalHoneyPerMinute. Beekeeper `RequestBuyFromBeekeeper:FireServer(shopEntry)` and Fairy `BuyBox:InvokeServer(entry)` implemented, UNVERIFIED (no honey yet / no fairy on this map). Giant Beehive pollination (`RequestPollinateServer`, resets hives+honey) not automated.
 - TESTING RULE: before any Auto-off test, check `N.task`; a test during "Clearing the stronghold" made the stronghold give up.
 - Koala Kid "LEFT the world -> parent nil (streamed out)" happens when the bot leaves the area of a kid not rescued yet; harmless.
+
+### 99 Nights n99-108..111 (2026-12-10) — verified live
+- JUNGLE FIGHT PIT (`Map.Landmarks["Jungle Fight Pit"]`, `Functional.Button` Interaction=JungleArenaButton): `RequestStartJungleArena:FireServer(pitLandmark)` from beside the button, then fight within 130 studs of the centre from the air; `JungleArenaEnded` RemoteEvent = cleared. Logged "JUNGLE PIT: CLEARED", no health lost. Chest opens via chests-afar.
+- JUNGLE TEMPLE: Crystal Skull Keys (tag "JungleKey", one in each Jungle MiniTemple's JungleKeySpawn) are plain items; `RequestAddJungleTempleGem:InvokeServer(key, podiumModel)` (podiums under `Jungle Temple.Functional.Podiums`, attr GemAdded) works from 1,000+ studs. All four placed -> temple open; its chests then open from afar (Poison Armour, Blowpipe, Cultist Gem, ammo inside, part of it 78 studs underground).
+- Beekeeper purchases from afar verified (Honey Beenade, Revolver Ammo). Honey is now saved for the Bee Stinger Spear before grenades.
+- Night skipper (Temporal Accelerometer) built at bench 5 and charged: 1 gem a charge ("charged true, active true").
+- Obsidiron Hammer = Morningstar on damage (42, 1 s) but tier 5: `upgrade()` now lets the higher ToolTier win a damage tie.
+- The Cat (jungle night monster) lunges: LIFEGUARD fired 4x in 20 s as the planner kept leaving camp. TODO: stay at camp while a monster is within ~120 studs.
+- RULE: never redeploy or Auto-off during "Clearing the stronghold" / "Fight pit" / "Fighting" — poll `N.task` first (a redeploy mid-stronghold logged a false "gave up").
+- Client module folders worth reading for new mechanics: JungleBiomeModules, FrogInvasionModules (Frog Gate takes Frog Keys: `RequestAddFrogKey:InvokeServer(key, lock)`; "Frog Key here - need fishing rod"), MeteorShowerModules, BeeBiomeModules, CaveModules, HardModeClient, UpdateParty, StructureModules.

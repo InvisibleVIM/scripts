@@ -3168,6 +3168,50 @@
 		local marks = map and map:FindFirstChild("Landmarks")
 		local storage = game:GetService("ReplicatedStorage"):FindFirstChild("TempStorage")
 		local did = false
+		-- The Jungle Temple opens when a Crystal Skull Key (tag JungleKey; one lies in each mini
+		-- temple) stands on each of its four podiums. Verified live from 1,000+ studs:
+		-- RequestAddJungleTempleGem:InvokeServer(key, podium) -> Success, podium GemAdded.
+		if Config.N99Jungle ~= false then
+			local temple = marks and marks:FindFirstChild("Jungle Temple")
+			local podiums = temple and temple:FindFirstChild("Functional") and temple.Functional:FindFirstChild("Podiums")
+			if podiums then
+				local keys = {}
+				for _, key in ipairs(CollectionService:GetTagged("JungleKey")) do
+					if key.Parent == workspace:FindFirstChild("Items") and not key:GetAttribute("Locked") and (N.oreTried[key] or 0) < 3 then
+						keys[#keys + 1] = key
+					end
+				end
+				local placed, empty = 0, 0
+				for _, podium in ipairs(podiums:GetChildren()) do
+					if not podium:GetAttribute("GemAdded") then
+						empty += 1
+						local key = table.remove(keys)
+						if key then
+							N.oreTried[key] = (N.oreTried[key] or 0) + 1
+							local home = key.Parent
+							pcall(function()
+								key.Parent = storage
+							end)
+							local result = N.ask("RequestAddJungleTempleGem", key, podium)
+							if type(result) == "table" and result.Success then
+								placed += 1
+							else
+								pcall(function()
+									if key.Parent ~= home then
+										key.Parent = home
+									end
+								end)
+							end
+							task.wait(0.4)
+						end
+					end
+				end
+				if placed > 0 then
+					log(("JUNGLE TEMPLE: %d skull keys set on the podiums (%d were empty)%s"):format(placed, empty, placed >= empty and " -> the temple is open" or ""))
+					did = true
+				end
+			end
+		end
 		-- Meteor ore is refined by three requests that answer from anywhere (verified live:
 		-- Encased -> Raw -> Scalding Obsidiron Ingot -> Obsidiron Ingot in four seconds):
 		-- RequestProgressObsidiron(ore, its state, the lava part or the water part).
