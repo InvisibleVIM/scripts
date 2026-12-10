@@ -80,6 +80,7 @@
 			return ("%d wood"):format(value)
 		end, "Cuts and grinds trees whenever the camp holds less than this, so builds never wait on wood.")
 		toggle(page, "Build beds", "N99CraftBeds", "Each kind of bed adds a day to the counter. One of each, set down by the fire.")
+		toggle(page, "Upgrade the rod and the flute", "N99Upgrades", "Takes a rod or taming flute that has earned its level to the toolsmith's bench for the next version.")
 		toggle(page, "Build the late machines", "N99CraftMachines", "The Temporal Accelerometer and the Oil Drill, once the bench and the gems allow.")
 		toggle(page, "Build farm plots", "N99CraftFarm", "They grow carrots every two days, right at the camp.")
 		UI.slider(page, "Farm plots", "N99FarmPlots", 1, 10, 1, function(value)

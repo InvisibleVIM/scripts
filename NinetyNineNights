@@ -15,7 +15,7 @@ if not shared then
 end
 loadstring("getfenv().LPH_NO_VIRTUALIZE = function(...) return ... end")()
 
-local BeyRivals = { connections = {}, toggleRefreshers = {}, segmentRefreshers = {}, VERSION = "n99-53", alive = true }
+local BeyRivals = { connections = {}, toggleRefreshers = {}, segmentRefreshers = {}, VERSION = "n99-54", alive = true }
 if shared.NinetyNineNights then
 	pcall(shared.NinetyNineNights.detach)
 end
@@ -2405,7 +2405,7 @@ for key, value in pairs(PotentUniversal.DEFAULTS) do
 	Config[key] = value
 end
 -- 99 Nights settings.
-for key, value in pairs({ N99Auto = false, N99AutoStart = true, N99CampAtNight = false, N99Fight = true, N99Hunt = true, N99Fish = true, N99Trader = true, N99FightRange = 18, N99RetreatHp = 40, N99FuelMinutes = 5, N99LevelFire = true, N99Food = true, N99EatAt = 110, N99Chests = true, N99Kids = true, N99Stronghold = true, N99Loot = true, N99Scrap = true, N99CraftMap = true, N99CraftBench = true, N99CraftBeds = true, N99WoodStock = 60, N99CraftMachines = true, N99CraftFarm = true, N99FarmPlots = 3, N99Sprint = true, N99Teleport = true, N99Esp = true, N99EspFuel = false, N99EspScrap = false, N99EspFood = true, N99EspChests = true, N99EspTools = true, N99EspArmour = true, N99EspAmmo = false, N99EspHeal = true, N99EspGems = true, N99EspCoins = false, N99EspKids = true, N99EspEnemies = true, N99EspAnimals = false, N99EspNpcs = true, N99EspPlaces = false, N99EspCamp = true, N99EspTrees = false, N99EspGlow = true, N99EspDistance = true, N99EspRange = 350, N99EspPer = 10, N99Panel = true, N99Alerts = true, N99Guide = "Off", N99AutoSprint = false, N99ReachChests = false, N99ReachCoins = true, N99AssistEat = false, N99AssistFeed = false, N99AssistCook = false, N99AssistFight = false, N99AssistChop = false }) do
+for key, value in pairs({ N99Auto = false, N99AutoStart = true, N99CampAtNight = false, N99Fight = true, N99Hunt = true, N99Upgrades = true, N99Fish = true, N99Trader = true, N99FightRange = 18, N99RetreatHp = 40, N99FuelMinutes = 5, N99LevelFire = true, N99Food = true, N99EatAt = 110, N99Chests = true, N99Kids = true, N99Stronghold = true, N99Loot = true, N99Scrap = true, N99CraftMap = true, N99CraftBench = true, N99CraftBeds = true, N99WoodStock = 60, N99CraftMachines = true, N99CraftFarm = true, N99FarmPlots = 3, N99Sprint = true, N99Teleport = true, N99Esp = true, N99EspFuel = false, N99EspScrap = false, N99EspFood = true, N99EspChests = true, N99EspTools = true, N99EspArmour = true, N99EspAmmo = false, N99EspHeal = true, N99EspGems = true, N99EspCoins = false, N99EspKids = true, N99EspEnemies = true, N99EspAnimals = false, N99EspNpcs = true, N99EspPlaces = false, N99EspCamp = true, N99EspTrees = false, N99EspGlow = true, N99EspDistance = true, N99EspRange = 350, N99EspPer = 10, N99Panel = true, N99Alerts = true, N99Guide = "Off", N99AutoSprint = false, N99ReachChests = false, N99ReachCoins = true, N99AssistEat = false, N99AssistFeed = false, N99AssistCook = false, N99AssistFight = false, N99AssistChop = false }) do
 	Config[key] = value
 end
 Config.AntiAfk = false
@@ -7540,6 +7540,11 @@ end)()
 				local threat = other.part.Position
 				if N.gap(threat, N.firePosition()) > 90 and World.fuel > 20 then
 					if World.campGap > 10 then
+						say("Evading", other.model.Name)
+						if Config.N99Teleport then
+							-- Up over the lit camp for a moment, out of anything's reach, then down.
+							Travel.exact(N.firePosition() + Vector3.new(0, 60, 0), 3.5)
+						end
 						goCamp("getting away from " .. other.model.Name, onlyDeath)
 						log(("evaded %s to the camp"):format(other.model.Name))
 					else
@@ -8729,6 +8734,64 @@ end)()
 		fishAfter = os.clock() + (#caught > 0 and 150 or 400)
 		return true
 	end
+	-- ── tool upgrades: a rod or flute that has earned its level is taken to the toolsmith's bench ──
+	local upgradeAfter = 0
+	local function upgradeTools()
+		if not Config.N99Upgrades or os.clock() < upgradeAfter then
+			return false
+		end
+		local map = workspace:FindFirstChild("Map")
+		local smith = map and map:FindFirstChild("Landmarks") and map.Landmarks:FindFirstChild("ToolSmith")
+		local bench = smith and smith:FindFirstChild("UpgradeBench")
+		if not bench or not N.pivot(bench) or bench:GetAttribute("Upgrading") or bench:GetAttribute("LocalUpgrading") then
+			upgradeAfter = os.clock() + 30
+			return false
+		end
+		local REMOTE = { ["Fishing Rod"] = "RequestUpgradeRod", ["Taming Flute"] = "RequestUpgradeFlute" }
+		for _, tool in ipairs(N.inventory()) do
+			local remoteName = REMOTE[tool:GetAttribute("ToolName") or ""]
+			local xp, needed = tonumber(tool:GetAttribute("XP")), tonumber(tool:GetAttribute("LevelUpXP"))
+			-- Only when the bench has a better version of it to give.
+			local family = smith:FindFirstChild(remoteName == "RequestUpgradeRod" and "RodUpgrades" or "FluteUpgrades")
+			if remoteName and xp and needed and xp >= needed and family and family:FindFirstChild(tool.Name) and not tool.Name:find("^Strong") then
+				say("Upgrading", tool.Name)
+				upgradeAfter = os.clock() + 45
+				if clearAround(N.pivot(bench)) then
+					return true
+				end
+				Travel.to(N.pivot(bench), 8, onlyDeath, 30)
+				local name = tool.Name
+				local home = tool.Parent
+				pcall(function()
+					tool.Parent = game:GetService("ReplicatedStorage"):FindFirstChild("TempStorage")
+				end)
+				local result = N.ask(remoteName, tool, bench)
+				local ok = type(result) == "table" and result.Success
+				if not ok then
+					task.wait(0.5)
+					pcall(function()
+						if tool.Parent ~= home then
+							tool.Parent = home
+						end
+					end)
+				end
+				task.wait(2)
+				local now = {}
+				for _, mine in ipairs(N.inventory()) do
+					if mine:GetAttribute("ToolName") == "Fishing Rod" or mine:GetAttribute("ToolName") == "Taming Flute" then
+						now[#now + 1] = mine.Name
+					end
+				end
+				log(("upgrade %s at the toolsmith: %s (xp %d of %d); now carrying %s"):format(name, ok and "accepted" or ("refused " .. tostring(type(result) == "table" and (result.Error or result.Reason) or result)), xp, needed, table.concat(now, ", ")))
+				if not ok then
+					upgradeAfter = os.clock() + 600
+				end
+				return true
+			end
+		end
+		upgradeAfter = os.clock() + 30
+		return false
+	end
 	-- ── the night-skipper: a gem charges it, and the next night is skipped whole ──
 	local skipperTry = 0
 	local function chargeSkipper()
@@ -9113,6 +9176,17 @@ end)()
 			task.wait(0.4)
 			return
 		end
+		-- The night-skipper is charged the moment it can be, and the stronghold (its gems) is
+		-- cleared the moment it opens, once the beds and kids are done.
+		local multiplierDone = N.multiplier and (N.multiplier.nowBeds or 0) >= 4 and (N.multiplier.nowKids or 0) >= 4
+		if need ~= "urgent" and not resting then
+			if chargeSkipper() then
+				return
+			end
+			if multiplierDone and Config.N99Stronghold and World.health > World.maxHealth * 0.7 and World.hunger > 40 and stronghold() then
+				return
+			end
+		end
 		-- 2. The fire must never go out.
 		if need == "urgent" then
 			if burnNearby(8, true) then
@@ -9149,6 +9223,9 @@ end)()
 			return
 		end
 		if peltTrade() then
+			return
+		end
+		if upgradeTools() then
 			return
 		end
 		do
@@ -9362,6 +9439,7 @@ end)()
 			return ("%d wood"):format(value)
 		end, "Cuts and grinds trees whenever the camp holds less than this, so builds never wait on wood.")
 		toggle(page, "Build beds", "N99CraftBeds", "Each kind of bed adds a day to the counter. One of each, set down by the fire.")
+		toggle(page, "Upgrade the rod and the flute", "N99Upgrades", "Takes a rod or taming flute that has earned its level to the toolsmith's bench for the next version.")
 		toggle(page, "Build the late machines", "N99CraftMachines", "The Temporal Accelerometer and the Oil Drill, once the bench and the gems allow.")
 		toggle(page, "Build farm plots", "N99CraftFarm", "They grow carrots every two days, right at the camp.")
 		UI.slider(page, "Farm plots", "N99FarmPlots", 1, 10, 1, function(value)

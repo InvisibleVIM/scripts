@@ -440,6 +440,11 @@
 				local threat = other.part.Position
 				if N.gap(threat, N.firePosition()) > 90 and World.fuel > 20 then
 					if World.campGap > 10 then
+						say("Evading", other.model.Name)
+						if Config.N99Teleport then
+							-- Up over the lit camp for a moment, out of anything's reach, then down.
+							Travel.exact(N.firePosition() + Vector3.new(0, 60, 0), 3.5)
+						end
 						goCamp("getting away from " .. other.model.Name, onlyDeath)
 						log(("evaded %s to the camp"):format(other.model.Name))
 					else
@@ -1629,6 +1634,64 @@
 		fishAfter = os.clock() + (#caught > 0 and 150 or 400)
 		return true
 	end
+	-- ── tool upgrades: a rod or flute that has earned its level is taken to the toolsmith's bench ──
+	local upgradeAfter = 0
+	local function upgradeTools()
+		if not Config.N99Upgrades or os.clock() < upgradeAfter then
+			return false
+		end
+		local map = workspace:FindFirstChild("Map")
+		local smith = map and map:FindFirstChild("Landmarks") and map.Landmarks:FindFirstChild("ToolSmith")
+		local bench = smith and smith:FindFirstChild("UpgradeBench")
+		if not bench or not N.pivot(bench) or bench:GetAttribute("Upgrading") or bench:GetAttribute("LocalUpgrading") then
+			upgradeAfter = os.clock() + 30
+			return false
+		end
+		local REMOTE = { ["Fishing Rod"] = "RequestUpgradeRod", ["Taming Flute"] = "RequestUpgradeFlute" }
+		for _, tool in ipairs(N.inventory()) do
+			local remoteName = REMOTE[tool:GetAttribute("ToolName") or ""]
+			local xp, needed = tonumber(tool:GetAttribute("XP")), tonumber(tool:GetAttribute("LevelUpXP"))
+			-- Only when the bench has a better version of it to give.
+			local family = smith:FindFirstChild(remoteName == "RequestUpgradeRod" and "RodUpgrades" or "FluteUpgrades")
+			if remoteName and xp and needed and xp >= needed and family and family:FindFirstChild(tool.Name) and not tool.Name:find("^Strong") then
+				say("Upgrading", tool.Name)
+				upgradeAfter = os.clock() + 45
+				if clearAround(N.pivot(bench)) then
+					return true
+				end
+				Travel.to(N.pivot(bench), 8, onlyDeath, 30)
+				local name = tool.Name
+				local home = tool.Parent
+				pcall(function()
+					tool.Parent = game:GetService("ReplicatedStorage"):FindFirstChild("TempStorage")
+				end)
+				local result = N.ask(remoteName, tool, bench)
+				local ok = type(result) == "table" and result.Success
+				if not ok then
+					task.wait(0.5)
+					pcall(function()
+						if tool.Parent ~= home then
+							tool.Parent = home
+						end
+					end)
+				end
+				task.wait(2)
+				local now = {}
+				for _, mine in ipairs(N.inventory()) do
+					if mine:GetAttribute("ToolName") == "Fishing Rod" or mine:GetAttribute("ToolName") == "Taming Flute" then
+						now[#now + 1] = mine.Name
+					end
+				end
+				log(("upgrade %s at the toolsmith: %s (xp %d of %d); now carrying %s"):format(name, ok and "accepted" or ("refused " .. tostring(type(result) == "table" and (result.Error or result.Reason) or result)), xp, needed, table.concat(now, ", ")))
+				if not ok then
+					upgradeAfter = os.clock() + 600
+				end
+				return true
+			end
+		end
+		upgradeAfter = os.clock() + 30
+		return false
+	end
 	-- ── the night-skipper: a gem charges it, and the next night is skipped whole ──
 	local skipperTry = 0
 	local function chargeSkipper()
@@ -2013,6 +2076,17 @@
 			task.wait(0.4)
 			return
 		end
+		-- The night-skipper is charged the moment it can be, and the stronghold (its gems) is
+		-- cleared the moment it opens, once the beds and kids are done.
+		local multiplierDone = N.multiplier and (N.multiplier.nowBeds or 0) >= 4 and (N.multiplier.nowKids or 0) >= 4
+		if need ~= "urgent" and not resting then
+			if chargeSkipper() then
+				return
+			end
+			if multiplierDone and Config.N99Stronghold and World.health > World.maxHealth * 0.7 and World.hunger > 40 and stronghold() then
+				return
+			end
+		end
 		-- 2. The fire must never go out.
 		if need == "urgent" then
 			if burnNearby(8, true) then
@@ -2049,6 +2123,9 @@
 			return
 		end
 		if peltTrade() then
+			return
+		end
+		if upgradeTools() then
 			return
 		end
 		do
