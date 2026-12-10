@@ -15,7 +15,7 @@ if not shared then
 end
 loadstring("getfenv().LPH_NO_VIRTUALIZE = function(...) return ... end")()
 
-local BeyRivals = { connections = {}, toggleRefreshers = {}, segmentRefreshers = {}, VERSION = "n99-101", alive = true }
+local BeyRivals = { connections = {}, toggleRefreshers = {}, segmentRefreshers = {}, VERSION = "n99-103", alive = true }
 if shared.NinetyNineNights then
 	pcall(shared.NinetyNineNights.detach)
 end
@@ -2405,7 +2405,7 @@ for key, value in pairs(PotentUniversal.DEFAULTS) do
 	Config[key] = value
 end
 -- 99 Nights settings.
-for key, value in pairs({ N99Auto = false, N99AutoStart = true, N99CampAtNight = false, N99Fight = true, N99Hunt = true, N99Upgrades = true, N99Fish = true, N99Trader = true, N99FightRange = 18, N99RetreatHp = 40, N99FuelMinutes = 5, N99LevelFire = true, N99Food = true, N99EatAt = 110, N99Chests = true, N99Kids = true, N99Stronghold = true, N99LobbyClaims = true, N99Tame = true, N99DefendCamp = true, N99Shops = true, N99Recover = true, N99HudScale = 100, N99HudX = -1, N99HudY = -1, N99HudAlpha = 8, N99HudFolded = false, N99Anvil = true, N99AlienRaid = true, N99Ice = true, N99Guns = true, N99MotherTree = true, N99TreeFarm = true, N99FarmTrees = 80, N99Diamonds = true, N99Loot = true, N99Scrap = true, N99CraftMap = true, N99CraftBench = true, N99CraftBeds = true, N99WoodStock = 60, N99ScrapStock = 400, N99CraftMachines = true, N99CraftFarm = true, N99FarmPlots = 3, N99Sprint = true, N99Teleport = true, N99Esp = true, N99EspFuel = false, N99EspScrap = false, N99EspFood = true, N99EspChests = true, N99EspTools = true, N99EspArmour = true, N99EspAmmo = false, N99EspHeal = true, N99EspGems = true, N99EspCoins = false, N99EspKids = true, N99EspEnemies = true, N99EspAnimals = false, N99EspNpcs = true, N99EspPlaces = false, N99EspCamp = true, N99EspTrees = false, N99EspGlow = true, N99EspDistance = true, N99EspRange = 350, N99EspPer = 10, N99Panel = true, N99Alerts = true, N99Guide = "Off", N99AutoSprint = false, N99ReachChests = false, N99ReachCoins = true, N99AssistEat = false, N99AssistFeed = false, N99AssistCook = false, N99AssistFight = false, N99AssistChop = false }) do
+for key, value in pairs({ N99Auto = false, N99AutoStart = true, N99CampAtNight = false, N99Fight = true, N99Hunt = true, N99Upgrades = true, N99Fish = true, N99Trader = true, N99FightRange = 18, N99RetreatHp = 40, N99FuelMinutes = 5, N99LevelFire = true, N99Food = true, N99EatAt = 110, N99Chests = true, N99Kids = true, N99Stronghold = true, N99Bees = true, N99LobbyClaims = true, N99Tame = true, N99DefendCamp = true, N99Shops = true, N99Recover = true, N99HudScale = 100, N99HudX = -1, N99HudY = -1, N99HudAlpha = 8, N99HudFolded = false, N99Anvil = true, N99AlienRaid = true, N99Ice = true, N99Guns = true, N99MotherTree = true, N99TreeFarm = true, N99FarmTrees = 80, N99Diamonds = true, N99Loot = true, N99Scrap = true, N99CraftMap = true, N99CraftBench = true, N99CraftBeds = true, N99WoodStock = 60, N99ScrapStock = 400, N99CraftMachines = true, N99CraftFarm = true, N99FarmPlots = 3, N99Sprint = true, N99Teleport = true, N99Esp = true, N99EspFuel = false, N99EspScrap = false, N99EspFood = true, N99EspChests = true, N99EspTools = true, N99EspArmour = true, N99EspAmmo = false, N99EspHeal = true, N99EspGems = true, N99EspCoins = false, N99EspKids = true, N99EspEnemies = true, N99EspAnimals = false, N99EspNpcs = true, N99EspPlaces = false, N99EspCamp = true, N99EspTrees = false, N99EspGlow = true, N99EspDistance = true, N99EspRange = 350, N99EspPer = 10, N99Panel = true, N99Alerts = true, N99Guide = "Off", N99AutoSprint = false, N99ReachChests = false, N99ReachCoins = true, N99AssistEat = false, N99AssistFeed = false, N99AssistCook = false, N99AssistFight = false, N99AssistChop = false }) do
 	Config[key] = value
 end
 Config.AntiAfk = false
@@ -10246,6 +10246,284 @@ end)()
 	local tameAfter, tameFails = 0, {}
 	local FLUTE_TIME = { 2.75, 3, 3.5, 5 }
 	N.tame = { tamed = {}, released = 0, tries = 0, note = "", xp = {} }
+	-- ── lightning: in a thunderstorm the server announces every bolt before it lands
+	-- (CreateLightning: where, seconds until it strikes, whether a lightning rod takes it).
+	-- Seen live: 30 off a hovering character with nothing near, in a thunderstorm. A bolt
+	-- aimed close by is side-stepped and the character goes back to what it was doing. ──
+	N.lightning = { seen = 0, dodged = 0, hit = 0 }
+	do
+		local events = game:GetService("ReplicatedStorage"):FindFirstChild("RemoteEvents")
+		local signal = events and events:FindFirstChild("CreateLightning")
+		if signal and signal:IsA("RemoteEvent") then
+			table.insert(N.connections, signal.OnClientEvent:Connect(function(where, delay, toRod)
+				if typeof(where) ~= "Vector3" or LOBBY then
+					return
+				end
+				N.lightning.seen += 1
+				local mine = N.root()
+				if not mine or toRod or not Config.N99Auto or Config.N99Lightning == false then
+					return
+				end
+				local flatGap = (Vector3.new(where.X, 0, where.Z) - Vector3.new(mine.Position.X, 0, mine.Position.Z)).Magnitude
+				if flatGap > 30 then
+					return
+				end
+				local wait_ = math.clamp(tonumber(delay) or 2, 0, 8)
+				local from, wasHovering = mine.Position, N.hovering()
+				local away = Vector3.new(mine.Position.X - where.X, 0, mine.Position.Z - where.Z)
+				away = away.Magnitude > 1 and away.Unit or Vector3.new(1, 0, 0)
+				local health = World.health
+				N.lightning.dodged += 1
+				N.hover(from + away * 55 + Vector3.new(0, wasHovering and 0 or 4, 0))
+				task.wait(wait_ + 1.6)
+				N.refresh()
+				local hurt = World.health < health - 3
+				if hurt then
+					N.lightning.hit += 1
+				end
+				log(("LIGHTNING: a bolt was called %d studs from me (%.1fs warning): stepped 55 studs aside; health %d -> %d%s"):format(flatGap, wait_, health, World.health, hurt and " (STILL HIT)" or ""))
+				-- back to the job, unless something else has moved the character since
+				local now = N.root()
+				if now and N.alive_() and os.clock() - (N.danger or 0) > 6 and (now.Position - (from + away * 55)).Magnitude < 12 then
+					if wasHovering then
+						N.hover(from)
+					else
+						N.land()
+					end
+				end
+			end))
+		end
+	end
+	-- ── flowers, bees and the fairy ──
+	-- Verified live: RequestPickFlower:InvokeServer(flower) pays one flower from about 30
+	-- studs (not from 65). Flowers are planted in the four beehives (RequestPlantBeehiveFlower),
+	-- which then make honey every minute; honey buys from the Beekeeper
+	-- (RequestBuyFromBeekeeper) and flowers buy the Fairy's seed boxes (BuyBox).
+	local beesAfter = 0
+	N.bees = { picked = 0, planted = 0, bought = {}, note = "", far = {} }
+	local function flowersHeld()
+		return tonumber(localPlayer:GetAttribute("Flowers")) or 0
+	end
+	local function pickFlowers(want)
+		local fire = N.firePosition()
+		local list = {}
+		for _, flower in ipairs(CollectionService:GetTagged("Flower")) do
+			if flower:IsDescendantOf(workspace) and not flower:GetAttribute("QueuedToTake") then
+				list[#list + 1] = flower
+			end
+		end
+		if #list == 0 then
+			return 0
+		end
+		table.sort(list, function(a, b)
+			return N.gap(a:GetPivot().Position, fire) < N.gap(b:GetPivot().Position, fire)
+		end)
+		local before, started, stops = flowersHeld(), os.clock(), 0
+		N.fighting = true
+		local index = 1
+		while index <= #list and flowersHeld() - before < want and os.clock() - started < 40 and stops < 8 do
+			local first = list[index]
+			index += 1
+			if first.Parent then
+				local spot = first:GetPivot().Position
+				local unsafe = false
+				for _, foe in ipairs(N.enemies(140, spot)) do
+					if foe.monster or foe.distance < 45 then
+						unsafe = true
+						break
+					end
+				end
+				if not unsafe then
+					if N.campAlarm or os.clock() - (N.danger or 0) < 5 or not N.alive_() or World.health < World.maxHealth * 0.7 then
+						break
+					end
+					stops += 1
+					N.hover(spot + Vector3.new(0, 12, 0))
+					task.wait(0.45)
+					for _, flower in ipairs(list) do
+						if flower.Parent and N.gap(flower:GetPivot().Position, spot) < 26 then
+							local result = N.ask("RequestPickFlower", flower)
+							if type(result) == "table" and result.Success then
+								pcall(function()
+									flower:Destroy()
+								end)
+							end
+							if N.campAlarm or os.clock() - (N.danger or 0) < 5 then
+								break
+							end
+						end
+					end
+				end
+			end
+		end
+		N.fighting = false
+		local got = flowersHeld() - before
+		N.bees.picked += got
+		return got, stops
+	end
+	local function bees()
+		if Config.N99Bees == false or os.clock() < beesAfter or N.campAlarm or World.state == "Night" or World.health < World.maxHealth * 0.8 then
+			return false
+		end
+		beesAfter = os.clock() + 45
+		-- extras wait for the beds and the kids, like taming
+		if not (N.multiplier and (N.multiplier.nowBeds or 0) >= 4 and (N.multiplier.nowKids or 0) >= 4) then
+			beesAfter = os.clock() + 90
+			return false
+		end
+		local map = workspace:FindFirstChild("Map")
+		local marks = map and map:FindFirstChild("Landmarks")
+		local shops = game:GetService("ReplicatedStorage"):FindFirstChild("Shops")
+		local honey = tonumber(workspace:GetAttribute("TotalHoney")) or 0
+		-- 1. spend honey: a weapon I do not carry, then ammunition for a gun I do carry
+		local keeper = shops and shops:FindFirstChild("Beekeeper")
+		local house = marks and marks:FindFirstChild("Beekeepers House")
+		if keeper and house then
+			local owned, guns = {}, {}
+			for _, tool in ipairs(N.inventory()) do
+				owned[tool.Name] = true
+				if N.isGun and N.isGun(tool) then
+					guns[tool.Name] = true
+				end
+			end
+			local pick, pickWorth
+			for _, entry in ipairs(keeper:GetChildren()) do
+				local name, price, stock = tostring(entry:GetAttribute("Name")), tonumber(entry:GetAttribute("Price")) or 1e9, tonumber(entry:GetAttribute("Stock")) or 0
+				local worth
+				if stock > 0 and price <= honey and (N.bees.far[entry] or 0) < 2 then
+					if name == "Bee Stinger Spear" and not owned[name] then
+						worth = 100
+					elseif name:find("Ammo", 1, true) and guns[(name:gsub(" Ammo", ""))] then
+						worth = 60
+					elseif name == "Honey Beenade" then
+						worth = 20
+					elseif name == "Jar o' Honey" and honey >= price + 100 then
+						worth = 10
+					end
+				end
+				if worth and (not pickWorth or worth > pickWorth) then
+					pick, pickWorth = entry, worth
+				end
+			end
+			if pick then
+				local name, stock = tostring(pick:GetAttribute("Name")), tonumber(pick:GetAttribute("Stock")) or 0
+				say("Shopping", ("%s from the Beekeeper"):format(name))
+				local tried = N.bees.far[pick] or 0
+				N.bees.far[pick] = tried + 1
+				if tried >= 1 then
+					-- from afar did nothing: stand by the shop for it
+					N.hover(house:GetPivot().Position + Vector3.new(0, 14, 0))
+					task.wait(0.6)
+				end
+				N.send("RequestBuyFromBeekeeper", pick)
+				task.wait(1.5)
+				local left = tonumber(pick:GetAttribute("Stock")) or 0
+				local now = tonumber(workspace:GetAttribute("TotalHoney")) or 0
+				local ok = left < stock or now < honey
+				if ok then
+					N.bees.far[pick] = 0
+					N.bees.bought[#N.bees.bought + 1] = name
+				end
+				log(("BEES: bought %s from the Beekeeper %s: %s; honey %d -> %d, stock %d -> %d"):format(name, tried >= 1 and "standing at the shop" or "from afar", ok and "done" or "nothing happened", honey, now, stock, left))
+				if tried >= 1 then
+					N.land()
+				end
+				return true
+			end
+		end
+		-- 2. hives that can still take flowers (three levels: 1, 15 and 40 flowers)
+		local hives = {}
+		for _, mark in ipairs(marks and marks:GetChildren() or {}) do
+			local hive = mark:FindFirstChild("Beehive")
+			if hive and hive:GetAttribute("Interaction") == "Beehive" and (tonumber(hive:GetAttribute("NumberFlowers")) or 0) < 40 then
+				hives[#hives + 1] = hive
+			end
+		end
+		table.sort(hives, function(a, b)
+			return (tonumber(a:GetAttribute("NumberFlowers")) or 0) > (tonumber(b:GetAttribute("NumberFlowers")) or 0)
+		end)
+		-- 3. the fairy's boxes: anything not bought yet
+		local fairy = shops and shops:FindFirstChild("Fairy")
+		local box
+		for _, entry in ipairs(fairy and fairy:GetChildren() or {}) do
+			if not entry:GetAttribute("Purchased") and not N.bees.far[entry] then
+				if not box or entry.Name == "Brightwood Trees" or (entry.Name == "Strawberries" and box.Name ~= "Brightwood Trees") then
+					box = entry
+				end
+			end
+		end
+		local held = flowersHeld()
+		local wantFor = #hives > 0 and 15 or (box and (tonumber(box:GetAttribute("Price")) or 20) or 0)
+		if wantFor == 0 then
+			N.bees.note = "hives full and nothing to buy"
+			beesAfter = os.clock() + 300
+			return false
+		end
+		if held < math.min(wantFor, 8) then
+			say("Picking flowers", ("for %s"):format(#hives > 0 and "the beehives" or ("the fairy's " .. box.Name)))
+			local got, stops = pickFlowers(wantFor - held + 4)
+			N.land()
+			log(("BEES: picked %d flowers at %d stops; holding %d"):format(got, stops or 0, flowersHeld()))
+			if got == 0 then
+				beesAfter = os.clock() + 180
+			end
+			return true
+		end
+		if #hives > 0 then
+			local hive = hives[1]
+			local before, had = flowersHeld(), tonumber(hive:GetAttribute("NumberFlowers")) or 0
+			say("Planting flowers", ("in a beehive (%d in it)"):format(had))
+			local tried = N.bees.far[hive] or 0
+			if tried >= 1 then
+				N.fighting = true
+				N.hover(hive:GetPivot().Position + Vector3.new(0, 10, 0))
+				task.wait(0.6)
+			end
+			local planted, reason = 0, nil
+			for _ = 1, 40 do
+				local result = N.ask("RequestPlantBeehiveFlower", hive)
+				if not (type(result) == "table" and result.Success) then
+					reason = type(result) == "table" and tostring(result.Reason) or tostring(result)
+					break
+				end
+				planted += 1
+				if N.campAlarm or os.clock() - (N.danger or 0) < 5 then
+					break
+				end
+				task.wait(0.2)
+			end
+			if tried >= 1 then
+				N.fighting = false
+				N.land()
+			end
+			N.bees.far[hive] = planted > 0 and (tried >= 1 and 1 or 0) or tried + 1
+			N.bees.planted += planted
+			log(("BEES: planted %d flowers %s (stopped: %s); hive %d -> %s flowers, level %s, %s honey a minute; holding %d -> %d"):format(planted, tried >= 1 and "standing at the hive" or "from afar", tostring(reason), had, tostring(hive:GetAttribute("NumberFlowers")), tostring(hive:GetAttribute("Level")), tostring(hive:GetAttribute("HoneyPerMinute")), before, flowersHeld()))
+			return true
+		end
+		if box and held >= (tonumber(box:GetAttribute("Price")) or 20) then
+			say("Shopping", ("the fairy's %s"):format(box.Name))
+			local result = N.ask("BuyBox", box)
+			local ok = type(result) == "table" and result.Success
+			if not ok then
+				local house_ = marks and marks:FindFirstChild("Fairy House")
+				if house_ then
+					N.hover(house_:GetPivot().Position + Vector3.new(0, 12, 0))
+					task.wait(0.6)
+					result = N.ask("BuyBox", box)
+					ok = type(result) == "table" and result.Success
+					N.land()
+				end
+			end
+			N.bees.far[box] = true
+			if ok then
+				N.bees.bought[#N.bees.bought + 1] = box.Name
+			end
+			log(("BEES: the fairy's %s for %s flowers: %s; holding %d -> %d"):format(box.Name, tostring(box:GetAttribute("Price")), ok and "bought" or ("refused " .. tostring(type(result) == "table" and (result.Reason or result.Error) or result)), held, flowersHeld()))
+			return true
+		end
+		return false
+	end
 	local function taming()
 		if Config.N99Tame == false or os.clock() < tameAfter or N.campAlarm or World.state == "Night" or World.health < World.maxHealth * 0.8 then
 			return false
@@ -12125,7 +12403,7 @@ end)()
 		if kidCare() or feedKids() then
 			return true
 		end
-		if remoteJobs() or shops() or taming() or anvilCraft() or gemFragments() or haulFar() or treeFarm() or motherTree() then
+		if remoteJobs() or shops() or bees() or taming() or anvilCraft() or gemFragments() or haulFar() or treeFarm() or motherTree() then
 			return true
 		end
 		if N.multiplier and (N.multiplier.nowBeds or 0) >= 4 and (thawIce() or alienRaid()) then
@@ -12378,6 +12656,7 @@ end)()
 		toggle(page, "Raid the alien command ship", "N99AlienRaid", "Repairs the crashed ship with batteries, then clears the command ship a room at a time, coming home between visits.")
 		toggle(page, "Defend the camp first", "N99DefendCamp", "The moment cultists reach the fire it drops what it is doing, wherever it is, and kills them before anything else.")
 		toggle(page, "Tame animals", "N99Tame", "Buys a taming flute, tames small animals for the flute's experience and lets them go, upgrades the flute, then keeps the two strongest animals it can tame as pets.")
+		toggle(page, "Flowers, bees and the fairy", "N99Bees", "Picks flowers, plants them in the beehives for honey, spends honey at the Beekeeper on a weapon you lack and ammunition for guns you carry, and buys the fairy's seed boxes with spare flowers.")
 		toggle(page, "Buy from the Tool Smith", "N99Shops", "Spends coins on a fishing rod if you have none, then on bandages while fewer than three are carried. Keeps 60 coins in hand.")
 		toggle(page, "Forge at the anvil", "N99Anvil", "Builds the workshop's anvil and forges each recipe once its ingredients are lying about. Recipes that need gems wait until the night skipper has enough.")
 		toggle(page, "Tree farm", "N99TreeFarm", "Plants loose saplings in one patch beside the camp and fells the whole patch each morning when they have grown.")

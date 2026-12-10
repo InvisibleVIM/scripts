@@ -111,6 +111,7 @@
 		toggle(page, "Raid the alien command ship", "N99AlienRaid", "Repairs the crashed ship with batteries, then clears the command ship a room at a time, coming home between visits.")
 		toggle(page, "Defend the camp first", "N99DefendCamp", "The moment cultists reach the fire it drops what it is doing, wherever it is, and kills them before anything else.")
 		toggle(page, "Tame animals", "N99Tame", "Buys a taming flute, tames small animals for the flute's experience and lets them go, upgrades the flute, then keeps the two strongest animals it can tame as pets.")
+		toggle(page, "Flowers, bees and the fairy", "N99Bees", "Picks flowers, plants them in the beehives for honey, spends honey at the Beekeeper on a weapon you lack and ammunition for guns you carry, and buys the fairy's seed boxes with spare flowers.")
 		toggle(page, "Buy from the Tool Smith", "N99Shops", "Spends coins on a fishing rod if you have none, then on bandages while fewer than three are carried. Keeps 60 coins in hand.")
 		toggle(page, "Forge at the anvil", "N99Anvil", "Builds the workshop's anvil and forges each recipe once its ingredients are lying about. Recipes that need gems wait until the night skipper has enough.")
 		toggle(page, "Tree farm", "N99TreeFarm", "Plants loose saplings in one patch beside the camp and fells the whole patch each morning when they have grown.")
