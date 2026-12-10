@@ -2399,6 +2399,10 @@
 		if kind == "gem" or kind == "heal" or item.Name == "Cake" or item:GetAttribute("AlienTechId") then
 			return true
 		end
+		-- What the forge is short of at the camp (tusks and pelts lie where the animal fell).
+		if N.anvilShort and N.anvilShort[item.Name] then
+			return true
+		end
 		-- Weapons, armour and tools I do not carry yet are worth the trip too (the alien
 		-- ship's chest leaves its Laser Cannon ten thousand studs from the camp).
 		if kind == "tool" or kind == "armour" then
@@ -2419,7 +2423,7 @@
 		local fire = N.firePosition()
 		local first
 		for _, item in ipairs(N.items()) do
-			if haulWorth(item) and N.gap(item.PrimaryPart.Position, fire) > 2500 then
+			if haulWorth(item) and N.gap(item.PrimaryPart.Position, fire) > ((N.anvilShort and N.anvilShort[item.Name]) and 150 or 2500) then
 				first = item
 				break
 			end
@@ -3987,6 +3991,61 @@
 	-- Selected, Building, Cooldown. Not yet seen working end to end.
 	local anvil = { after = 0, made = {} }
 	N.anvil = anvil
+	-- What the forge is short of comes off these animals. Timed live on the 500-health Mossy
+	-- Mammoth: seven of seven swings counted from 56 studs up and it never reached the hover.
+	local ANVIL_SOURCE = { ["Mammoth Tusk"] = "Mossy Mammoth", ["Bunny Foot"] = "Bunny", ["Wolf Pelt"] = "Wolf", ["Alpha Wolf Pelt"] = "Alpha Wolf", ["Bear Pelt"] = "Bear" }
+	local huntAfter = {}
+	local function anvilHunt(animal, recipe)
+		if os.clock() < (huntAfter[animal] or 0) then
+			return false
+		end
+		huntAfter[animal] = os.clock() + 45
+		local folder = workspace:FindFirstChild("Characters")
+		local target, targetGap
+		for _, model in ipairs(folder and folder:GetChildren() or {}) do
+			local part = model.Name == animal and model:FindFirstChild("HumanoidRootPart")
+			if part and not model:GetAttribute("Tamed") and inRange(part.Position) then
+				local distance = N.gap(part.Position, N.root().Position)
+				if not targetGap or distance < targetGap then
+					target, targetGap = model, distance
+				end
+			end
+		end
+		local tool = target and N.bestTool("enemy")
+		if not tool then
+			return false
+		end
+		local height = animal == "Mossy Mammoth" and 56 or 40
+		local humanoid = target:FindFirstChildOfClass("Humanoid")
+		local before = humanoid and humanoid.Health or 0
+		say("Fighting", ("hunting a %s for the forge's %s"):format(animal, tostring(recipe)))
+		local started, swings, last = os.clock(), 0, N.root().Position
+		N.fighting = true
+		while N.alive and Config.N99Auto and target.Parent == folder and humanoid and humanoid.Health > 0 and os.clock() - started < 40 do
+			local part = target:FindFirstChild("HumanoidRootPart")
+			-- Its root streams out now and then; without it nothing can be aimed at.
+			if not part or N.campAlarm or World.health < World.maxHealth * 0.55 or (N.danger and N.danger > started) then
+				break
+			end
+			last = part.Position
+			N.hover(last + Vector3.new(0, height, 0))
+			Act.equip(tool)
+			Act.swing(target, tool)
+			swings += 1
+			task.wait(swingGap(tool))
+		end
+		local dead = target.Parent ~= folder or not humanoid or humanoid.Health <= 0
+		N.fighting = false
+		if dead and not N.campAlarm and not (N.danger and N.danger > started) then
+			-- A look at where it fell so what it dropped is loaded for the haul and the forge.
+			N.hover(last + Vector3.new(0, 30, 0))
+			task.wait(1.2)
+			huntAfter[animal] = os.clock() + 5
+		end
+		N.land()
+		log(("ANVIL HUNT %s for %s: %s after %d swings in %.0fs (health %d -> %d), my health %d"):format(animal, tostring(recipe), dead and "dead" or "still alive", swings, os.clock() - started, before, humanoid and humanoid.Health or 0, World.health))
+		return true
+	end
 	local function anvilCraft()
 		if os.clock() < anvil.after or Config.N99Anvil == false then
 			return false
@@ -4018,7 +4077,8 @@
 		for _, piece in ipairs(worn and worn:GetChildren() or {}) do
 			carried[piece.Name] = true
 		end
-		local pick, pickNeeds, wantsGems
+		local pick, pickNeeds, wantsGems, prey, preyFor
+		local shortAtCamp, fireAt = {}, N.firePosition()
 		for _, folder in ipairs(recipes:GetChildren()) do
 			local name = folder:GetAttribute("RecipeName")
 			if name and not folder:GetAttribute("Cooldown") and not folder:GetAttribute("Building") and not carried[name] and not stock[name] and not anvil.made[name] then
@@ -4031,6 +4091,20 @@
 						needs[#needs + 1] = { what = what, count = short }
 						if #(stock[what] or {}) < short then
 							ready = false
+							if ANVIL_SOURCE[what] and not prey then
+								prey, preyFor = ANVIL_SOURCE[what], name
+							end
+						end
+						if what ~= "Scrap" and what ~= "Cultist Gem" then
+							local near = 0
+							for _, item in ipairs(stock[what] or {}) do
+								if N.gap(item.PrimaryPart.Position, fireAt) <= 150 then
+									near += 1
+								end
+							end
+							if near < short then
+								shortAtCamp[what] = true
+							end
 						end
 						if what == "Cultist Gem" then
 							wantsGems = true
@@ -4050,6 +4124,10 @@
 		-- While a recipe wants gems and the camp has plenty banked, loose gems are kept out of
 		-- the grinder so three can gather.
 		N.holdGems = (wantsGems or N.kingWants) and (World.gems or 0) >= 6
+		N.anvilShort = shortAtCamp
+		if not pick and prey and Config.N99AnvilHunt ~= false and World.health >= World.maxHealth * 0.8 then
+			return anvilHunt(prey, preyFor)
+		end
 		if not pick then
 			return false
 		end
