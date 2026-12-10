@@ -1797,8 +1797,16 @@
 				return
 			end
 			local gui = localPlayer.PlayerGui:FindFirstChild("Interface")
-			local window = gui and gui:FindFirstChild("PeltTrader")
-			if not (window and window.Visible) then
+			-- every "choose one" window of the game, not only the pelt trader's
+			local window
+			for _, name in ipairs({ "PeltTrader", "AlienTrader", "FlowerPrize", "PeltTraderOLD" }) do
+				local candidate = gui and gui:FindFirstChild(name)
+				if candidate and candidate.Visible then
+					window = candidate
+					break
+				end
+			end
+			if not window then
 				handled = nil
 				return
 			end
@@ -1806,16 +1814,26 @@
 				return
 			end
 			handled = os.clock()
-			local content = window:FindFirstChild("ItemsContent", true)
 			local options, notes = {}, {}
-			for index = 1, 4 do
-				local slot = content and content:FindFirstChild("Pelt" .. index)
-				local label = slot and slot.Visible and slot:FindFirstChild("ItemName")
-				local button = slot and slot:FindFirstChild("SelectButton", true)
-				if label and button and label.Text ~= "" then
-					local value, why = N.rewardValue(label.Text)
-					options[#options + 1] = { name = label.Text, button = button, value = value, why = why }
-					notes[#notes + 1] = ("%s = %d (%s)"):format(label.Text, value, why)
+			-- an option is any visible frame holding an "ItemName" label and a Select button,
+			-- whatever the window calls its slots
+			for _, label in ipairs(window:GetDescendants()) do
+				if label.Name == "ItemName" and label:IsA("TextLabel") and label.Text ~= "" and label.Parent and label.Parent:IsA("GuiObject") and label.Parent.Visible then
+					local slot = label.Parent
+					local button = slot:FindFirstChild("SelectButton", true)
+					if not button then
+						for _, other in ipairs(slot:GetDescendants()) do
+							if other:IsA("GuiButton") and (other.Name:find("Select", 1, true) or other.Name:find("Button", 1, true)) then
+								button = other
+								break
+							end
+						end
+					end
+					if button and #options < 6 then
+						local value, why = N.rewardValue(label.Text)
+						options[#options + 1] = { name = label.Text, button = button, value = value, why = why }
+						notes[#notes + 1] = ("%s = %d (%s)"):format(label.Text, value, why)
+					end
 				end
 			end
 			if #options == 0 then
@@ -1838,11 +1856,16 @@
 				end
 			end
 			local pressed = 0
-			for _, connection in ipairs(getconnections(pick.button.MouseButton1Down)) do
-				pcall(function()
-					connection:Fire()
-				end)
-				pressed += 1
+			for _, signal in ipairs({ "MouseButton1Down", "MouseButton1Click", "Activated" }) do
+				for _, connection in ipairs(getconnections(pick.button[signal])) do
+					pcall(function()
+						connection:Fire()
+					end)
+					pressed += 1
+				end
+				if pressed > 0 then
+					break
+				end
 			end
 			local waited = os.clock()
 			local got = false
@@ -1864,7 +1887,7 @@
 				task.wait(0.1)
 			end
 			N.lastReward = { at = os.clock(), name = pick.name, got = got }
-			log(("REWARD choice: %s -> took %s; %s; window %s"):format(table.concat(notes, "; "), pick.name, pressed == 0 and "could not press Select" or (got and "received" or "not seen arriving yet"), window.Visible and "STILL OPEN" or "closed"))
+			log(("REWARD choice in %s: %s -> took %s; %s; window %s"):format(window.Name, table.concat(notes, "; "), pick.name, pressed == 0 and "could not press Select" or (got and "received" or "not seen arriving yet"), window.Visible and "STILL OPEN" or "closed"))
 		end)
 	end
 	local function peltTrade()
@@ -5075,6 +5098,11 @@
 				end
 				if not why and lastHealth and lastHealth - health >= 4 and (N.task ~= "Fighting" and N.task ~= "Defending the camp" and N.task ~= "Clearing the stronghold" and N.task ~= "Fight pit" or health < hum.MaxHealth * 0.5) then
 					why = ("hit for %d during %s"):format(lastHealth - health, tostring(N.task))
+				end
+				-- A jellyfish on the line stings (12 to 18, nothing near, only while fishing the
+				-- top-tier water): not a reason to drop the rod and fly home.
+				if why and N.task == "Fishing" and lastHealth and lastHealth - health < 25 and health > hum.MaxHealth * 0.6 and not N.enemies(60)[1] and workspace:GetAttribute("Weather") ~= "Thunderstorm" then
+					why = nil
 				end
 				if why and (World.campGap or 0) > 25 then
 					N.danger = os.clock()

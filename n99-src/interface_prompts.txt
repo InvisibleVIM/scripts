@@ -1,0 +1,119 @@
+  AlienTrader: Good Rod | Catch fish faster | Select
+  AmmoCrate: 🔩 | REVOLVER AMMO 6 ROUNDS | ( 3 🔩 )
+  AmmoCrateUpgraded: 🔩 | REVOLVER AMMO 6 ROUNDS | ( 3 🔩 )
+  AmmoLabel: 
+  ArenaPopUpMessage: You have -0 seconds to return to the fight pits
+  Backpack: Apple | ( 2 ) | Auto Sort
+  BackpackHint: Press | to open backpack
+  Beekeeper: Beekeeper Shop | “Honey sure is super tasty!”-Beekeeper | Bee Box Recipe Tablet
+  BlessingFrame: SELECT | OWL II | Increase day length and decrease night length
+  CandyCaneCount: 
+  CandyCount: 
+  CauldronList: FIND THESE ANYWHERE | MORSEL | drops from bunnies
+  CaveFadeScreen: 
+  CaveMapHolder: your campfire is out of fuel | Label | show avatars
+  ChristmasTrees: 0 / 15
+  CoinAmount: 
+  CollarWrite: done
+  ColourPicker: SELECT COLOUR
+  Compass: 
+  CorruptionFrame: 
+  CorruptionScanner: Corruption: 0% | Rifts: 0
+  CraftingTable: Crafting Table | future blueprints are better | 🔩
+  DeadFrame: DEAD | RESPAWN (R$30) | RESPAWNING...
+  DecoratorNotice2: Decorator Gamepass Tools | your hammer and paint brush have moved to the Supply Crate ( | got it
+  DiamondCount: 
+  DinoDeskClose: 
+  DinoDeskClueButton: Get Clue
+  DropBar: dropping...
+  EasterEggCount: 
+  EasterMapHolder: 
+  FireEquip: Blue Flame | Rain reduces the campfire at a slower rate
+  FishingCatchFrame: 
+  Flower: seed purchased!!! | BERRY SEEDS | berries restore hunger
+  FlowerAmount: 
+  FlowerOLD: seed purchased!!! | BERRY SEEDS | berries restore hunger
+  FlowerPrize: Select 1 | SELECT | Big Sack
+  Furniture: Furniture Shop | Item Name | 99 Left
+  FurnitureOLD: Rotating Furniture Shop | no stock | RARE:
+  GameLostFrame: YOU LOST | EVERYONE IN YOUR PARTY DIED | PLAY AGAIN WITH SAME TEAM
+  GemActivateMenu: ACTIVATE DEVICE | ( 1 gem ) | DEVICE ALREADY CHARGED
+  GemTint: 
+  Gunslinger: WOLF - faster reload | 0 / 5 | lvl 1 (15s)
+  HalloweenDialogueFrame: What would you like to know? | Who are you? | Open shop
+  HalloweenFurniture: Halloween Furniture | Item Name | 99 Left
+  HardmodeVote: this is a vote to start hard mode. proceed?
+  HealBar: healing...
+  HealGlow: 
+  HedgeMazeTicketShop: Vampire Scythe | Select | Vampire Cloak
+  HowManyGems: What will you steal? | If you take this you will be attacked the next night.
+ The d | Cancel
+  InventoryOLD: Apple | ( 2 )
+  KidFrame: Dino Kid | 500/600 EXP | Level 1/5
+  LapCounterLabel: 
+  LevelUpFrame: lvl 2 | READY FOR UPGRADE!!!
+  MapHolder: your campfire is out of fuel | Label | Jungle  Mini Temple
+  MazeMapHolder: 
+  MegaWave: WAVE 1 | WAVE 2 | WAVE 3
+  MissingKidNotif: 
+  MobileCursor: 
+  MouseLabel: 
+  MultiGemMenu: ACTIVATE DEVICE | ( 1 gem ) | NO GEMS IN RESOURCES
+  NoticeBoardClose: 
+  PartyDeadFrame: DEAD | but you'll be back soon
+  PartyGameLostFrame: YOU LOST | EVERYONE IN YOUR PARTY DIED | PLAY AGAIN WITH SAME TEAM
+  PartyMessage: ForyxeV | : dropping more gems!!
+  PartyVoteFrame: what weapon do you want? | Strong Axe
+  PeltList: wolf pelt - headshots do 10% extra damage | PELT LIST
+  PeltTrader: Strong Axe | Select | Strong Flashlight
+  PeltTraderOLD: Select 1 | SELECT | Big Sack
+  PingButton: 
+  PingButtons: Exit | 🔔 tap to ping | hold for options
+  PlaceStructure: snap to grid | snap fence | recolour
+  PlacementNotif: 
+  PoisonBorder: 
+  PollinateFrame: Giant Beehive | Pollinate | 27 Honey
+  PumpkinOverlay: 
+  QuestLabel: 
+  RecipeList: RECIPES | wolf pelt - headshots do 10% extra damage | Seafood Chowder
+  RecyclerActivateMenu: CONVERT TO SCRAP | ( 1 cultist gem ) | DEVICE ALREADY CHARGED
+  SantaSack: SANTA'S SACK | Label | SLED
+  Scanner: DEVICE ALREADY CHARGED | SCAN | ( 6 🔩 )
+  ScratchFrame: 
+  SeedBoxSkip: 
+  ShiftlockWarning: 
+  SignWrite: done
+  SoulsFrame: 1 soul
+  StrangeTrader: Sketchy Salesman | “I can upgrade your fire... for a price.” -Sketchy Sales | Random Offering!
+  StrangeTraderOdds: Upgrade Odds | Frog Flame | Coinsplosion Offering
+  StrongholdUpdateText: LEVEL 1
+  SupplyCrate: Weather effects on the campfireis by 20%!
+
+Usable only on t | Alien | Owned:
+  SupportList: SUPPORT PLAYER | OnlyTwentyCharacters
+  TamingFluteFrame: 
+  TemperatureFrame: 
+  ToolSmith: Buy Skill Tools | You have: | Old Taming Flute
+  TopBarFrame: 
+  ToyShelf: DEER BUDDY (0/5) | healing at campfire increased by: *0%* | HUNGRY DEER (0/5)
+  TrapCharges: 
+  TricksAndTreats: Label
+  TutorialLabel: 
+  UndeadList: Death 1: upgrade description here | UPGRADE LIST
+  UpdateText: 
+  Warning: Warning! | Here is some space for a one or two-lined message. | Cancel
+  WorkshopRecipes: Workshop Recipes | Select | Cultist Gem
+  WorkshopRecipesOLD: Label | SELECT | on cooldown
+  XboxWarning: NOTE: controls on console have changed: | PICK UP (SACK) | DROP (SACK)
+  border1: 
+* AdminMessages: Label
+* DayCounter: INFO |  The Pelt Trader has arrived today | berry spawn
+* DiamondEffects: 
+* FireOutline: 
+* HealthCover: 
+* HoneyAmount: (MAX)
+* Hotbar: Apple | ( 2 ) | Bandage
+* PingMode: 
+* PreloadImages: 
+* StatBars: 
+* TopRight: 2:25 | Find better items in Chests. Use the map to find Chests | RECIPES

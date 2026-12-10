@@ -771,6 +771,10 @@
 		end
 		local listed = tonumber(tool:GetAttribute("WeaponDamage")) or 0
 		local stats = N.toolStats[tool.Name]
+		-- The kill-based average undercounts fast light weapons (the last hit on a small
+		-- animal is mostly wasted: Poison Claws came out at 7.9 a hit, yet timed directly on
+		-- a 200-health bear they did 42 a second with poison against the Morningstar's 30 to
+		-- 40). So the label stands as the floor and the measurement can only raise it.
 		if stats and (stats.dealtHits or 0) >= 10 then
 			return math.max(listed, stats.dealt / stats.dealtHits)
 		end
@@ -824,10 +828,18 @@
 					end
 				end
 				local dps = per / every
+				-- The weapon used last keeps the job unless another is clearly quicker: a
+				-- swap costs more than the fraction of a second it was meant to save.
+				if tool == N.lastWeapon and slowest ~= math.huge then
+					slowest = slowest * 0.8 - 0.3
+				end
 				if not bestTime or slowest < bestTime - 0.05 or (math.abs(slowest - bestTime) <= 0.05 and dps > bestDps) then
 					best, bestTime, bestDps = tool, slowest, dps
 				end
 			end
+		end
+		if best then
+			N.lastWeapon = best
 		end
 		return best, bestTime, bestDps
 	end
