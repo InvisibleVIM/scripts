@@ -2611,18 +2611,44 @@
 				-- watched until the bolt has landed and left again each time.
 				local landed = os.clock() + wait_ + 1.6
 				local again = 0
-				while os.clock() < landed do
-					task.wait(0.12)
-					local now_ = N.root()
-					if now_ then
-						local gap_ = (Vector3.new(where.X, 0, where.Z) - Vector3.new(now_.Position.X, 0, now_.Position.Z)).Magnitude
-						if gap_ < 32 then
-							again += 1
-							local out_ = Vector3.new(now_.Position.X - where.X, 0, now_.Position.Z - where.Z)
-							out_ = out_.Magnitude > 1 and out_.Unit or away
-							N.hover(Vector3.new(where.X, now_.Position.Y, where.Z) + out_ * 60)
+				-- Several bolts can be called at once (two were, 13 and 19 studs off: stepping
+				-- away from one walked into the other, hit for 27). Every bolt still in the air
+				-- is kept on one list and the character is kept clear of all of them.
+				N.lightning.active = N.lightning.active or {}
+				local entry = { at = Vector3.new(where.X, 0, where.Z), till = landed }
+				table.insert(N.lightning.active, entry)
+				local function nearestBolt(point)
+					local best = math.huge
+					for index = #N.lightning.active, 1, -1 do
+						local bolt = N.lightning.active[index]
+						if os.clock() > bolt.till then
+							table.remove(N.lightning.active, index)
+						else
+							best = math.min(best, (bolt.at - Vector3.new(point.X, 0, point.Z)).Magnitude)
 						end
 					end
+					return best
+				end
+				while os.clock() < landed do
+					local now_ = N.root()
+					if now_ and nearestBolt(now_.Position) < 34 then
+						again += 1
+						local spot, spotGap
+						for step = 0, 11 do
+							local angle = step * math.pi / 6
+							for _, reach in ipairs({ 60, 95 }) do
+								local try = now_.Position + Vector3.new(math.cos(angle), 0, math.sin(angle)) * reach
+								local gap_ = nearestBolt(try)
+								if not spotGap or gap_ > spotGap then
+									spot, spotGap = try, gap_
+								end
+							end
+						end
+						if spot then
+							N.hover(spot)
+						end
+					end
+					task.wait(0.12)
 				end
 				if again > 0 then
 					N.lightning.again = (N.lightning.again or 0) + again
@@ -4699,15 +4725,31 @@
 		local level = tonumber(works:GetAttribute("Level")) or 1
 		local waves = works:FindFirstChild(level <= 2 and "EnemyWaves12" or "EnemyWaves345") or works:FindFirstChild("EnemyWaves12")
 		local route = {}
-		local list = waves and waves:GetChildren() or {}
-		table.sort(list, function(x, y)
-			return x.Name < y.Name
-		end)
-		for _, wave in ipairs(list) do
-			local zone = wave:FindFirstChild("TriggerZone")
-			if zone and zone:IsA("BasePart") then
-				route[#route + 1] = zone
+		local function buildRoute()
+			table.clear(route)
+			local list = waves and waves:GetChildren() or {}
+			table.sort(list, function(x, y)
+				return x.Name < y.Name
+			end)
+			for _, wave in ipairs(list) do
+				local zone = wave:FindFirstChild("TriggerZone")
+				if zone and zone:IsA("BasePart") then
+					route[#route + 1] = zone
+				end
 			end
+		end
+		buildRoute()
+		if #route == 0 then
+			-- Seen at level 4: started from the camp, the trigger zone was not loaded yet
+			-- (parts stream in by distance), so there was nowhere to stand and it gave up after
+			-- 110 quiet seconds. Go over the stronghold and wait for it to load.
+			N.hover(centre + Vector3.new(0, 55, 0))
+			local waited = os.clock()
+			while #route == 0 and os.clock() - waited < 6 do
+				task.wait(0.3)
+				buildRoute()
+			end
+			log(("STRONGHOLD: trigger zones %s after %.1fs over it"):format(#route > 0 and "loaded" or "still missing", os.clock() - waited))
 		end
 		local index = 1
 		while N.alive and Config.N99Auto and N.alive_() and os.clock() - started < 420 and os.clock() - (N.danger or 0) > 4 do
@@ -4739,6 +4781,9 @@
 				fight(pack)
 			else
 				-- Nothing to kill: stand at the next stop, which is what starts the next wave.
+				if #route == 0 then
+					buildRoute()
+				end
 				local stop = route[index]
 				if stop and stop.Parent then
 					Travel.exact(stop.Position + Vector3.new(0, 2, 0), 0.6)
