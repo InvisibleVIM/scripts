@@ -263,7 +263,7 @@
 	local PASSIVE = { Bunny = true, Kiwi = true }
 	-- The night creatures that carry no attack data and cannot be fought. The Cat hit for
 	-- 21-24 a time from 5-10 studs on several nights before it was on this list.
-	local MONSTERS = { Deer = true, Owl = true, Ram = true, Cat = true }
+	local MONSTERS = { Deer = true, Owl = true, Ram = true, Cat = true, Bat = true }
 	local function has(name, words)
 		for _, word in ipairs(words) do
 			if name:find(word, 1, true) then

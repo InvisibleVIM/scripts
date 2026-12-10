@@ -1585,8 +1585,9 @@
 	local function eat()
 		local mine = N.root()
 		local ready = ground(function(item, _, position)
-			-- Cakes are kept for the kids, who ask for them by name.
-			return item:GetAttribute("RestoreHunger") and not item:GetAttribute("Cookable") and item.Name ~= "Cake" and inRange(position)
+			-- Cakes are kept for the kids, who ask for them by name; so is anything cooked
+			-- specially for a kid to taste, and every kid's favourite.
+			return item:GetAttribute("RestoreHunger") and not item:GetAttribute("Cookable") and item.Name ~= "Cake" and item.Name ~= "Carrot Cake" and item.Name ~= "Strawberry" and item.Name ~= "Cooked Salmon" and not (getgenv().N99TasteKeep and getgenv().N99TasteKeep[item.Name]) and inRange(position)
 		end)
 		local food, distance = nearest(ready, mine.Position)
 		if food then
@@ -5429,6 +5430,10 @@
 		if known and known.refused and os.clock() - known.refused < 180 and os.clock() >= known.refused then
 			return nil
 		end
+		if getgenv().N99TasteKeep and getgenv().N99TasteKeep[item.Name] and (KID_HINT[tostring(kid:GetAttribute("KidId"))] or (known and (known.n or 0) > 0)) then
+			-- cooked for a kid whose favourite is unknown: not for the others, and once is enough
+			return nil
+		end
 		if known and known.n > 0 then
 			-- Pumpkins are for taming once a kid has had its one taste.
 			if item.Name == "Pumpkin" and not known.fav then
@@ -5482,7 +5487,19 @@
 		local folder = workspace:FindFirstChild("Characters")
 		for _, kid in ipairs(folder and folder:GetChildren() or {}) do
 			local hunger = kid:GetAttribute("KidId") and kid:GetAttribute("Friending") and tonumber(kid:GetAttribute("Hunger"))
-			if hunger and hunger < 135 and not kid:GetAttribute("HoldingItem") then
+			-- A kid whose favourite is still unknown is offered new things long before it is
+			-- hungry (it only gets hungry every five minutes; the words come with any bite).
+			local exploring = false
+			if hunger and hunger >= 135 and hunger < 185 and not KID_HINT[tostring(kid:GetAttribute("KidId"))] then
+				exploring = true
+				for _, entry in pairs(N.kidTaste[tostring(kid:GetAttribute("KidId"))] or {}) do
+					if type(entry) == "table" and entry.fav then
+						exploring = false
+						break
+					end
+				end
+			end
+			if hunger and (hunger < 135 or exploring) and not kid:GetAttribute("HoldingItem") then
 				local where = N.pivot(kid)
 				local food, worth
 				for _, item in ipairs(N.items()) do
@@ -5495,6 +5512,10 @@
 					-- a favourite is fetched from wherever it lies, whatever its label
 					local favoured = tasted and (tasted.n or 0) > 0 and (tasted.fav or (restores > 0 and (tasted.gain or 0) >= restores * 1.8))
 					untried = untried or favoured
+					if exploring and not (restores and not item:GetAttribute("Cookable") and (tasted or { n = 0 }).n == 0) then
+						-- not hungry: only something never tasted is worth the trip
+						restores = nil
+					end
 					if restores and item.Name ~= "Cake" and (restores >= 20 or hunger < 70 or untried) and item.PrimaryPart and not item:GetAttribute("Locked") and (N.gap(item.PrimaryPart.Position, where) < 150 or ((untried or favoured) and inRange(item.PrimaryPart.Position) and safe(item.PrimaryPart.Position))) then
 						-- What this kid has liked best and been filled most by; untried food by its label.
 						local score = appetite(kid, item)
@@ -5594,7 +5615,9 @@
 	-- ── a taste of everything: while a kid's favourite is unknown, one piece of each raw
 	-- thing nobody has cooked yet (ribs, frog legs, the odd fish) is put on the fire so the
 	-- kid can be handed it. ──
-	local tasteCookAfter, tasteCooked = 0, {}
+	getgenv().N99TasteKeep = getgenv().N99TasteKeep or {}
+	getgenv().N99TasteCooked = getgenv().N99TasteCooked or {}
+	local tasteCookAfter, tasteCooked = 0, getgenv().N99TasteCooked
 	local function tasteCook()
 		if os.clock() < tasteCookAfter or World.fuel <= 0 or N.campAlarm then
 			return false
@@ -5638,6 +5661,7 @@
 			end
 			if untried and not lying[cooked] and not (tasteCooked[name] and os.clock() - tasteCooked[name] < 600) and safe(item.PrimaryPart.Position) then
 				tasteCooked[name] = os.clock()
+				getgenv().N99TasteKeep[cooked] = true
 				say("Cooking", ("one %s for a kid to try"):format(name))
 				if N.away(item) > 45 then
 					N.hover(item.PrimaryPart.Position + Vector3.new(0, 9, 0))
@@ -6385,6 +6409,199 @@
 		end
 		return false
 	end
+	-- ── the caves' fortresses (Map.Caves.CaveLevelN.Functional, CaveFortress=true): ten waves
+	-- of Shadow and Darkstring Cultists (70 health, reach 4) started from Wave1's trigger zone,
+	-- like the stronghold. Cleared, the room is Unlocked and its two statues offer a blessing
+	-- for the run (seen: Bat "decreases hunger rate", Ram "decreases amount of lightning",
+	-- Owl "decreases chance of rain", Deer "increases day length and decreases night length"
+	-- - never the Deer: longer days mean fewer nights, and nights are what move the counter).
+	-- From the game's code: BlessingCompressButton:FireServer(statues) then
+	-- RequestSelectBlessing:FireServer(statue). Only with the Respawn Capsule charged. ──
+	local caveAfter = 0
+	N.cave = { note = "", blessed = 0 }
+	local BLESSING_ORDER = { "Bat", "Ram", "Owl" }
+	local function caveFortress()
+		if Config.N99Caves ~= true or os.clock() < caveAfter or N.campAlarm or World.state ~= "Day" or (World.left or 0) < 110 or World.health < World.maxHealth * 0.9 then
+			return false
+		end
+		caveAfter = os.clock() + 120
+		if not (N.multiplier and (N.multiplier.nowBeds or 0) >= 4 and (N.multiplier.nowKids or 0) >= 4) then
+			return false
+		end
+		local structures = workspace:FindFirstChild("Structures")
+		local capsule = structures and structures:FindFirstChild("Respawn Capsule")
+		if not (capsule and capsule:GetAttribute("Charged")) then
+			N.cave.note = "waiting for a charged Respawn Capsule"
+			return false
+		end
+		local map = workspace:FindFirstChild("Map")
+		local caves = map and map:FindFirstChild("Caves")
+		local tool = N.bestTool("enemy")
+		if not caves or not tool then
+			caveAfter = os.clock() + 600
+			return false
+		end
+		getgenv().N99CaveDone = getgenv().N99CaveDone and getgenv().N99CaveDone.job == game.JobId and getgenv().N99CaveDone or { job = game.JobId, rooms = {}, tries = {} }
+		local book = getgenv().N99CaveDone
+		local fort, entry
+		for _, level in ipairs(caves:GetChildren()) do
+			local works = level.Name:find("^CaveLevel") and level:FindFirstChild("Functional")
+			local door = works and (works:FindFirstChild("Detonator") or works:FindFirstChild("CaveExit") or works:FindFirstChild("CaveTeleport"))
+			if door and not book.rooms[level.Name] and (book.tries[level.Name] or 0) < 3 then
+				fort, entry = works, door
+				break
+			end
+		end
+		if not fort then
+			N.cave.note = "every cave fortress is done or was tried three times"
+			caveAfter = os.clock() + 900
+			return false
+		end
+		local room = fort.Parent.Name
+		book.tries[room] = (book.tries[room] or 0) + 1
+		local started, health = os.clock(), World.health
+		say("Cave fortress", room)
+		N.fighting, N.hoverFree = true, true
+		local function leave(why)
+			N.hover(N.firePosition() + Vector3.new(10, 30, 0))
+			task.wait(0.4)
+			N.hoverFree, N.fighting = false, false
+			N.land()
+			N.refresh()
+			N.cave.note = room .. ": " .. why
+			log(("CAVE %s: %s after %ds; health %d -> %d"):format(room, why, os.clock() - started, health, World.health))
+			return true
+		end
+		local spot = entry:GetPivot().Position
+		N.hover(spot + Vector3.new(0, 90, 0))
+		local waited = os.clock()
+		local waves, zone
+		while os.clock() - waited < 8 do
+			task.wait(0.4)
+			local level = tonumber(fort:GetAttribute("Level")) or 1
+			waves = fort:FindFirstChild(level <= 2 and "EnemyWaves12" or "EnemyWaves345") or fort:FindFirstChild("EnemyWaves12")
+			zone = waves and waves:FindFirstChild("Wave1") and waves.Wave1:FindFirstChild("TriggerZone")
+			if zone or fort:GetAttribute("Unlocked") then
+				break
+			end
+		end
+		if not zone and not fort:GetAttribute("Unlocked") then
+			return leave("its trigger zone never loaded")
+		end
+		local centre = zone and zone.Position or spot
+		local quiet, touched, kills = os.clock(), 0, 0
+		while N.alive and Config.N99Auto and N.alive_() and os.clock() - started < 420 and not fort:GetAttribute("Unlocked") do
+			N.refresh()
+			if N.campAlarm then
+				return leave("the camp is under attack")
+			end
+			if World.health < World.maxHealth * 0.6 or (N.danger and N.danger > started) then
+				caveAfter = os.clock() + 120
+				return leave(("health fell to %d"):format(World.health))
+			end
+			if World.state ~= "Day" or (World.left or 0) < 20 then
+				return leave(("night is coming (%d killed)"):format(kills))
+			end
+			local target
+			for _, foe in ipairs(N.enemies(260, centre)) do
+				if foe.monster then
+					caveAfter = os.clock() + 180
+					return leave(("%s is in the cave"):format(foe.model.Name))
+				end
+				if not target or foe.distance < target.distance then
+					target = foe
+				end
+			end
+			if target then
+				quiet = os.clock()
+				local model = target.model
+				local humanoid = model:FindFirstChildOfClass("Humanoid")
+				say("Cave fortress", ("%s: %s (%d killed)"):format(room, model.Name, kills))
+				local began = os.clock()
+				while model.Parent and humanoid and humanoid.Health > 0 and os.clock() - began < 8 and N.alive_() and not N.campAlarm do
+					local part = model:FindFirstChild("HumanoidRootPart")
+					if not part then
+						break
+					end
+					N.hover(part.Position + Vector3.new(0, 44, 0))
+					tool = N.bestTool("enemy") or tool
+					Act.equip(tool)
+					Act.swing(model, tool)
+					task.wait(swingGap(tool))
+					N.refresh()
+					if World.health < World.maxHealth * 0.6 then
+						break
+					end
+				end
+				if not model.Parent or not humanoid or humanoid.Health <= 0 then
+					kills += 1
+				end
+			else
+				if zone and zone.Parent and os.clock() - touched > 5 then
+					touched = os.clock()
+					N.hover(zone.Position + Vector3.new(0, 50, 0))
+					task.wait(0.3)
+					pcall(function()
+						firetouchinterest(N.root(), zone, 0)
+						task.wait(0.1)
+						firetouchinterest(N.root(), zone, 1)
+					end)
+					task.wait(2)
+					if os.clock() - quiet > 12 and kills == 0 and #N.enemies(260, centre) == 0 then
+						Travel.exact(zone.Position + Vector3.new(0, 2, 0), 0.5)
+						pcall(function()
+							firetouchinterest(N.root(), zone, 0)
+							task.wait(0.1)
+							firetouchinterest(N.root(), zone, 1)
+						end)
+						N.hover(zone.Position + Vector3.new(0, 50, 0))
+						task.wait(1.5)
+					end
+				end
+				if os.clock() - quiet > 50 then
+					return leave(("nothing came for 50s (%d killed, unlocked=%s)"):format(kills, tostring(fort:GetAttribute("Unlocked"))))
+				end
+				task.wait(0.3)
+			end
+		end
+		if not fort:GetAttribute("Unlocked") then
+			return leave(("stopped with %d kills, still locked"):format(kills))
+		end
+		-- the blessing
+		local statues = fort:FindFirstChild("BlessingStatues")
+		local taken = "none offered"
+		if statues then
+			local options = {}
+			for _, thing in ipairs(statues:GetDescendants()) do
+				if thing:GetAttribute("BlessingStatue") then
+					options[thing.Name] = thing
+				end
+			end
+			local pick
+			for _, name in ipairs(BLESSING_ORDER) do
+				pick = pick or options[name]
+			end
+			if statues:GetAttribute("BlessingSelected") ~= nil then
+				taken = "already chosen: " .. tostring(statues:GetAttribute("BlessingSelected"))
+			elseif pick then
+				N.hover(pick:GetPivot().Position + Vector3.new(0, 9, 0))
+				task.wait(0.6)
+				N.send("BlessingCompressButton", statues)
+				task.wait(1.6)
+				N.send("RequestSelectBlessing", pick)
+				task.wait(2.5)
+				taken = ("asked for %s (%s): selected=%s"):format(pick.Name, tostring(pick:GetAttribute("Description")), tostring(statues:GetAttribute("BlessingSelected")))
+				if statues:GetAttribute("BlessingSelected") ~= nil then
+					N.cave.blessed += 1
+				end
+			else
+				taken = "only the Deer was offered"
+			end
+		end
+		book.rooms[room] = true
+		caveAfter = os.clock() + 30
+		return leave(("cleared with %d kills; blessing: %s"):format(kills, taken))
+	end
 	-- ── the cultist stronghold: its chest and the gems beside it stay locked until it is cleared ──
 	local strongholdAfter = 0
 	local function stronghold()
@@ -6705,7 +6922,7 @@
 						break
 					end
 				end
-				if not why and lastHealth and lastHealth - health >= 4 and (N.task ~= "Fighting" and N.task ~= "Defending the camp" and N.task ~= "Clearing the stronghold" and N.task ~= "Fight pit" and N.task ~= "Frog cave" or health < hum.MaxHealth * (N.task == "Fight pit" and 0.3 or 0.5)) then
+				if not why and lastHealth and lastHealth - health >= 4 and (N.task ~= "Fighting" and N.task ~= "Defending the camp" and N.task ~= "Clearing the stronghold" and N.task ~= "Fight pit" and N.task ~= "Frog cave" and N.task ~= "Cave fortress" or health < hum.MaxHealth * (N.task == "Fight pit" and 0.3 or 0.5)) then
 					why = ("hit for %d during %s"):format(lastHealth - health, tostring(N.task))
 				end
 				-- A jellyfish on the line stings (12 to 18, nothing near, only while fishing the
@@ -6948,7 +7165,7 @@
 		if kidCare() or feedKids() or tasteCook() or stew() or gemMachines() then
 			return true
 		end
-		if frogCave() then
+		if frogCave() or caveFortress() then
 			return true
 		end
 		if remoteJobs() or shops() or bees() or taming() or anvilCraft() or gemFragments() or haulFar() or treeFarm() or motherTree() then
