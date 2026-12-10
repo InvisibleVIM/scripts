@@ -15,7 +15,7 @@ if not shared then
 end
 loadstring("getfenv().LPH_NO_VIRTUALIZE = function(...) return ... end")()
 
-local BeyRivals = { connections = {}, toggleRefreshers = {}, segmentRefreshers = {}, VERSION = "n99-106", alive = true }
+local BeyRivals = { connections = {}, toggleRefreshers = {}, segmentRefreshers = {}, VERSION = "n99-107", alive = true }
 if shared.NinetyNineNights then
 	pcall(shared.NinetyNineNights.detach)
 end
@@ -10742,6 +10742,7 @@ end)()
 		end
 		return marks and marks:FindFirstChild("ToolWorkshop")
 	end
+	N.oreTried = setmetatable({}, { __mode = "k" })
 	local function remoteJobs()
 		if os.clock() < remoteJobsAfter then
 			return false
@@ -10751,6 +10752,121 @@ end)()
 		local marks = map and map:FindFirstChild("Landmarks")
 		local storage = game:GetService("ReplicatedStorage"):FindFirstChild("TempStorage")
 		local did = false
+		-- Meteor ore is refined by three requests that answer from anywhere (verified live:
+		-- Encased -> Raw -> Scalding Obsidiron Ingot -> Obsidiron Ingot in four seconds):
+		-- RequestProgressObsidiron(ore, its state, the lava part or the water part).
+		if Config.N99Meteor ~= false then
+			local lava, water
+			for _, ore in ipairs(CollectionService:GetTagged("Obsidiron")) do
+				local state = ore:GetAttribute("OreState")
+				if ore.Parent == workspace:FindFirstChild("Items") and state and state ~= "Obsidiron Ingot" and state ~= "Charged Obsidiron" and (N.oreTried[ore] or 0) < 3 then
+					N.oreTried[ore] = (N.oreTried[ore] or 0) + 1
+					local trail = { state }
+					for _ = 1, 3 do
+						state = ore:GetAttribute("OreState")
+						local extra
+						if state == "Raw" then
+							if not lava then
+								for _, part in ipairs(marks and marks:GetDescendants() or {}) do
+									if part:IsA("BasePart") and part:GetAttribute("IsLava") then
+										lava = part
+										break
+									end
+								end
+							end
+							extra = lava
+						elseif state == "Scalding Obsidiron Ingot" then
+							if not water then
+								for _, part in ipairs(CollectionService:GetTagged("Water")) do
+									if part:IsA("BasePart") and part:IsDescendantOf(workspace) and not part:GetAttribute("IsLava") then
+										water = part
+										break
+									end
+								end
+							end
+							extra = water
+						elseif state ~= "Encased" then
+							break
+						end
+						if state ~= "Encased" and not extra then
+							break
+						end
+						N.ask("RequestProgressObsidiron", ore, state, extra)
+						local waited = os.clock()
+						while ore.Parent and ore:GetAttribute("OreState") == state and os.clock() - waited < 2.5 do
+							task.wait(0.1)
+						end
+						if not ore.Parent or ore:GetAttribute("OreState") == state then
+							break
+						end
+						trail[#trail + 1] = tostring(ore:GetAttribute("OreState"))
+					end
+					log(("METEOR: ore refined %s"):format(table.concat(trail, " -> ")))
+					did = true
+				end
+			end
+			-- Trim kits from the meteor anvil: one for the body armour, one for a tool.
+			for _, kit in ipairs(N.items()) do
+				local kind = kit:GetAttribute("GoldTrimKit")
+				if kind and not kit:GetAttribute("Locked") and (N.oreTried[kit] or 0) < 3 then
+					N.oreTried[kit] = (N.oreTried[kit] or 0) + 1
+					local target
+					if kind == "Armour" then
+						local worn = localPlayer:FindFirstChild("Armour")
+						for _, piece in ipairs(worn and worn:GetChildren() or {}) do
+							if piece:GetAttribute("ArmourSlot") == "Torso" and piece:GetAttribute("CanTrim") and not piece:GetAttribute("GoldTrimmed") then
+								target = piece
+							end
+						end
+					else
+						-- the weapon it fights with if that can take a trim, else the axe
+						local best = N.bestWeapon and N.bestWeapon({ 100 })
+						if best and best:GetAttribute("CanTrim") and not best:GetAttribute("GoldTrimmed") then
+							target = best
+						else
+							local most = -1
+							for _, tool in ipairs(N.inventory()) do
+								local damage = tonumber(tool:GetAttribute("WeaponDamage")) or 0
+								if tool:GetAttribute("CanTrim") and not tool:GetAttribute("GoldTrimmed") and damage > most then
+									target, most = tool, damage
+								end
+							end
+						end
+						if target then
+							Act.equip(target, true)
+						end
+					end
+					if target then
+						local before = {}
+						for key, value in pairs(target:GetAttributes()) do
+							before[key] = value
+						end
+						local home = kit.Parent
+						pcall(function()
+							kit.Parent = storage
+						end)
+						local result = N.ask("RequestUseGoldTrimKit", kit, target)
+						local ok = type(result) == "table" and result.Success
+						if not ok then
+							pcall(function()
+								if kit.Parent ~= home then
+									kit.Parent = home
+								end
+							end)
+						end
+						task.wait(1)
+						local changed = {}
+						for key, value in pairs(target:GetAttributes()) do
+							if before[key] ~= value then
+								changed[#changed + 1] = ("%s %s -> %s"):format(key, tostring(before[key]), tostring(value))
+							end
+						end
+						log(("METEOR: %s used on %s: %s; %s"):format(kit.Name, target.Name, ok and "done" or ("refused " .. tostring(type(result) == "table" and (result.Reason or result.Error) or result)), #changed > 0 and table.concat(changed, ", ") or "nothing changed"))
+						did = true
+					end
+				end
+			end
+		end
 		local workshop = findWorkshop()
 		if workshop and not workshop:GetAttribute("WorkshopComplete") then
 			local built, refused = 0, 0
