@@ -1940,6 +1940,113 @@
 		trinketAfter = os.clock() + 30
 		return false
 	end
+	-- ── chests open from anywhere; what the far ones drop is flown home ──
+	-- Verified live: RequestOpenItemChest counts from 10,000 studs (31 cave chests opened from
+	-- the camp), and a hover down to the caves, a drag request and a hover back brought a
+	-- Cultist Gem home at full health.
+	do
+		local asked = {}
+		N.loop("chests-afar", 4, function()
+			if not Config.N99Auto or LOBBY or not Config.N99Chests then
+				return
+			end
+			local key = tostring(localPlayer.UserId) .. "Opened"
+			local sent = 0
+			for _, item in ipairs(N.items()) do
+				if item:GetAttribute("LootTable") and not item:GetAttribute(key) and not item:GetAttribute("Locked") and (asked[item] or 0) < os.clock() then
+					asked[item] = os.clock() + 60
+					N.send("RequestOpenItemChest", item)
+					sent += 1
+					task.wait(0.12)
+				end
+			end
+			if sent > 0 then
+				task.wait(2)
+				local opened = 0
+				for item in pairs(asked) do
+					if item.Parent and item:GetAttribute(key) then
+						opened += 1
+						asked[item] = nil
+					end
+				end
+				log(("CHESTS: asked %d to open from afar, %d now open"):format(sent, opened))
+			end
+		end)
+	end
+	local haulTried, haulAfter = {}, 0
+	local function haulWorth(item)
+		if not item.PrimaryPart or item:GetAttribute("Locked") or (haulTried[item] or 0) >= 2 then
+			return false
+		end
+		local kind = N.kindOf(item)
+		return kind == "gem" or kind == "heal" or item.Name == "Cake"
+	end
+	---Brings gems, cakes and healing home from places far outside the map (the caves).
+	local function haulFar()
+		if os.clock() < haulAfter or not Config.N99Loot then
+			return false
+		end
+		local fire = N.firePosition()
+		local first
+		for _, item in ipairs(N.items()) do
+			if haulWorth(item) and N.gap(item.PrimaryPart.Position, fire) > 2500 then
+				first = item
+				break
+			end
+		end
+		if not first or World.health < 70 then
+			haulAfter = os.clock() + 20
+			return false
+		end
+		local there = first.PrimaryPart.Position
+		local batch = {}
+		for _, item in ipairs(N.items()) do
+			if haulWorth(item) and N.gap(item.PrimaryPart.Position, there) < 60 and #batch < 8 then
+				batch[#batch + 1] = item
+				haulTried[item] = (haulTried[item] or 0) + 1
+			end
+		end
+		say("Hauling", ("%d things home from %d studs away"):format(#batch, N.gap(there, fire)))
+		local health = World.health
+		N.hover(there + Vector3.new(0, 7, 0))
+		task.wait(0.9)
+		for _, item in ipairs(batch) do
+			N.send("RequestStartDraggingItem", item)
+		end
+		local waited = os.clock()
+		local owned = 0
+		while os.clock() - waited < 1.6 do
+			owned = 0
+			for _, item in ipairs(batch) do
+				if item:GetAttribute("Owner") == localPlayer.UserId then
+					owned += 1
+				end
+			end
+			if owned == #batch then
+				break
+			end
+			task.wait(0.05)
+		end
+		local home = fire + Vector3.new(16, 6, 0)
+		N.hover(home)
+		task.wait(1)
+		local names = {}
+		for index, item in ipairs(batch) do
+			if item.Parent and item.PrimaryPart and item:GetAttribute("Owner") == localPlayer.UserId then
+				item:PivotTo(CFrame.new(home + Vector3.new(2 + index * 1.5, -2, 3)))
+				names[#names + 1] = item.Name
+			end
+		end
+		task.wait(0.6)
+		for _, item in ipairs(batch) do
+			N.send("StopDraggingItem", item)
+		end
+		N.land()
+		N.refresh()
+		log(("HAUL: brought %d of %d home (%s); health %d -> %d"):format(#names, #batch, table.concat(names, ", "), health, World.health))
+		haulAfter = os.clock() + 3
+		return true
+	end
 	-- ── the tree farm: saplings planted in one patch by the camp, felled all at once ──
 	-- Verified live: RequestPlantItem(sapling, groundPosition) works from any distance and at any
 	-- spacing (1.5 studs was accepted), the sapling shows in workspace.Particles as Sapling1..3 and
@@ -2079,6 +2186,17 @@
 				empty[#empty + 1] = index
 			end
 		end
+		-- Enough wood lying about already: no point growing more until it is used.
+		local loose = 0
+		for _, item in ipairs(N.items()) do
+			if item.Name == "Log" then
+				loose += 1
+			end
+		end
+		if loose > 400 then
+			farm.after = os.clock() + 60
+			return false
+		end
 		if #empty == 0 or (farm.pendingPlant and os.clock() < farm.pendingPlant) then
 			farm.after = os.clock() + 8
 			return false
@@ -2134,6 +2252,7 @@
 		DinoKid = { { "Campfire", 3 } },
 		KrakenKid = { { "BetterFish", 3 } },
 		KoalaKid = { { "Scrapper", 5 } },
+		SquidKid = { { "Crockpot", 5, "Crock Pot" } },
 	}
 	local needAfter, needTried = 0, {}
 	---Hands `item` to `kid` from right beside it. True when the server took it.
@@ -2186,7 +2305,8 @@
 				-- The most useful job this kid's level allows.
 				local level = tonumber(kid:GetAttribute("FriendLevel")) or 1
 				for _, option in ipairs(BEST_TASK[id] or {}) do
-					if level >= option[2] and kid:GetAttribute("SelectedTask") ~= option[1] and (needTried[id .. option[1]] or 0) < os.clock() then
+					local built = option[3] == nil or (workspace:FindFirstChild("Structures") and workspace.Structures:FindFirstChild(option[3]) ~= nil)
+					if built and level >= option[2] and kid:GetAttribute("SelectedTask") ~= option[1] and (needTried[id .. option[1]] or 0) < os.clock() then
 						needTried[id .. option[1]] = os.clock() + 120
 						N.send("SelectKidTask", kid, option[1])
 						task.wait(1)
@@ -2787,7 +2907,7 @@
 		if kidCare() or feedKids() then
 			return true
 		end
-		if treeFarm() then
+		if haulFar() or treeFarm() then
 			return true
 		end
 		if deliverTrinkets() then
