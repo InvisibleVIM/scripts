@@ -2786,10 +2786,16 @@
 			local hive = hives[1]
 			local before, had = flowersHeld(), tonumber(hive:GetAttribute("NumberFlowers")) or 0
 			say("Planting flowers", ("in a beehive (%d in it)"):format(had))
-			local tried = N.bees.far[hive] or 0
-			if tried >= 1 then
+			-- planting only counts from beside the hive (its prompt reaches 10 studs; from
+			-- afar the server says nothing), so it always goes there
+			local tried = 1
+			if #N.enemies(40, hive:GetPivot().Position) > 0 then
+				beesAfter = os.clock() + 30
+				return false
+			end
+			do
 				N.fighting = true
-				N.hover(hive:GetPivot().Position + Vector3.new(0, 10, 0))
+				N.hover(hive:GetPivot().Position + Vector3.new(0, 5, 0))
 				task.wait(0.6)
 			end
 			local planted, reason = 0, nil
@@ -3037,6 +3043,18 @@
 		tameAfter = os.clock() + (tamed and 8 or 60)
 		return true
 	end
+	---The anvil workshop, whatever this map calls it ("ToolWorkshop", or
+	---"ToolWorkshopMeteorShower" once the meteor event has replaced it).
+	local function findWorkshop()
+		local map = workspace:FindFirstChild("Map")
+		local marks = map and map:FindFirstChild("Landmarks")
+		for _, mark in ipairs(marks and marks:GetChildren() or {}) do
+			if mark.Name:sub(1, 12) == "ToolWorkshop" and mark:FindFirstChild("Recipes") then
+				return mark
+			end
+		end
+		return marks and marks:FindFirstChild("ToolWorkshop")
+	end
 	local function remoteJobs()
 		if os.clock() < remoteJobsAfter then
 			return false
@@ -3046,7 +3064,7 @@
 		local marks = map and map:FindFirstChild("Landmarks")
 		local storage = game:GetService("ReplicatedStorage"):FindFirstChild("TempStorage")
 		local did = false
-		local workshop = marks and marks:FindFirstChild("ToolWorkshop")
+		local workshop = findWorkshop()
 		if workshop and not workshop:GetAttribute("WorkshopComplete") then
 			local built, refused = 0, 0
 			for _, item in ipairs(N.items()) do
@@ -3188,9 +3206,9 @@
 		end
 		anvil.after = os.clock() + 40
 		local map = workspace:FindFirstChild("Map")
-		local workshop = map and map:FindFirstChild("Landmarks") and map.Landmarks:FindFirstChild("ToolWorkshop")
+		local workshop = findWorkshop()
 		local recipes = workshop and workshop:FindFirstChild("Recipes")
-		if not (recipes and workshop:GetAttribute("WorkshopComplete")) then
+		if not (recipes and (workshop:GetAttribute("WorkshopComplete") or workshop.Name ~= "ToolWorkshop")) then
 			return false
 		end
 		local stock = {}
@@ -3251,7 +3269,9 @@
 		local name = pick:GetAttribute("RecipeName")
 		say("Anvil", "forging " .. tostring(name))
 		if workshop:GetAttribute("SelectedRecipe") ~= pick.Name then
-			N.send("RequestSelectRecipe", workshop, pick.Name)
+			-- The server wants the recipe's NAME ("Axe Trim Kit"), not its folder ("Recipe5");
+			-- with the folder name nothing was selected and every ingredient was refused.
+			N.send("RequestSelectRecipe", workshop, name)
 			local waited = os.clock()
 			while workshop:GetAttribute("SelectedRecipe") ~= pick.Name and os.clock() - waited < 3 do
 				task.wait(0.1)
@@ -3329,6 +3349,21 @@
 				consider(block)
 			end
 		end
+		-- Meteor craters: their nodes are mined with the axe exactly like ice (Resource=
+		-- MeteorNode, 50 health; Obsidiron nodes 100) and drop the shards the meteor anvil's
+		-- recipes are made of. Only once ice is done, and only while the anvil still wants them.
+		if not best and Config.N99Meteor ~= false then
+			local map = workspace:FindFirstChild("Map")
+			local marks = map and map:FindFirstChild("Landmarks")
+			for _, mark in ipairs(marks and marks:GetChildren() or {}) do
+				local ore = mark:FindFirstChild("OreNodes")
+				for _, node in ipairs(ore and ore:GetChildren() or {}) do
+					if node:GetAttribute("Resource") == "MeteorNode" then
+						consider(node)
+					end
+				end
+			end
+		end
 		if not best then
 			iceAfter = os.clock() + 90
 			return false
@@ -3336,8 +3371,15 @@
 		iceTried[best] = (iceTried[best] or 0) + 1
 		local at = N.pivot(best)
 		local owner = best.Parent and best.Parent.Name or "?"
+		if best:GetAttribute("Resource") == "MeteorNode" then
+			owner = best.Name
+		end
 		bestGap = N.gap(at, N.root().Position)
-		say("Thawing", ("ice on %s, %d studs away"):format(owner, bestGap))
+		if best:GetAttribute("Resource") == "MeteorNode" then
+			say("Mining", ("a %s, %d studs away"):format(owner, bestGap))
+		else
+			say("Thawing", ("ice on %s, %d studs away"):format(owner, bestGap))
+		end
 		if clearAround(at) then
 			iceTried[best] -= 1
 			return true

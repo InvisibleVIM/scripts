@@ -113,6 +113,7 @@
 		toggle(page, "Tame animals", "N99Tame", "Buys a taming flute, tames small animals for the flute's experience and lets them go, upgrades the flute, then keeps the two strongest animals it can tame as pets.")
 		toggle(page, "Flowers, bees and the fairy", "N99Bees", "Picks flowers, plants them in the beehives for honey, spends honey at the Beekeeper on a weapon you lack and ammunition for guns you carry, and buys the fairy's seed boxes with spare flowers.")
 		toggle(page, "Buy from the Tool Smith", "N99Shops", "Spends coins on a fishing rod if you have none, then on bandages while fewer than three are carried. Keeps 60 coins in hand.")
+		toggle(page, "Mine meteor craters", "N99Meteor", "After a meteor shower, mines the crater nodes with the axe for the shards the meteor anvil's recipes need.")
 		toggle(page, "Forge at the anvil", "N99Anvil", "Builds the workshop's anvil and forges each recipe once its ingredients are lying about. Recipes that need gems wait until the night skipper has enough.")
 		toggle(page, "Tree farm", "N99TreeFarm", "Plants loose saplings in one patch beside the camp and fells the whole patch each morning when they have grown.")
 		UI.slider(page, "Tree farm size", "N99FarmTrees", 10, 150, 10, function(value)
