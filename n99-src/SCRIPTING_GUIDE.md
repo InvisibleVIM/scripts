@@ -1993,3 +1993,9 @@ Next steps in order: Koala Kid; finish alien raid + compare Alien Shotgun/Dissol
 - The lifeguard's "hit outside a fight" rule has a per-task floor: Fight pit 30%, other fights 50%.
 - POPUP lines worth acting on (seen): "fight pits complete!", "the stronghold opens again later", "the cat has woken up", "night is approaching", "received <item>", "<player> built a <thing>", "blueprint purchased!", "it has started to rain and thunder".
 - This game picks one event per run (`workspace.SelectedEvent`, e.g. FrogInvasion); alien content only exists on runs where the alien event was picked.
+
+### 99 Nights n99-136..138 (2026-12-10)
+- After the lifeguard fires, `N.hover` itself refuses for 5 s to carry the character more than 60 studs from the fire (central guard: jobs mid-step used to fly it straight back; taming did, 48 health). New long jobs still check `N.danger`, but this is the backstop.
+- Taming candidates must have no other hostile within 70 studs (two Mossy Mammoths, 16 studs tall, AttackRange 7.5, 24 a hit, reach a hover at 13).
+- `getgenv().N99TameXp` keeps the measured flute XP per animal across reloads.
+- Mossy Mammoth: 500 hp, NPCType Mammoth, RespawnDays 2, CanBeTamed (difficulty 12: Pumpkin, Cake, Pumpkin, 4 steps). Timed: Morningstar from 56 above took 500 -> 206 in 7 s, 7 of 7 swings counted, no damage taken — it IS killable from the air; the earlier "12 refused in a row" was its root part streaming out. Drops the Mammoth Tusks the Boar Helmet needs.
