@@ -15,7 +15,7 @@ if not shared then
 end
 loadstring("getfenv().LPH_NO_VIRTUALIZE = function(...) return ... end")()
 
-local BeyRivals = { connections = {}, toggleRefreshers = {}, segmentRefreshers = {}, VERSION = "n99-107", alive = true }
+local BeyRivals = { connections = {}, toggleRefreshers = {}, segmentRefreshers = {}, VERSION = "n99-109", alive = true }
 if shared.NinetyNineNights then
 	pcall(shared.NinetyNineNights.detach)
 end
@@ -8948,13 +8948,19 @@ end)()
 		local damage = tonumber(item:GetAttribute("WeaponDamage")) or 0
 		local resource = tonumber(item:GetAttribute("WeaponResourceDamage")) or 0
 		local bestDamage, bestResource, bestBag, bestLight, hasKind = 0, 0, 0, 0, false
+		local bestTier = 0
 		for _, tool in ipairs(N.inventory()) do
 			local mineKind = tool:GetAttribute("ToolName")
 			if mineKind == toolName then
 				hasKind = true
 			end
 			if mineKind ~= "Firearm" then
-				bestDamage = math.max(bestDamage, tonumber(tool:GetAttribute("WeaponDamage")) or 0)
+				local mineDamage = tonumber(tool:GetAttribute("WeaponDamage")) or 0
+				if mineDamage > bestDamage then
+					bestDamage, bestTier = mineDamage, tonumber(tool:GetAttribute("ToolTier")) or 0
+				elseif mineDamage == bestDamage then
+					bestTier = math.max(bestTier, tonumber(tool:GetAttribute("ToolTier")) or 0)
+				end
 			end
 			bestResource = math.max(bestResource, tonumber(tool:GetAttribute("WeaponResourceDamage")) or 0)
 			if mineKind == "Item Bag" then
@@ -8972,7 +8978,9 @@ end)()
 		elseif toolName == "Firearm" then
 			return true
 		elseif damage > 0 then
-			return damage > bestDamage, "my weapon hits as hard"
+			-- Level on damage, the higher tier wins (the Obsidiron Hammer matches the
+			-- Morningstar's 42 but is tier 5 and carries a shockwave).
+			return damage > bestDamage or (damage == bestDamage and (tonumber(item:GetAttribute("ToolTier")) or 0) > bestTier), "my weapon hits as hard"
 		end
 		return not hasKind, "have one of that kind"
 	end
@@ -10395,7 +10403,7 @@ end)()
 						worth = 100
 					elseif name:find("Ammo", 1, true) and guns[(name:gsub(" Ammo", ""))] then
 						worth = 60
-					elseif name == "Honey Beenade" then
+					elseif name == "Honey Beenade" and (owned["Bee Stinger Spear"] or honey >= price + 100) then
 						worth = 20
 					elseif name == "Jar o' Honey" and honey >= price + 100 then
 						worth = 10
@@ -12172,7 +12180,7 @@ end)()
 				end
 			end
 		end
-		log(("STRONGHOLD: gave up after %ds, %d things still locked (stops made %d)"):format(os.clock() - started, lockedLoot(), stops))
+		log(("STRONGHOLD: gave up after %ds, %d things still locked (stops made %d); why: alive %s/%s, auto %s, danger %.0fs ago, quiet %.0fs, health %d"):format(os.clock() - started, lockedLoot(), stops, tostring(N.alive), tostring(N.alive_()), tostring(Config.N99Auto), os.clock() - (N.danger or 0), os.clock() - quiet, World.health))
 		strongholdAfter = os.clock() + 600
 		return true
 	end
