@@ -15,7 +15,7 @@ if not shared then
 end
 loadstring("getfenv().LPH_NO_VIRTUALIZE = function(...) return ... end")()
 
-local BeyRivals = { connections = {}, toggleRefreshers = {}, segmentRefreshers = {}, VERSION = "n99-83", alive = true }
+local BeyRivals = { connections = {}, toggleRefreshers = {}, segmentRefreshers = {}, VERSION = "n99-90", alive = true }
 if shared.NinetyNineNights then
 	pcall(shared.NinetyNineNights.detach)
 end
@@ -2405,7 +2405,7 @@ for key, value in pairs(PotentUniversal.DEFAULTS) do
 	Config[key] = value
 end
 -- 99 Nights settings.
-for key, value in pairs({ N99Auto = false, N99AutoStart = true, N99CampAtNight = false, N99Fight = true, N99Hunt = true, N99Upgrades = true, N99Fish = true, N99Trader = true, N99FightRange = 18, N99RetreatHp = 40, N99FuelMinutes = 5, N99LevelFire = true, N99Food = true, N99EatAt = 110, N99Chests = true, N99Kids = true, N99Stronghold = true, N99AlienRaid = true, N99Ice = true, N99Guns = true, N99MotherTree = true, N99TreeFarm = true, N99FarmTrees = 80, N99Diamonds = true, N99Loot = true, N99Scrap = true, N99CraftMap = true, N99CraftBench = true, N99CraftBeds = true, N99WoodStock = 60, N99CraftMachines = true, N99CraftFarm = true, N99FarmPlots = 3, N99Sprint = true, N99Teleport = true, N99Esp = true, N99EspFuel = false, N99EspScrap = false, N99EspFood = true, N99EspChests = true, N99EspTools = true, N99EspArmour = true, N99EspAmmo = false, N99EspHeal = true, N99EspGems = true, N99EspCoins = false, N99EspKids = true, N99EspEnemies = true, N99EspAnimals = false, N99EspNpcs = true, N99EspPlaces = false, N99EspCamp = true, N99EspTrees = false, N99EspGlow = true, N99EspDistance = true, N99EspRange = 350, N99EspPer = 10, N99Panel = true, N99Alerts = true, N99Guide = "Off", N99AutoSprint = false, N99ReachChests = false, N99ReachCoins = true, N99AssistEat = false, N99AssistFeed = false, N99AssistCook = false, N99AssistFight = false, N99AssistChop = false }) do
+for key, value in pairs({ N99Auto = false, N99AutoStart = true, N99CampAtNight = false, N99Fight = true, N99Hunt = true, N99Upgrades = true, N99Fish = true, N99Trader = true, N99FightRange = 18, N99RetreatHp = 40, N99FuelMinutes = 5, N99LevelFire = true, N99Food = true, N99EatAt = 110, N99Chests = true, N99Kids = true, N99Stronghold = true, N99Recover = true, N99HudScale = 100, N99HudX = -1, N99HudY = -1, N99HudAlpha = 8, N99HudFolded = false, N99Anvil = true, N99AlienRaid = true, N99Ice = true, N99Guns = true, N99MotherTree = true, N99TreeFarm = true, N99FarmTrees = 80, N99Diamonds = true, N99Loot = true, N99Scrap = true, N99CraftMap = true, N99CraftBench = true, N99CraftBeds = true, N99WoodStock = 60, N99CraftMachines = true, N99CraftFarm = true, N99FarmPlots = 3, N99Sprint = true, N99Teleport = true, N99Esp = true, N99EspFuel = false, N99EspScrap = false, N99EspFood = true, N99EspChests = true, N99EspTools = true, N99EspArmour = true, N99EspAmmo = false, N99EspHeal = true, N99EspGems = true, N99EspCoins = false, N99EspKids = true, N99EspEnemies = true, N99EspAnimals = false, N99EspNpcs = true, N99EspPlaces = false, N99EspCamp = true, N99EspTrees = false, N99EspGlow = true, N99EspDistance = true, N99EspRange = 350, N99EspPer = 10, N99Panel = true, N99Alerts = true, N99Guide = "Off", N99AutoSprint = false, N99ReachChests = false, N99ReachCoins = true, N99AssistEat = false, N99AssistFeed = false, N99AssistCook = false, N99AssistFight = false, N99AssistChop = false }) do
 	Config[key] = value
 end
 Config.AntiAfk = false
@@ -6787,7 +6787,7 @@ local create, statusLabel, panel, nextOrder, makePage, rowBase, rowLabel, headin
 		local TeleportService = game:GetService("TeleportService")
 		local leaving = false
 		local function rejoin(why)
-			if leaving or not (Config.N99Auto and Config.N99AutoStart) then
+			if leaving or Config.N99Recover == false or not (Config.N99Auto and Config.N99AutoStart) then
 				return
 			end
 			leaving = true
@@ -6806,6 +6806,14 @@ local create, statusLabel, panel, nextOrder, makePage, rowBase, rowLabel, headin
 			end
 		end
 		N.rejoin = rejoin
+		---Leaves this run for the lobby on purpose (the Misc page's button).
+		function N.leaveRun()
+			leaving = true
+			log("leaving the run for the lobby at the player's request")
+			pcall(function()
+				TeleportService:Teleport(LOBBY_PLACE, localPlayer)
+			end)
+		end
 		table.insert(N.connections, game:GetService("GuiService").ErrorMessageChanged:Connect(function()
 			local message = game:GetService("GuiService"):GetErrorMessage()
 			if message and message ~= "" then
@@ -7121,30 +7129,304 @@ end)()
 		sweep()
 	end)
 
-	-- ── status panel ────────────────────────────────────────────────────────────
-	local panel = Instance.new("TextLabel")
-	panel.AnchorPoint = Vector2.new(1, 0)
-	panel.Position = UDim2.new(1, -14, 0, 150)
-	panel.Size = UDim2.fromOffset(270, 20)
-	panel.AutomaticSize = Enum.AutomaticSize.Y
-	panel.BackgroundColor3 = Color3.fromHex("16212A")
-	panel.BackgroundTransparency = 0.2
-	panel.BorderSizePixel = 0
-	panel.FontFace = N.LABEL_FONT
-	panel.TextSize = 14
-	panel.TextColor3 = Color3.fromHex("E9EEF0")
-	panel.TextXAlignment = Enum.TextXAlignment.Left
-	panel.TextYAlignment = Enum.TextYAlignment.Top
-	panel.TextWrapped = true
-	panel.RichText = true
-	panel.Parent = N.holder
+	-- ── status panel (HUD) ──────────────────────────────────────────────────────
+	-- USER (n99-85): a clean, dark, rounded HUD in sections with bars and a resource grid; a
+	-- header to drag it by (place kept between sessions, never off screen); collapse, resize,
+	-- hide and transparency; values change in place with no reflow; ESP labels never drawn
+	-- over it. Every label has a fixed box, so nothing wraps or shifts as numbers change.
+	local UserInputService = game:GetService("UserInputService")
+	local HUD = { width = 300 }
+	N.hud = HUD
 	do
-		local pad = Instance.new("UIPadding")
-		pad.PaddingLeft, pad.PaddingRight, pad.PaddingTop, pad.PaddingBottom = UDim.new(0, 10), UDim.new(0, 10), UDim.new(0, 8), UDim.new(0, 8)
-		pad.Parent = panel
-		local round = Instance.new("UICorner")
-		round.CornerRadius = UDim.new(0, 8)
-		round.Parent = panel
+		local INK, PANEL, RAISED, LINE = Color3.fromHex("0F171D"), Color3.fromHex("16212A"), Color3.fromHex("1F2E3A"), Color3.fromHex("2F4757")
+		local TEXT, MUTED, GOLD = Color3.fromHex("E9EEF0"), Color3.fromHex("8DA2AE"), Color3.fromHex("F2B33D")
+		local GOOD, WARN, BAD, NIGHT = Color3.fromHex("46C47E"), Color3.fromHex("F2B33D"), Color3.fromHex("E5484D"), Color3.fromHex("7AA7FF")
+		local TITLE = Font.new("rbxasset://fonts/families/Oswald.json", Enum.FontWeight.SemiBold)
+		local BODY = Font.new("rbxasset://fonts/families/TitilliumWeb.json", Enum.FontWeight.SemiBold)
+		local LIGHT = Font.new("rbxasset://fonts/families/TitilliumWeb.json", Enum.FontWeight.Regular)
+		HUD.colors = { GOOD = GOOD, WARN = WARN, BAD = BAD, NIGHT = NIGHT, GOLD = GOLD, TEXT = TEXT, MUTED = MUTED }
+		local function make(class, props, parent)
+			local object = Instance.new(class)
+			for key, value in pairs(props) do
+				object[key] = value
+			end
+			object.Parent = parent
+			return object
+		end
+		local function corner(parent, radius)
+			make("UICorner", { CornerRadius = UDim.new(0, radius) }, parent)
+		end
+		local function text(parent, props)
+			local base = { BackgroundTransparency = 1, FontFace = BODY, TextSize = 13, TextColor3 = TEXT, TextXAlignment = Enum.TextXAlignment.Left, TextYAlignment = Enum.TextYAlignment.Center, Text = "" }
+			for key, value in pairs(props) do
+				base[key] = value
+			end
+			-- Nothing is ever cut off: the theme's typeface can be far wider than the default,
+			-- so each label shrinks its own text until all of it shows.
+			local label = make("TextLabel", base, parent)
+			label.TextScaled = true
+			make("UITextSizeConstraint", { MaxTextSize = base.TextSize, MinTextSize = 6 }, label)
+			return label
+		end
+		local root = make("Frame", { Name = "PotentN99Hud", Size = UDim2.fromOffset(HUD.width, 0), AutomaticSize = Enum.AutomaticSize.Y, BackgroundColor3 = INK, BorderSizePixel = 0, Active = true }, N.holder)
+		corner(root, 12)
+		local edge = make("UIStroke", { Color = LINE, Thickness = 1, Transparency = 0.2 }, root)
+		local scale = make("UIScale", { Scale = 1 }, root)
+		make("UIListLayout", { SortOrder = Enum.SortOrder.LayoutOrder, Padding = UDim.new(0, 0) }, root)
+		-- header: the handle to drag by, with the collapse and hide buttons
+		local header = make("Frame", { Size = UDim2.new(1, 0, 0, 28), BackgroundColor3 = PANEL, BorderSizePixel = 0, LayoutOrder = 1, Active = true }, root)
+		corner(header, 12)
+		make("Frame", { Size = UDim2.new(1, 0, 0, 12), Position = UDim2.new(0, 0, 1, -12), BackgroundColor3 = PANEL, BorderSizePixel = 0 }, header)
+		local dot = make("Frame", { Size = UDim2.fromOffset(8, 8), Position = UDim2.fromOffset(12, 10), BackgroundColor3 = GOLD, BorderSizePixel = 0, ZIndex = 2 }, header)
+		corner(dot, 4)
+		text(header, { Position = UDim2.fromOffset(27, 0), Size = UDim2.new(1, -90, 1, 0), FontFace = TITLE, TextSize = 14, Text = "99 NIGHTS", TextColor3 = TEXT, ZIndex = 2 })
+		local function headButton(label, offset)
+			local button = make("TextButton", { Size = UDim2.fromOffset(22, 20), Position = UDim2.new(1, offset, 0, 4), BackgroundColor3 = RAISED, BorderSizePixel = 0, AutoButtonColor = true, FontFace = BODY, TextSize = 14, TextColor3 = MUTED, Text = label, ZIndex = 3 }, header)
+			corner(button, 6)
+			return button
+		end
+		local hideButton = headButton("x", -28)
+		local foldButton = headButton("-", -54)
+		-- hero: the day, the real night and what each night is worth; the clock on the right
+		local hero = make("Frame", { Size = UDim2.new(1, 0, 0, 50), BackgroundTransparency = 1, LayoutOrder = 2 }, root)
+		local dayLabel = text(hero, { Position = UDim2.fromOffset(14, 4), Size = UDim2.fromOffset(150, 28), FontFace = TITLE, TextSize = 26, Text = "DAY -" })
+		local nightLabel = text(hero, { Position = UDim2.fromOffset(14, 31), Size = UDim2.new(1, -128, 0, 15), FontFace = LIGHT, TextSize = 12, TextColor3 = MUTED })
+		local pill = make("Frame", { AnchorPoint = Vector2.new(1, 0), Position = UDim2.new(1, -12, 0, 8), Size = UDim2.fromOffset(98, 34), BackgroundColor3 = RAISED, BorderSizePixel = 0 }, hero)
+		corner(pill, 9)
+		local pillTop = text(pill, { Position = UDim2.fromOffset(5, 2), Size = UDim2.new(1, -10, 0, 13), FontFace = BODY, TextSize = 10, TextColor3 = MUTED, TextXAlignment = Enum.TextXAlignment.Center })
+		local pillTime = text(pill, { Position = UDim2.fromOffset(5, 14), Size = UDim2.new(1, -10, 0, 18), FontFace = TITLE, TextSize = 16, TextXAlignment = Enum.TextXAlignment.Center })
+		-- everything below folds away
+		local body = make("Frame", { Size = UDim2.new(1, 0, 0, 0), AutomaticSize = Enum.AutomaticSize.Y, BackgroundTransparency = 1, LayoutOrder = 3 }, root)
+		make("UIListLayout", { SortOrder = Enum.SortOrder.LayoutOrder, Padding = UDim.new(0, 0) }, body)
+		local order = 0
+		local function section(height)
+			order += 1
+			return make("Frame", { Size = UDim2.new(1, 0, 0, height), BackgroundTransparency = 1, LayoutOrder = order }, body)
+		end
+		local function rule()
+			local holder = section(9)
+			make("Frame", { Position = UDim2.new(0, 14, 0, 4), Size = UDim2.new(1, -28, 0, 1), BackgroundColor3 = LINE, BackgroundTransparency = 0.5, BorderSizePixel = 0 }, holder)
+		end
+		local function caption(parent, label, y)
+			return text(parent, { Position = UDim2.fromOffset(14, y), Size = UDim2.fromOffset(80, 14), FontFace = BODY, TextSize = 10, TextColor3 = MUTED, Text = label })
+		end
+		-- survival: three bars
+		rule()
+		local bars = {}
+		local function bar(name)
+			local holder = section(22)
+			text(holder, { Position = UDim2.fromOffset(14, 0), Size = UDim2.fromOffset(52, 18), FontFace = BODY, TextSize = 11, TextColor3 = MUTED, Text = name })
+			local track = make("Frame", { Position = UDim2.fromOffset(70, 5), Size = UDim2.new(1, -70 - 112, 0, 8), BackgroundColor3 = RAISED, BorderSizePixel = 0 }, holder)
+			corner(track, 4)
+			local fill = make("Frame", { Size = UDim2.fromScale(0, 1), BackgroundColor3 = GOOD, BorderSizePixel = 0 }, track)
+			corner(fill, 4)
+			local value = text(holder, { AnchorPoint = Vector2.new(1, 0), Position = UDim2.new(1, -14, 0, 0), Size = UDim2.fromOffset(92, 18), TextSize = 12, TextXAlignment = Enum.TextXAlignment.Right })
+			bars[name] = { fill = fill, value = value }
+		end
+		bar("HEALTH")
+		bar("HUNGER")
+		bar("FIRE")
+		-- resources: a grid, three across
+		rule()
+		local grid = section(74)
+		local cells = {}
+		local gridInner = make("Frame", { Position = UDim2.fromOffset(14, 0), Size = UDim2.new(1, -28, 1, 0), BackgroundTransparency = 1 }, grid)
+		for index, name in ipairs({ "WOOD", "SCRAP", "GEMS", "BENCH", "DIAMONDS", "MULTIPLIER" }) do
+			local column, row = (index - 1) % 3, (index - 1) // 3
+			local cell = make("Frame", { Position = UDim2.new(column / 3, column * 2, 0, row * 37), Size = UDim2.new(1 / 3, -4, 0, 33), BackgroundColor3 = PANEL, BorderSizePixel = 0 }, gridInner)
+			corner(cell, 7)
+			text(cell, { Position = UDim2.fromOffset(8, 2), Size = UDim2.new(1, -10, 0, 12), FontFace = BODY, TextSize = 9, TextColor3 = MUTED, Text = name })
+			cells[name] = text(cell, { Position = UDim2.fromOffset(8, 13), Size = UDim2.new(1, -10, 0, 18), FontFace = TITLE, TextSize = 16 })
+		end
+		-- progression: beds and kids
+		local camp = section(38)
+		local bedsLabel = text(camp, { Position = UDim2.fromOffset(14, 2), Size = UDim2.new(1, -28, 0, 16), TextSize = 12 })
+		local kidsLabel = text(camp, { Position = UDim2.fromOffset(14, 19), Size = UDim2.new(1, -28, 0, 16), TextSize = 12 })
+		-- objectives: what comes next, and what Full Auto is doing this moment
+		rule()
+		local nextRow = section(48)
+		caption(nextRow, "NEXT GOAL", 0)
+		local nextLabel = text(nextRow, { Position = UDim2.fromOffset(14, 13), Size = UDim2.new(1, -28, 0, 32), TextSize = 13, TextWrapped = true, TextYAlignment = Enum.TextYAlignment.Top })
+		local autoRow = section(50)
+		local autoCaption = caption(autoRow, "FULL AUTO", 0)
+		autoCaption.TextColor3 = GOLD
+		local autoLabel = text(autoRow, { Position = UDim2.fromOffset(14, 13), Size = UDim2.new(1, -28, 0, 32), TextSize = 13, TextWrapped = true, TextYAlignment = Enum.TextYAlignment.Top })
+		-- threat: a strip that is only filled when something hostile is near; its room is
+		-- always kept, so the panel does not jump when it appears
+		local threatRow = section(30)
+		local threat = make("Frame", { Position = UDim2.fromOffset(10, 0), Size = UDim2.new(1, -20, 0, 22), BackgroundColor3 = BAD, BackgroundTransparency = 1, BorderSizePixel = 0 }, threatRow)
+		corner(threat, 7)
+		local threatLabel = text(threat, { Position = UDim2.fromOffset(8, 0), Size = UDim2.new(1, -16, 1, 0), TextSize = 12, FontFace = BODY })
+		HUD.root, HUD.body = root, body
+
+		-- place: kept in the settings as pixels from the top left, and held on screen
+		local function clampPlace(x, y)
+			local screen = N.holder.AbsoluteSize
+			local size = root.AbsoluteSize
+			return math.clamp(x, 0, math.max(screen.X - size.X, 0)), math.clamp(y, 0, math.max(screen.Y - 28 * scale.Scale, 0))
+		end
+		local function place()
+			local screen = N.holder.AbsoluteSize
+			-- -1 means "never moved": the settings file only keeps keys that have a default,
+			-- so the place needs a number there or it is forgotten on every reload.
+			local x, y = tonumber(Config.N99HudX) or -1, tonumber(Config.N99HudY) or -1
+			if x < 0 or y < 0 then
+				x, y = screen.X - HUD.width * scale.Scale - 14, 150
+			end
+			x, y = clampPlace(x, y)
+			root.Position = UDim2.fromOffset(x, y)
+		end
+		function HUD.reset()
+			Config.N99HudX, Config.N99HudY = -1, -1
+			place()
+		end
+		-- Dragging follows the real pointer every frame (GetMouseLocation), measured from where
+		-- the header was grabbed. Input events alone lose moves made over other windows and
+		-- can miss the release, which left the panel stuck to the pointer or jumping.
+		local dragging
+		local function pointer(input)
+			if input and input.UserInputType == Enum.UserInputType.Touch then
+				return Vector2.new(input.Position.X, input.Position.Y)
+			end
+			return UserInputService:GetMouseLocation()
+		end
+		local function letGo()
+			if dragging then
+				dragging = nil
+				Config.N99HudX, Config.N99HudY = math.floor(root.Position.X.Offset), math.floor(root.Position.Y.Offset)
+			end
+		end
+		table.insert(N.connections, header.InputBegan:Connect(function(input)
+			if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
+				dragging = { from = pointer(input), at = Vector2.new(root.Position.X.Offset, root.Position.Y.Offset), touch = input.UserInputType == Enum.UserInputType.Touch and input or nil }
+			end
+		end))
+		table.insert(N.connections, runService.RenderStepped:Connect(function()
+			if not dragging then
+				return
+			end
+			if dragging.touch then
+				if dragging.touch.UserInputState == Enum.UserInputState.End or dragging.touch.UserInputState == Enum.UserInputState.Cancel then
+					return letGo()
+				end
+			elseif not UserInputService:IsMouseButtonPressed(Enum.UserInputType.MouseButton1) then
+				return letGo()
+			end
+			local moved = pointer(dragging.touch) - dragging.from
+			local x, y = clampPlace(dragging.at.X + moved.X, dragging.at.Y + moved.Y)
+			root.Position = UDim2.fromOffset(x, y)
+		end))
+		foldButton.MouseButton1Click:Connect(function()
+			Config.N99HudFolded = not Config.N99HudFolded
+		end)
+		hideButton.MouseButton1Click:Connect(function()
+			Config.N99Panel = false
+			pcall(UI.refreshAll)
+			pcall(UI.toast, "Status panel hidden", "Switch it back on under Legit > Status panel.", 5)
+		end)
+		local function set(label, value, colour)
+			if label.Text ~= value then
+				label.Text = value
+			end
+			if colour and label.TextColor3 ~= colour then
+				label.TextColor3 = colour
+			end
+		end
+		local function fill(name, share, colour, value)
+			local entry = bars[name]
+			share = math.clamp(share ~= share and 0 or share, 0, 1)
+			entry.fill.Size = UDim2.fromScale(share, 1)
+			if entry.fill.BackgroundColor3 ~= colour then
+				entry.fill.BackgroundColor3 = colour
+			end
+			set(entry.value, value)
+		end
+		local function grade(share)
+			return share > 0.55 and GOOD or (share > 0.28 and WARN or BAD)
+		end
+		---Brings every value up to date. Only what changed is touched.
+		function HUD.update(clock)
+			local shown = Config.N99Panel and true or false
+			if root.Visible ~= shown then
+				root.Visible = shown
+			end
+			if not shown or World.state == nil then
+				return
+			end
+			local wanted = math.clamp((tonumber(Config.N99HudScale) or 100) / 100, 0.6, 1.6)
+			if math.abs(scale.Scale - wanted) > 0.001 then
+				scale.Scale = wanted
+			end
+			local see = math.clamp((tonumber(Config.N99HudAlpha) or 8) / 100, 0, 0.9)
+			if math.abs(root.BackgroundTransparency - see) > 0.001 then
+				root.BackgroundTransparency = see
+				header.BackgroundTransparency = see
+				header:FindFirstChildOfClass("Frame").BackgroundTransparency = see
+				edge.Transparency = 0.2 + see * 0.6
+			end
+			local folded = Config.N99HudFolded and true or false
+			if body.Visible == folded then
+				body.Visible = not folded
+				foldButton.Text = folded and "+" or "-"
+			end
+			if not dragging then
+				place()
+			end
+			N.summary()
+			local now = N.campNow or {}
+			set(dayLabel, ("DAY %d"):format(World.day or 0))
+			local each = 1 + (now.beds or 0) + (now.kids or 0)
+			set(nightLabel, ("Night %d  ·  +%d days each"):format(World.nights or 0, each))
+			local night = World.state == "Night"
+			set(pillTop, night and "NIGHT ENDS IN" or "NIGHT IN", night and NIGHT or GOLD)
+			set(pillTime, clock(World.left), night and NIGHT or TEXT)
+			if folded then
+				return
+			end
+			local health, most = World.health or 0, World.maxHealth or 100
+			fill("HEALTH", health / most, grade(health / most), ("%d / %d"):format(health, most))
+			local hunger = World.hunger or 0
+			fill("HUNGER", hunger / 200, grade(hunger / 200), ("%d / 200"):format(hunger))
+			local fuel, target = World.fuel or 0, math.max(World.fuelTarget or 1, 1)
+			local lasting = World.fireSeconds
+			local fireColour = (lasting and lasting < 120) and BAD or ((lasting and lasting < 300) and WARN or Color3.fromHex("F28C3D"))
+			fill("FIRE", fuel / target, fireColour, ("L%s  ·  %s"):format(tostring(World.level or "?"), lasting and clock(lasting) or ("%d/%d"):format(fuel, target)))
+			set(cells.WOOD, tostring(World.wood or 0))
+			set(cells.SCRAP, tostring(World.scrap or 0))
+			set(cells.GEMS, tostring(World.gems or 0))
+			set(cells.BENCH, "Tier " .. tostring(World.bench or 1))
+			local waiting = N.diamonds and N.diamonds.waiting or 0
+			set(cells.DIAMONDS, tostring(localPlayer:GetAttribute("Diamonds") or 0) .. (waiting > 0 and (" +" .. waiting) or ""))
+			set(cells.MULTIPLIER, ("x%d"):format(each), each >= 9 and GOOD or TEXT)
+			set(bedsLabel, ("Beds  %d / 4"):format(now.beds or 0), (now.beds or 0) >= 4 and GOOD or TEXT)
+			set(kidsLabel, ("Kids  %d / 4%s"):format(now.kids or 0, (now.friends or 0) > 0 and ("  ·  %d befriended"):format(now.friends) or ""), (now.kids or 0) >= 4 and GOOD or TEXT)
+			set(nextLabel, N.goal ~= "" and N.goal or "Nothing left to craft", N.goal ~= "" and TEXT or MUTED)
+			if Config.N99Auto then
+				set(autoLabel, (tostring(N.task or "") .. "  " .. tostring(N.detail or "")), TEXT)
+				set(autoCaption, "FULL AUTO", GOLD)
+			else
+				set(autoLabel, "Off", MUTED)
+				set(autoCaption, "FULL AUTO", MUTED)
+			end
+			local near = N.threatNow
+			if near then
+				local close = near.distance < 45
+				threat.BackgroundColor3 = close and BAD or WARN
+				threat.BackgroundTransparency = 0.78
+				set(threatLabel, ("%s  ·  %d studs away"):format(near.model.Name, near.distance), close and Color3.fromHex("FF8A8E") or WARN)
+			elseif threat.BackgroundTransparency ~= 1 then
+				threat.BackgroundTransparency = 1
+				set(threatLabel, "")
+			end
+		end
+		---True when that point on the screen lies under the panel (ESP labels are not drawn there).
+		function HUD.covers(x, y)
+			if not root.Visible then
+				return false
+			end
+			local at, size = Vector2.new(root.Position.X.Offset, root.Position.Y.Offset), root.AbsoluteSize
+			return x > at.X - 100 and x < at.X + size.X + 100 and y > at.Y - 22 and y < at.Y + size.Y + 22
+		end
 	end
 	local function clock(seconds)
 		seconds = math.max(0, math.floor(seconds or 0))
@@ -7176,10 +7458,24 @@ end)()
 					end
 				end
 			end
+			-- A rescued kid that is out of the world for the moment (seen with level-5 jobs) still
+			-- belongs to the camp.
+			local away = 0
+			for _, note in pairs(N.kidsAway or {}) do
+				if note.rescued then
+					away += 1
+					home += 1
+					if note.friend then
+						friends += 1
+					end
+				end
+			end
 			m.nowKids = home
-			lines[#lines + 1] = ("Beds %d/4  ·  Kids home %d/4 (%d befriended)%s"):format(m.nowBeds, home, friends, m.last and ("  ·  last night +%d days"):format(m.last) or "")
+			N.campNow = { beds = m.nowBeds, kids = home, friends = friends, away = away, last = m.last }
+			lines[#lines + 1] = ("Beds %d/4  ·  Kids home %d/4 (%d befriended%s)%s"):format(m.nowBeds, home, friends, away > 0 and (", %d away"):format(away) or "", m.last and ("  ·  last night +%d days"):format(m.last) or "")
 		end
 		local near = N.enemies(120)[1]
+		N.threatNow = near
 		if near then
 			lines[#lines + 1] = ("<font color=\"#E5484D\">%s %d studs away</font>"):format(near.model.Name, near.distance)
 		end
@@ -7192,17 +7488,24 @@ end)()
 			UI.toast(title, text, 5)
 		end
 	end
-	N.loop("panel", 0.5, function()
-		panel.Visible = Config.N99Panel
+	N.loop("panel", 0.25, function()
+		HUD.update(clock)
+		-- ESP labels that would sit on top of the panel are switched off while they are there.
+		local camera = workspace.CurrentCamera
+		for anchor, entry in pairs(marks) do
+			local show = true
+			if camera and anchor.Parent then
+				local point, onScreen = camera:WorldToViewportPoint(anchor.Position + Vector3.new(0, 2.5, 0))
+				if onScreen and HUD.covers(point.X, point.Y) then
+					show = false
+				end
+			end
+			if entry.board.Enabled ~= show then
+				entry.board.Enabled = show
+			end
+		end
 		if World.state == nil then
 			return
-		end
-		if Config.N99Panel then
-			local lines = N.summary()
-			if Config.N99Auto then
-				lines[#lines + 1] = ("<font color=\"#F2B33D\">Auto: %s</font> %s"):format(N.task, N.detail)
-			end
-			panel.Text = table.concat(lines, "\n")
 		end
 		if not N.alive_() then
 			return
@@ -7409,6 +7712,52 @@ end)()
 			end
 			return fired
 		end
+		-- Lobby notes: what the lobby offers (badge rewards, daily quests) is only visible here
+		-- and the stay is short, so it is written down on every visit for building from later.
+		task.spawn(function()
+			task.wait(2)
+			pcall(function()
+				local out = { "lobby recon " .. os.date("!%Y-%m-%d %H:%M:%S") }
+				local words = { "badge", "quest", "daily", "claim", "reward", "achiev", "medal", "code", "gift", "spin", "login" }
+				local function wanted(name)
+					local lower = name:lower()
+					for _, word in ipairs(words) do
+						if lower:find(word, 1, true) then
+							return true
+						end
+					end
+					return false
+				end
+				local events = game:GetService("ReplicatedStorage"):FindFirstChild("RemoteEvents")
+				for _, remote in ipairs(events and events:GetChildren() or {}) do
+					if wanted(remote.Name) then
+						out[#out + 1] = "remote " .. remote.ClassName .. " " .. remote.Name
+					end
+				end
+				for _, thing in ipairs(localPlayer.PlayerGui:GetDescendants()) do
+					if (thing:IsA("GuiObject") or thing:IsA("LayerCollector")) and wanted(thing.Name) and #out < 400 then
+						local text = (thing:IsA("TextLabel") or thing:IsA("TextButton")) and (" = " .. thing.Text:sub(1, 80)) or ""
+						out[#out + 1] = ("gui %s [%s] visible=%s%s"):format(thing:GetFullName():sub(-90), thing.ClassName, tostring(thing:IsA("GuiObject") and thing.Visible or thing:IsA("LayerCollector") and thing.Enabled), text)
+					end
+				end
+				for _, thing in ipairs(game:GetService("CollectionService"):GetTagged("Interaction")) do
+					out[#out + 1] = ("interaction %s -> %s (%s)"):format(thing:GetFullName():sub(-70), tostring(thing:GetAttribute("Interaction")), tostring(thing:GetAttribute("InteractLabel")))
+				end
+				for key, value in pairs(localPlayer:GetAttributes()) do
+					out[#out + 1] = ("player attr %s = %s"):format(key, tostring(value):sub(1, 60))
+				end
+				for _, module in ipairs(localPlayer.PlayerScripts:GetDescendants()) do
+					if module:IsA("ModuleScript") and wanted(module.Name) then
+						out[#out + 1] = "module " .. module:GetFullName():sub(-80)
+						local ok, source = pcall(decompile, module)
+						if ok and type(source) == "string" then
+							pcall(writefile, "TwentyOne/n99_lobby_" .. module.Name .. ".lua", source)
+						end
+					end
+				end
+				writefile("TwentyOne/n99_lobby_recon.txt", table.concat(out, "\n"))
+			end)
+		end)
 		N.loop("lobby", 1, function()
 			if not Config.N99Auto or not Config.N99AutoStart then
 				say("Lobby", "Full Auto is off.")
@@ -8151,7 +8500,7 @@ end)()
 			end
 			-- Forest-gem fragments are not for the grinder: four of them lying together merge
 			-- into the green gem the last bench and its machines need.
-			if item.Name:find("Fragment", 1, true) then
+			if item.Name:find("Fragment", 1, true) or (N.holdGems and item.Name == "Cultist Gem") then
 				return false
 			end
 			return ((kind == "scrap" or kind == "gem") and Config.N99Scrap) or (item.Name == "Log" and woodShort > 0)
@@ -8961,11 +9310,11 @@ end)()
 			elseif not armour and best == 0 then
 				return 85, "armour, and I have none for that slot"
 			end
-			return 5, "armour no better than mine"
+			return owned[name] and 2 or 5, "armour no better than mine"
 		end
 		local damage, chop = tonumber(attr("WeaponDamage")), tonumber(attr("WeaponResourceDamage"))
 		if damage or chop then
-			local value, why = 5, "a weapon or tool no better than mine"
+			local value, why = owned[name] and 2 or 5, owned[name] and "a weapon or tool I already carry" or "a weapon or tool no better than mine"
 			if damage then
 				local every = math.max((tonumber(attr("ToolCooldown")) or 0.5) * 0.95, 0.25)
 				local _, mine = N.bestTool("enemy")
@@ -9794,6 +10143,118 @@ end)()
 		end
 		return did
 	end
+	-- ── the anvil: once built, each recipe whose ingredients are lying about is forged ──
+	-- From the game's own workshop code: RequestSelectRecipe(workshop, recipeFolderName), then
+	-- RequestAddAnvilIngredient(workshop, item) for each item (anything Scrappable counts as
+	-- one "Scrap"); Recipes.RecipeN carries RecipeName, IngredientN, QuantityN, AddedN,
+	-- Selected, Building, Cooldown. Not yet seen working end to end.
+	local anvil = { after = 0, made = {} }
+	N.anvil = anvil
+	local function anvilCraft()
+		if os.clock() < anvil.after or Config.N99Anvil == false then
+			return false
+		end
+		anvil.after = os.clock() + 40
+		local map = workspace:FindFirstChild("Map")
+		local workshop = map and map:FindFirstChild("Landmarks") and map.Landmarks:FindFirstChild("ToolWorkshop")
+		local recipes = workshop and workshop:FindFirstChild("Recipes")
+		if not (recipes and workshop:GetAttribute("WorkshopComplete")) then
+			return false
+		end
+		local stock = {}
+		for _, item in ipairs(N.items()) do
+			if item:GetAttribute("Interaction") == "Item" and not item:GetAttribute("Locked") and item.PrimaryPart then
+				local name = item.Name
+				stock[name] = stock[name] or {}
+				table.insert(stock[name], item)
+				if item:GetAttribute("Scrappable") and N.kindOf(item) == "scrap" then
+					stock.Scrap = stock.Scrap or {}
+					table.insert(stock.Scrap, item)
+				end
+			end
+		end
+		local carried = {}
+		for _, tool in ipairs(N.inventory()) do
+			carried[tool.Name] = true
+		end
+		local worn = localPlayer:FindFirstChild("Armour")
+		for _, piece in ipairs(worn and worn:GetChildren() or {}) do
+			carried[piece.Name] = true
+		end
+		local pick, pickNeeds, wantsGems
+		for _, folder in ipairs(recipes:GetChildren()) do
+			local name = folder:GetAttribute("RecipeName")
+			if name and not folder:GetAttribute("Cooldown") and not folder:GetAttribute("Building") and not carried[name] and not stock[name] and not anvil.made[name] then
+				local needs, ready = {}, true
+				local index = 1
+				while folder:GetAttribute("Ingredient" .. index) do
+					local what = folder:GetAttribute("Ingredient" .. index)
+					local short = (tonumber(folder:GetAttribute("Quantity" .. index)) or 1) - (tonumber(folder:GetAttribute("Added" .. index)) or 0)
+					if short > 0 then
+						needs[#needs + 1] = { what = what, count = short }
+						if #(stock[what] or {}) < short then
+							ready = false
+						end
+						if what == "Cultist Gem" then
+							wantsGems = true
+							-- Gems feed the night skipper first.
+							if (World.gems or 0) < 4 then
+								ready = false
+							end
+						end
+					end
+					index += 1
+				end
+				if ready and not pick then
+					pick, pickNeeds = folder, needs
+				end
+			end
+		end
+		-- While a recipe wants gems and the camp has plenty banked, loose gems are kept out of
+		-- the grinder so three can gather.
+		N.holdGems = wantsGems and (World.gems or 0) >= 6
+		if not pick then
+			return false
+		end
+		local name = pick:GetAttribute("RecipeName")
+		say("Anvil", "forging " .. tostring(name))
+		if workshop:GetAttribute("SelectedRecipe") ~= pick.Name then
+			N.send("RequestSelectRecipe", workshop, pick.Name)
+			local waited = os.clock()
+			while workshop:GetAttribute("SelectedRecipe") ~= pick.Name and os.clock() - waited < 3 do
+				task.wait(0.1)
+			end
+		end
+		local storage = game:GetService("ReplicatedStorage"):FindFirstChild("TempStorage")
+		local added, refused = 0, 0
+		for _, need in ipairs(pickNeeds) do
+			for index = 1, need.count do
+				local item = stock[need.what][index]
+				N.send("RequestStartDraggingItem", item)
+				local home = item.Parent
+				pcall(function()
+					item.Parent = storage
+				end)
+				local result = N.ask("RequestAddAnvilIngredient", workshop, item)
+				if type(result) == "table" and result.Success then
+					added += 1
+				else
+					refused += 1
+					pcall(function()
+						item.Parent = home
+					end)
+				end
+				task.wait(0.15)
+			end
+		end
+		task.wait(2)
+		if refused == 0 then
+			anvil.made[name] = true
+		end
+		log(("ANVIL %s: selected %s; %d ingredients added, %d refused; building=%s cooldown=%s"):format(tostring(name), tostring(workshop:GetAttribute("SelectedRecipe")), added, refused, tostring(pick:GetAttribute("Building")), tostring(pick:GetAttribute("Cooldown"))))
+		anvil.after = os.clock() + (refused > 0 and 300 or 20)
+		return true
+	end
 	-- ── ice: blocks are chopped open with the axe, freeing what is frozen inside ──
 	-- Seen live: 40 blocks tagged Resource=IceBlock (snow chests 150 health, the Ice Temple's
 	-- 800 with two forest-gem fragments inside, frozen cultists, and the "Frozen Cultist"
@@ -10019,34 +10480,15 @@ end)()
 		-- keeping the points that really have ship floor just underneath.
 		if not raid.stops then
 			raid.stops = {}
-			local building = ship:FindFirstChild("Building")
-			local ok, box, size = pcall(function()
-				return building:GetBoundingBox()
-			end)
-			if ok and box then
-				local params = RaycastParams.new()
-				params.FilterDescendantsInstances = { ship }
-				params.FilterType = Enum.RaycastFilterType.Include
-				local seen = {}
-				for x = -size.X / 2, size.X / 2, 36 do
-					for z = -size.Z / 2, size.Z / 2, 36 do
-						local top = (box * CFrame.new(x, size.Y / 2 + 5, z)).Position
-						local from = top
-						-- Every floor under this column, top to bottom.
-						for _ = 1, 6 do
-							local hit = workspace:Raycast(from, Vector3.new(0, -size.Y - 20, 0), params)
-							if not hit then
-								break
-							end
-							if hit.Normal.Y > 0.7 then
-								local key = ("%d,%d,%d"):format(hit.Position.X / 30, hit.Position.Y / 18, hit.Position.Z / 30)
-								if not seen[key] then
-									seen[key] = true
-									raid.stops[#raid.stops + 1] = hit.Position
-								end
-							end
-							from = hit.Position - Vector3.new(0, 3, 0)
-						end
+			-- Every wide, flat part of the ship is a floor somewhere: stand on the middle of each.
+			local seen = {}
+			for _, part in ipairs(ship:GetDescendants()) do
+				if part:IsA("BasePart") and part.Size.Y < 8 and part.Size.X > 14 and part.Size.Z > 14 and math.abs(part.CFrame.UpVector.Y) > 0.9 then
+					local top = part.Position + Vector3.new(0, part.Size.Y / 2, 0)
+					local key = ("%d,%d,%d"):format(top.X / 28, top.Y / 14, top.Z / 28)
+					if not seen[key] then
+						seen[key] = true
+						raid.stops[#raid.stops + 1] = top
 					end
 				end
 			end
@@ -10055,6 +10497,10 @@ end)()
 					raid.stops[#raid.stops + 1] = thing:GetPivot().Position
 				end
 			end
+			-- Nearest the way in first, so rooms are woken in the order they are met.
+			table.sort(raid.stops, function(a, b)
+				return N.gap(a, centre) < N.gap(b, centre)
+			end)
 			log(("ALIEN RAID: %d places to stand on aboard"):format(#raid.stops))
 		end
 		local stops = raid.stops
@@ -10127,15 +10573,15 @@ end)()
 		N.hover(N.firePosition() + Vector3.new(0, 60, 0))
 		task.wait(0.6)
 		Travel.jump(Travel.lastSafe and N.gap(Travel.lastSafe, N.firePosition()) < 200 and Travel.lastSafe or N.firePosition() + Vector3.new(7, 4, 0), 3)
-		if scannersLeft == 0 and chestsShut == 0 and raid.quiet >= 3 then
-			raid.done = true
-			log("ALIEN RAID: every scanner answered, every chest open and nothing left alive - finished")
-		elseif raid.quiet >= 14 or raid.visits >= 60 then
+		-- "Nothing woke" once is not the end (n99-83 stopped after the first room that way): the
+		-- raid only counts as over when the whole ship has been walked several times in a row
+		-- with nothing new, and it is looked in on less and less often meanwhile.
+		if raid.quiet >= 15 or raid.visits >= 60 then
 			raid.done = true
 			log(("ALIEN RAID: stopping after %d visits with %d scanners and %d chests left; nothing more wakes up"):format(raid.visits, scannersLeft, chestsShut))
 		end
 		-- Camp life gets a turn between stays aboard.
-		raid.after = os.clock() + (fought > 0 and 75 or 150)
+		raid.after = os.clock() + (fought > 0 and 75 or math.min(150 + raid.quiet * 60, 900))
 		return true
 	end
 	-- ── the Mother Tree: acorns carried to its root tips until three roots reach a pool ──
@@ -10594,6 +11040,44 @@ end)()
 		end
 		needAfter = os.clock() + 5
 		return false
+	end
+	-- ── where each kid is: a kid that leaves the world is written down with where it went ──
+	-- (In the 06:38 run Koala Kid was gone from workspace.Characters after its level-5 job
+	-- began and the status dropped to 3/4; this records what really happens to a kid.)
+	do
+		local watched = {}
+		N.kidsAway = {}
+		N.loop("kidwatch", 2, function()
+			if LOBBY then
+				return
+			end
+			local folder = workspace:FindFirstChild("Characters")
+			for _, model in ipairs(folder and folder:GetChildren() or {}) do
+				local id = model:GetAttribute("KidId")
+				if id and not watched[model] then
+					watched[model] = true
+					local title = tostring(model:GetAttribute("PingName") or id)
+					if N.kidsAway[id] then
+						log(("KID WATCH: %s is back in the world after %.0fs (task %s, working %s)"):format(title, os.clock() - N.kidsAway[id].at, tostring(model:GetAttribute("SelectedTask")), tostring(model:GetAttribute("Working"))))
+						N.kidsAway[id] = nil
+					end
+					model.AncestryChanged:Connect(function(_, parent)
+						if model.Parent ~= folder and not N.kidsAway[id] then
+							local attrs = {}
+							for key, value in pairs(model:GetAttributes()) do
+								if key == "SelectedTask" or key == "Working" or key == "Friending" or key == "Rescued" or key == "Hunger" or key:find("Need") or key == "Health" then
+									attrs[#attrs + 1] = key .. "=" .. tostring(value)
+								end
+							end
+							N.kidsAway[id] = { at = os.clock(), title = title, rescued = model:GetAttribute("Rescued"), friend = model:GetAttribute("Friending") }
+							local hum = model:FindFirstChildOfClass("Humanoid")
+							local where = N.pivot(model)
+							log(("KID WATCH: %s LEFT the world -> parent %s; %s; humanoid health %s; last seen %d studs from the fire"):format(title, tostring(parent and parent:GetFullName() or "nil (destroyed or streamed out)"), table.concat(attrs, ", "), tostring(hum and hum.Health), where and N.gap(where, N.firePosition()) or -1))
+						end
+					end)
+				end
+			end
+		end)
 	end
 	-- ── befriended kids have to be fed: hand each hungry one the most filling food at camp ──
 	local feedAfter, feedRefused = 0, {}
@@ -11164,7 +11648,7 @@ end)()
 		if kidCare() or feedKids() then
 			return true
 		end
-		if remoteJobs() or gemFragments() or haulFar() or treeFarm() or motherTree() then
+		if remoteJobs() or anvilCraft() or gemFragments() or haulFar() or treeFarm() or motherTree() then
 			return true
 		end
 		if N.multiplier and (N.multiplier.nowBeds or 0) >= 4 and (thawIce() or alienRaid()) then
@@ -11411,6 +11895,7 @@ end)()
 		toggle(page, "Revive the Mother Tree", "N99MotherTree", "Carries acorns from the fairy wolves to the tree's root tips until three roots reach a pool, which unlocks the Mossy Chest.")
 		toggle(page, "Break ice open", "N99Ice", "Chops open snow chests, the Ice Temple's ice and frozen cultists from the air for what is frozen inside (cake, gems, gem fragments).")
 		toggle(page, "Raid the alien command ship", "N99AlienRaid", "Repairs the crashed ship with batteries, then clears the command ship a room at a time, coming home between visits.")
+		toggle(page, "Forge at the anvil", "N99Anvil", "Builds the workshop's anvil and forges each recipe once its ingredients are lying about. Recipes that need gems wait until the night skipper has enough.")
 		toggle(page, "Tree farm", "N99TreeFarm", "Plants loose saplings in one patch beside the camp and fells the whole patch each morning when they have grown.")
 		UI.slider(page, "Tree farm size", "N99FarmTrees", 10, 150, 10, function(value)
 			return ("%d trees"):format(value)
@@ -11426,7 +11911,19 @@ end)()
 	do
 		local page = makePage("Legit", "Help that still looks like you playing. None of this moves your character.", "Play")
 		heading(page, "On screen", "left")
-		toggle(page, "Status panel", "N99Panel", "Time left, the fire and how long it will last, hunger, camp materials and the nearest threat.")
+		toggle(page, "Status panel", "N99Panel", "The day and night, health, hunger and fire bars, camp materials, the next goal, what Full Auto is doing, and the nearest threat. Drag it by its header; the - folds it and the x hides it.")
+		UI.slider(page, "Panel size", "N99HudScale", 60, 160, 5, function(value)
+			return ("%d%%"):format(value)
+		end)
+		UI.slider(page, "Panel see-through", "N99HudAlpha", 0, 80, 5, function(value)
+			return ("%d%%"):format(value)
+		end)
+		toggle(page, "Panel folded", "N99HudFolded", "Only the day, the night and the clock.")
+		UI.button(page, "Put the panel back in its corner", function()
+			if N.hud and N.hud.reset then
+				N.hud.reset()
+			end
+		end)
 		toggle(page, "Warnings", "N99Alerts", "A note when the fire is nearly out, night is close and you are far, you are hungry, or something hostile is near.")
 		UI.segmented(page, "Guide line to", "N99Guide", { "Off", "Camp", "Chest", "Kid", "Fuel", "Scrap", "Food" }, "A line on the ground to the nearest one, with the distance.")
 		heading(page, "Within arm's reach", "left", "Each one only acts on things you are already standing next to. They pause while Full Auto is on.")
@@ -11481,7 +11978,80 @@ end)()
 		toggle(page, "Landmarks", "N99EspPlaces", "Caves, ponds and every other named place on the map.")
 		toggle(page, "Small trees", "N99EspTrees")
 	end
+	do
+		local page = makePage("Misc", "This run at a glance, and a few things that are handy to have on a button.", "Play")
+		heading(page, "This run", "left", "Counted since the script loaded in this run.")
+		local run = UI.infoLine(page, 104)
+		live(function()
+			if N.inLobby then
+				run.Text = "In the lobby."
+				return
+			end
+			local stats = N.stats
+			local seconds = os.time() - (stats.started or os.time())
+			run.Text = ("Running for %dh %02dm\nDeaths %d  ·  Kills %d  ·  Kids rescued %d\nTrees felled %d  ·  Chests opened %d  ·  Things crafted %d\nBurned %d  ·  Scrapped %d  ·  Cooked %d  ·  Eaten %d\nDiamonds collected %d  ·  Trees farmed %d"):format(seconds // 3600, seconds // 60 % 60, stats.deaths or 0, stats.kills or 0, stats.kids or 0, stats.trees or 0, stats.chests or 0, stats.crafted or 0, stats.burned or 0, stats.scrapped or 0, stats.cooked or 0, stats.eaten or 0, N.diamonds and N.diamonds.taken or 0, N.farm and N.farm.harvested or 0)
+		end)
+		button(page, "Copy the status to the clipboard", function()
+			local set = setclipboard or toclipboard
+			if not set or N.inLobby then
+				return "Nothing to copy"
+			end
+			local lines = N.summary()
+			for index, line in ipairs(lines) do
+				lines[index] = line:gsub("<[^>]+>", "")
+			end
+			lines[#lines + 1] = "Full Auto: " .. tostring(N.task) .. " " .. tostring(N.detail)
+			set(table.concat(lines, "\n"))
+			return "Copied"
+		end)
+		heading(page, "Staying in the game", "right")
+		toggle(page, "Come back after a disconnect", "N99Recover", "If the game drops the connection, shows an error, or the character stays down for two minutes, Full Auto goes back to the lobby and starts a new solo run by itself.")
+		local armed = 0
+		button(page, "Leave this run for the lobby", function()
+			if N.inLobby then
+				return "Already in the lobby"
+			end
+			if os.clock() - armed > 5 then
+				armed = os.clock()
+				return "Press again to leave"
+			end
+			N.leaveRun()
+			return "Leaving"
+		end)
+		hint(page, "Leaving ends this run for good. With Full Auto and \"Start runs from the lobby\" on, a new one starts by itself.")
+		heading(page, "Status panel", "right")
+		button(page, "Put the panel back in its corner", function()
+			if N.hud and N.hud.reset then
+				N.hud.reset()
+			end
+			return "Done"
+		end)
+		button(page, "Show the panel again", function()
+			Config.N99Panel = true
+			pcall(UI.refreshAll)
+			return "Shown"
+		end)
+	end
 end)()
+
+do
+do
+	UI.musicSection(makePage("Music", "Your own songs while you play.", "Menu"))
+	UI.themeSection(makePage("Themes", "Colors and the typeface of this menu.", "Menu"))
+	local page = makePage("Settings", "The script itself: the menu and staying connected.", "Menu")
+	heading(page, "Menu", "left")
+	UI.keybind(page, "Show or hide the menu", "MenuKey")
+	toggle(page, "Start hidden", "HideOnExecute", "The menu stays closed when the script loads.")
+	toggle(page, "No notices", "MuteNotifications", "Hides the script's own pop-up notices.")
+	heading(page, "Script", "right")
+	button(page, "Unload the script", function()
+		task.defer(function()
+			BeyRivals.detach()
+		end)
+		return "Unloading"
+	end)
+end
+end
 
 do
 	local okUniversal, made = pcall(PotentUniversal.install, {

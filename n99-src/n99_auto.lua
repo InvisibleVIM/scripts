@@ -26,6 +26,52 @@
 			end
 			return fired
 		end
+		-- Lobby notes: what the lobby offers (badge rewards, daily quests) is only visible here
+		-- and the stay is short, so it is written down on every visit for building from later.
+		task.spawn(function()
+			task.wait(2)
+			pcall(function()
+				local out = { "lobby recon " .. os.date("!%Y-%m-%d %H:%M:%S") }
+				local words = { "badge", "quest", "daily", "claim", "reward", "achiev", "medal", "code", "gift", "spin", "login" }
+				local function wanted(name)
+					local lower = name:lower()
+					for _, word in ipairs(words) do
+						if lower:find(word, 1, true) then
+							return true
+						end
+					end
+					return false
+				end
+				local events = game:GetService("ReplicatedStorage"):FindFirstChild("RemoteEvents")
+				for _, remote in ipairs(events and events:GetChildren() or {}) do
+					if wanted(remote.Name) then
+						out[#out + 1] = "remote " .. remote.ClassName .. " " .. remote.Name
+					end
+				end
+				for _, thing in ipairs(localPlayer.PlayerGui:GetDescendants()) do
+					if (thing:IsA("GuiObject") or thing:IsA("LayerCollector")) and wanted(thing.Name) and #out < 400 then
+						local text = (thing:IsA("TextLabel") or thing:IsA("TextButton")) and (" = " .. thing.Text:sub(1, 80)) or ""
+						out[#out + 1] = ("gui %s [%s] visible=%s%s"):format(thing:GetFullName():sub(-90), thing.ClassName, tostring(thing:IsA("GuiObject") and thing.Visible or thing:IsA("LayerCollector") and thing.Enabled), text)
+					end
+				end
+				for _, thing in ipairs(game:GetService("CollectionService"):GetTagged("Interaction")) do
+					out[#out + 1] = ("interaction %s -> %s (%s)"):format(thing:GetFullName():sub(-70), tostring(thing:GetAttribute("Interaction")), tostring(thing:GetAttribute("InteractLabel")))
+				end
+				for key, value in pairs(localPlayer:GetAttributes()) do
+					out[#out + 1] = ("player attr %s = %s"):format(key, tostring(value):sub(1, 60))
+				end
+				for _, module in ipairs(localPlayer.PlayerScripts:GetDescendants()) do
+					if module:IsA("ModuleScript") and wanted(module.Name) then
+						out[#out + 1] = "module " .. module:GetFullName():sub(-80)
+						local ok, source = pcall(decompile, module)
+						if ok and type(source) == "string" then
+							pcall(writefile, "TwentyOne/n99_lobby_" .. module.Name .. ".lua", source)
+						end
+					end
+				end
+				writefile("TwentyOne/n99_lobby_recon.txt", table.concat(out, "\n"))
+			end)
+		end)
 		N.loop("lobby", 1, function()
 			if not Config.N99Auto or not Config.N99AutoStart then
 				say("Lobby", "Full Auto is off.")
@@ -768,7 +814,7 @@
 			end
 			-- Forest-gem fragments are not for the grinder: four of them lying together merge
 			-- into the green gem the last bench and its machines need.
-			if item.Name:find("Fragment", 1, true) then
+			if item.Name:find("Fragment", 1, true) or (N.holdGems and item.Name == "Cultist Gem") then
 				return false
 			end
 			return ((kind == "scrap" or kind == "gem") and Config.N99Scrap) or (item.Name == "Log" and woodShort > 0)
@@ -1578,11 +1624,11 @@
 			elseif not armour and best == 0 then
 				return 85, "armour, and I have none for that slot"
 			end
-			return 5, "armour no better than mine"
+			return owned[name] and 2 or 5, "armour no better than mine"
 		end
 		local damage, chop = tonumber(attr("WeaponDamage")), tonumber(attr("WeaponResourceDamage"))
 		if damage or chop then
-			local value, why = 5, "a weapon or tool no better than mine"
+			local value, why = owned[name] and 2 or 5, owned[name] and "a weapon or tool I already carry" or "a weapon or tool no better than mine"
 			if damage then
 				local every = math.max((tonumber(attr("ToolCooldown")) or 0.5) * 0.95, 0.25)
 				local _, mine = N.bestTool("enemy")
@@ -2411,6 +2457,118 @@
 		end
 		return did
 	end
+	-- ── the anvil: once built, each recipe whose ingredients are lying about is forged ──
+	-- From the game's own workshop code: RequestSelectRecipe(workshop, recipeFolderName), then
+	-- RequestAddAnvilIngredient(workshop, item) for each item (anything Scrappable counts as
+	-- one "Scrap"); Recipes.RecipeN carries RecipeName, IngredientN, QuantityN, AddedN,
+	-- Selected, Building, Cooldown. Not yet seen working end to end.
+	local anvil = { after = 0, made = {} }
+	N.anvil = anvil
+	local function anvilCraft()
+		if os.clock() < anvil.after or Config.N99Anvil == false then
+			return false
+		end
+		anvil.after = os.clock() + 40
+		local map = workspace:FindFirstChild("Map")
+		local workshop = map and map:FindFirstChild("Landmarks") and map.Landmarks:FindFirstChild("ToolWorkshop")
+		local recipes = workshop and workshop:FindFirstChild("Recipes")
+		if not (recipes and workshop:GetAttribute("WorkshopComplete")) then
+			return false
+		end
+		local stock = {}
+		for _, item in ipairs(N.items()) do
+			if item:GetAttribute("Interaction") == "Item" and not item:GetAttribute("Locked") and item.PrimaryPart then
+				local name = item.Name
+				stock[name] = stock[name] or {}
+				table.insert(stock[name], item)
+				if item:GetAttribute("Scrappable") and N.kindOf(item) == "scrap" then
+					stock.Scrap = stock.Scrap or {}
+					table.insert(stock.Scrap, item)
+				end
+			end
+		end
+		local carried = {}
+		for _, tool in ipairs(N.inventory()) do
+			carried[tool.Name] = true
+		end
+		local worn = localPlayer:FindFirstChild("Armour")
+		for _, piece in ipairs(worn and worn:GetChildren() or {}) do
+			carried[piece.Name] = true
+		end
+		local pick, pickNeeds, wantsGems
+		for _, folder in ipairs(recipes:GetChildren()) do
+			local name = folder:GetAttribute("RecipeName")
+			if name and not folder:GetAttribute("Cooldown") and not folder:GetAttribute("Building") and not carried[name] and not stock[name] and not anvil.made[name] then
+				local needs, ready = {}, true
+				local index = 1
+				while folder:GetAttribute("Ingredient" .. index) do
+					local what = folder:GetAttribute("Ingredient" .. index)
+					local short = (tonumber(folder:GetAttribute("Quantity" .. index)) or 1) - (tonumber(folder:GetAttribute("Added" .. index)) or 0)
+					if short > 0 then
+						needs[#needs + 1] = { what = what, count = short }
+						if #(stock[what] or {}) < short then
+							ready = false
+						end
+						if what == "Cultist Gem" then
+							wantsGems = true
+							-- Gems feed the night skipper first.
+							if (World.gems or 0) < 4 then
+								ready = false
+							end
+						end
+					end
+					index += 1
+				end
+				if ready and not pick then
+					pick, pickNeeds = folder, needs
+				end
+			end
+		end
+		-- While a recipe wants gems and the camp has plenty banked, loose gems are kept out of
+		-- the grinder so three can gather.
+		N.holdGems = wantsGems and (World.gems or 0) >= 6
+		if not pick then
+			return false
+		end
+		local name = pick:GetAttribute("RecipeName")
+		say("Anvil", "forging " .. tostring(name))
+		if workshop:GetAttribute("SelectedRecipe") ~= pick.Name then
+			N.send("RequestSelectRecipe", workshop, pick.Name)
+			local waited = os.clock()
+			while workshop:GetAttribute("SelectedRecipe") ~= pick.Name and os.clock() - waited < 3 do
+				task.wait(0.1)
+			end
+		end
+		local storage = game:GetService("ReplicatedStorage"):FindFirstChild("TempStorage")
+		local added, refused = 0, 0
+		for _, need in ipairs(pickNeeds) do
+			for index = 1, need.count do
+				local item = stock[need.what][index]
+				N.send("RequestStartDraggingItem", item)
+				local home = item.Parent
+				pcall(function()
+					item.Parent = storage
+				end)
+				local result = N.ask("RequestAddAnvilIngredient", workshop, item)
+				if type(result) == "table" and result.Success then
+					added += 1
+				else
+					refused += 1
+					pcall(function()
+						item.Parent = home
+					end)
+				end
+				task.wait(0.15)
+			end
+		end
+		task.wait(2)
+		if refused == 0 then
+			anvil.made[name] = true
+		end
+		log(("ANVIL %s: selected %s; %d ingredients added, %d refused; building=%s cooldown=%s"):format(tostring(name), tostring(workshop:GetAttribute("SelectedRecipe")), added, refused, tostring(pick:GetAttribute("Building")), tostring(pick:GetAttribute("Cooldown"))))
+		anvil.after = os.clock() + (refused > 0 and 300 or 20)
+		return true
+	end
 	-- ── ice: blocks are chopped open with the axe, freeing what is frozen inside ──
 	-- Seen live: 40 blocks tagged Resource=IceBlock (snow chests 150 health, the Ice Temple's
 	-- 800 with two forest-gem fragments inside, frozen cultists, and the "Frozen Cultist"
@@ -2636,34 +2794,15 @@
 		-- keeping the points that really have ship floor just underneath.
 		if not raid.stops then
 			raid.stops = {}
-			local building = ship:FindFirstChild("Building")
-			local ok, box, size = pcall(function()
-				return building:GetBoundingBox()
-			end)
-			if ok and box then
-				local params = RaycastParams.new()
-				params.FilterDescendantsInstances = { ship }
-				params.FilterType = Enum.RaycastFilterType.Include
-				local seen = {}
-				for x = -size.X / 2, size.X / 2, 36 do
-					for z = -size.Z / 2, size.Z / 2, 36 do
-						local top = (box * CFrame.new(x, size.Y / 2 + 5, z)).Position
-						local from = top
-						-- Every floor under this column, top to bottom.
-						for _ = 1, 6 do
-							local hit = workspace:Raycast(from, Vector3.new(0, -size.Y - 20, 0), params)
-							if not hit then
-								break
-							end
-							if hit.Normal.Y > 0.7 then
-								local key = ("%d,%d,%d"):format(hit.Position.X / 30, hit.Position.Y / 18, hit.Position.Z / 30)
-								if not seen[key] then
-									seen[key] = true
-									raid.stops[#raid.stops + 1] = hit.Position
-								end
-							end
-							from = hit.Position - Vector3.new(0, 3, 0)
-						end
+			-- Every wide, flat part of the ship is a floor somewhere: stand on the middle of each.
+			local seen = {}
+			for _, part in ipairs(ship:GetDescendants()) do
+				if part:IsA("BasePart") and part.Size.Y < 8 and part.Size.X > 14 and part.Size.Z > 14 and math.abs(part.CFrame.UpVector.Y) > 0.9 then
+					local top = part.Position + Vector3.new(0, part.Size.Y / 2, 0)
+					local key = ("%d,%d,%d"):format(top.X / 28, top.Y / 14, top.Z / 28)
+					if not seen[key] then
+						seen[key] = true
+						raid.stops[#raid.stops + 1] = top
 					end
 				end
 			end
@@ -2672,6 +2811,10 @@
 					raid.stops[#raid.stops + 1] = thing:GetPivot().Position
 				end
 			end
+			-- Nearest the way in first, so rooms are woken in the order they are met.
+			table.sort(raid.stops, function(a, b)
+				return N.gap(a, centre) < N.gap(b, centre)
+			end)
 			log(("ALIEN RAID: %d places to stand on aboard"):format(#raid.stops))
 		end
 		local stops = raid.stops
@@ -2744,15 +2887,15 @@
 		N.hover(N.firePosition() + Vector3.new(0, 60, 0))
 		task.wait(0.6)
 		Travel.jump(Travel.lastSafe and N.gap(Travel.lastSafe, N.firePosition()) < 200 and Travel.lastSafe or N.firePosition() + Vector3.new(7, 4, 0), 3)
-		if scannersLeft == 0 and chestsShut == 0 and raid.quiet >= 3 then
-			raid.done = true
-			log("ALIEN RAID: every scanner answered, every chest open and nothing left alive - finished")
-		elseif raid.quiet >= 14 or raid.visits >= 60 then
+		-- "Nothing woke" once is not the end (n99-83 stopped after the first room that way): the
+		-- raid only counts as over when the whole ship has been walked several times in a row
+		-- with nothing new, and it is looked in on less and less often meanwhile.
+		if raid.quiet >= 15 or raid.visits >= 60 then
 			raid.done = true
 			log(("ALIEN RAID: stopping after %d visits with %d scanners and %d chests left; nothing more wakes up"):format(raid.visits, scannersLeft, chestsShut))
 		end
 		-- Camp life gets a turn between stays aboard.
-		raid.after = os.clock() + (fought > 0 and 75 or 150)
+		raid.after = os.clock() + (fought > 0 and 75 or math.min(150 + raid.quiet * 60, 900))
 		return true
 	end
 	-- ── the Mother Tree: acorns carried to its root tips until three roots reach a pool ──
@@ -3211,6 +3354,44 @@
 		end
 		needAfter = os.clock() + 5
 		return false
+	end
+	-- ── where each kid is: a kid that leaves the world is written down with where it went ──
+	-- (In the 06:38 run Koala Kid was gone from workspace.Characters after its level-5 job
+	-- began and the status dropped to 3/4; this records what really happens to a kid.)
+	do
+		local watched = {}
+		N.kidsAway = {}
+		N.loop("kidwatch", 2, function()
+			if LOBBY then
+				return
+			end
+			local folder = workspace:FindFirstChild("Characters")
+			for _, model in ipairs(folder and folder:GetChildren() or {}) do
+				local id = model:GetAttribute("KidId")
+				if id and not watched[model] then
+					watched[model] = true
+					local title = tostring(model:GetAttribute("PingName") or id)
+					if N.kidsAway[id] then
+						log(("KID WATCH: %s is back in the world after %.0fs (task %s, working %s)"):format(title, os.clock() - N.kidsAway[id].at, tostring(model:GetAttribute("SelectedTask")), tostring(model:GetAttribute("Working"))))
+						N.kidsAway[id] = nil
+					end
+					model.AncestryChanged:Connect(function(_, parent)
+						if model.Parent ~= folder and not N.kidsAway[id] then
+							local attrs = {}
+							for key, value in pairs(model:GetAttributes()) do
+								if key == "SelectedTask" or key == "Working" or key == "Friending" or key == "Rescued" or key == "Hunger" or key:find("Need") or key == "Health" then
+									attrs[#attrs + 1] = key .. "=" .. tostring(value)
+								end
+							end
+							N.kidsAway[id] = { at = os.clock(), title = title, rescued = model:GetAttribute("Rescued"), friend = model:GetAttribute("Friending") }
+							local hum = model:FindFirstChildOfClass("Humanoid")
+							local where = N.pivot(model)
+							log(("KID WATCH: %s LEFT the world -> parent %s; %s; humanoid health %s; last seen %d studs from the fire"):format(title, tostring(parent and parent:GetFullName() or "nil (destroyed or streamed out)"), table.concat(attrs, ", "), tostring(hum and hum.Health), where and N.gap(where, N.firePosition()) or -1))
+						end
+					end)
+				end
+			end
+		end)
 	end
 	-- ── befriended kids have to be fed: hand each hungry one the most filling food at camp ──
 	local feedAfter, feedRefused = 0, {}
@@ -3781,7 +3962,7 @@
 		if kidCare() or feedKids() then
 			return true
 		end
-		if remoteJobs() or gemFragments() or haulFar() or treeFarm() or motherTree() then
+		if remoteJobs() or anvilCraft() or gemFragments() or haulFar() or treeFarm() or motherTree() then
 			return true
 		end
 		if N.multiplier and (N.multiplier.nowBeds or 0) >= 4 and (thawIce() or alienRaid()) then

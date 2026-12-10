@@ -1390,7 +1390,7 @@
 		local TeleportService = game:GetService("TeleportService")
 		local leaving = false
 		local function rejoin(why)
-			if leaving or not (Config.N99Auto and Config.N99AutoStart) then
+			if leaving or Config.N99Recover == false or not (Config.N99Auto and Config.N99AutoStart) then
 				return
 			end
 			leaving = true
@@ -1409,6 +1409,14 @@
 			end
 		end
 		N.rejoin = rejoin
+		---Leaves this run for the lobby on purpose (the Misc page's button).
+		function N.leaveRun()
+			leaving = true
+			log("leaving the run for the lobby at the player's request")
+			pcall(function()
+				TeleportService:Teleport(LOBBY_PLACE, localPlayer)
+			end)
+		end
 		table.insert(N.connections, game:GetService("GuiService").ErrorMessageChanged:Connect(function()
 			local message = game:GetService("GuiService"):GetErrorMessage()
 			if message and message ~= "" then

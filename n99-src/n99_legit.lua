@@ -219,30 +219,304 @@
 		sweep()
 	end)
 
-	-- ── status panel ────────────────────────────────────────────────────────────
-	local panel = Instance.new("TextLabel")
-	panel.AnchorPoint = Vector2.new(1, 0)
-	panel.Position = UDim2.new(1, -14, 0, 150)
-	panel.Size = UDim2.fromOffset(270, 20)
-	panel.AutomaticSize = Enum.AutomaticSize.Y
-	panel.BackgroundColor3 = Color3.fromHex("16212A")
-	panel.BackgroundTransparency = 0.2
-	panel.BorderSizePixel = 0
-	panel.FontFace = N.LABEL_FONT
-	panel.TextSize = 14
-	panel.TextColor3 = Color3.fromHex("E9EEF0")
-	panel.TextXAlignment = Enum.TextXAlignment.Left
-	panel.TextYAlignment = Enum.TextYAlignment.Top
-	panel.TextWrapped = true
-	panel.RichText = true
-	panel.Parent = N.holder
+	-- ── status panel (HUD) ──────────────────────────────────────────────────────
+	-- USER (n99-85): a clean, dark, rounded HUD in sections with bars and a resource grid; a
+	-- header to drag it by (place kept between sessions, never off screen); collapse, resize,
+	-- hide and transparency; values change in place with no reflow; ESP labels never drawn
+	-- over it. Every label has a fixed box, so nothing wraps or shifts as numbers change.
+	local UserInputService = game:GetService("UserInputService")
+	local HUD = { width = 300 }
+	N.hud = HUD
 	do
-		local pad = Instance.new("UIPadding")
-		pad.PaddingLeft, pad.PaddingRight, pad.PaddingTop, pad.PaddingBottom = UDim.new(0, 10), UDim.new(0, 10), UDim.new(0, 8), UDim.new(0, 8)
-		pad.Parent = panel
-		local round = Instance.new("UICorner")
-		round.CornerRadius = UDim.new(0, 8)
-		round.Parent = panel
+		local INK, PANEL, RAISED, LINE = Color3.fromHex("0F171D"), Color3.fromHex("16212A"), Color3.fromHex("1F2E3A"), Color3.fromHex("2F4757")
+		local TEXT, MUTED, GOLD = Color3.fromHex("E9EEF0"), Color3.fromHex("8DA2AE"), Color3.fromHex("F2B33D")
+		local GOOD, WARN, BAD, NIGHT = Color3.fromHex("46C47E"), Color3.fromHex("F2B33D"), Color3.fromHex("E5484D"), Color3.fromHex("7AA7FF")
+		local TITLE = Font.new("rbxasset://fonts/families/Oswald.json", Enum.FontWeight.SemiBold)
+		local BODY = Font.new("rbxasset://fonts/families/TitilliumWeb.json", Enum.FontWeight.SemiBold)
+		local LIGHT = Font.new("rbxasset://fonts/families/TitilliumWeb.json", Enum.FontWeight.Regular)
+		HUD.colors = { GOOD = GOOD, WARN = WARN, BAD = BAD, NIGHT = NIGHT, GOLD = GOLD, TEXT = TEXT, MUTED = MUTED }
+		local function make(class, props, parent)
+			local object = Instance.new(class)
+			for key, value in pairs(props) do
+				object[key] = value
+			end
+			object.Parent = parent
+			return object
+		end
+		local function corner(parent, radius)
+			make("UICorner", { CornerRadius = UDim.new(0, radius) }, parent)
+		end
+		local function text(parent, props)
+			local base = { BackgroundTransparency = 1, FontFace = BODY, TextSize = 13, TextColor3 = TEXT, TextXAlignment = Enum.TextXAlignment.Left, TextYAlignment = Enum.TextYAlignment.Center, Text = "" }
+			for key, value in pairs(props) do
+				base[key] = value
+			end
+			-- Nothing is ever cut off: the theme's typeface can be far wider than the default,
+			-- so each label shrinks its own text until all of it shows.
+			local label = make("TextLabel", base, parent)
+			label.TextScaled = true
+			make("UITextSizeConstraint", { MaxTextSize = base.TextSize, MinTextSize = 6 }, label)
+			return label
+		end
+		local root = make("Frame", { Name = "PotentN99Hud", Size = UDim2.fromOffset(HUD.width, 0), AutomaticSize = Enum.AutomaticSize.Y, BackgroundColor3 = INK, BorderSizePixel = 0, Active = true }, N.holder)
+		corner(root, 12)
+		local edge = make("UIStroke", { Color = LINE, Thickness = 1, Transparency = 0.2 }, root)
+		local scale = make("UIScale", { Scale = 1 }, root)
+		make("UIListLayout", { SortOrder = Enum.SortOrder.LayoutOrder, Padding = UDim.new(0, 0) }, root)
+		-- header: the handle to drag by, with the collapse and hide buttons
+		local header = make("Frame", { Size = UDim2.new(1, 0, 0, 28), BackgroundColor3 = PANEL, BorderSizePixel = 0, LayoutOrder = 1, Active = true }, root)
+		corner(header, 12)
+		make("Frame", { Size = UDim2.new(1, 0, 0, 12), Position = UDim2.new(0, 0, 1, -12), BackgroundColor3 = PANEL, BorderSizePixel = 0 }, header)
+		local dot = make("Frame", { Size = UDim2.fromOffset(8, 8), Position = UDim2.fromOffset(12, 10), BackgroundColor3 = GOLD, BorderSizePixel = 0, ZIndex = 2 }, header)
+		corner(dot, 4)
+		text(header, { Position = UDim2.fromOffset(27, 0), Size = UDim2.new(1, -90, 1, 0), FontFace = TITLE, TextSize = 14, Text = "99 NIGHTS", TextColor3 = TEXT, ZIndex = 2 })
+		local function headButton(label, offset)
+			local button = make("TextButton", { Size = UDim2.fromOffset(22, 20), Position = UDim2.new(1, offset, 0, 4), BackgroundColor3 = RAISED, BorderSizePixel = 0, AutoButtonColor = true, FontFace = BODY, TextSize = 14, TextColor3 = MUTED, Text = label, ZIndex = 3 }, header)
+			corner(button, 6)
+			return button
+		end
+		local hideButton = headButton("x", -28)
+		local foldButton = headButton("-", -54)
+		-- hero: the day, the real night and what each night is worth; the clock on the right
+		local hero = make("Frame", { Size = UDim2.new(1, 0, 0, 50), BackgroundTransparency = 1, LayoutOrder = 2 }, root)
+		local dayLabel = text(hero, { Position = UDim2.fromOffset(14, 4), Size = UDim2.fromOffset(150, 28), FontFace = TITLE, TextSize = 26, Text = "DAY -" })
+		local nightLabel = text(hero, { Position = UDim2.fromOffset(14, 31), Size = UDim2.new(1, -128, 0, 15), FontFace = LIGHT, TextSize = 12, TextColor3 = MUTED })
+		local pill = make("Frame", { AnchorPoint = Vector2.new(1, 0), Position = UDim2.new(1, -12, 0, 8), Size = UDim2.fromOffset(98, 34), BackgroundColor3 = RAISED, BorderSizePixel = 0 }, hero)
+		corner(pill, 9)
+		local pillTop = text(pill, { Position = UDim2.fromOffset(5, 2), Size = UDim2.new(1, -10, 0, 13), FontFace = BODY, TextSize = 10, TextColor3 = MUTED, TextXAlignment = Enum.TextXAlignment.Center })
+		local pillTime = text(pill, { Position = UDim2.fromOffset(5, 14), Size = UDim2.new(1, -10, 0, 18), FontFace = TITLE, TextSize = 16, TextXAlignment = Enum.TextXAlignment.Center })
+		-- everything below folds away
+		local body = make("Frame", { Size = UDim2.new(1, 0, 0, 0), AutomaticSize = Enum.AutomaticSize.Y, BackgroundTransparency = 1, LayoutOrder = 3 }, root)
+		make("UIListLayout", { SortOrder = Enum.SortOrder.LayoutOrder, Padding = UDim.new(0, 0) }, body)
+		local order = 0
+		local function section(height)
+			order += 1
+			return make("Frame", { Size = UDim2.new(1, 0, 0, height), BackgroundTransparency = 1, LayoutOrder = order }, body)
+		end
+		local function rule()
+			local holder = section(9)
+			make("Frame", { Position = UDim2.new(0, 14, 0, 4), Size = UDim2.new(1, -28, 0, 1), BackgroundColor3 = LINE, BackgroundTransparency = 0.5, BorderSizePixel = 0 }, holder)
+		end
+		local function caption(parent, label, y)
+			return text(parent, { Position = UDim2.fromOffset(14, y), Size = UDim2.fromOffset(80, 14), FontFace = BODY, TextSize = 10, TextColor3 = MUTED, Text = label })
+		end
+		-- survival: three bars
+		rule()
+		local bars = {}
+		local function bar(name)
+			local holder = section(22)
+			text(holder, { Position = UDim2.fromOffset(14, 0), Size = UDim2.fromOffset(52, 18), FontFace = BODY, TextSize = 11, TextColor3 = MUTED, Text = name })
+			local track = make("Frame", { Position = UDim2.fromOffset(70, 5), Size = UDim2.new(1, -70 - 112, 0, 8), BackgroundColor3 = RAISED, BorderSizePixel = 0 }, holder)
+			corner(track, 4)
+			local fill = make("Frame", { Size = UDim2.fromScale(0, 1), BackgroundColor3 = GOOD, BorderSizePixel = 0 }, track)
+			corner(fill, 4)
+			local value = text(holder, { AnchorPoint = Vector2.new(1, 0), Position = UDim2.new(1, -14, 0, 0), Size = UDim2.fromOffset(92, 18), TextSize = 12, TextXAlignment = Enum.TextXAlignment.Right })
+			bars[name] = { fill = fill, value = value }
+		end
+		bar("HEALTH")
+		bar("HUNGER")
+		bar("FIRE")
+		-- resources: a grid, three across
+		rule()
+		local grid = section(74)
+		local cells = {}
+		local gridInner = make("Frame", { Position = UDim2.fromOffset(14, 0), Size = UDim2.new(1, -28, 1, 0), BackgroundTransparency = 1 }, grid)
+		for index, name in ipairs({ "WOOD", "SCRAP", "GEMS", "BENCH", "DIAMONDS", "MULTIPLIER" }) do
+			local column, row = (index - 1) % 3, (index - 1) // 3
+			local cell = make("Frame", { Position = UDim2.new(column / 3, column * 2, 0, row * 37), Size = UDim2.new(1 / 3, -4, 0, 33), BackgroundColor3 = PANEL, BorderSizePixel = 0 }, gridInner)
+			corner(cell, 7)
+			text(cell, { Position = UDim2.fromOffset(8, 2), Size = UDim2.new(1, -10, 0, 12), FontFace = BODY, TextSize = 9, TextColor3 = MUTED, Text = name })
+			cells[name] = text(cell, { Position = UDim2.fromOffset(8, 13), Size = UDim2.new(1, -10, 0, 18), FontFace = TITLE, TextSize = 16 })
+		end
+		-- progression: beds and kids
+		local camp = section(38)
+		local bedsLabel = text(camp, { Position = UDim2.fromOffset(14, 2), Size = UDim2.new(1, -28, 0, 16), TextSize = 12 })
+		local kidsLabel = text(camp, { Position = UDim2.fromOffset(14, 19), Size = UDim2.new(1, -28, 0, 16), TextSize = 12 })
+		-- objectives: what comes next, and what Full Auto is doing this moment
+		rule()
+		local nextRow = section(48)
+		caption(nextRow, "NEXT GOAL", 0)
+		local nextLabel = text(nextRow, { Position = UDim2.fromOffset(14, 13), Size = UDim2.new(1, -28, 0, 32), TextSize = 13, TextWrapped = true, TextYAlignment = Enum.TextYAlignment.Top })
+		local autoRow = section(50)
+		local autoCaption = caption(autoRow, "FULL AUTO", 0)
+		autoCaption.TextColor3 = GOLD
+		local autoLabel = text(autoRow, { Position = UDim2.fromOffset(14, 13), Size = UDim2.new(1, -28, 0, 32), TextSize = 13, TextWrapped = true, TextYAlignment = Enum.TextYAlignment.Top })
+		-- threat: a strip that is only filled when something hostile is near; its room is
+		-- always kept, so the panel does not jump when it appears
+		local threatRow = section(30)
+		local threat = make("Frame", { Position = UDim2.fromOffset(10, 0), Size = UDim2.new(1, -20, 0, 22), BackgroundColor3 = BAD, BackgroundTransparency = 1, BorderSizePixel = 0 }, threatRow)
+		corner(threat, 7)
+		local threatLabel = text(threat, { Position = UDim2.fromOffset(8, 0), Size = UDim2.new(1, -16, 1, 0), TextSize = 12, FontFace = BODY })
+		HUD.root, HUD.body = root, body
+
+		-- place: kept in the settings as pixels from the top left, and held on screen
+		local function clampPlace(x, y)
+			local screen = N.holder.AbsoluteSize
+			local size = root.AbsoluteSize
+			return math.clamp(x, 0, math.max(screen.X - size.X, 0)), math.clamp(y, 0, math.max(screen.Y - 28 * scale.Scale, 0))
+		end
+		local function place()
+			local screen = N.holder.AbsoluteSize
+			-- -1 means "never moved": the settings file only keeps keys that have a default,
+			-- so the place needs a number there or it is forgotten on every reload.
+			local x, y = tonumber(Config.N99HudX) or -1, tonumber(Config.N99HudY) or -1
+			if x < 0 or y < 0 then
+				x, y = screen.X - HUD.width * scale.Scale - 14, 150
+			end
+			x, y = clampPlace(x, y)
+			root.Position = UDim2.fromOffset(x, y)
+		end
+		function HUD.reset()
+			Config.N99HudX, Config.N99HudY = -1, -1
+			place()
+		end
+		-- Dragging follows the real pointer every frame (GetMouseLocation), measured from where
+		-- the header was grabbed. Input events alone lose moves made over other windows and
+		-- can miss the release, which left the panel stuck to the pointer or jumping.
+		local dragging
+		local function pointer(input)
+			if input and input.UserInputType == Enum.UserInputType.Touch then
+				return Vector2.new(input.Position.X, input.Position.Y)
+			end
+			return UserInputService:GetMouseLocation()
+		end
+		local function letGo()
+			if dragging then
+				dragging = nil
+				Config.N99HudX, Config.N99HudY = math.floor(root.Position.X.Offset), math.floor(root.Position.Y.Offset)
+			end
+		end
+		table.insert(N.connections, header.InputBegan:Connect(function(input)
+			if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
+				dragging = { from = pointer(input), at = Vector2.new(root.Position.X.Offset, root.Position.Y.Offset), touch = input.UserInputType == Enum.UserInputType.Touch and input or nil }
+			end
+		end))
+		table.insert(N.connections, runService.RenderStepped:Connect(function()
+			if not dragging then
+				return
+			end
+			if dragging.touch then
+				if dragging.touch.UserInputState == Enum.UserInputState.End or dragging.touch.UserInputState == Enum.UserInputState.Cancel then
+					return letGo()
+				end
+			elseif not UserInputService:IsMouseButtonPressed(Enum.UserInputType.MouseButton1) then
+				return letGo()
+			end
+			local moved = pointer(dragging.touch) - dragging.from
+			local x, y = clampPlace(dragging.at.X + moved.X, dragging.at.Y + moved.Y)
+			root.Position = UDim2.fromOffset(x, y)
+		end))
+		foldButton.MouseButton1Click:Connect(function()
+			Config.N99HudFolded = not Config.N99HudFolded
+		end)
+		hideButton.MouseButton1Click:Connect(function()
+			Config.N99Panel = false
+			pcall(UI.refreshAll)
+			pcall(UI.toast, "Status panel hidden", "Switch it back on under Legit > Status panel.", 5)
+		end)
+		local function set(label, value, colour)
+			if label.Text ~= value then
+				label.Text = value
+			end
+			if colour and label.TextColor3 ~= colour then
+				label.TextColor3 = colour
+			end
+		end
+		local function fill(name, share, colour, value)
+			local entry = bars[name]
+			share = math.clamp(share ~= share and 0 or share, 0, 1)
+			entry.fill.Size = UDim2.fromScale(share, 1)
+			if entry.fill.BackgroundColor3 ~= colour then
+				entry.fill.BackgroundColor3 = colour
+			end
+			set(entry.value, value)
+		end
+		local function grade(share)
+			return share > 0.55 and GOOD or (share > 0.28 and WARN or BAD)
+		end
+		---Brings every value up to date. Only what changed is touched.
+		function HUD.update(clock)
+			local shown = Config.N99Panel and true or false
+			if root.Visible ~= shown then
+				root.Visible = shown
+			end
+			if not shown or World.state == nil then
+				return
+			end
+			local wanted = math.clamp((tonumber(Config.N99HudScale) or 100) / 100, 0.6, 1.6)
+			if math.abs(scale.Scale - wanted) > 0.001 then
+				scale.Scale = wanted
+			end
+			local see = math.clamp((tonumber(Config.N99HudAlpha) or 8) / 100, 0, 0.9)
+			if math.abs(root.BackgroundTransparency - see) > 0.001 then
+				root.BackgroundTransparency = see
+				header.BackgroundTransparency = see
+				header:FindFirstChildOfClass("Frame").BackgroundTransparency = see
+				edge.Transparency = 0.2 + see * 0.6
+			end
+			local folded = Config.N99HudFolded and true or false
+			if body.Visible == folded then
+				body.Visible = not folded
+				foldButton.Text = folded and "+" or "-"
+			end
+			if not dragging then
+				place()
+			end
+			N.summary()
+			local now = N.campNow or {}
+			set(dayLabel, ("DAY %d"):format(World.day or 0))
+			local each = 1 + (now.beds or 0) + (now.kids or 0)
+			set(nightLabel, ("Night %d  ·  +%d days each"):format(World.nights or 0, each))
+			local night = World.state == "Night"
+			set(pillTop, night and "NIGHT ENDS IN" or "NIGHT IN", night and NIGHT or GOLD)
+			set(pillTime, clock(World.left), night and NIGHT or TEXT)
+			if folded then
+				return
+			end
+			local health, most = World.health or 0, World.maxHealth or 100
+			fill("HEALTH", health / most, grade(health / most), ("%d / %d"):format(health, most))
+			local hunger = World.hunger or 0
+			fill("HUNGER", hunger / 200, grade(hunger / 200), ("%d / 200"):format(hunger))
+			local fuel, target = World.fuel or 0, math.max(World.fuelTarget or 1, 1)
+			local lasting = World.fireSeconds
+			local fireColour = (lasting and lasting < 120) and BAD or ((lasting and lasting < 300) and WARN or Color3.fromHex("F28C3D"))
+			fill("FIRE", fuel / target, fireColour, ("L%s  ·  %s"):format(tostring(World.level or "?"), lasting and clock(lasting) or ("%d/%d"):format(fuel, target)))
+			set(cells.WOOD, tostring(World.wood or 0))
+			set(cells.SCRAP, tostring(World.scrap or 0))
+			set(cells.GEMS, tostring(World.gems or 0))
+			set(cells.BENCH, "Tier " .. tostring(World.bench or 1))
+			local waiting = N.diamonds and N.diamonds.waiting or 0
+			set(cells.DIAMONDS, tostring(localPlayer:GetAttribute("Diamonds") or 0) .. (waiting > 0 and (" +" .. waiting) or ""))
+			set(cells.MULTIPLIER, ("x%d"):format(each), each >= 9 and GOOD or TEXT)
+			set(bedsLabel, ("Beds  %d / 4"):format(now.beds or 0), (now.beds or 0) >= 4 and GOOD or TEXT)
+			set(kidsLabel, ("Kids  %d / 4%s"):format(now.kids or 0, (now.friends or 0) > 0 and ("  ·  %d befriended"):format(now.friends) or ""), (now.kids or 0) >= 4 and GOOD or TEXT)
+			set(nextLabel, N.goal ~= "" and N.goal or "Nothing left to craft", N.goal ~= "" and TEXT or MUTED)
+			if Config.N99Auto then
+				set(autoLabel, (tostring(N.task or "") .. "  " .. tostring(N.detail or "")), TEXT)
+				set(autoCaption, "FULL AUTO", GOLD)
+			else
+				set(autoLabel, "Off", MUTED)
+				set(autoCaption, "FULL AUTO", MUTED)
+			end
+			local near = N.threatNow
+			if near then
+				local close = near.distance < 45
+				threat.BackgroundColor3 = close and BAD or WARN
+				threat.BackgroundTransparency = 0.78
+				set(threatLabel, ("%s  ·  %d studs away"):format(near.model.Name, near.distance), close and Color3.fromHex("FF8A8E") or WARN)
+			elseif threat.BackgroundTransparency ~= 1 then
+				threat.BackgroundTransparency = 1
+				set(threatLabel, "")
+			end
+		end
+		---True when that point on the screen lies under the panel (ESP labels are not drawn there).
+		function HUD.covers(x, y)
+			if not root.Visible then
+				return false
+			end
+			local at, size = Vector2.new(root.Position.X.Offset, root.Position.Y.Offset), root.AbsoluteSize
+			return x > at.X - 100 and x < at.X + size.X + 100 and y > at.Y - 22 and y < at.Y + size.Y + 22
+		end
 	end
 	local function clock(seconds)
 		seconds = math.max(0, math.floor(seconds or 0))
@@ -274,10 +548,24 @@
 					end
 				end
 			end
+			-- A rescued kid that is out of the world for the moment (seen with level-5 jobs) still
+			-- belongs to the camp.
+			local away = 0
+			for _, note in pairs(N.kidsAway or {}) do
+				if note.rescued then
+					away += 1
+					home += 1
+					if note.friend then
+						friends += 1
+					end
+				end
+			end
 			m.nowKids = home
-			lines[#lines + 1] = ("Beds %d/4  ·  Kids home %d/4 (%d befriended)%s"):format(m.nowBeds, home, friends, m.last and ("  ·  last night +%d days"):format(m.last) or "")
+			N.campNow = { beds = m.nowBeds, kids = home, friends = friends, away = away, last = m.last }
+			lines[#lines + 1] = ("Beds %d/4  ·  Kids home %d/4 (%d befriended%s)%s"):format(m.nowBeds, home, friends, away > 0 and (", %d away"):format(away) or "", m.last and ("  ·  last night +%d days"):format(m.last) or "")
 		end
 		local near = N.enemies(120)[1]
+		N.threatNow = near
 		if near then
 			lines[#lines + 1] = ("<font color=\"#E5484D\">%s %d studs away</font>"):format(near.model.Name, near.distance)
 		end
@@ -290,17 +578,24 @@
 			UI.toast(title, text, 5)
 		end
 	end
-	N.loop("panel", 0.5, function()
-		panel.Visible = Config.N99Panel
+	N.loop("panel", 0.25, function()
+		HUD.update(clock)
+		-- ESP labels that would sit on top of the panel are switched off while they are there.
+		local camera = workspace.CurrentCamera
+		for anchor, entry in pairs(marks) do
+			local show = true
+			if camera and anchor.Parent then
+				local point, onScreen = camera:WorldToViewportPoint(anchor.Position + Vector3.new(0, 2.5, 0))
+				if onScreen and HUD.covers(point.X, point.Y) then
+					show = false
+				end
+			end
+			if entry.board.Enabled ~= show then
+				entry.board.Enabled = show
+			end
+		end
 		if World.state == nil then
 			return
-		end
-		if Config.N99Panel then
-			local lines = N.summary()
-			if Config.N99Auto then
-				lines[#lines + 1] = ("<font color=\"#F2B33D\">Auto: %s</font> %s"):format(N.task, N.detail)
-			end
-			panel.Text = table.concat(lines, "\n")
 		end
 		if not N.alive_() then
 			return

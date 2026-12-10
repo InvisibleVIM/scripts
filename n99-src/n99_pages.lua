@@ -105,6 +105,7 @@
 		toggle(page, "Revive the Mother Tree", "N99MotherTree", "Carries acorns from the fairy wolves to the tree's root tips until three roots reach a pool, which unlocks the Mossy Chest.")
 		toggle(page, "Break ice open", "N99Ice", "Chops open snow chests, the Ice Temple's ice and frozen cultists from the air for what is frozen inside (cake, gems, gem fragments).")
 		toggle(page, "Raid the alien command ship", "N99AlienRaid", "Repairs the crashed ship with batteries, then clears the command ship a room at a time, coming home between visits.")
+		toggle(page, "Forge at the anvil", "N99Anvil", "Builds the workshop's anvil and forges each recipe once its ingredients are lying about. Recipes that need gems wait until the night skipper has enough.")
 		toggle(page, "Tree farm", "N99TreeFarm", "Plants loose saplings in one patch beside the camp and fells the whole patch each morning when they have grown.")
 		UI.slider(page, "Tree farm size", "N99FarmTrees", 10, 150, 10, function(value)
 			return ("%d trees"):format(value)
@@ -120,7 +121,19 @@
 	do
 		local page = makePage("Legit", "Help that still looks like you playing. None of this moves your character.", "Play")
 		heading(page, "On screen", "left")
-		toggle(page, "Status panel", "N99Panel", "Time left, the fire and how long it will last, hunger, camp materials and the nearest threat.")
+		toggle(page, "Status panel", "N99Panel", "The day and night, health, hunger and fire bars, camp materials, the next goal, what Full Auto is doing, and the nearest threat. Drag it by its header; the - folds it and the x hides it.")
+		UI.slider(page, "Panel size", "N99HudScale", 60, 160, 5, function(value)
+			return ("%d%%"):format(value)
+		end)
+		UI.slider(page, "Panel see-through", "N99HudAlpha", 0, 80, 5, function(value)
+			return ("%d%%"):format(value)
+		end)
+		toggle(page, "Panel folded", "N99HudFolded", "Only the day, the night and the clock.")
+		UI.button(page, "Put the panel back in its corner", function()
+			if N.hud and N.hud.reset then
+				N.hud.reset()
+			end
+		end)
 		toggle(page, "Warnings", "N99Alerts", "A note when the fire is nearly out, night is close and you are far, you are hungry, or something hostile is near.")
 		UI.segmented(page, "Guide line to", "N99Guide", { "Off", "Camp", "Chest", "Kid", "Fuel", "Scrap", "Food" }, "A line on the ground to the nearest one, with the distance.")
 		heading(page, "Within arm's reach", "left", "Each one only acts on things you are already standing next to. They pause while Full Auto is on.")
@@ -174,5 +187,59 @@
 		toggle(page, "Campfire", "N99EspCamp")
 		toggle(page, "Landmarks", "N99EspPlaces", "Caves, ponds and every other named place on the map.")
 		toggle(page, "Small trees", "N99EspTrees")
+	end
+	do
+		local page = makePage("Misc", "This run at a glance, and a few things that are handy to have on a button.", "Play")
+		heading(page, "This run", "left", "Counted since the script loaded in this run.")
+		local run = UI.infoLine(page, 104)
+		live(function()
+			if N.inLobby then
+				run.Text = "In the lobby."
+				return
+			end
+			local stats = N.stats
+			local seconds = os.time() - (stats.started or os.time())
+			run.Text = ("Running for %dh %02dm\nDeaths %d  ·  Kills %d  ·  Kids rescued %d\nTrees felled %d  ·  Chests opened %d  ·  Things crafted %d\nBurned %d  ·  Scrapped %d  ·  Cooked %d  ·  Eaten %d\nDiamonds collected %d  ·  Trees farmed %d"):format(seconds // 3600, seconds // 60 % 60, stats.deaths or 0, stats.kills or 0, stats.kids or 0, stats.trees or 0, stats.chests or 0, stats.crafted or 0, stats.burned or 0, stats.scrapped or 0, stats.cooked or 0, stats.eaten or 0, N.diamonds and N.diamonds.taken or 0, N.farm and N.farm.harvested or 0)
+		end)
+		button(page, "Copy the status to the clipboard", function()
+			local set = setclipboard or toclipboard
+			if not set or N.inLobby then
+				return "Nothing to copy"
+			end
+			local lines = N.summary()
+			for index, line in ipairs(lines) do
+				lines[index] = line:gsub("<[^>]+>", "")
+			end
+			lines[#lines + 1] = "Full Auto: " .. tostring(N.task) .. " " .. tostring(N.detail)
+			set(table.concat(lines, "\n"))
+			return "Copied"
+		end)
+		heading(page, "Staying in the game", "right")
+		toggle(page, "Come back after a disconnect", "N99Recover", "If the game drops the connection, shows an error, or the character stays down for two minutes, Full Auto goes back to the lobby and starts a new solo run by itself.")
+		local armed = 0
+		button(page, "Leave this run for the lobby", function()
+			if N.inLobby then
+				return "Already in the lobby"
+			end
+			if os.clock() - armed > 5 then
+				armed = os.clock()
+				return "Press again to leave"
+			end
+			N.leaveRun()
+			return "Leaving"
+		end)
+		hint(page, "Leaving ends this run for good. With Full Auto and \"Start runs from the lobby\" on, a new one starts by itself.")
+		heading(page, "Status panel", "right")
+		button(page, "Put the panel back in its corner", function()
+			if N.hud and N.hud.reset then
+				N.hud.reset()
+			end
+			return "Done"
+		end)
+		button(page, "Show the panel again", function()
+			Config.N99Panel = true
+			pcall(UI.refreshAll)
+			return "Shown"
+		end)
 	end
 end)()
