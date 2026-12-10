@@ -91,6 +91,82 @@
 	--   * flight: forward v*cos(pitch)*t, up v*sin(pitch)*t - 23.1*t^2 (gravity 46.2, as used).
 	-- So the crosshair has to be put where the map behind the target lines up with the path
 	-- from the barrel, and the speed is taken from the game.
+	-- ── bp-12, USER: "add an auto sprint. also make it so that holding right click (m2)
+	-- doesn't use the scope on any gun." ──
+	-- No scope: the game's own right-click handler reads the gun's `zoomAmount` at the moment
+	-- of the press (field of view 55 / zoomAmount, and the scope picture when it is 2 or more).
+	-- Each gun's zoomAmount is answered through a metatable instead: while the right button is
+	-- down (and Q is not) it reads 55/80, which leaves the view exactly as it was; Q still
+	-- scopes as before. Everything is put back when the script unloads.
+	local zoomOf = {}
+	local function noScope(guns)
+		for _, gun in pairs(guns) do
+			if type(gun) == "table" and rawget(gun, "zoomAmount") ~= nil and not zoomOf[gun] and not table.isfrozen(gun) and getrawmetatable(gun) == nil then
+				zoomOf[gun] = rawget(gun, "zoomAmount")
+				rawset(gun, "zoomAmount", nil)
+				setmetatable(gun, {
+					__index = function(_, key)
+						if key ~= "zoomAmount" then
+							return nil
+						end
+						if Config.BPNoScope and UserInputService:IsMouseButtonPressed(Enum.UserInputType.MouseButton2) and not UserInputService:IsKeyDown(Enum.KeyCode.Q) then
+							return 55 / 80
+						end
+						return zoomOf[gun]
+					end,
+				})
+			end
+		end
+	end
+	table.insert(B.connections, {
+		Disconnect = function()
+			for gun, zoom in pairs(zoomOf) do
+				pcall(setmetatable, gun, nil)
+				pcall(rawset, gun, "zoomAmount", zoom)
+			end
+			zoomOf = {}
+		end,
+	})
+	-- Auto sprint: the game's own Shift binding is pressed for you whenever you are moving
+	-- and not shooting (shooting stops a sprint in this game, so it is pressed again after).
+	B.sprint = { on = false, presses = 0 }
+	task.spawn(function()
+		local VirtualInput = game:GetService("VirtualInputManager")
+		local pressed, firedAt = false, 0
+		local function key(down)
+			pcall(function()
+				VirtualInput:SendKeyEvent(down, Enum.KeyCode.LeftShift, false, game)
+			end)
+		end
+		while B.alive do
+			if UserInputService:IsMouseButtonPressed(Enum.UserInputType.MouseButton1) then
+				firedAt = os.clock()
+			end
+			local body = localPlayer.Character
+			local human = body and body:FindFirstChildOfClass("Humanoid")
+			local moving = human and human.Health > 0 and (human.MoveDirection.Magnitude > 0.1 or UserInputService:IsKeyDown(Enum.KeyCode.W) or UserInputService:IsKeyDown(Enum.KeyCode.A) or UserInputService:IsKeyDown(Enum.KeyCode.S) or UserInputService:IsKeyDown(Enum.KeyCode.D))
+			local focused = (not isrbxactive) or isrbxactive()
+			local want = Config.BPSprint and moving and focused and not UserInputService:GetFocusedTextBox() and not GuiService.MenuIsOpen and os.clock() - firedAt > 0.35
+			if want and not B.sprint.on then
+				-- Let go first: the game only starts a sprint on a fresh press.
+				if pressed then
+					key(false)
+					task.wait(0.03)
+				end
+				key(true)
+				pressed = true
+				B.sprint.presses += 1
+				task.wait(0.25)
+			elseif not want and pressed then
+				key(false)
+				pressed = false
+			end
+			task.wait(0.1)
+		end
+		if pressed then
+			key(false)
+		end
+	end)
 	B.aim.barrel = Vector3.new(0.78, -0.66, -8)
 	if not Config.BPPingFixed then
 		Config.BPPingFixed = true
@@ -109,6 +185,19 @@
 					local ok, found = pcall(require, game:GetService("ReplicatedStorage").Framework.Library)
 					setthreadidentity(8)
 					library = ok and found or nil
+					if library then
+						-- Whether the game has me sprinting: it announces every change of top speed.
+						setthreadidentity(2)
+						pcall(function()
+							table.insert(B.connections, library.Signal.Fired("Change Max Walkspeed"):Connect(function(speed)
+								B.sprint.speed = tonumber(speed)
+								-- Walking is 17 plus the gun's own bonus; anything above that is a sprint.
+								B.sprint.on = (tonumber(speed) or 0) - (B.aim.bonus or 0) > 18.5
+							end))
+							noScope(require(game:GetService("ReplicatedStorage").Framework.Modules["1 | Directory"]).Guns)
+						end)
+						setthreadidentity(8)
+					end
 				end
 				local id, gun = library.GunCmds.GetEquipped(localPlayer)
 				if type(gun) == "table" and tonumber(gun.velocity) then
@@ -118,6 +207,7 @@
 					end
 					B.aim.gun = tostring(gun.displayName or id)
 					B.aim.listed = tonumber(gun.velocity)
+					B.aim.bonus = tonumber(gun.additionalSpeed) or 0
 				end
 			end)
 			pcall(setthreadidentity, 8)
