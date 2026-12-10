@@ -2078,6 +2078,7 @@
 	-- ── fishing: the server decides when something bites; no minigame is needed to land it ──
 	local fishAfter = 0
 	local fishHops = 0
+	local meatCounted, meatLying = 0, 0
 	if not getgenv().N99FishStats then
 		local ok, data = pcall(function()
 			return game:GetService("HttpService"):JSONDecode(readfile("NinetyNineNights/fishstats.json"))
@@ -2092,6 +2093,17 @@
 	end
 	local function fish()
 		if not Config.N99Fish or os.clock() < fishAfter or World.health < World.maxHealth * 0.8 then
+			return false
+		end
+		-- No more fishing while hundreds of raw fish lie uncooked (604 salmon, 338 swordfish).
+		local rawFish = 0
+		for _, item in ipairs(N.items()) do
+			if item:GetAttribute("Cookable") and (item.Name == "Salmon" or item.Name == "Swordfish" or item.Name == "Mackerel" or item.Name == "Shark" or item.Name == "Clownfish") then
+				rawFish += 1
+			end
+		end
+		if rawFish > 120 then
+			fishAfter = os.clock() + 600
 			return false
 		end
 		local rod
@@ -6381,6 +6393,140 @@
 		frogAfter = os.clock() + (kingDead and 1e9 or 300)
 		return leave(kingDead and ("cleared: Frog King dead, %d kills"):format(kills) or ("stopped with %d kills"):format(kills))
 	end
+	-- ── tidying up: thousands of loose things nobody will ever use pile up over a long run
+	-- (2,399 raw steaks by Day 950). In spare time the surplus goes into the Biofuel
+	-- Processor eight at a time - verified live: a steak, a wolf pelt and a boar tusk set on
+	-- its TouchZone were all taken. What it gives back is logged. ──
+	local TIDY_KEEP = { Steak = 150, Morsel = 80, ["Wolf Pelt"] = 20, ["Boar Tusk"] = 12, Salmon = 150, Swordfish = 120, ["Morsel?"] = 0, Ribs = 20 }
+	local tidyAfter = 0
+	N.tidy = { fed = 0, note = "" }
+	local function tidy()
+		if Config.N99Tidy == false or os.clock() < tidyAfter or N.campAlarm or World.state ~= "Day" then
+			return false
+		end
+		tidyAfter = os.clock() + 8
+		local structures = workspace:FindFirstChild("Structures")
+		local processor = structures and structures:FindFirstChild("Biofuel Processor")
+		local zone = processor and processor:FindFirstChild("TouchZone")
+		local allow = processor and processor:FindFirstChild("AllowProcess")
+		if not (zone and allow) then
+			tidyAfter = os.clock() + 300
+			return false
+		end
+		local count, lists = {}, {}
+		for _, item in ipairs(N.items()) do
+			local keep = TIDY_KEEP[item.Name]
+			if keep and item.PrimaryPart and not item:GetAttribute("Locked") and item:GetAttribute("Owner") == nil and allow:GetAttribute((item.Name:gsub("%W", "_"))) then
+				count[item.Name] = (count[item.Name] or 0) + 1
+				lists[item.Name] = lists[item.Name] or {}
+				table.insert(lists[item.Name], item)
+			end
+		end
+		local worst, over
+		for name, total in pairs(count) do
+			local extra = total - TIDY_KEEP[name]
+			if extra > 0 and (not over or extra > over) then
+				worst, over = name, extra
+			end
+		end
+		if not worst then
+			N.tidy.note = "nothing in surplus the processor takes"
+			tidyAfter = os.clock() + 300
+			return false
+		end
+		-- the ones farthest from the camp first, a clump of up to eight
+		local fire = N.firePosition()
+		table.sort(lists[worst], function(a, b)
+			return N.gap(a.PrimaryPart.Position, fire) > N.gap(b.PrimaryPart.Position, fire)
+		end)
+		local first
+		for _, item in ipairs(lists[worst]) do
+			if safe(item.PrimaryPart.Position) and inRange(item.PrimaryPart.Position) then
+				first = item
+				break
+			end
+		end
+		if not first then
+			tidyAfter = os.clock() + 120
+			return false
+		end
+		local batch = {}
+		for _, item in ipairs(lists[worst]) do
+			if #batch < math.min(8, over) and N.gap(item.PrimaryPart.Position, first.PrimaryPart.Position) < 45 then
+				batch[#batch + 1] = item
+			end
+		end
+		say("Tidying", ("%d spare %s into the biofuel processor (%d too many)"):format(#batch, worst, over))
+		local fuelBefore = World.fuel
+		local at = processor:GetPivot().Position
+		local seen = {}
+		local watch = workspace.Items.ChildAdded:Connect(function(item)
+			task.wait(0.4)
+			if item.Parent and item.Name ~= worst and N.gap(item:GetPivot().Position, at) < 45 then
+				seen[item.Name] = (seen[item.Name] or 0) + 1
+			end
+		end)
+		N.hover(first.PrimaryPart.Position + Vector3.new(0, 8, 0))
+		task.wait(0.9)
+		for _, item in ipairs(batch) do
+			N.send("RequestStartDraggingItem", item)
+		end
+		local held = os.clock()
+		while os.clock() - held < 2 do
+			local all = true
+			for _, item in ipairs(batch) do
+				if item.Parent and item:GetAttribute("Owner") ~= localPlayer.UserId then
+					all = false
+				end
+			end
+			if all then
+				break
+			end
+			task.wait(0.05)
+		end
+		N.hover(at + Vector3.new(0, 9, 0))
+		task.wait(0.8)
+		-- The game's own touch handler sends the request when the thing lands on the zone;
+		-- anything it missed is asked for directly (verified: Success=true for a log).
+		for _, item in ipairs(batch) do
+			if item.Parent and item.PrimaryPart and item:GetAttribute("Owner") == localPlayer.UserId then
+				item:PivotTo(CFrame.new(zone.Position + Vector3.new(0, 1, 0)))
+				task.wait(0.3)
+				if item:IsDescendantOf(workspace) then
+					pcall(N.ask, "RequestProcessToBiofuel", processor, item)
+					task.wait(0.15)
+				end
+				if item:IsDescendantOf(workspace) then
+					N.send("StopDraggingItem", item)
+				end
+			elseif item.Parent then
+				N.send("StopDraggingItem", item)
+			end
+		end
+		task.wait(0.8)
+		local gone = 0
+		for _, item in ipairs(batch) do
+			if not item:IsDescendantOf(workspace) then
+				gone += 1
+			end
+		end
+		watch:Disconnect()
+		N.land()
+		N.refresh()
+		N.tidy.fed += gone
+		local came = {}
+		for name, total in pairs(seen) do
+			came[#came + 1] = total .. " " .. name
+		end
+		N.tidy.note = ("%d %s taken; gave back: %s"):format(gone, worst, #came > 0 and table.concat(came, ", ") or "nothing seen")
+		if N.tidy.fed <= 40 or N.tidy.fed % 80 < 8 then
+			log(("TIDY: %d of %d spare %s into the biofuel processor (%d fed in all); fire %d -> %d; appeared by it: %s"):format(gone, #batch, worst, N.tidy.fed, fuelBefore, World.fuel, #came > 0 and table.concat(came, ", ") or "nothing"))
+		end
+		if gone == 0 then
+			tidyAfter = os.clock() + 180
+		end
+		return true
+	end
 	-- ── recipe tablets (items with AddsRecipe / UpgradesRecipe, tagged CanBeGrinded: the
 	-- Beekeeper's "Bee Box Recipe Tablet", "Ammo Crate Recipe Tablet", "Log Wall Recipe
 	-- Tablet"): the recipe is only learned when the tablet goes through the grinder. The Bee
@@ -7373,9 +7519,22 @@
 		-- Spare time goes on hunting: cultists drop the gems the night-skipper burns, and
 		-- everything else drops meat and pelts.
 		if Config.N99Hunt and World.health > World.maxHealth * 0.8 then
+			-- Enough is enough: by Day 950 the map held 2,399 raw steaks, 604 salmon and 387
+			-- boar tusks (6,126 loose items). With a heap of meat already lying about, spare
+			-- time only goes on cultists (gems); animals are left alone.
+			if os.clock() > (meatCounted or 0) then
+				meatCounted = os.clock() + 60
+				meatLying = 0
+				for _, item in ipairs(N.items()) do
+					if item.Name == "Steak" or item.Name == "Morsel" then
+						meatLying += 1
+					end
+				end
+			end
+			local meatEnough = (meatLying or 0) > 150
 			local prey, preyScore
 			for _, foe in ipairs(N.enemies(3000)) do
-				if not foe.monster and winnable(foe) and inRange(foe.part.Position) then
+				if not foe.monster and winnable(foe) and inRange(foe.part.Position) and (not meatEnough or foe.model.Name:find("Cultist", 1, true)) then
 					local score = foe.distance - (foe.model.Name:find("Cultist", 1, true) and 600 or 0)
 					if not preyScore or score < preyScore then
 						prey, preyScore = foe, score
@@ -7388,6 +7547,9 @@
 				fight({ prey })
 				return
 			end
+		end
+		if tidy() then
+			return
 		end
 		say("Nothing to do", "Everything in reach is done.")
 		task.wait(1)

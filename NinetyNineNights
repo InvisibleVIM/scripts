@@ -15,7 +15,7 @@ if not shared then
 end
 loadstring("getfenv().LPH_NO_VIRTUALIZE = function(...) return ... end")()
 
-local BeyRivals = { connections = {}, toggleRefreshers = {}, segmentRefreshers = {}, VERSION = "n99-188", alive = true }
+local BeyRivals = { connections = {}, toggleRefreshers = {}, segmentRefreshers = {}, VERSION = "n99-191", alive = true }
 if shared.NinetyNineNights then
 	pcall(shared.NinetyNineNights.detach)
 end
@@ -2411,7 +2411,7 @@ for key, value in pairs(PotentUniversal.DEFAULTS) do
 	Config[key] = value
 end
 -- 99 Nights settings.
-for key, value in pairs({ N99Auto = false, N99AutoStart = true, N99CampAtNight = false, N99Fight = true, N99Hunt = true, N99Upgrades = true, N99Fish = true, N99Trader = true, N99FightRange = 18, N99RetreatHp = 40, N99FuelMinutes = 5, N99LevelFire = true, N99Food = true, N99EatAt = 110, N99Chests = true, N99Kids = true, N99Stronghold = true, N99AntiIdle = true, N99King = true, N99Jungle = true, N99Meteor = true, N99Bees = true, N99LobbyClaims = true, N99Tame = true, N99DefendCamp = true, N99Shops = true, N99Recover = true, N99HudScale = 100, N99HudX = -1, N99HudY = -1, N99HudAlpha = 8, N99HudFolded = false, N99Anvil = true, N99Caves = false, N99FrogCave = true, N99Stew = true, N99AnvilHunt = true, N99AlienRaid = true, N99Ice = true, N99Guns = true, N99MotherTree = true, N99TreeFarm = true, N99FarmTrees = 80, N99Diamonds = true, N99Loot = true, N99Scrap = true, N99CraftMap = true, N99CraftBench = true, N99CraftBeds = true, N99WoodStock = 60, N99ScrapStock = 400, N99CraftMachines = true, N99CraftFarm = true, N99FarmPlots = 3, N99FarmBumped = false, N99Sprint = true, N99Teleport = true, N99Esp = true, N99EspFuel = false, N99EspScrap = false, N99EspFood = true, N99EspChests = true, N99EspTools = true, N99EspArmour = true, N99EspAmmo = false, N99EspHeal = true, N99EspGems = true, N99EspCoins = false, N99EspKids = true, N99EspEnemies = true, N99EspAnimals = false, N99EspNpcs = true, N99EspPlaces = false, N99EspCamp = true, N99EspTrees = false, N99EspGlow = true, N99EspDistance = true, N99EspRange = 350, N99EspPer = 10, N99Panel = true, N99Alerts = true, N99Guide = "Off", N99AutoSprint = false, N99ReachChests = false, N99ReachCoins = true, N99AssistEat = false, N99AssistFeed = false, N99AssistCook = false, N99AssistFight = false, N99AssistChop = false }) do
+for key, value in pairs({ N99Auto = false, N99AutoStart = true, N99CampAtNight = false, N99Fight = true, N99Hunt = true, N99Upgrades = true, N99Fish = true, N99Trader = true, N99FightRange = 18, N99RetreatHp = 40, N99FuelMinutes = 5, N99LevelFire = true, N99Food = true, N99EatAt = 110, N99Chests = true, N99Kids = true, N99Stronghold = true, N99AntiIdle = true, N99King = true, N99Jungle = true, N99Meteor = true, N99Bees = true, N99LobbyClaims = true, N99Tame = true, N99DefendCamp = true, N99Shops = true, N99Recover = true, N99HudScale = 100, N99HudX = -1, N99HudY = -1, N99HudAlpha = 8, N99HudFolded = false, N99Anvil = true, N99Tidy = true, N99Caves = false, N99FrogCave = true, N99Stew = true, N99AnvilHunt = true, N99AlienRaid = true, N99Ice = true, N99Guns = true, N99MotherTree = true, N99TreeFarm = true, N99FarmTrees = 80, N99Diamonds = true, N99Loot = true, N99Scrap = true, N99CraftMap = true, N99CraftBench = true, N99CraftBeds = true, N99WoodStock = 60, N99ScrapStock = 400, N99CraftMachines = true, N99CraftFarm = true, N99FarmPlots = 3, N99FarmBumped = false, N99Sprint = true, N99Teleport = true, N99Esp = true, N99EspFuel = false, N99EspScrap = false, N99EspFood = true, N99EspChests = true, N99EspTools = true, N99EspArmour = true, N99EspAmmo = false, N99EspHeal = true, N99EspGems = true, N99EspCoins = false, N99EspKids = true, N99EspEnemies = true, N99EspAnimals = false, N99EspNpcs = true, N99EspPlaces = false, N99EspCamp = true, N99EspTrees = false, N99EspGlow = true, N99EspDistance = true, N99EspRange = 350, N99EspPer = 10, N99Panel = true, N99Alerts = true, N99Guide = "Off", N99AutoSprint = false, N99ReachChests = false, N99ReachCoins = true, N99AssistEat = false, N99AssistFeed = false, N99AssistCook = false, N99AssistFight = false, N99AssistChop = false }) do
 	Config[key] = value
 end
 Config.AntiAfk = false
@@ -9968,6 +9968,7 @@ end)()
 	-- ── fishing: the server decides when something bites; no minigame is needed to land it ──
 	local fishAfter = 0
 	local fishHops = 0
+	local meatCounted, meatLying = 0, 0
 	if not getgenv().N99FishStats then
 		local ok, data = pcall(function()
 			return game:GetService("HttpService"):JSONDecode(readfile("NinetyNineNights/fishstats.json"))
@@ -9982,6 +9983,17 @@ end)()
 	end
 	local function fish()
 		if not Config.N99Fish or os.clock() < fishAfter or World.health < World.maxHealth * 0.8 then
+			return false
+		end
+		-- No more fishing while hundreds of raw fish lie uncooked (604 salmon, 338 swordfish).
+		local rawFish = 0
+		for _, item in ipairs(N.items()) do
+			if item:GetAttribute("Cookable") and (item.Name == "Salmon" or item.Name == "Swordfish" or item.Name == "Mackerel" or item.Name == "Shark" or item.Name == "Clownfish") then
+				rawFish += 1
+			end
+		end
+		if rawFish > 120 then
+			fishAfter = os.clock() + 600
 			return false
 		end
 		local rod
@@ -14271,6 +14283,140 @@ end)()
 		frogAfter = os.clock() + (kingDead and 1e9 or 300)
 		return leave(kingDead and ("cleared: Frog King dead, %d kills"):format(kills) or ("stopped with %d kills"):format(kills))
 	end
+	-- ── tidying up: thousands of loose things nobody will ever use pile up over a long run
+	-- (2,399 raw steaks by Day 950). In spare time the surplus goes into the Biofuel
+	-- Processor eight at a time - verified live: a steak, a wolf pelt and a boar tusk set on
+	-- its TouchZone were all taken. What it gives back is logged. ──
+	local TIDY_KEEP = { Steak = 150, Morsel = 80, ["Wolf Pelt"] = 20, ["Boar Tusk"] = 12, Salmon = 150, Swordfish = 120, ["Morsel?"] = 0, Ribs = 20 }
+	local tidyAfter = 0
+	N.tidy = { fed = 0, note = "" }
+	local function tidy()
+		if Config.N99Tidy == false or os.clock() < tidyAfter or N.campAlarm or World.state ~= "Day" then
+			return false
+		end
+		tidyAfter = os.clock() + 8
+		local structures = workspace:FindFirstChild("Structures")
+		local processor = structures and structures:FindFirstChild("Biofuel Processor")
+		local zone = processor and processor:FindFirstChild("TouchZone")
+		local allow = processor and processor:FindFirstChild("AllowProcess")
+		if not (zone and allow) then
+			tidyAfter = os.clock() + 300
+			return false
+		end
+		local count, lists = {}, {}
+		for _, item in ipairs(N.items()) do
+			local keep = TIDY_KEEP[item.Name]
+			if keep and item.PrimaryPart and not item:GetAttribute("Locked") and item:GetAttribute("Owner") == nil and allow:GetAttribute((item.Name:gsub("%W", "_"))) then
+				count[item.Name] = (count[item.Name] or 0) + 1
+				lists[item.Name] = lists[item.Name] or {}
+				table.insert(lists[item.Name], item)
+			end
+		end
+		local worst, over
+		for name, total in pairs(count) do
+			local extra = total - TIDY_KEEP[name]
+			if extra > 0 and (not over or extra > over) then
+				worst, over = name, extra
+			end
+		end
+		if not worst then
+			N.tidy.note = "nothing in surplus the processor takes"
+			tidyAfter = os.clock() + 300
+			return false
+		end
+		-- the ones farthest from the camp first, a clump of up to eight
+		local fire = N.firePosition()
+		table.sort(lists[worst], function(a, b)
+			return N.gap(a.PrimaryPart.Position, fire) > N.gap(b.PrimaryPart.Position, fire)
+		end)
+		local first
+		for _, item in ipairs(lists[worst]) do
+			if safe(item.PrimaryPart.Position) and inRange(item.PrimaryPart.Position) then
+				first = item
+				break
+			end
+		end
+		if not first then
+			tidyAfter = os.clock() + 120
+			return false
+		end
+		local batch = {}
+		for _, item in ipairs(lists[worst]) do
+			if #batch < math.min(8, over) and N.gap(item.PrimaryPart.Position, first.PrimaryPart.Position) < 45 then
+				batch[#batch + 1] = item
+			end
+		end
+		say("Tidying", ("%d spare %s into the biofuel processor (%d too many)"):format(#batch, worst, over))
+		local fuelBefore = World.fuel
+		local at = processor:GetPivot().Position
+		local seen = {}
+		local watch = workspace.Items.ChildAdded:Connect(function(item)
+			task.wait(0.4)
+			if item.Parent and item.Name ~= worst and N.gap(item:GetPivot().Position, at) < 45 then
+				seen[item.Name] = (seen[item.Name] or 0) + 1
+			end
+		end)
+		N.hover(first.PrimaryPart.Position + Vector3.new(0, 8, 0))
+		task.wait(0.9)
+		for _, item in ipairs(batch) do
+			N.send("RequestStartDraggingItem", item)
+		end
+		local held = os.clock()
+		while os.clock() - held < 2 do
+			local all = true
+			for _, item in ipairs(batch) do
+				if item.Parent and item:GetAttribute("Owner") ~= localPlayer.UserId then
+					all = false
+				end
+			end
+			if all then
+				break
+			end
+			task.wait(0.05)
+		end
+		N.hover(at + Vector3.new(0, 9, 0))
+		task.wait(0.8)
+		-- The game's own touch handler sends the request when the thing lands on the zone;
+		-- anything it missed is asked for directly (verified: Success=true for a log).
+		for _, item in ipairs(batch) do
+			if item.Parent and item.PrimaryPart and item:GetAttribute("Owner") == localPlayer.UserId then
+				item:PivotTo(CFrame.new(zone.Position + Vector3.new(0, 1, 0)))
+				task.wait(0.3)
+				if item:IsDescendantOf(workspace) then
+					pcall(N.ask, "RequestProcessToBiofuel", processor, item)
+					task.wait(0.15)
+				end
+				if item:IsDescendantOf(workspace) then
+					N.send("StopDraggingItem", item)
+				end
+			elseif item.Parent then
+				N.send("StopDraggingItem", item)
+			end
+		end
+		task.wait(0.8)
+		local gone = 0
+		for _, item in ipairs(batch) do
+			if not item:IsDescendantOf(workspace) then
+				gone += 1
+			end
+		end
+		watch:Disconnect()
+		N.land()
+		N.refresh()
+		N.tidy.fed += gone
+		local came = {}
+		for name, total in pairs(seen) do
+			came[#came + 1] = total .. " " .. name
+		end
+		N.tidy.note = ("%d %s taken; gave back: %s"):format(gone, worst, #came > 0 and table.concat(came, ", ") or "nothing seen")
+		if N.tidy.fed <= 40 or N.tidy.fed % 80 < 8 then
+			log(("TIDY: %d of %d spare %s into the biofuel processor (%d fed in all); fire %d -> %d; appeared by it: %s"):format(gone, #batch, worst, N.tidy.fed, fuelBefore, World.fuel, #came > 0 and table.concat(came, ", ") or "nothing"))
+		end
+		if gone == 0 then
+			tidyAfter = os.clock() + 180
+		end
+		return true
+	end
 	-- ── recipe tablets (items with AddsRecipe / UpgradesRecipe, tagged CanBeGrinded: the
 	-- Beekeeper's "Bee Box Recipe Tablet", "Ammo Crate Recipe Tablet", "Log Wall Recipe
 	-- Tablet"): the recipe is only learned when the tablet goes through the grinder. The Bee
@@ -15263,9 +15409,22 @@ end)()
 		-- Spare time goes on hunting: cultists drop the gems the night-skipper burns, and
 		-- everything else drops meat and pelts.
 		if Config.N99Hunt and World.health > World.maxHealth * 0.8 then
+			-- Enough is enough: by Day 950 the map held 2,399 raw steaks, 604 salmon and 387
+			-- boar tusks (6,126 loose items). With a heap of meat already lying about, spare
+			-- time only goes on cultists (gems); animals are left alone.
+			if os.clock() > (meatCounted or 0) then
+				meatCounted = os.clock() + 60
+				meatLying = 0
+				for _, item in ipairs(N.items()) do
+					if item.Name == "Steak" or item.Name == "Morsel" then
+						meatLying += 1
+					end
+				end
+			end
+			local meatEnough = (meatLying or 0) > 150
 			local prey, preyScore
 			for _, foe in ipairs(N.enemies(3000)) do
-				if not foe.monster and winnable(foe) and inRange(foe.part.Position) then
+				if not foe.monster and winnable(foe) and inRange(foe.part.Position) and (not meatEnough or foe.model.Name:find("Cultist", 1, true)) then
 					local score = foe.distance - (foe.model.Name:find("Cultist", 1, true) and 600 or 0)
 					if not preyScore or score < preyScore then
 						prey, preyScore = foe, score
@@ -15278,6 +15437,9 @@ end)()
 				fight({ prey })
 				return
 			end
+		end
+		if tidy() then
+			return
 		end
 		say("Nothing to do", "Everything in reach is done.")
 		task.wait(1)
@@ -15430,6 +15592,7 @@ end)()
 		toggle(page, "Forge at the anvil", "N99Anvil", "Builds the workshop's anvil and forges each recipe once its ingredients are lying about. Recipes that need gems wait until the night skipper has enough.")
 		toggle(page, "Hunt for the forge", "N99AnvilHunt", "Kills the animal a recipe is short of (mammoth tusks, pelts) from the air and brings what it drops home.")
 		toggle(page, "Cook in the crock pot", "N99Stew", "Builds a crock pot and keeps it cooking: three ingredients make one meal worth far more than its parts. Every mix it tries is written down and the best is repeated.")
+		toggle(page, "Tidy up spare meat and pelts", "N99Tidy", "In spare time, feeds the surplus (raw steaks, morsels, wolf pelts, boar tusks, raw fish beyond a working stock) into the Biofuel Processor so a long run does not bury the map in thousands of loose items.")
 		toggle(page, "Frog cave and Frog King", "N99FrogCave", "On frog-invasion maps: puts eight Frog Keys in the cave gate, fights the waves and the Frog King from the air by day, and opens the Frog Chest. Leaves at once when health runs low.")
 		toggle(page, "Cave fortresses and blessings", "N99Caves", "EXPERIMENTAL, off by default: the waves would not start when tried (the fortress seems to need the cave entered and its gate blown open first). With a charged Respawn Capsule it goes to each cave fortress by day and takes its blessing if it gets that far.")
 		toggle(page, "Tree farm", "N99TreeFarm", "Plants loose saplings in one patch beside the camp and fells the whole patch each morning when they have grown.")
