@@ -15,7 +15,7 @@ if not shared then
 end
 loadstring("getfenv().LPH_NO_VIRTUALIZE = function(...) return ... end")()
 
-local BeyRivals = { connections = {}, toggleRefreshers = {}, segmentRefreshers = {}, VERSION = "n99-77", alive = true }
+local BeyRivals = { connections = {}, toggleRefreshers = {}, segmentRefreshers = {}, VERSION = "n99-80", alive = true }
 if shared.NinetyNineNights then
 	pcall(shared.NinetyNineNights.detach)
 end
@@ -9208,6 +9208,27 @@ end)()
 		end
 		say("Fishing", ("with the %s"):format(rod.Name))
 		local spot = water.Position + Vector3.new(0, water.Size.Y / 2 + 0.2, 0)
+		-- While the crashed ship still wants batteries, the alien pond that holds one comes first.
+		local marks = workspace:FindFirstChild("Map") and workspace.Map:FindFirstChild("Landmarks")
+		if (N.shipSockets or 0) > 0 and marks then
+			for _, landmark in ipairs(marks:GetChildren()) do
+				local hot = landmark:GetAttribute("HasBattery") and landmark:FindFirstChild("Hotspot", true)
+				if hot and hot:IsA("BasePart") and (tonumber(landmark:GetAttribute("FishingSpotTier")) or 1) <= rodTier and safe(hot.Position) then
+					local near, nearGap
+					for _, part in ipairs(CollectionService:GetTagged("Water")) do
+						if part:IsA("BasePart") and part:IsDescendantOf(workspace) then
+							local gap = N.gap(part.Position, hot.Position)
+							if not nearGap or gap < nearGap then
+								near, nearGap = part, gap
+							end
+						end
+					end
+					if near and nearGap < 80 then
+						water, waterTier, spot = near, "alien pond", Vector3.new(hot.Position.X, near.Position.Y + near.Size.Y / 2 + 0.2, hot.Position.Z)
+					end
+				end
+			end
+		end
 		local caught, casts = {}, 0
 		N.fighting = true
 		N.hover(spot + Vector3.new(0, 14, 0))
@@ -9546,7 +9567,20 @@ end)()
 			return false
 		end
 		local kind = N.kindOf(item)
-		return kind == "gem" or kind == "heal" or item.Name == "Cake"
+		if kind == "gem" or kind == "heal" or item.Name == "Cake" or item:GetAttribute("AlienTechId") then
+			return true
+		end
+		-- Weapons, armour and tools I do not carry yet are worth the trip too (the alien
+		-- ship's chest leaves its Laser Cannon ten thousand studs from the camp).
+		if kind == "tool" or kind == "armour" then
+			for _, tool in ipairs(N.inventory()) do
+				if tool.Name == item.Name then
+					return false
+				end
+			end
+			return true
+		end
+		return false
 	end
 	---Brings gems, cakes and healing home from places far outside the map (the caves).
 	local function haulFar()
@@ -9575,7 +9609,9 @@ end)()
 		end
 		say("Hauling", ("%d things home from %d studs away"):format(#batch, N.gap(there, fire)))
 		local health = World.health
-		N.hover(there + Vector3.new(0, 7, 0))
+		-- Low over it only when nothing hostile is about; otherwise from well above.
+		local crowded = #N.enemies(60, there) > 0
+		N.hover(there + Vector3.new(0, crowded and 45 or 7, 0))
 		task.wait(0.9)
 		for _, item in ipairs(batch) do
 			N.send("RequestStartDraggingItem", item)
@@ -9619,7 +9655,7 @@ end)()
 	-- anvil pieces from 800 studs away (WorkshopComplete=true), and RequestPlaceOwlFeather(
 	-- feather, slot) filled the Owl Nest's five slots from 1,088 studs (Completed=true; a fourth
 	-- forest-gem fragment appeared in the world straight after).
-	local remoteJobsAfter = 0
+	local remoteJobsAfter, scannerTried = 0, {}
 	local function remoteJobs()
 		if os.clock() < remoteJobsAfter then
 			return false
@@ -9654,6 +9690,67 @@ end)()
 				task.wait(1)
 				log(("ANVIL: %d pieces built, %d refused -> workshop %s"):format(built, refused, workshop:GetAttribute("WorkshopComplete") and "COMPLETE" or "not complete yet"))
 				did = true
+			end
+		end
+		-- The crashed ship by the fire: every alien battery that turns up goes into an empty
+		-- socket (verified: two went in from 419 and 700 studs away), and an alien body is shown
+		-- to each outdoor face scanner (verified from 1,027 studs: Done=true), which pays a chest.
+		local sockets = {}
+		for _, part in ipairs(CollectionService:GetTagged("AlienShipRepairPart")) do
+			if part:IsDescendantOf(workspace) and not part:GetAttribute("Repaired") then
+				sockets[#sockets + 1] = part
+			end
+		end
+		N.shipSockets = #sockets
+		if #sockets > 0 then
+			local index, fitted = 1, 0
+			for _, item in ipairs(N.items()) do
+				local socket = sockets[index]
+				if socket and item:GetAttribute("AlienTechId") and item:GetAttribute("AlienTechId") == socket:GetAttribute("AlienTechId") and not item:GetAttribute("Locked") then
+					N.send("RequestStartDraggingItem", item)
+					task.wait(0.3)
+					local home = item.Parent
+					pcall(function()
+						item.Parent = storage
+					end)
+					local result = N.ask("RequestRepairAlienShip", item, socket)
+					if type(result) == "table" and result.Success then
+						fitted += 1
+						index += 1
+					else
+						pcall(function()
+							item.Parent = home
+						end)
+					end
+				end
+			end
+			if fitted > 0 then
+				task.wait(1)
+				local left = 0
+				for _, part in ipairs(CollectionService:GetTagged("AlienShipRepairPart")) do
+					if part:IsDescendantOf(workspace) and not part:GetAttribute("Repaired") then
+						left += 1
+					end
+				end
+				N.shipSockets = left
+				log(("ALIEN SHIP: fitted %d batteries, %d sockets still empty%s"):format(fitted, left, left == 0 and " - REPAIRED" or ""))
+				did = true
+			end
+		end
+		for _, scanner in ipairs(CollectionService:GetTagged("FaceScanner")) do
+			if scanner:IsDescendantOf(workspace) and not scanner:GetAttribute("Done") and not scanner:GetAttribute("Scanning") and not scanner:FindFirstAncestor("Alien Command Ship") and (scannerTried[scanner] or 0) < os.clock() then
+				for _, item in ipairs(N.items()) do
+					if (item.Name == scanner:GetAttribute("ScanTarget") or item.Name == scanner:GetAttribute("ScanTarget2")) and (item:GetAttribute("NPCType") or item:GetAttribute("RagdollBody")) then
+						scannerTried[scanner] = os.clock() + 120
+						N.send("RequestStartDraggingItem", item)
+						task.wait(0.3)
+						N.send("CheckFaceScan", scanner, item)
+						task.wait(6)
+						log(("FACE SCANNER at %s: showed it a dead %s -> %s"):format(scanner.Parent and scanner.Parent.Name or "?", item.Name, scanner:GetAttribute("Done") and "accepted" or "not accepted"))
+						did = true
+						break
+					end
+				end
 			end
 		end
 		for _, nest in ipairs(CollectionService:GetTagged("OwlNest")) do
@@ -9703,7 +9800,8 @@ end)()
 	-- landmarks that hold a Cake). Each hit costs body temperature (TempDropPerHit).
 	local iceAfter, iceTried = 0, {}
 	local function thawIce()
-		if os.clock() < iceAfter or Config.N99Ice == false or World.health < World.maxHealth * 0.8 or (World.temperature or 100) < 70 then
+		-- Warmth is no limit: running cold only stops sprinting, which teleport travel never uses.
+		if os.clock() < iceAfter or Config.N99Ice == false or World.health < World.maxHealth * 0.7 then
 			return false
 		end
 		local tool = N.bestTool("tree")
@@ -9713,10 +9811,14 @@ end)()
 		end
 		local best, bestGap
 		local function consider(model)
-			if (tonumber(model:GetAttribute("Health")) or 0) > 0 and (iceTried[model] or 0) < 3 then
+			if (tonumber(model:GetAttribute("Health")) or 0) > 0 and (iceTried[model] or 0) < 6 then
 				local at = N.pivot(model)
 				if at and inRange(at) and safe(at) then
 					local gap = N.gap(at, N.root().Position)
+					-- The Ice Temple's block (gems and fragments inside) before any other.
+					if model:GetAttribute("TempleIce") then
+						gap = gap - 100000
+					end
 					if not bestGap or gap < bestGap then
 						best, bestGap = model, gap
 					end
@@ -9741,6 +9843,7 @@ end)()
 		iceTried[best] = (iceTried[best] or 0) + 1
 		local at = N.pivot(best)
 		local owner = best.Parent and best.Parent.Name or "?"
+		bestGap = N.gap(at, N.root().Position)
 		say("Thawing", ("ice on %s, %d studs away"):format(owner, bestGap))
 		if clearAround(at) then
 			iceTried[best] -= 1
@@ -9753,9 +9856,9 @@ end)()
 		Act.equip(tool, true)
 		local started, counted = os.clock(), 0
 		local every = math.max(N.swingEvery(tool) * 0.5, 0.2)
-		while N.alive_() and Config.N99Auto and best.Parent and (tonumber(best:GetAttribute("Health")) or 0) > 0 and os.clock() - started < 45 do
+		while N.alive_() and Config.N99Auto and best.Parent and (tonumber(best:GetAttribute("Health")) or 0) > 0 and os.clock() - started < 90 do
 			N.refresh()
-			if World.health < World.maxHealth * 0.6 or (World.temperature or 100) < 35 then
+			if World.health < World.maxHealth * 0.6 then
 				break
 			end
 			Act.swing(best, tool, function(ok)
@@ -9771,7 +9874,7 @@ end)()
 		N.refresh()
 		log(("ICE on %s: health %d -> %d in %.0fs (%d swings counted), my warmth %d -> %d%s"):format(owner, before, left, os.clock() - started, counted, warmth, World.temperature or -1, (left <= 0 or not best.Parent) and " - THAWED" or ""))
 		Travel.jump(Travel.lastSafe or N.firePosition() + Vector3.new(7, 4, 0), 3)
-		iceAfter = os.clock() + ((World.temperature or 100) < 60 and 60 or 4)
+		iceAfter = os.clock() + 2
 		return true
 	end
 	-- ── forest-gem fragments: every loose one is brought to one spot by the fire to merge ──
