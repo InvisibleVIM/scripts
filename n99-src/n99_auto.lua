@@ -817,6 +817,11 @@
 			if item.Name:find("Fragment", 1, true) or (N.holdGems and item.Name == "Cultist Gem") then
 				return false
 			end
+			-- Scrap is only worth the walk while it is wanted: with a full stock and nothing
+			-- waiting on it, grinding more was the single biggest use of the bot's time.
+			if kind == "scrap" and not N.scrapWanted and World.scrap >= (Config.N99ScrapStock or 400) then
+				return false
+			end
 			return ((kind == "scrap" or kind == "gem") and Config.N99Scrap) or (item.Name == "Log" and woodShort > 0)
 		end)
 		if #pile == 0 then
@@ -3939,6 +3944,7 @@
 		local name, _, short = nextCraft()
 		N.goal = name and describe(name, short) or ""
 		local woodShort = short and short.wood or 0
+		N.scrapWanted = short ~= nil and (short.scrap or 0) > 0
 		-- A standing stock of wood, so the next thing that needs it does not wait on trees.
 		woodShort = math.max(woodShort, Config.N99WoodStock - World.wood)
 		-- 1. Staying alive.
