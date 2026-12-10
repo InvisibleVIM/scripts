@@ -2851,6 +2851,101 @@
 		end
 		return false
 	end
+	-- ── the jungle's fight pits: a stone button starts five waves (jungle cultists and
+	-- boars), and the last one leaves a jungle chest. Fought from the air like the stronghold.
+	-- From the game's own code: RequestStartJungleArena:FireServer(the pit landmark). ──
+	local pitAfter, pitDone = 0, {}
+	N.pit = { cleared = 0, note = "" }
+	do
+		local events = game:GetService("ReplicatedStorage"):FindFirstChild("RemoteEvents")
+		local ended = events and events:FindFirstChild("JungleArenaEnded")
+		if ended and ended:IsA("RemoteEvent") then
+			table.insert(N.connections, ended.OnClientEvent:Connect(function()
+				N.pit.ended = os.clock()
+			end))
+		end
+	end
+	local function junglePit()
+		if Config.N99Jungle == false or os.clock() < pitAfter or N.campAlarm or World.state == "Night" or World.left < 70 or World.health < World.maxHealth * 0.85 then
+			return false
+		end
+		pitAfter = os.clock() + 60
+		local map = workspace:FindFirstChild("Map")
+		local marks = map and map:FindFirstChild("Landmarks")
+		for _, pit in ipairs(marks and marks:GetChildren() or {}) do
+			local works = pit.Name == "Jungle Fight Pit" and pit:FindFirstChild("Functional")
+			local button = works and works:FindFirstChild("Button")
+			if button and (pitDone[pit] or 0) < 2 then
+				local centre = pit:GetPivot().Position
+				local unsafe = false
+				for _, foe in ipairs(N.enemies(220, centre)) do
+					unsafe = unsafe or foe.monster
+				end
+				if not unsafe then
+					pitDone[pit] = (pitDone[pit] or 0) + 1
+					local started, health = os.clock(), World.health
+					local spot = button:IsA("Model") and button:GetPivot().Position or button.Position
+					say("Fight pit", "pressing the stone button")
+					N.fighting = true
+					N.hover(spot + Vector3.new(0, 6, 0))
+					task.wait(0.6)
+					N.pit.ended = nil
+					N.send("RequestStartJungleArena", pit)
+					task.wait(0.4)
+					N.hover(centre + Vector3.new(0, 50, 0))
+					N.fighting = false
+					local quiet, kills, why = os.clock(), 0, "time"
+					while N.alive_() and Config.N99Auto and os.clock() - started < 300 do
+						N.refresh()
+						if N.campAlarm then
+							why = "the camp was attacked"
+							break
+						elseif os.clock() - (N.danger or 0) < 5 then
+							why = "the lifeguard pulled it out"
+							break
+						elseif World.health < World.maxHealth * 0.6 then
+							why = ("health %d"):format(World.health)
+							N.hover(N.firePosition() + Vector3.new(0, 70, 0))
+							break
+						elseif N.pit.ended then
+							why = "the game said the arena ended"
+							break
+						end
+						local pack = {}
+						for _, foe in ipairs(N.enemies(130, centre)) do
+							if not foe.monster and winnable(foe) then
+								pack[#pack + 1] = foe
+							end
+						end
+						if #pack > 0 then
+							quiet = os.clock()
+							kills += #pack
+							say("Fight pit", ("%d in the arena"):format(#pack))
+							fight(pack)
+						else
+							N.hover(centre + Vector3.new(0, 50, 0))
+							task.wait(0.5)
+							if os.clock() - quiet > 30 then
+								why = "nothing came for 30 seconds"
+								break
+							end
+						end
+					end
+					N.refresh()
+					local done = N.pit.ended ~= nil
+					if done then
+						pitDone[pit] = 2
+						N.pit.cleared += 1
+					end
+					N.pit.note = why
+					log(("JUNGLE PIT: %s after %.0fs (%s); about %d fought; health %d -> %d"):format(done and "CLEARED" or "left", os.clock() - started, why, kills, health, World.health))
+					pitAfter = os.clock() + (done and 20 or 300)
+					return true
+				end
+			end
+		end
+		return false
+	end
 	local function taming()
 		if Config.N99Tame == false or os.clock() < tameAfter or N.campAlarm or World.state == "Night" or World.health < World.maxHealth * 0.8 then
 			return false
@@ -4885,7 +4980,7 @@
 		if remoteJobs() or shops() or bees() or taming() or anvilCraft() or gemFragments() or haulFar() or treeFarm() or motherTree() then
 			return true
 		end
-		if N.multiplier and (N.multiplier.nowBeds or 0) >= 4 and (thawIce() or alienRaid()) then
+		if N.multiplier and (N.multiplier.nowBeds or 0) >= 4 and (thawIce() or junglePit() or alienRaid()) then
 			return true
 		end
 		if deliverTrinkets() then
