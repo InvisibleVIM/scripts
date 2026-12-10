@@ -3527,6 +3527,16 @@
 			if animal:GetAttribute("CanBeTamed") and not animal:GetAttribute("Tamed") and not animal:GetAttribute("TamingInProgress") and hum and hum.Health > 0 and part and FLUTE_TIME[level] and (tameFails[animal] or 0) < 2 and (tameFails[animal.Name] or 0) < 4 then
 				-- every food it will ask for has to be lying about already, for every step
 				local fed = tameFoodReady(animal)
+				-- Taming hangs 13 studs over the animal for many seconds: not next to anything
+				-- else that bites (two Mossy Mammoths took 48 health off it over a kiwi).
+				if fed then
+					for _, foe in ipairs(N.enemies(70, part.Position)) do
+						if foe.model ~= animal then
+							fed = false
+							break
+						end
+					end
+				end
 				if fed then
 					local steps = tonumber(animal:GetAttribute("RequiredTamingSteps")) or 3
 					-- Training picks by measured experience a second; a kind not tried yet is
@@ -3563,6 +3573,10 @@
 		local started = os.clock()
 		local xpBefore = tonumber(flute:GetAttribute("XP")) or 0
 		local function above()
+			-- never back to the animal once the lifeguard has pulled it away
+			if os.clock() - (N.danger or 0) < 6 then
+				return
+			end
 			local part = pick:FindFirstChild("HumanoidRootPart") or pick.PrimaryPart
 			if part then
 				N.hover(part.Position + Vector3.new(0, 13, 0))
@@ -3577,7 +3591,13 @@
 			end
 			above()
 			N.send("RequestTame_Neutral", pick, flute)
-			task.wait(FLUTE_TIME[level] + 0.6)
+			local played = os.clock()
+			while os.clock() - played < FLUTE_TIME[level] + 0.6 and os.clock() - (N.danger or 0) > 6 do
+				task.wait(0.1)
+			end
+			if os.clock() - (N.danger or 0) < 6 then
+				break
+			end
 			above()
 			N.send("RequestTame_Hungry", pick, flute)
 			local waited = os.clock()
