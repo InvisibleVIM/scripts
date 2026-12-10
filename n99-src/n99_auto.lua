@@ -1940,6 +1940,190 @@
 		trinketAfter = os.clock() + 30
 		return false
 	end
+	-- ── the tree farm: saplings planted in one patch by the camp, felled all at once ──
+	-- Verified live: RequestPlantItem(sapling, groundPosition) works from any distance and at any
+	-- spacing (1.5 studs was accepted), the sapling shows in workspace.Particles as Sapling1..3 and
+	-- is a 50-health "Small Tree" in Map.Foliage at the next daybreak (about four minutes). One
+	-- patch 30 studs across keeps every tree inside one swing position's reach.
+	local farm = { after = 0, spots = nil, level = nil, planted = 0, harvested = 0 }
+	N.farm = farm
+	local function farmGround(position)
+		local map = workspace:FindFirstChild("Map")
+		local params = RaycastParams.new()
+		params.FilterDescendantsInstances = { map and map:FindFirstChild("Ground"), map and map:FindFirstChild("Snow") }
+		params.FilterType = Enum.RaycastFilterType.Include
+		params.IgnoreWater = true
+		local hit = workspace:Raycast(position + Vector3.new(0, 40, 0), Vector3.new(0, -95, 0), params)
+		if hit and hit.Material == Enum.Material.Grass then
+			return hit.Position
+		end
+		return nil
+	end
+	local function farmLayout()
+		if farm.spots and farm.level == World.level then
+			return farm.spots
+		end
+		local fire = N.firePosition()
+		local zone = (tonumber(N.camp():GetAttribute("OuterZoneSize")) or 130)
+		-- Outside the building ring, with room for the ring to grow once more.
+		local out = math.max((zone + 14) / 2 + 40, 95)
+		local big = {}
+		local map = workspace:FindFirstChild("Map")
+		for _, tree in ipairs(map and map:FindFirstChild("Foliage") and map.Foliage:GetChildren() or {}) do
+			if tree.Name:find("TreeBig", 1, true) or tree.Name:find("Stone", 1, true) then
+				big[#big + 1] = N.pivot(tree)
+			end
+		end
+		local want = math.clamp(tonumber(Config.N99FarmTrees) or 80, 10, 150)
+		local best, bestSpots = nil, {}
+		for step = 0, 11 do
+			local angle = step * math.pi / 6
+			local centre = fire + Vector3.new(math.cos(angle) * out, 0, math.sin(angle) * out)
+			local spots = {}
+			for x = -28, 28, 4 do
+				for z = -28, 28, 4 do
+					if x * x + z * z <= 28 * 28 then
+						local ground = farmGround(centre + Vector3.new(x, 0, z))
+						local clear = ground ~= nil and safe(ground)
+						if clear then
+							for _, other in ipairs(big) do
+								if (Vector3.new(other.X, ground.Y, other.Z) - ground).Magnitude < 5 then
+									clear = false
+									break
+								end
+							end
+						end
+						if clear then
+							spots[#spots + 1] = ground
+						end
+					end
+				end
+			end
+			if #spots > #bestSpots then
+				best, bestSpots = centre, spots
+			end
+		end
+		table.sort(bestSpots, function(a, b)
+			return N.gap(a, best) < N.gap(b, best)
+		end)
+		while #bestSpots > want do
+			table.remove(bestSpots)
+		end
+		farm.spots, farm.centre, farm.level = bestSpots, best, World.level
+		log(("FARM laid out: %d planting spots, 4 studs apart, centred %d studs from the fire"):format(#bestSpots, best and N.gap(best, fire) or 0))
+		return bestSpots
+	end
+	---What stands on each spot: "tree", "sapling" or nothing.
+	local function farmState()
+		local spots = farmLayout()
+		local taken = {}
+		local map = workspace:FindFirstChild("Map")
+		local function mark(model, what)
+			local at = N.pivot(model)
+			for index, spot in ipairs(spots) do
+				if math.abs(at.X - spot.X) < 1.6 and math.abs(at.Z - spot.Z) < 1.6 then
+					taken[index] = what
+					return
+				end
+			end
+		end
+		for _, model in ipairs(workspace:FindFirstChild("Particles") and workspace.Particles:GetChildren() or {}) do
+			if model.Name:find("^Sapling") then
+				mark(model, "sapling")
+			end
+		end
+		local trees = 0
+		for _, model in ipairs(map and map:FindFirstChild("Foliage") and map.Foliage:GetChildren() or {}) do
+			if model.Name == "Small Tree" and farm.centre and N.gap(N.pivot(model), farm.centre) < 34 then
+				trees += 1
+				mark(model, "tree")
+			end
+		end
+		return spots, taken, trees
+	end
+	local function treeFarm()
+		if Config.N99TreeFarm == false or os.clock() < farm.after or not N.firePosition() then
+			return false
+		end
+		local spots, taken, trees = farmState()
+		if #spots == 0 then
+			farm.after = os.clock() + 300
+			return false
+		end
+		-- Harvest: everything grown, in one go from the middle of the patch.
+		if trees >= math.min(6, #spots) and N.bestTool("tree") then
+			say("Tree farm", ("felling %d grown trees"):format(trees))
+			if clearAround(farm.centre) then
+				return true
+			end
+			Travel.jump(farm.centre, 6)
+			local before = N.stats.trees
+			local rounds = 0
+			while rounds < 4 and chop(nil, false, 60) do
+				rounds += 1
+				local _, _, left = farmState()
+				if left == 0 then
+					break
+				end
+			end
+			farm.harvested += N.stats.trees - before
+			log(("FARM harvest: %d trees felled (%d so far this session), wood %s"):format(N.stats.trees - before, farm.harvested, tostring(World.wood)))
+			farm.pendingPlant = os.clock() + 1.5
+			farm.tried = {}
+			return true
+		end
+		-- Plant: every empty spot gets a sapling, nearest loose saplings first.
+		local empty = {}
+		for index, spot in ipairs(spots) do
+			if not taken[index] and (farm.tried == nil or (farm.tried[index] or 0) < os.clock()) then
+				empty[#empty + 1] = index
+			end
+		end
+		if #empty == 0 or (farm.pendingPlant and os.clock() < farm.pendingPlant) then
+			farm.after = os.clock() + 8
+			return false
+		end
+		local saplings = {}
+		for _, item in ipairs(N.items()) do
+			if (item.Name == "Sapling" or item.Name == "Fairy Sapling") and item.PrimaryPart and not item:GetAttribute("Locked") then
+				saplings[#saplings + 1] = item
+			end
+		end
+		if #saplings == 0 then
+			farm.after = os.clock() + 60
+			return false
+		end
+		table.sort(saplings, function(a, b)
+			return N.gap(a.PrimaryPart.Position, farm.centre) < N.gap(b.PrimaryPart.Position, farm.centre)
+		end)
+		say("Tree farm", ("planting %d saplings"):format(math.min(#empty, #saplings)))
+		farm.tried = farm.tried or {}
+		local done, refused = 0, 0
+		local storage = game:GetService("ReplicatedStorage"):FindFirstChild("TempStorage")
+		for order = 1, math.min(#empty, #saplings, 40) do
+			local index, sapling = empty[order], saplings[order]
+			local home = sapling.Parent
+			pcall(function()
+				sapling.Parent = storage
+			end)
+			local result = N.ask("RequestPlantItem", sapling, spots[index])
+			if type(result) == "table" and result.Success then
+				done += 1
+				-- A fresh sapling takes up to a minute to show up; the spot is spoken for until harvest.
+				farm.tried[index] = os.clock() + 420
+			else
+				refused += 1
+				farm.tried[index] = os.clock() + 600
+				pcall(function()
+					sapling.Parent = home
+				end)
+			end
+		end
+		farm.planted += done
+		farm.after = os.clock() + 3
+		log(("FARM planted %d saplings (%d refused), %d of %d spots still empty, %d loose saplings left"):format(done, refused, #empty - done, #spots, #saplings - done))
+		return done > 0
+	end
 	-- ── looking after befriended kids: their needs, their beds and their jobs ──
 	-- Verified live: a Bandage clears NeedsBandage (+100 friendship), holding "Make Bed" on the
 	-- sleeping bag in the kid's tent clears NeedsSleep, SelectKidTask changes the job. A kid with
@@ -2601,6 +2785,9 @@
 			return
 		end
 		if kidCare() or feedKids() then
+			return true
+		end
+		if treeFarm() then
 			return true
 		end
 		if deliverTrinkets() then
