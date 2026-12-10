@@ -5101,7 +5101,7 @@
 				end
 				-- A jellyfish on the line stings (12 to 18, nothing near, only while fishing the
 				-- top-tier water): not a reason to drop the rod and fly home.
-				if why and N.task == "Fishing" and lastHealth and lastHealth - health < 25 and health > hum.MaxHealth * 0.6 and not N.enemies(60)[1] and workspace:GetAttribute("Weather") ~= "Thunderstorm" then
+				if why and N.task == "Fishing" and lastHealth and lastHealth - health < 25 and health > hum.MaxHealth * 0.6 and not N.enemies(60)[1] and #(N.lightning.active or {}) == 0 then
 					why = nil
 				end
 				if why and (World.campGap or 0) > 25 then
