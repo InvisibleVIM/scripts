@@ -5678,6 +5678,70 @@
 		end
 		N.hover(potAt + Vector3.new(0, 7, 0))
 		task.wait(0.5)
+		-- Food left lying against the pot falls in by itself and spoils the recipe (a stray
+		-- Cooked Mackerel turned two Carrot Cakes into Stew): it is moved well clear first.
+		do
+			local zone = pot:FindFirstChild("TouchZone")
+			local top = zone and zone.Position or potAt
+			local moved = 0
+			for _, item in ipairs(N.items()) do
+				if item.PrimaryPart and item:GetAttribute("RestoreHunger") and not item:GetAttribute("PreparedMeal") and N.gap(item.PrimaryPart.Position, top) < 9 and item:GetAttribute("Owner") == nil then
+					N.send("RequestStartDraggingItem", item)
+					local held = os.clock()
+					while item.Parent and item:GetAttribute("Owner") ~= localPlayer.UserId and os.clock() - held < 0.8 do
+						task.wait(0.05)
+					end
+					if item.Parent and item.PrimaryPart then
+						moved += 1
+						item:PivotTo(CFrame.new(potAt + Vector3.new(18 + moved * 1.5, 3, 0)))
+						task.wait(0.15)
+					end
+					N.send("StopDraggingItem", item)
+				end
+			end
+			if moved > 0 then
+				task.wait(0.4)
+			end
+		end
+		-- Everything the recipe needs is first laid out a few steps from the pot, so that the
+		-- three then go in within a couple of seconds of each other. (While a Cake was being
+		-- fetched from across the map, somebody else's cooked fish found its way into the
+		-- half-filled pot three times and the Carrot Cake came out as Stew.)
+		do
+			local taking = {}
+			for index = #inPot + 1, 3 do
+				local name = best[index]
+				for _, candidate in ipairs(stock[name]) do
+					if candidate.Parent and candidate.PrimaryPart and not taking[candidate] then
+						taking[candidate] = true
+						if N.gap(candidate.PrimaryPart.Position, potAt) > 30 then
+							N.hover(candidate.PrimaryPart.Position + Vector3.new(0, 9, 0))
+							task.wait(0.35)
+							N.send("RequestStartDraggingItem", candidate)
+							local held = os.clock()
+							while candidate.Parent and candidate:GetAttribute("Owner") ~= localPlayer.UserId and os.clock() - held < 1.2 do
+								task.wait(0.05)
+							end
+							N.hover(potAt + Vector3.new(0, 7, 0))
+							task.wait(0.4)
+							if candidate.Parent and candidate.PrimaryPart then
+								candidate:PivotTo(CFrame.new(potAt + Vector3.new(13 + index * 2, 3, 5)))
+								task.wait(0.3)
+							end
+							N.send("StopDraggingItem", candidate)
+							task.wait(0.2)
+						end
+						-- these exact ones are used, in this order
+						local list = stock[name]
+						table.remove(list, table.find(list, candidate))
+						table.insert(list, 1, candidate)
+						break
+					end
+				end
+			end
+			N.hover(potAt + Vector3.new(0, 7, 0))
+			task.wait(0.3)
+		end
 		local used = {}
 		for index = #inPot + 1, 3 do
 			local name = best[index]
@@ -6129,6 +6193,11 @@
 					buildRoute()
 				end
 				local stop = route[index]
+				if #N.enemies(110, centre) > 0 then
+					-- Enemies are about but none was taken on just now: no point starting more.
+					task.wait(0.8)
+					stop = nil
+				end
 				if stop and stop.Parent then
 					-- The next wave appears right on the stop and its crossbows fire at once (two
 					-- bolts, 24 health, landed after every stand at level 2). So the touch is first
