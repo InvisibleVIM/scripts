@@ -5488,6 +5488,12 @@
 		if not Config.N99Kids or os.clock() < feedAfter or (tonumber(workspace:GetAttribute("CultistsAtFire")) or 0) > 0 then
 			return false
 		end
+		local cakeWanted = false
+		for _, model in ipairs(workspace:FindFirstChild("Characters") and workspace.Characters:GetChildren() or {}) do
+			if model:GetAttribute("KidId") and model:GetAttribute("NeedsCake") then
+				cakeWanted = true
+			end
+		end
 		table.clear(foodCount)
 		for _, item in ipairs(N.items()) do
 			if item:GetAttribute("RestoreHunger") then
@@ -5526,7 +5532,20 @@
 						-- not hungry: only something never tasted is worth the trip
 						restores = nil
 					end
-					if restores and item.Name ~= "Cake" and (restores >= 20 or hunger < 70 or untried) and item.PrimaryPart and not item:GetAttribute("Locked") and (N.gap(item.PrimaryPart.Position, where) < 150 or ((untried or favoured) and inRange(item.PrimaryPart.Position) and safe(item.PrimaryPart.Position))) then
+					-- A plain Cake is what kids ask for by name, so it is normally left alone; but a
+					-- kid whose favourite is still unknown gets one taste of it (players report
+					-- Squid Kid's favourite is something found in the world), unless a kid is
+					-- asking for cake right now.
+					local cakeTaste = item.Name == "Cake" and untried and not favoured and not cakeWanted and not KID_HINT[tostring(kid:GetAttribute("KidId"))]
+					if cakeTaste then
+						for _, entry in pairs(N.kidTaste[tostring(kid:GetAttribute("KidId"))] or {}) do
+							if type(entry) == "table" and entry.fav then
+								cakeTaste = false
+								break
+							end
+						end
+					end
+					if restores and (item.Name ~= "Cake" or cakeTaste or (tasted and tasted.fav)) and (restores >= 20 or hunger < 70 or untried) and item.PrimaryPart and not item:GetAttribute("Locked") and (N.gap(item.PrimaryPart.Position, where) < 150 or ((untried or favoured) and inRange(item.PrimaryPart.Position) and safe(item.PrimaryPart.Position))) then
 						-- What this kid has liked best and been filled most by; untried food by its label.
 						local score = appetite(kid, item)
 						if score and (not worth or score > worth) then
@@ -5859,8 +5878,12 @@
 			for index = #inPot + 1, 3 do
 				need[trio[index]] = (need[trio[index]] or 0) + 1
 			end
+			local keyNow = table.clone(trio)
+			table.sort(keyNow)
+			-- a listed recipe is tried as soon as there is exactly enough; Stew keeps a spare two
+			local spare = (POT_TRY[table.concat(keyNow, " + ")] and not N.crock[table.concat(keyNow, " + ")]) and 0 or 2
 			for name, count in pairs(need) do
-				if #(stock[name] or {}) < count + 2 then
+				if #(stock[name] or {}) < count + spare then
 					return
 				end
 			end
