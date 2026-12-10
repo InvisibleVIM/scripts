@@ -15,7 +15,7 @@ if not shared then
 end
 loadstring("getfenv().LPH_NO_VIRTUALIZE = function(...) return ... end")()
 
-local BeyRivals = { connections = {}, toggleRefreshers = {}, segmentRefreshers = {}, VERSION = "n99-139", alive = true }
+local BeyRivals = { connections = {}, toggleRefreshers = {}, segmentRefreshers = {}, VERSION = "n99-140", alive = true }
 if shared.NinetyNineNights then
 	pcall(shared.NinetyNineNights.detach)
 end
@@ -12988,6 +12988,7 @@ end)()
 			log(("STRONGHOLD: trigger zones %s after %.1fs over it"):format(#route > 0 and "loaded" or "still missing", os.clock() - waited))
 		end
 		local index = 1
+		local airTouch, airMiss
 		while N.alive and Config.N99Auto and N.alive_() and os.clock() - started < 420 and os.clock() - (N.danger or 0) > 4 do
 			N.refresh()
 			if N.campAlarm then
@@ -13022,18 +13023,47 @@ end)()
 				end
 				local stop = route[index]
 				if stop and stop.Parent then
-					Travel.exact(stop.Position + Vector3.new(0, 2, 0), 0.6)
-					pcall(function()
-						firetouchinterest(N.root(), stop, 0)
-						task.wait(0.1)
-						firetouchinterest(N.root(), stop, 1)
-					end)
-					local opened = doors()
+					-- The next wave appears right on the stop and its crossbows fire at once (two
+					-- bolts, 24 health, landed after every stand at level 2). So the touch is first
+					-- sent from the air; the ground only when that started nothing.
+					local function touch()
+						pcall(function()
+							firetouchinterest(N.root(), stop, 0)
+							task.wait(0.1)
+							firetouchinterest(N.root(), stop, 1)
+						end)
+					end
+					local how = "touched from the air"
+					local opened = 0
+					if airTouch ~= false then
+						N.hover(stop.Position + Vector3.new(0, 50, 0))
+						task.wait(0.3)
+						touch()
+						opened = doors()
+						local waited = os.clock()
+						while os.clock() - waited < 2.6 and #N.enemies(110, centre) == 0 do
+							task.wait(0.2)
+						end
+						if #N.enemies(110, centre) > 0 then
+							airTouch = true
+						elseif airTouch == nil then
+							airMiss = (airMiss or 0) + 1
+							if airMiss >= 2 then
+								airTouch = false
+							end
+						end
+					end
+					if #N.enemies(110, centre) == 0 then
+						how = "stood"
+						Travel.exact(stop.Position + Vector3.new(0, 2, 0), 0.6)
+						touch()
+						opened += doors()
+						-- The wave is started by the touch; wait for it from the air, not among them.
+						N.hover(stop.Position + Vector3.new(0, 50, 0))
+						task.wait(2.6)
+					end
 					stops += 1
-					-- The wave is started by the touch; wait for it from the air, not among them.
-					N.hover(stop.Position + Vector3.new(0, 50, 0))
-					task.wait(2.6)
-					log(("STRONGHOLD: stood in %s, opened %d doors, %d enemies about"):format(stop.Parent.Name, opened, #N.enemies(110, centre)))
+					log(("STRONGHOLD: %s in %s, opened %d doors, %d enemies about"):format(how, stop.Parent.Name, opened, #N.enemies(110, centre)))
 				end
 				index = index % math.max(#route, 1) + 1
 				if os.clock() - quiet > 110 then
