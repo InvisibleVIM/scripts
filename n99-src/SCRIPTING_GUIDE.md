@@ -1898,3 +1898,17 @@ Next steps in order: Koala Kid; finish alien raid + compare Alien Shotgun/Dissol
 - Stronghold repeats: re-entered at `Functional.OpenTime` (20 min), level 2 cleared in 125 s, a fragment each time. Four raids = one Gem of the Forest (also ruby chests, late-night cultist drops).
 - Scrap grinding is capped by `N99ScrapStock` (400) unless the next craft is short of scrap; freed time goes to fishing.
 - Old Rod purchase path verified (coins 270 -> 250, received).
+
+### LESSON (cost a Day-88 run, 2026-12-10 11:56 UTC): long jobs need a lifeguard
+- Death: Fishing at night, 632 studs from the fire, hovering 14 above the water. The Deer walked up during a 25 s cast wait and hit 33 x3 in 6 s (it reaches a hovering character). Fishing sets `N.fighting = true`, which switches the ground reflex off, and the loop only looked for enemies between casts.
+- Fix (n99-98): LIFEGUARD in the `damage` loop (always on, any task): a MONSTER (Deer/Owl/Ram/Cat) within 45 studs, or a hit taken outside a fight, -> hover 70 over the fire at once, `N.danger = os.clock()`. Fishing (both loops), ice, taming stop on `N.danger`; fishing refuses to start with a monster within 160 studs of the water.
+- RULE: every new blocking loop (anything that waits more than ~2 s) must check `N.danger`, `N.campAlarm` and health INSIDE its innermost wait, not only per iteration. Never rely on the reflex when `N.fighting` is set.
+- Auto-restart worked: lobby -> new solo run in ~1 min, no user action.
+
+### Taming (n99-96/97, verified live)
+- `RequestTame_Neutral:FireServer(animal, flute)` -> wait the minigame time (2.75/3/3.5/5 s by level = clamp(TamingDifficulty - flute.TamingDifficultyOffset, 1, 10), only levels 1-4 exist) -> `RequestTame_Hungry:FireServer(animal, flute)` -> animal gets `PlayerFeeding=UserId` -> for each `Food{i}Type` without `Food{i}Done`: park the food item in ReplicatedStorage and `RequestTame_Feed:InvokeServer(animal, food, i)` (works from a hover 13 above; food can lie anywhere). Repeat `RequiredTamingSteps` times. Bunny: 1 step, Carrot, 6 s, +15 flute XP.
+- Old Taming Flute: 20 coins at the Tool Smith (`RequestPurchaseTool`), XP 60 -> Good (needs 400) -> Strong. `CommandPet:FireServer(pet, "Release"|"Sit"|"FollowOwner")`; MaxPets 2. Training mode tames for XP and releases; picks by measured XP per second (`N.tame.xp`).
+- Animal attrs: CanBeTamed, TamingDifficulty (Bunny/Kiwi/Scorpion 1, Wolf 3, Alpha 7, Bear 10, Hellephant 12), RequiredTamingSteps, Food1..3Type, CurrentTamingState, Tamed.
+
+### Lobby claims (n99-99, UNVERIFIED until the next lobby visit)
+- Badges: `Player.UnclaimedBadges` attributes `<id>=true` -> `RequestClaimBadgeDiamonds:FireServer(id)`. Daily quests: `Player.DailyQuests/QuestN` with Completed and not Rewarded -> `RequestClaimDailyRequestReward:InvokeServer(QuestNumber)`. Remotes exist only in the lobby place. Log line "LOBBY CLAIMS".

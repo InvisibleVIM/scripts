@@ -15,7 +15,7 @@ if not shared then
 end
 loadstring("getfenv().LPH_NO_VIRTUALIZE = function(...) return ... end")()
 
-local BeyRivals = { connections = {}, toggleRefreshers = {}, segmentRefreshers = {}, VERSION = "n99-95", alive = true }
+local BeyRivals = { connections = {}, toggleRefreshers = {}, segmentRefreshers = {}, VERSION = "n99-99", alive = true }
 if shared.NinetyNineNights then
 	pcall(shared.NinetyNineNights.detach)
 end
@@ -2405,7 +2405,7 @@ for key, value in pairs(PotentUniversal.DEFAULTS) do
 	Config[key] = value
 end
 -- 99 Nights settings.
-for key, value in pairs({ N99Auto = false, N99AutoStart = true, N99CampAtNight = false, N99Fight = true, N99Hunt = true, N99Upgrades = true, N99Fish = true, N99Trader = true, N99FightRange = 18, N99RetreatHp = 40, N99FuelMinutes = 5, N99LevelFire = true, N99Food = true, N99EatAt = 110, N99Chests = true, N99Kids = true, N99Stronghold = true, N99DefendCamp = true, N99Shops = true, N99Recover = true, N99HudScale = 100, N99HudX = -1, N99HudY = -1, N99HudAlpha = 8, N99HudFolded = false, N99Anvil = true, N99AlienRaid = true, N99Ice = true, N99Guns = true, N99MotherTree = true, N99TreeFarm = true, N99FarmTrees = 80, N99Diamonds = true, N99Loot = true, N99Scrap = true, N99CraftMap = true, N99CraftBench = true, N99CraftBeds = true, N99WoodStock = 60, N99ScrapStock = 400, N99CraftMachines = true, N99CraftFarm = true, N99FarmPlots = 3, N99Sprint = true, N99Teleport = true, N99Esp = true, N99EspFuel = false, N99EspScrap = false, N99EspFood = true, N99EspChests = true, N99EspTools = true, N99EspArmour = true, N99EspAmmo = false, N99EspHeal = true, N99EspGems = true, N99EspCoins = false, N99EspKids = true, N99EspEnemies = true, N99EspAnimals = false, N99EspNpcs = true, N99EspPlaces = false, N99EspCamp = true, N99EspTrees = false, N99EspGlow = true, N99EspDistance = true, N99EspRange = 350, N99EspPer = 10, N99Panel = true, N99Alerts = true, N99Guide = "Off", N99AutoSprint = false, N99ReachChests = false, N99ReachCoins = true, N99AssistEat = false, N99AssistFeed = false, N99AssistCook = false, N99AssistFight = false, N99AssistChop = false }) do
+for key, value in pairs({ N99Auto = false, N99AutoStart = true, N99CampAtNight = false, N99Fight = true, N99Hunt = true, N99Upgrades = true, N99Fish = true, N99Trader = true, N99FightRange = 18, N99RetreatHp = 40, N99FuelMinutes = 5, N99LevelFire = true, N99Food = true, N99EatAt = 110, N99Chests = true, N99Kids = true, N99Stronghold = true, N99LobbyClaims = true, N99Tame = true, N99DefendCamp = true, N99Shops = true, N99Recover = true, N99HudScale = 100, N99HudX = -1, N99HudY = -1, N99HudAlpha = 8, N99HudFolded = false, N99Anvil = true, N99AlienRaid = true, N99Ice = true, N99Guns = true, N99MotherTree = true, N99TreeFarm = true, N99FarmTrees = 80, N99Diamonds = true, N99Loot = true, N99Scrap = true, N99CraftMap = true, N99CraftBench = true, N99CraftBeds = true, N99WoodStock = 60, N99ScrapStock = 400, N99CraftMachines = true, N99CraftFarm = true, N99FarmPlots = 3, N99Sprint = true, N99Teleport = true, N99Esp = true, N99EspFuel = false, N99EspScrap = false, N99EspFood = true, N99EspChests = true, N99EspTools = true, N99EspArmour = true, N99EspAmmo = false, N99EspHeal = true, N99EspGems = true, N99EspCoins = false, N99EspKids = true, N99EspEnemies = true, N99EspAnimals = false, N99EspNpcs = true, N99EspPlaces = false, N99EspCamp = true, N99EspTrees = false, N99EspGlow = true, N99EspDistance = true, N99EspRange = 350, N99EspPer = 10, N99Panel = true, N99Alerts = true, N99Guide = "Off", N99AutoSprint = false, N99ReachChests = false, N99ReachCoins = true, N99AssistEat = false, N99AssistFeed = false, N99AssistCook = false, N99AssistFight = false, N99AssistChop = false }) do
 	Config[key] = value
 end
 Config.AntiAfk = false
@@ -7759,6 +7759,51 @@ end)()
 				writefile("TwentyOne/n99_lobby_recon.txt", table.concat(out, "\n"))
 			end)
 		end)
+		-- Lobby rewards, claimed on every visit before a run starts. Read from the lobby's own
+		-- code: an earned badge is an attribute <badge id>=true on Player.UnclaimedBadges and is
+		-- paid by RequestClaimBadgeDiamonds:FireServer(id); a finished daily quest is a folder
+		-- under Player.DailyQuests with Completed and not Rewarded, paid by
+		-- RequestClaimDailyRequestReward:InvokeServer(QuestNumber). Both are earned by playing.
+		N.lobbyClaims = { badges = 0, quests = 0, diamonds = 0 }
+		task.spawn(function()
+			task.wait(4)
+			if Config.N99LobbyClaims == false then
+				return
+			end
+			local ok, problem = pcall(function()
+				local before = tonumber(localPlayer:GetAttribute("Diamonds")) or 0
+				local notes = {}
+				local unclaimed = localPlayer:FindFirstChild("UnclaimedBadges") or localPlayer:WaitForChild("UnclaimedBadges", 6)
+				for id, value in pairs(unclaimed and unclaimed:GetAttributes() or {}) do
+					if value == true then
+						N.send("RequestClaimBadgeDiamonds", tonumber(id) or id)
+						N.lobbyClaims.badges += 1
+						notes[#notes + 1] = "badge " .. tostring(id)
+						task.wait(0.5)
+					end
+				end
+				local quests = localPlayer:FindFirstChild("DailyQuests")
+				if quests and quests:GetAttribute("QuestDay") == workspace:GetAttribute("DailyQuestDay") then
+					for _, quest in ipairs(quests:GetChildren()) do
+						if quest:GetAttribute("Completed") and not quest:GetAttribute("Rewarded") then
+							local result = N.ask("RequestClaimDailyRequestReward", quest:GetAttribute("QuestNumber"))
+							local paid = type(result) == "table" and result.Success == true
+							N.lobbyClaims.quests += paid and 1 or 0
+							notes[#notes + 1] = ("daily quest %s (%s): %s"):format(tostring(quest:GetAttribute("QuestNumber")), tostring(quest:GetAttribute("Description")), paid and "paid" or "refused")
+							task.wait(0.5)
+						end
+					end
+				end
+				task.wait(1.5)
+				local now = tonumber(localPlayer:GetAttribute("Diamonds")) or 0
+				N.lobbyClaims.diamonds = now - before
+				local line = ("%s LOBBY CLAIMS: %d badges, %d daily quests; diamonds %d -> %d; %s\n"):format(os.date("!%H:%M:%S"), N.lobbyClaims.badges, N.lobbyClaims.quests, before, now, #notes > 0 and table.concat(notes, ", ") or "nothing waiting")
+				appendfile(N.FOLDER .. "/log.txt", line)
+			end)
+			if not ok then
+				pcall(appendfile, N.FOLDER .. "/log.txt", ("%s LOBBY CLAIMS failed: %s\n"):format(os.date("!%H:%M:%S"), tostring(problem)))
+			end
+		end)
 		N.loop("lobby", 1, function()
 			if not Config.N99Auto or not Config.N99AutoStart then
 				say("Lobby", "Full Auto is off.")
@@ -9631,6 +9676,14 @@ end)()
 				end
 			end
 		end
+		-- Never beside one of the night's unkillable things: they reach a hovering character.
+		for _, foe in ipairs(N.enemies(160, spot)) do
+			if foe.monster then
+				fishAfter = os.clock() + 40
+				log(("FISH: not now, %s is %d studs from the water"):format(foe.model.Name, foe.distance))
+				return false
+			end
+		end
 		local caught, casts = {}, 0
 		N.fighting = true
 		N.hover(spot + Vector3.new(0, 14, 0))
@@ -9639,7 +9692,7 @@ end)()
 		local started = os.clock()
 		while N.alive and Config.N99Auto and N.alive_() and casts < 6 and os.clock() - started < 110 and not N.campAlarm do
 			N.refresh()
-			if #N.enemies(30) > 0 or World.health < World.maxHealth * 0.7 then
+			if #N.enemies(30) > 0 or World.health < World.maxHealth * 0.7 or os.clock() - (N.danger or 0) < 5 then
 				break
 			end
 			casts += 1
@@ -9651,7 +9704,7 @@ end)()
 				result, done = ok and value or nil, true
 			end)
 			local waited = os.clock()
-			while not done and os.clock() - waited < 25 and not N.campAlarm do
+			while not done and os.clock() - waited < 25 and not N.campAlarm and os.clock() - (N.danger or 0) > 5 do
 				task.wait(0.1)
 			end
 			if type(result) == "table" and result.Item then
@@ -10185,6 +10238,208 @@ end)()
 		end
 		return false
 	end
+	-- ── taming: a flute from the Tool Smith, small animals for the flute's experience, then
+	-- the two strongest animals the flute can manage are kept as pets that fight beside me.
+	-- The game's own steps: RequestTame_Neutral(animal, flute), the flute minigame (client
+	-- only), RequestTame_Hungry(animal, flute), then RequestTame_Feed(animal, food, slot) for
+	-- each food it asks for; repeated until it is tame. ──
+	local tameAfter, tameFails = 0, {}
+	local FLUTE_TIME = { 2.75, 3, 3.5, 5 }
+	N.tame = { tamed = {}, released = 0, tries = 0, note = "", xp = {} }
+	local function taming()
+		if Config.N99Tame == false or os.clock() < tameAfter or N.campAlarm or World.state == "Night" or World.health < World.maxHealth * 0.8 then
+			return false
+		end
+		tameAfter = os.clock() + 25
+		local flute
+		for _, tool in ipairs(N.inventory()) do
+			if tool:GetAttribute("ToolName") == "Taming Flute" then
+				flute = tool
+			end
+		end
+		if not flute then
+			local coins = tonumber(localPlayer:GetAttribute("Coins")) or 0
+			if coins >= 20 and not N.tame.asked then
+				N.tame.asked = true
+				say("Shopping", "an Old Taming Flute from the Tool Smith")
+				N.send("RequestPurchaseTool", "Old Taming Flute")
+				task.wait(2)
+				local got = false
+				for _, tool in ipairs(N.inventory()) do
+					got = got or tool:GetAttribute("ToolName") == "Taming Flute"
+				end
+				log(("TAME: bought an Old Taming Flute: %s; coins %d -> %s"):format(got and "received" or "NOT received", coins, tostring(localPlayer:GetAttribute("Coins"))))
+				return true
+			end
+			return false
+		end
+		local pets, most = tonumber(localPlayer:GetAttribute("CurrentPets")) or 0, tonumber(localPlayer:GetAttribute("MaxPets")) or 2
+		local offset = tonumber(flute:GetAttribute("TamingDifficultyOffset")) or 0
+		local tier = tonumber(flute:GetAttribute("ToolTier")) or 1
+		-- Until the flute is the strong one, small animals are tamed for its experience and let
+		-- go again; with the strong flute the two toughest it can manage are kept.
+		local training = tier < 3
+		if pets >= most then
+			if training then
+				for index = #N.tame.tamed, 1, -1 do
+					local pet = N.tame.tamed[index]
+					if pet.Parent then
+						N.send("CommandPet", pet, "Release")
+						N.tame.released += 1
+						log(("TAME: let %s go again (only tamed for the flute's experience)"):format(pet.Name))
+					end
+					table.remove(N.tame.tamed, index)
+				end
+				task.wait(1)
+				N.ask("UpdateOwnedPets")
+				return true
+			end
+			return false
+		end
+		local folder = workspace:FindFirstChild("Characters")
+		local fire = N.firePosition()
+		local pick, worth
+		for _, animal in ipairs(folder and folder:GetChildren() or {}) do
+			local hum = animal:FindFirstChildOfClass("Humanoid")
+			local part = animal:FindFirstChild("HumanoidRootPart") or animal.PrimaryPart
+			local level = math.clamp((tonumber(animal:GetAttribute("TamingDifficulty")) or 99) - offset, 1, 10)
+			if animal:GetAttribute("CanBeTamed") and not animal:GetAttribute("Tamed") and not animal:GetAttribute("TamingInProgress") and hum and hum.Health > 0 and part and FLUTE_TIME[level] and (tameFails[animal] or 0) < 2 and (tameFails[animal.Name] or 0) < 4 then
+				-- every food it will ask for has to be lying about already
+				local fed = true
+				for slot = 1, 3 do
+					local kind = animal:GetAttribute("Food" .. slot .. "Type")
+					if kind then
+						local have = false
+						for _, item in ipairs(N.items()) do
+							if (item.Name == kind or item.Name == "Cooked " .. kind) and not item:GetAttribute("Locked") then
+								have = true
+								break
+							end
+						end
+						fed = fed and have
+					end
+				end
+				if fed then
+					local steps = tonumber(animal:GetAttribute("RequiredTamingSteps")) or 3
+					-- Training picks by measured experience a second; a kind not tried yet is
+					-- tried once (fewest steps first) so there is something to compare.
+					local known = N.tame.xp[animal.Name]
+					local score
+					if not training then
+						score = hum.MaxHealth * 10 - N.gap(part.Position, fire) / 10
+					elseif known then
+						score = known.gain / math.max(known.secs, 1) * 1000 - N.gap(part.Position, fire) / 100
+					else
+						score = 1e6 - steps * 1000 - N.gap(part.Position, fire) / 100
+					end
+					if not worth or score > worth then
+						pick, worth = animal, score
+					end
+				end
+			end
+		end
+		if not pick then
+			N.tame.note = "nothing the flute can tame has its food lying about"
+			tameAfter = os.clock() + 90
+			return false
+		end
+		local uid = localPlayer.UserId
+		local level = math.clamp((tonumber(pick:GetAttribute("TamingDifficulty")) or 1) - offset, 1, 10)
+		local steps = tonumber(pick:GetAttribute("RequiredTamingSteps")) or 3
+		local name = pick.Name
+		N.tame.tries += 1
+		say("Taming", ("%s (%d steps) with the %s"):format(name, steps, flute.Name))
+		N.fighting = true
+		local health = World.health
+		local notes = {}
+		local started = os.clock()
+		local xpBefore = tonumber(flute:GetAttribute("XP")) or 0
+		local function above()
+			local part = pick:FindFirstChild("HumanoidRootPart") or pick.PrimaryPart
+			if part then
+				N.hover(part.Position + Vector3.new(0, 13, 0))
+			end
+		end
+		above()
+		task.wait(0.5)
+		Act.equip(flute, true)
+		for step = 1, steps + 2 do
+			if not (pick.Parent and N.alive_() and Config.N99Auto) or pick:GetAttribute("Tamed") or N.campAlarm or os.clock() - (N.danger or 0) < 5 or World.health < World.maxHealth * 0.6 or os.clock() - started > 70 then
+				break
+			end
+			above()
+			N.send("RequestTame_Neutral", pick, flute)
+			task.wait(FLUTE_TIME[level] + 0.6)
+			above()
+			N.send("RequestTame_Hungry", pick, flute)
+			local waited = os.clock()
+			while os.clock() - waited < 2.5 and pick:GetAttribute("PlayerFeeding") ~= uid do
+				task.wait(0.1)
+			end
+			if pick:GetAttribute("PlayerFeeding") ~= uid then
+				notes[#notes + 1] = ("step %d: not hungry after the flute (state %s, progress %s)"):format(step, tostring(pick:GetAttribute("CurrentTamingState")), tostring(pick:GetAttribute("TamingProgress_" .. uid)))
+				continue
+			end
+			local gave = {}
+			for slot = 1, 3 do
+				local kind = pick:GetAttribute("Food" .. slot .. "Type")
+				if kind and pick:GetAttribute("Food" .. slot .. "Done") == nil then
+					local food
+					for _, item in ipairs(N.items()) do
+						if (item.Name == kind or item.Name == "Cooked " .. kind) and not item:GetAttribute("Locked") and item.Parent == workspace:FindFirstChild("Items") then
+							food = item
+							break
+						end
+					end
+					if food then
+						local home = food.Parent
+						pcall(function()
+							food.Parent = game:GetService("ReplicatedStorage")
+						end)
+						local result = N.ask("RequestTame_Feed", pick, food, slot)
+						local ok = type(result) == "table" and result.Success
+						if not ok then
+							pcall(function()
+								if food.Parent ~= home then
+									food.Parent = home
+								end
+							end)
+						end
+						gave[#gave + 1] = food.Name .. (ok and " ok" or (" refused " .. tostring(type(result) == "table" and (result.Error or result.Reason) or result)))
+					else
+						gave[#gave + 1] = kind .. " missing"
+					end
+				end
+			end
+			task.wait(0.8)
+			notes[#notes + 1] = ("step %d: fed %s -> state %s, progress %s"):format(step, table.concat(gave, ", "), tostring(pick:GetAttribute("CurrentTamingState")), tostring(pick:GetAttribute("TamingProgress_" .. uid)))
+		end
+		N.send("TamingAttemptEnded")
+		task.wait(0.5)
+		local tamed = pick.Parent and (pick:GetAttribute("Tamed") or pick:GetAttribute("CurrentTamingState") == "Tamed") and true or false
+		do
+			-- what this kind is worth to the flute, per second spent (a failure counts as none)
+			local gain = math.max((tonumber(flute:GetAttribute("XP")) or 0) - xpBefore, 0)
+			local record = N.tame.xp[name] or { gain = 0, secs = 0, n = 0 }
+			record.gain, record.secs, record.n = record.gain + gain, record.secs + (os.clock() - started) + 10, record.n + 1
+			N.tame.xp[name] = record
+			notes[#notes + 1] = ("flute xp +%d"):format(gain)
+		end
+		if tamed then
+			N.tame.tamed[#N.tame.tamed + 1] = pick
+			N.ignored[pick] = os.clock() + 1e7
+		else
+			tameFails[pick] = (tameFails[pick] or 0) + 1
+			tameFails[name] = (tameFails[name] or 0) + 1
+		end
+		N.land()
+		N.fighting = false
+		N.refresh()
+		N.tame.note = ("%s: %s"):format(name, tamed and "tamed" or "not tamed")
+		log(("TAME %s with the %s (tier %d, flute xp %s/%s): %s in %.0fs; %s; pets %s/%s; health %d -> %d"):format(name, flute.Name, tier, tostring(flute:GetAttribute("XP")), tostring(flute:GetAttribute("LevelUpXP")), tamed and "TAMED" or "not tamed", os.clock() - started, table.concat(notes, " | "), tostring(localPlayer:GetAttribute("CurrentPets")), tostring(most), health, World.health))
+		tameAfter = os.clock() + (tamed and 8 or 60)
+		return true
+	end
 	local function remoteJobs()
 		if os.clock() < remoteJobsAfter then
 			return false
@@ -10497,7 +10752,7 @@ end)()
 		Act.equip(tool, true)
 		local started, counted = os.clock(), 0
 		local every = math.max(N.swingEvery(tool) * 0.5, 0.2)
-		while N.alive_() and Config.N99Auto and not N.campAlarm and best.Parent and (tonumber(best:GetAttribute("Health")) or 0) > 0 and os.clock() - started < 90 do
+		while N.alive_() and Config.N99Auto and not N.campAlarm and os.clock() - (N.danger or 0) > 5 and best.Parent and (tonumber(best:GetAttribute("Health")) or 0) > 0 and os.clock() - started < 90 do
 			N.refresh()
 			if World.health < World.maxHealth * 0.6 then
 				break
@@ -11623,6 +11878,29 @@ end)()
 				return
 			end
 			local health = hum.Health
+			-- LIFEGUARD. Cost a Day-88 run: the Deer walked up during a 25-second fishing cast
+			-- and took 33 a hit three times while nothing was looking (the long jobs switch the
+			-- ground reflex off). This runs whatever the job is: one of the night's unkillable
+			-- things close by, or a real hit taken outside a fight, and it is over the lit camp
+			-- at once; every long job watches N.danger and stops.
+			if Config.N99Auto and not LOBBY and health > 0 and os.clock() - (N.danger or 0) > 2 then
+				local why
+				for _, foe in ipairs(N.enemies(45)) do
+					if foe.monster then
+						why = ("%s %d studs away"):format(foe.model.Name, foe.distance)
+						break
+					end
+				end
+				if not why and lastHealth and lastHealth - health >= 4 and (N.task ~= "Fighting" and N.task ~= "Defending the camp" and N.task ~= "Clearing the stronghold" or health < hum.MaxHealth * 0.5) then
+					why = ("hit for %d during %s"):format(lastHealth - health, tostring(N.task))
+				end
+				if why and (World.campGap or 0) > 25 then
+					N.danger = os.clock()
+					N.bailed = os.clock()
+					N.hover(N.firePosition() + Vector3.new(0, 70, 0))
+					log(("LIFEGUARD: %s -> over the camp at once (health %d, was doing %s %s)"):format(why, health, tostring(N.task), tostring(N.detail)))
+				end
+			end
 			if lastHealth and lastHealth - health >= 4 then
 				local nearest, nearestGap
 				local folder = workspace:FindFirstChild("Characters")
@@ -11841,7 +12119,7 @@ end)()
 		if kidCare() or feedKids() then
 			return true
 		end
-		if remoteJobs() or shops() or anvilCraft() or gemFragments() or haulFar() or treeFarm() or motherTree() then
+		if remoteJobs() or shops() or taming() or anvilCraft() or gemFragments() or haulFar() or treeFarm() or motherTree() then
 			return true
 		end
 		if N.multiplier and (N.multiplier.nowBeds or 0) >= 4 and (thawIce() or alienRaid()) then
@@ -12026,6 +12304,7 @@ end)()
 		local page = makePage("Full Auto", "Plays the run by itself, as fast as it can. Nothing here tries to look like a person playing.", "Play")
 		heading(page, "Full Auto", "left", "One switch. Everything below only shapes what it does.")
 		toggle(page, "Play for me", "N99Auto", "Takes over the character. Switch it off at any time and you have control back at once.")
+		toggle(page, "Claim lobby rewards", "N99LobbyClaims", "On every visit to the lobby, takes the diamonds waiting on earned badges and finished daily quests before the next run starts.")
 		toggle(page, "Start runs from the lobby", "N99AutoStart", "In the lobby it walks onto an empty pad, makes a party of one and starts. After a death the game sends you back there and it goes again.")
 		toggle(page, "Teleport instead of walking", "N99Teleport", "Goes straight to whatever it needs. Far faster and far safer for the run, and plainly not something a player can do. Off, it walks and sprints.")
 		toggle(page, "Sprint when walking", "N99Sprint")
@@ -12092,6 +12371,7 @@ end)()
 		toggle(page, "Break ice open", "N99Ice", "Chops open snow chests, the Ice Temple's ice and frozen cultists from the air for what is frozen inside (cake, gems, gem fragments).")
 		toggle(page, "Raid the alien command ship", "N99AlienRaid", "Repairs the crashed ship with batteries, then clears the command ship a room at a time, coming home between visits.")
 		toggle(page, "Defend the camp first", "N99DefendCamp", "The moment cultists reach the fire it drops what it is doing, wherever it is, and kills them before anything else.")
+		toggle(page, "Tame animals", "N99Tame", "Buys a taming flute, tames small animals for the flute's experience and lets them go, upgrades the flute, then keeps the two strongest animals it can tame as pets.")
 		toggle(page, "Buy from the Tool Smith", "N99Shops", "Spends coins on a fishing rod if you have none, then on bandages while fewer than three are carried. Keeps 60 coins in hand.")
 		toggle(page, "Forge at the anvil", "N99Anvil", "Builds the workshop's anvil and forges each recipe once its ingredients are lying about. Recipes that need gems wait until the night skipper has enough.")
 		toggle(page, "Tree farm", "N99TreeFarm", "Plants loose saplings in one patch beside the camp and fells the whole patch each morning when they have grown.")
