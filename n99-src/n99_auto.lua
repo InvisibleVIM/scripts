@@ -3063,6 +3063,35 @@
 				N.ask("UpdateOwnedPets")
 				return true
 			end
+			-- With the strong flute the pets are for keeps, so the weakest only makes way
+			-- when something clearly tougher can be tamed right now (the bunny and kiwi left
+			-- over from training were filling two of three places).
+			local weakest, weakestHp = nil, math.huge
+			local folder_ = workspace:FindFirstChild("Characters")
+			for _, pet in ipairs(folder_ and folder_:GetChildren() or {}) do
+				local hum = pet:FindFirstChildOfClass("Humanoid")
+				if pet:GetAttribute("Tamed") and pet:GetAttribute("OwnerId") == localPlayer.UserId and hum and hum.MaxHealth < weakestHp then
+					weakest, weakestHp = pet, hum.MaxHealth
+				end
+			end
+			local better
+			for _, animal in ipairs(folder_ and folder_:GetChildren() or {}) do
+				local hum = animal:FindFirstChildOfClass("Humanoid")
+				local level = math.clamp((tonumber(animal:GetAttribute("TamingDifficulty")) or 99) - offset, 1, 10)
+				if animal:GetAttribute("CanBeTamed") and not animal:GetAttribute("Tamed") and hum and hum.Health > 0 and FLUTE_TIME[level] and (tameFails[animal.Name] or 0) < 4 and hum.MaxHealth >= weakestHp * 1.5 then
+					better = animal
+					break
+				end
+			end
+			if weakest and better then
+				N.send("CommandPet", weakest, "Release")
+				N.tame.released += 1
+				log(("TAME: let %s (%s, %d health) go to make room for a %s"):format(weakest.Name, tostring(weakest:GetAttribute("PetName")), weakestHp, better.Name))
+				task.wait(1)
+				N.ask("UpdateOwnedPets")
+				return true
+			end
+			tameAfter = os.clock() + 120
 			return false
 		end
 		local folder = workspace:FindFirstChild("Characters")
@@ -3742,6 +3771,12 @@
 	local fragAfter = 0
 	local function gemFragments()
 		if os.clock() < fragAfter or World.health < 70 then
+			return false
+		end
+		if not N.greenWanted then
+			-- everything that takes a green gem is built: the jungle temple keeps handing
+			-- out fragments and fetching each one was eight seconds for nothing
+			fragAfter = os.clock() + 60
 			return false
 		end
 		local fire = N.firePosition()
@@ -4958,6 +4993,8 @@
 		N.goal = name and describe(name, short) or ""
 		local woodShort = short and short.wood or 0
 		N.scrapWanted = short ~= nil and (short.scrap or 0) > 0
+		-- forest-gem fragments are only worth fetching while something still needs a green gem
+		N.greenWanted = short ~= nil and (short.green or 0) > 0
 		-- A standing stock of wood, so the next thing that needs it does not wait on trees.
 		woodShort = math.max(woodShort, Config.N99WoodStock - World.wood)
 		-- 1. Staying alive.
