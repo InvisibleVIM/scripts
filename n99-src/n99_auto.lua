@@ -1126,8 +1126,8 @@
 				end
 				Act.coins(item)
 			elseif (kind == "tool" or kind == "armour") and Config.N99Loot and (upgrade(item, kind)) then
-				if N.away(item) > N.handReach() then
-					Travel.to(N.pivot(item), 6, stop, 8)
+				if N.away(item) > 6 then
+					Travel.to(N.pivot(item), 4, stop, 8)
 				end
 				local name = item.Name
 				local took = Act.take(item, kind)
@@ -1142,21 +1142,30 @@
 	---Tools and armour lying about, from chests opened earlier or dropped by cultists.
 	local function gear()
 		local found = ground(function(_, kind, position)
-			return (kind == "tool" or kind == "armour") and inRange(position) and (upgrade(_, kind))
+			return (kind == "tool" or kind == "armour") and (N.wantBack[_] or (inRange(position) and (upgrade(_, kind))))
 		end)
 		local item = nearest(found, N.root().Position)
+		for _, lost in ipairs(found) do
+			-- Something of mine that was dropped comes before any new find.
+			if N.wantBack[lost] then
+				item = lost
+				break
+			end
+		end
 		if not item then
 			return false
 		end
 		local name, kind = item.Name, N.kindOf(item)
 		say("Picking up", name)
-		if not walkTo(item, N.handReach() - 4, calmOrFire, 80) then
+		if not walkTo(item, 5, calmOrFire, 80) then
 			return true
 		end
 		local took = Act.take(item, kind)
 		log(("%s %s"):format(took and "took" or "could not take", name))
-		if not took then
-			skip[item] = os.clock() + 1e7
+		if took then
+			N.wantBack[item] = nil
+		else
+			skip[item] = os.clock() + (N.wantBack[item] and 60 or 1e7)
 		end
 		return true
 	end
@@ -1692,6 +1701,117 @@
 		upgradeAfter = os.clock() + 30
 		return false
 	end
+	-- ── the game's confirm prompts: read, logged, and answered ──
+	-- The server asks through Interface.Warning and waits for Confirm or Cancel.
+	do
+		local answered = {}
+		N.loop("prompts", 0.3, function()
+			if not Config.N99Auto or LOBBY then
+				return
+			end
+			local gui = localPlayer.PlayerGui:FindFirstChild("Interface")
+			local box = gui and gui:FindFirstChild("Warning")
+			if not (box and box.Visible) then
+				return
+			end
+			local header = box:FindFirstChild("Header") and box.Header.Text or ""
+			local body = box:FindFirstChild("Description") and box.Description.Text or ""
+			local key = header .. "|" .. body
+			if answered[key] and os.clock() - answered[key] < 3 then
+				return
+			end
+			answered[key] = os.clock()
+			-- Befriending a kid that is home makes it a helper; that is always wanted. Anything
+			-- else is left for a person to read.
+			local yes = header:find("^Befriend") ~= nil
+			local buttons = box:FindFirstChild("Buttons")
+			local button = buttons and buttons:FindFirstChild(yes and "ConfirmButton_Lower" or "")
+			local pressed = 0
+			for _, part in ipairs(button and button:GetDescendants() or {}) do
+				if part:IsA("GuiButton") then
+					for _, connection in ipairs(getconnections(part.Activated)) do
+						pcall(connection.Function)
+						pressed += 1
+					end
+				end
+			end
+			N.lastPrompt = { header = header, body = body, confirmed = pressed > 0, at = os.clock() }
+			log(("PROMPT \"%s\": %s -> %s"):format(header, body:gsub("\n", " "), pressed > 0 and "confirmed" or (yes and "could not press Confirm" or "left alone (not one I answer)")))
+		end)
+	end
+	-- ── the kids' belongings: each kid at the camp takes the things with its name on them ──
+	local trinketTried, trinketAfter = {}, 0
+	local function deliverTrinkets()
+		if not Config.N99Kids or os.clock() < trinketAfter or (tonumber(workspace:GetAttribute("CultistsAtFire")) or 0) > 0 then
+			return false
+		end
+		local folder = workspace:FindFirstChild("Characters")
+		local kids = {}
+		for _, model in ipairs(folder and folder:GetChildren() or {}) do
+			local title = model:GetAttribute("KidId") and model:GetAttribute("PingName")
+			if title and model:GetAttribute("Rescued") and not model:GetAttribute("HoldingItem") then
+				kids[title] = model
+			end
+		end
+		for _, item in ipairs(N.items()) do
+			local owner = item.Name:match("^(.- Kid)'s ")
+			local kid = owner and kids[owner]
+			if kid and item.PrimaryPart and not item:GetAttribute("Locked") and (trinketTried[item] or 0) < 2 and not N.trinketHome(item) and safe(item.PrimaryPart.Position) then
+				trinketTried[item] = (trinketTried[item] or 0) + 1
+				trinketAfter = os.clock() + 6
+				local name = item.Name
+				say("Fetching", ("%s for %s"):format(name, owner))
+				if N.away(item) > 50 then
+					if clearAround(item.PrimaryPart.Position) then
+						trinketTried[item] -= 1
+						return true
+					end
+					Travel.jump(item.PrimaryPart.Position, 10)
+				end
+				N.send("RequestStartDraggingItem", item)
+				local waited = os.clock()
+				while item.Parent and item:GetAttribute("Owner") ~= localPlayer.UserId and os.clock() - waited < 1.2 do
+					task.wait(0.05)
+				end
+				local where = N.pivot(kid)
+				Travel.jump(where, 8)
+				if item.Parent and item.PrimaryPart then
+					item:PivotTo(CFrame.new(where + Vector3.new(2, 2, 0)))
+					task.wait(0.4)
+				end
+				local home = item.Parent
+				pcall(function()
+					item.Parent = game:GetService("ReplicatedStorage"):FindFirstChild("TempStorage")
+				end)
+				local result = N.ask("AttemptGiveKidItem", kid, item)
+				local ok = type(result) == "table" and result.Success
+				if not ok then
+					task.wait(0.5)
+					pcall(function()
+						if home and item.Parent ~= home then
+							item.Parent = home
+						end
+					end)
+				end
+				-- The hand-over is only done once whatever the game asks next has been answered.
+				local asked = os.clock()
+				while ok and os.clock() - asked < 3.5 and not (N.lastPrompt and N.lastPrompt.at > asked - 0.5) do
+					task.wait(0.2)
+				end
+				task.wait(0.8)
+				N.stats.trinkets = (N.stats.trinkets or 0) + (ok and 1 or 0)
+				local fields = {}
+				for key, value in pairs(type(result) == "table" and result or {}) do
+					fields[#fields + 1] = tostring(key) .. "=" .. tostring(value)
+				end
+				local prompt = N.lastPrompt and N.lastPrompt.at > asked - 0.5 and (("prompt \"%s\" %s"):format(N.lastPrompt.header, N.lastPrompt.confirmed and "confirmed" or "not confirmed")) or "no prompt followed"
+				log(("gave %s to %s: %s {%s}; %s; kid holding %s, befriended %s, state %s"):format(name, owner, ok and "taken" or "refused", table.concat(fields, ", "), prompt, tostring(kid:GetAttribute("HoldingItem")), tostring(kid:GetAttribute("Friending")), tostring(kid:GetAttribute("State"))))
+				return true
+			end
+		end
+		trinketAfter = os.clock() + 30
+		return false
+	end
 	-- ── the night-skipper: a gem charges it, and the next night is skipped whole ──
 	local skipperTry = 0
 	local function chargeSkipper()
@@ -2126,6 +2246,9 @@
 			return
 		end
 		if upgradeTools() then
+			return
+		end
+		if deliverTrinkets() then
 			return
 		end
 		do

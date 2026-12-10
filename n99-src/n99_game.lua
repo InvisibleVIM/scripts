@@ -287,6 +287,9 @@
 		if item:GetAttribute("KidId") or item:FindFirstChild("KidCrying", true) then
 			return "kid"
 		end
+		if name:find(" Kid's ", 1, true) then
+			return "kid"
+		end
 		if interaction == "Tool" then
 			return "tool"
 		end
@@ -320,9 +323,14 @@
 		local folder = workspace:FindFirstChild("Items")
 		return folder and folder:GetChildren() or {}
 	end
+	-- Traders, their animals and carts, kids, pets and every other friendly thing: never a target.
+	local FRIENDLY = { "Horse", "Caravan", "Cart", "Trader", "Salesman", "Merchant", "Fairy", "Keeper", "Santa", "Elf", "Child", "Kid", "Pet", "Villager", "Smith", "Wagon" }
 	local function isHostile(model)
 		if MONSTERS[model.Name] then
 			return true
+		end
+		if model:GetAttribute("NotDamageable") or model:GetAttribute("Friendly") or model:GetAttribute("Interaction") == "CanBeBagged" or has(model.Name, FRIENDLY) then
+			return false
 		end
 		if PASSIVE[model.Name] or model:GetAttribute("NotAttackable") or model:GetAttribute("KidId") then
 			return false
@@ -365,6 +373,25 @@
 	N.isHostile = isHostile
 	N.ignored = {}
 	N.enemies, N.kindOf, N.items, N.chestOpen = enemies, kindOf, items, chestOpen
+	---A kid's belonging that already lies at that kid's tent: delivered, nothing more to do.
+	function N.trinketHome(item)
+		local owner = item.Name:match("^(.- Kid)'s ")
+		local structures = workspace:FindFirstChild("Structures")
+		local where = pivot(item)
+		if not (owner and structures and where) then
+			return false
+		end
+		local id = owner:gsub(" ", "")
+		for _, built in ipairs(structures:GetChildren()) do
+			if built.Name:find("Tent" .. id, 1, true) then
+				local tent = pivot(built)
+				if tent and gap(tent, where) < 18 then
+					return true
+				end
+			end
+		end
+		return false
+	end
 
 	-- ── walking ─────────────────────────────────────────────────────────────────
 	local Travel = { goal = nil }
@@ -654,7 +681,9 @@
 	end
 	-- What each tool really does: swings sent and swings the server counted, per tool.
 	-- Rankings use this once there is enough of it, the tool's own numbers until then.
-	N.toolStats = {}
+	local env = getgenv and getgenv() or {}
+	env.N99ToolStats = env.N99ToolStats or {}
+	N.toolStats = env.N99ToolStats
 	function N.noteSwings(tool, sent, counted, seconds, targets)
 		local stats = N.toolStats[tool.Name]
 		if not stats then
@@ -672,7 +701,9 @@
 		if stats and stats.counted >= 25 and stats.seconds > 8 then
 			return stats.counted / stats.seconds
 		end
-		return 1 / math.max(tonumber(tool:GetAttribute("ToolCooldown")) or 0.5, 0.25)
+		-- Before a tool has been measured: every melee tool measured so far was counted about
+		-- 1.5 times a second per target whatever its listed cooldown, so damage decides.
+		return 1.5
 	end
 	N.swingRate = swingRate
 	---The tool I own that does the most per second to `what` ("tree" or "enemy").
@@ -968,7 +999,9 @@
 	end
 	---Takes a tool or a piece of armour off the ground through the game's own pick-up.
 	function Act.take(item, kind)
-		if not (item and item.Parent) or away(item) > handReach() + 3 then
+		-- Picking up is the one thing the server wants done from right beside the item:
+		-- from 55 studs it refused the Morningstar and left it parked out of sight.
+		if not (item and item.Parent) or away(item) > 9 then
 			return false
 		end
 		local count = #inventory()
@@ -987,7 +1020,12 @@
 			end
 			task.wait(0.1)
 		end
-		return item.Parent ~= nil and item.Parent ~= workspace:FindFirstChild("Items") and item.Parent.Name ~= "TempStorage"
+		-- The game parks the item in TempStorage while it asks; refused, it must go back
+		-- where it can be seen.
+		if item.Parent and item.Parent.Name == "TempStorage" then
+			item.Parent = workspace:FindFirstChild("Items")
+		end
+		return item.Parent ~= nil and item.Parent ~= workspace:FindFirstChild("Items")
 	end
 	function Act.craft(name)
 		local result = ask("CraftItem", name)
@@ -1248,6 +1286,61 @@
 				end
 			end
 		end)
+	end
+	-- Nothing of mine stays lost in TempStorage, and anything valuable that leaves the
+	-- hotbar (the drop key, a swap) is remembered so it is fetched back.
+	N.wantBack = {}
+	do
+		local parked = {}
+		loop("lostAndFound", 1, function()
+			local temp = ReplicatedStorage:FindFirstChild("TempStorage")
+			local folder = workspace:FindFirstChild("Items")
+			for _, thing in ipairs(temp and folder and temp:GetChildren() or {}) do
+				if thing:IsA("Model") and (thing:GetAttribute("Interaction") or thing.Name:find(" Kid's ", 1, true)) then
+					parked[thing] = parked[thing] or os.clock()
+					if os.clock() - parked[thing] > 6 then
+						parked[thing] = nil
+						thing.Parent = folder
+						log(("put %s back in the world: it had been left parked out of sight"):format(thing.Name))
+					end
+				end
+			end
+		end)
+		local function watch(bag)
+			table.insert(N.connections, bag.ChildRemoved:Connect(function(tool)
+				local kind = tool:GetAttribute("ToolName")
+				local worth = (tonumber(tool:GetAttribute("WeaponDamage")) or 0) > 0 or (tonumber(tool:GetAttribute("WeaponResourceDamage")) or 0) > 0 or kind == "Item Bag" or kind == "Flashlight" or kind == "Firearm" or kind == "Fishing Rod" or kind == "Taming Flute"
+				if not worth or kind == "Consumable" or kind == "Blueprint" then
+					return
+				end
+				local name = tool.Name
+				task.wait(1.2)
+				-- Still gone from the hotbar (an upgrade or a swap puts something back)?
+				for _, mine in ipairs(inventory()) do
+					if mine.Name == name then
+						return
+					end
+				end
+				local folder = workspace:FindFirstChild("Items")
+				local best, bestGap
+				for _, item in ipairs(folder and folder:GetChildren() or {}) do
+					if item.Name == name and item.PrimaryPart then
+						local distance = away(item)
+						if not bestGap or distance < bestGap then
+							best, bestGap = item, distance
+						end
+					end
+				end
+				if best and bestGap < 120 then
+					N.wantBack[best] = true
+					log(("%s left the hotbar and lies %d studs away: going to fetch it back"):format(name, bestGap))
+				end
+			end))
+		end
+		local bag = localPlayer:FindFirstChild("Inventory")
+		if bag then
+			watch(bag)
+		end
 	end
 	loop("world", 0.5, function()
 		if not N.inLobby then

@@ -15,7 +15,7 @@ if not shared then
 end
 loadstring("getfenv().LPH_NO_VIRTUALIZE = function(...) return ... end")()
 
-local BeyRivals = { connections = {}, toggleRefreshers = {}, segmentRefreshers = {}, VERSION = "n99-54", alive = true }
+local BeyRivals = { connections = {}, toggleRefreshers = {}, segmentRefreshers = {}, VERSION = "n99-58", alive = true }
 if shared.NinetyNineNights then
 	pcall(shared.NinetyNineNights.detach)
 end
@@ -5684,6 +5684,9 @@ local create, statusLabel, panel, nextOrder, makePage, rowBase, rowLabel, headin
 		if item:GetAttribute("KidId") or item:FindFirstChild("KidCrying", true) then
 			return "kid"
 		end
+		if name:find(" Kid's ", 1, true) then
+			return "kid"
+		end
 		if interaction == "Tool" then
 			return "tool"
 		end
@@ -5717,9 +5720,14 @@ local create, statusLabel, panel, nextOrder, makePage, rowBase, rowLabel, headin
 		local folder = workspace:FindFirstChild("Items")
 		return folder and folder:GetChildren() or {}
 	end
+	-- Traders, their animals and carts, kids, pets and every other friendly thing: never a target.
+	local FRIENDLY = { "Horse", "Caravan", "Cart", "Trader", "Salesman", "Merchant", "Fairy", "Keeper", "Santa", "Elf", "Child", "Kid", "Pet", "Villager", "Smith", "Wagon" }
 	local function isHostile(model)
 		if MONSTERS[model.Name] then
 			return true
+		end
+		if model:GetAttribute("NotDamageable") or model:GetAttribute("Friendly") or model:GetAttribute("Interaction") == "CanBeBagged" or has(model.Name, FRIENDLY) then
+			return false
 		end
 		if PASSIVE[model.Name] or model:GetAttribute("NotAttackable") or model:GetAttribute("KidId") then
 			return false
@@ -5762,6 +5770,25 @@ local create, statusLabel, panel, nextOrder, makePage, rowBase, rowLabel, headin
 	N.isHostile = isHostile
 	N.ignored = {}
 	N.enemies, N.kindOf, N.items, N.chestOpen = enemies, kindOf, items, chestOpen
+	---A kid's belonging that already lies at that kid's tent: delivered, nothing more to do.
+	function N.trinketHome(item)
+		local owner = item.Name:match("^(.- Kid)'s ")
+		local structures = workspace:FindFirstChild("Structures")
+		local where = pivot(item)
+		if not (owner and structures and where) then
+			return false
+		end
+		local id = owner:gsub(" ", "")
+		for _, built in ipairs(structures:GetChildren()) do
+			if built.Name:find("Tent" .. id, 1, true) then
+				local tent = pivot(built)
+				if tent and gap(tent, where) < 18 then
+					return true
+				end
+			end
+		end
+		return false
+	end
 
 	-- ── walking ─────────────────────────────────────────────────────────────────
 	local Travel = { goal = nil }
@@ -6051,7 +6078,9 @@ local create, statusLabel, panel, nextOrder, makePage, rowBase, rowLabel, headin
 	end
 	-- What each tool really does: swings sent and swings the server counted, per tool.
 	-- Rankings use this once there is enough of it, the tool's own numbers until then.
-	N.toolStats = {}
+	local env = getgenv and getgenv() or {}
+	env.N99ToolStats = env.N99ToolStats or {}
+	N.toolStats = env.N99ToolStats
 	function N.noteSwings(tool, sent, counted, seconds, targets)
 		local stats = N.toolStats[tool.Name]
 		if not stats then
@@ -6069,7 +6098,9 @@ local create, statusLabel, panel, nextOrder, makePage, rowBase, rowLabel, headin
 		if stats and stats.counted >= 25 and stats.seconds > 8 then
 			return stats.counted / stats.seconds
 		end
-		return 1 / math.max(tonumber(tool:GetAttribute("ToolCooldown")) or 0.5, 0.25)
+		-- Before a tool has been measured: every melee tool measured so far was counted about
+		-- 1.5 times a second per target whatever its listed cooldown, so damage decides.
+		return 1.5
 	end
 	N.swingRate = swingRate
 	---The tool I own that does the most per second to `what` ("tree" or "enemy").
@@ -6365,7 +6396,9 @@ local create, statusLabel, panel, nextOrder, makePage, rowBase, rowLabel, headin
 	end
 	---Takes a tool or a piece of armour off the ground through the game's own pick-up.
 	function Act.take(item, kind)
-		if not (item and item.Parent) or away(item) > handReach() + 3 then
+		-- Picking up is the one thing the server wants done from right beside the item:
+		-- from 55 studs it refused the Morningstar and left it parked out of sight.
+		if not (item and item.Parent) or away(item) > 9 then
 			return false
 		end
 		local count = #inventory()
@@ -6384,7 +6417,12 @@ local create, statusLabel, panel, nextOrder, makePage, rowBase, rowLabel, headin
 			end
 			task.wait(0.1)
 		end
-		return item.Parent ~= nil and item.Parent ~= workspace:FindFirstChild("Items") and item.Parent.Name ~= "TempStorage"
+		-- The game parks the item in TempStorage while it asks; refused, it must go back
+		-- where it can be seen.
+		if item.Parent and item.Parent.Name == "TempStorage" then
+			item.Parent = workspace:FindFirstChild("Items")
+		end
+		return item.Parent ~= nil and item.Parent ~= workspace:FindFirstChild("Items")
 	end
 	function Act.craft(name)
 		local result = ask("CraftItem", name)
@@ -6646,6 +6684,61 @@ local create, statusLabel, panel, nextOrder, makePage, rowBase, rowLabel, headin
 			end
 		end)
 	end
+	-- Nothing of mine stays lost in TempStorage, and anything valuable that leaves the
+	-- hotbar (the drop key, a swap) is remembered so it is fetched back.
+	N.wantBack = {}
+	do
+		local parked = {}
+		loop("lostAndFound", 1, function()
+			local temp = ReplicatedStorage:FindFirstChild("TempStorage")
+			local folder = workspace:FindFirstChild("Items")
+			for _, thing in ipairs(temp and folder and temp:GetChildren() or {}) do
+				if thing:IsA("Model") and (thing:GetAttribute("Interaction") or thing.Name:find(" Kid's ", 1, true)) then
+					parked[thing] = parked[thing] or os.clock()
+					if os.clock() - parked[thing] > 6 then
+						parked[thing] = nil
+						thing.Parent = folder
+						log(("put %s back in the world: it had been left parked out of sight"):format(thing.Name))
+					end
+				end
+			end
+		end)
+		local function watch(bag)
+			table.insert(N.connections, bag.ChildRemoved:Connect(function(tool)
+				local kind = tool:GetAttribute("ToolName")
+				local worth = (tonumber(tool:GetAttribute("WeaponDamage")) or 0) > 0 or (tonumber(tool:GetAttribute("WeaponResourceDamage")) or 0) > 0 or kind == "Item Bag" or kind == "Flashlight" or kind == "Firearm" or kind == "Fishing Rod" or kind == "Taming Flute"
+				if not worth or kind == "Consumable" or kind == "Blueprint" then
+					return
+				end
+				local name = tool.Name
+				task.wait(1.2)
+				-- Still gone from the hotbar (an upgrade or a swap puts something back)?
+				for _, mine in ipairs(inventory()) do
+					if mine.Name == name then
+						return
+					end
+				end
+				local folder = workspace:FindFirstChild("Items")
+				local best, bestGap
+				for _, item in ipairs(folder and folder:GetChildren() or {}) do
+					if item.Name == name and item.PrimaryPart then
+						local distance = away(item)
+						if not bestGap or distance < bestGap then
+							best, bestGap = item, distance
+						end
+					end
+				end
+				if best and bestGap < 120 then
+					N.wantBack[best] = true
+					log(("%s left the hotbar and lies %d studs away: going to fetch it back"):format(name, bestGap))
+				end
+			end))
+		end
+		local bag = localPlayer:FindFirstChild("Inventory")
+		if bag then
+			watch(bag)
+		end
+	end
 	loop("world", 0.5, function()
 		if not N.inLobby then
 			refresh()
@@ -6738,6 +6831,7 @@ end)()
 		coin = { "N99EspCoins", Colors.COIN }, kid = { "N99EspKids", Colors.KID },
 	}
 	N.counts = {}
+	N.kidsHome, N.kidsSeen = {}, {}
 	---Everything worth marking, nearest first within each kind.
 	local function survey()
 		local mine = N.root()
@@ -6757,11 +6851,16 @@ end)()
 		for _, item in ipairs(N.items()) do
 			local kind = N.kindOf(item)
 			local category = CATEGORY[kind]
-			if category and not (kind == "chest" and N.chestOpen(item)) then
+			if category and not (kind == "chest" and N.chestOpen(item)) and not (kind == "kid" and N.trinketHome(item)) then
 				counts[kind] = (counts[kind] or 0) + 1
 				local anchor = anchorOf(item)
 				if anchor and Config[category[1]] then
 					local text = item.Name
+					local owner = item.Name:match("^(.- Kid)'s ")
+					if owner then
+						-- A kid's own belonging: it is handed to that kid once the kid is home.
+						text = ("%s (take to %s)"):format(item.Name, owner)
+					end
 					if kind == "fuel" then
 						text = ("%s +%s"):format(item.Name, tostring(item:GetAttribute("BurnFuel")))
 					elseif kind == "food" and item:GetAttribute("RestoreHunger") then
@@ -6773,6 +6872,8 @@ end)()
 		end
 		N.counts = counts
 		local folder = workspace:FindFirstChild("Characters")
+		local seenNow = {}
+		N.kidsSeen = seenNow
 		for _, model in ipairs(folder and folder:GetChildren() or {}) do
 			local anchor = anchorOf(model)
 			local hum = model:FindFirstChildOfClass("Humanoid")
@@ -6780,8 +6881,14 @@ end)()
 				local distance = N.gap(anchor.Position, mine.Position)
 				local name = model.Name
 				if model:GetAttribute("KidId") then
-					if Config.N99EspKids then
-						add("kid", anchor, name, Colors.KID, distance, true)
+					-- A kid is marked while it still needs fetching; one that is home is not.
+					local id = model:GetAttribute("KidId")
+					local title = tostring(model:GetAttribute("PingName") or name)
+					if model:GetAttribute("Rescued") or model:GetAttribute("Lost") == false then
+						N.kidsHome[id] = true
+					elseif Config.N99EspKids then
+						N.kidsSeen[id] = true
+						add("kid", anchor, title .. " (lost, here)", Colors.KID, distance, true)
 					end
 				elseif N.isHostile(model) then
 					if Config.N99EspEnemies then
@@ -6807,9 +6914,19 @@ end)()
 			end
 		end
 		if Config.N99EspKids and map and map:FindFirstChild("MissingKids") then
+			-- The map keeps every kid's last known place for the whole run, rescued or not, so
+			-- that alone says nothing. It is only shown for a kid that is not home, not in the
+			-- sack, and not already marked where it stands.
+			local carried = {}
+			for _, item in ipairs(N.bagged()) do
+				local id = item:GetAttribute("KidId")
+				if id then
+					carried[id] = true
+				end
+			end
 			for name, value in pairs(map.MissingKids:GetAttributes()) do
-				if typeof(value) == "Vector3" then
-					add("kid", spot("kid:" .. name, value), name .. " (missing)", Colors.KID, N.gap(value, mine.Position))
+				if typeof(value) == "Vector3" and not N.kidsHome[name] and not carried[name] and not seenNow[name] then
+					add("kid", spot("kid:" .. name, value), (name:gsub("Kid$", " Kid")) .. " (missing, last seen here)", Colors.KID, N.gap(value, mine.Position))
 				end
 			end
 		end
@@ -8226,8 +8343,8 @@ end)()
 				end
 				Act.coins(item)
 			elseif (kind == "tool" or kind == "armour") and Config.N99Loot and (upgrade(item, kind)) then
-				if N.away(item) > N.handReach() then
-					Travel.to(N.pivot(item), 6, stop, 8)
+				if N.away(item) > 6 then
+					Travel.to(N.pivot(item), 4, stop, 8)
 				end
 				local name = item.Name
 				local took = Act.take(item, kind)
@@ -8242,21 +8359,30 @@ end)()
 	---Tools and armour lying about, from chests opened earlier or dropped by cultists.
 	local function gear()
 		local found = ground(function(_, kind, position)
-			return (kind == "tool" or kind == "armour") and inRange(position) and (upgrade(_, kind))
+			return (kind == "tool" or kind == "armour") and (N.wantBack[_] or (inRange(position) and (upgrade(_, kind))))
 		end)
 		local item = nearest(found, N.root().Position)
+		for _, lost in ipairs(found) do
+			-- Something of mine that was dropped comes before any new find.
+			if N.wantBack[lost] then
+				item = lost
+				break
+			end
+		end
 		if not item then
 			return false
 		end
 		local name, kind = item.Name, N.kindOf(item)
 		say("Picking up", name)
-		if not walkTo(item, N.handReach() - 4, calmOrFire, 80) then
+		if not walkTo(item, 5, calmOrFire, 80) then
 			return true
 		end
 		local took = Act.take(item, kind)
 		log(("%s %s"):format(took and "took" or "could not take", name))
-		if not took then
-			skip[item] = os.clock() + 1e7
+		if took then
+			N.wantBack[item] = nil
+		else
+			skip[item] = os.clock() + (N.wantBack[item] and 60 or 1e7)
 		end
 		return true
 	end
@@ -8792,6 +8918,117 @@ end)()
 		upgradeAfter = os.clock() + 30
 		return false
 	end
+	-- ── the game's confirm prompts: read, logged, and answered ──
+	-- The server asks through Interface.Warning and waits for Confirm or Cancel.
+	do
+		local answered = {}
+		N.loop("prompts", 0.3, function()
+			if not Config.N99Auto or LOBBY then
+				return
+			end
+			local gui = localPlayer.PlayerGui:FindFirstChild("Interface")
+			local box = gui and gui:FindFirstChild("Warning")
+			if not (box and box.Visible) then
+				return
+			end
+			local header = box:FindFirstChild("Header") and box.Header.Text or ""
+			local body = box:FindFirstChild("Description") and box.Description.Text or ""
+			local key = header .. "|" .. body
+			if answered[key] and os.clock() - answered[key] < 3 then
+				return
+			end
+			answered[key] = os.clock()
+			-- Befriending a kid that is home makes it a helper; that is always wanted. Anything
+			-- else is left for a person to read.
+			local yes = header:find("^Befriend") ~= nil
+			local buttons = box:FindFirstChild("Buttons")
+			local button = buttons and buttons:FindFirstChild(yes and "ConfirmButton_Lower" or "")
+			local pressed = 0
+			for _, part in ipairs(button and button:GetDescendants() or {}) do
+				if part:IsA("GuiButton") then
+					for _, connection in ipairs(getconnections(part.Activated)) do
+						pcall(connection.Function)
+						pressed += 1
+					end
+				end
+			end
+			N.lastPrompt = { header = header, body = body, confirmed = pressed > 0, at = os.clock() }
+			log(("PROMPT \"%s\": %s -> %s"):format(header, body:gsub("\n", " "), pressed > 0 and "confirmed" or (yes and "could not press Confirm" or "left alone (not one I answer)")))
+		end)
+	end
+	-- ── the kids' belongings: each kid at the camp takes the things with its name on them ──
+	local trinketTried, trinketAfter = {}, 0
+	local function deliverTrinkets()
+		if not Config.N99Kids or os.clock() < trinketAfter or (tonumber(workspace:GetAttribute("CultistsAtFire")) or 0) > 0 then
+			return false
+		end
+		local folder = workspace:FindFirstChild("Characters")
+		local kids = {}
+		for _, model in ipairs(folder and folder:GetChildren() or {}) do
+			local title = model:GetAttribute("KidId") and model:GetAttribute("PingName")
+			if title and model:GetAttribute("Rescued") and not model:GetAttribute("HoldingItem") then
+				kids[title] = model
+			end
+		end
+		for _, item in ipairs(N.items()) do
+			local owner = item.Name:match("^(.- Kid)'s ")
+			local kid = owner and kids[owner]
+			if kid and item.PrimaryPart and not item:GetAttribute("Locked") and (trinketTried[item] or 0) < 2 and not N.trinketHome(item) and safe(item.PrimaryPart.Position) then
+				trinketTried[item] = (trinketTried[item] or 0) + 1
+				trinketAfter = os.clock() + 6
+				local name = item.Name
+				say("Fetching", ("%s for %s"):format(name, owner))
+				if N.away(item) > 50 then
+					if clearAround(item.PrimaryPart.Position) then
+						trinketTried[item] -= 1
+						return true
+					end
+					Travel.jump(item.PrimaryPart.Position, 10)
+				end
+				N.send("RequestStartDraggingItem", item)
+				local waited = os.clock()
+				while item.Parent and item:GetAttribute("Owner") ~= localPlayer.UserId and os.clock() - waited < 1.2 do
+					task.wait(0.05)
+				end
+				local where = N.pivot(kid)
+				Travel.jump(where, 8)
+				if item.Parent and item.PrimaryPart then
+					item:PivotTo(CFrame.new(where + Vector3.new(2, 2, 0)))
+					task.wait(0.4)
+				end
+				local home = item.Parent
+				pcall(function()
+					item.Parent = game:GetService("ReplicatedStorage"):FindFirstChild("TempStorage")
+				end)
+				local result = N.ask("AttemptGiveKidItem", kid, item)
+				local ok = type(result) == "table" and result.Success
+				if not ok then
+					task.wait(0.5)
+					pcall(function()
+						if home and item.Parent ~= home then
+							item.Parent = home
+						end
+					end)
+				end
+				-- The hand-over is only done once whatever the game asks next has been answered.
+				local asked = os.clock()
+				while ok and os.clock() - asked < 3.5 and not (N.lastPrompt and N.lastPrompt.at > asked - 0.5) do
+					task.wait(0.2)
+				end
+				task.wait(0.8)
+				N.stats.trinkets = (N.stats.trinkets or 0) + (ok and 1 or 0)
+				local fields = {}
+				for key, value in pairs(type(result) == "table" and result or {}) do
+					fields[#fields + 1] = tostring(key) .. "=" .. tostring(value)
+				end
+				local prompt = N.lastPrompt and N.lastPrompt.at > asked - 0.5 and (("prompt \"%s\" %s"):format(N.lastPrompt.header, N.lastPrompt.confirmed and "confirmed" or "not confirmed")) or "no prompt followed"
+				log(("gave %s to %s: %s {%s}; %s; kid holding %s, befriended %s, state %s"):format(name, owner, ok and "taken" or "refused", table.concat(fields, ", "), prompt, tostring(kid:GetAttribute("HoldingItem")), tostring(kid:GetAttribute("Friending")), tostring(kid:GetAttribute("State"))))
+				return true
+			end
+		end
+		trinketAfter = os.clock() + 30
+		return false
+	end
 	-- ── the night-skipper: a gem charges it, and the next night is skipped whole ──
 	local skipperTry = 0
 	local function chargeSkipper()
@@ -9226,6 +9463,9 @@ end)()
 			return
 		end
 		if upgradeTools() then
+			return
+		end
+		if deliverTrinkets() then
 			return
 		end
 		do

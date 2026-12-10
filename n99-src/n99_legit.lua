@@ -84,6 +84,7 @@
 		coin = { "N99EspCoins", Colors.COIN }, kid = { "N99EspKids", Colors.KID },
 	}
 	N.counts = {}
+	N.kidsHome, N.kidsSeen = {}, {}
 	---Everything worth marking, nearest first within each kind.
 	local function survey()
 		local mine = N.root()
@@ -103,11 +104,16 @@
 		for _, item in ipairs(N.items()) do
 			local kind = N.kindOf(item)
 			local category = CATEGORY[kind]
-			if category and not (kind == "chest" and N.chestOpen(item)) then
+			if category and not (kind == "chest" and N.chestOpen(item)) and not (kind == "kid" and N.trinketHome(item)) then
 				counts[kind] = (counts[kind] or 0) + 1
 				local anchor = anchorOf(item)
 				if anchor and Config[category[1]] then
 					local text = item.Name
+					local owner = item.Name:match("^(.- Kid)'s ")
+					if owner then
+						-- A kid's own belonging: it is handed to that kid once the kid is home.
+						text = ("%s (take to %s)"):format(item.Name, owner)
+					end
 					if kind == "fuel" then
 						text = ("%s +%s"):format(item.Name, tostring(item:GetAttribute("BurnFuel")))
 					elseif kind == "food" and item:GetAttribute("RestoreHunger") then
@@ -119,6 +125,8 @@
 		end
 		N.counts = counts
 		local folder = workspace:FindFirstChild("Characters")
+		local seenNow = {}
+		N.kidsSeen = seenNow
 		for _, model in ipairs(folder and folder:GetChildren() or {}) do
 			local anchor = anchorOf(model)
 			local hum = model:FindFirstChildOfClass("Humanoid")
@@ -126,8 +134,14 @@
 				local distance = N.gap(anchor.Position, mine.Position)
 				local name = model.Name
 				if model:GetAttribute("KidId") then
-					if Config.N99EspKids then
-						add("kid", anchor, name, Colors.KID, distance, true)
+					-- A kid is marked while it still needs fetching; one that is home is not.
+					local id = model:GetAttribute("KidId")
+					local title = tostring(model:GetAttribute("PingName") or name)
+					if model:GetAttribute("Rescued") or model:GetAttribute("Lost") == false then
+						N.kidsHome[id] = true
+					elseif Config.N99EspKids then
+						N.kidsSeen[id] = true
+						add("kid", anchor, title .. " (lost, here)", Colors.KID, distance, true)
 					end
 				elseif N.isHostile(model) then
 					if Config.N99EspEnemies then
@@ -153,9 +167,19 @@
 			end
 		end
 		if Config.N99EspKids and map and map:FindFirstChild("MissingKids") then
+			-- The map keeps every kid's last known place for the whole run, rescued or not, so
+			-- that alone says nothing. It is only shown for a kid that is not home, not in the
+			-- sack, and not already marked where it stands.
+			local carried = {}
+			for _, item in ipairs(N.bagged()) do
+				local id = item:GetAttribute("KidId")
+				if id then
+					carried[id] = true
+				end
+			end
 			for name, value in pairs(map.MissingKids:GetAttributes()) do
-				if typeof(value) == "Vector3" then
-					add("kid", spot("kid:" .. name, value), name .. " (missing)", Colors.KID, N.gap(value, mine.Position))
+				if typeof(value) == "Vector3" and not N.kidsHome[name] and not carried[name] and not seenNow[name] then
+					add("kid", spot("kid:" .. name, value), (name:gsub("Kid$", " Kid")) .. " (missing, last seen here)", Colors.KID, N.gap(value, mine.Position))
 				end
 			end
 		end
