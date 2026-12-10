@@ -15,7 +15,7 @@ if not shared then
 end
 loadstring("getfenv().LPH_NO_VIRTUALIZE = function(...) return ... end")()
 
-local BeyRivals = { connections = {}, toggleRefreshers = {}, segmentRefreshers = {}, VERSION = "n99-203", alive = true }
+local BeyRivals = { connections = {}, toggleRefreshers = {}, segmentRefreshers = {}, VERSION = "n99-211", alive = true }
 if shared.NinetyNineNights then
 	pcall(shared.NinetyNineNights.detach)
 end
@@ -2411,7 +2411,7 @@ for key, value in pairs(PotentUniversal.DEFAULTS) do
 	Config[key] = value
 end
 -- 99 Nights settings.
-for key, value in pairs({ N99Auto = false, N99AutoStart = true, N99CampAtNight = false, N99Fight = true, N99Hunt = true, N99Upgrades = true, N99Fish = true, N99Trader = true, N99FightRange = 18, N99RetreatHp = 40, N99FuelMinutes = 5, N99LevelFire = true, N99Food = true, N99EatAt = 110, N99Chests = true, N99Kids = true, N99Stronghold = true, N99AntiIdle = true, N99King = true, N99Jungle = true, N99Meteor = true, N99Bees = true, N99LobbyClaims = true, N99Tame = true, N99DefendCamp = true, N99Shops = true, N99Recover = true, N99HudScale = 100, N99HudX = -1, N99HudY = -1, N99HudAlpha = 8, N99HudFolded = false, N99Anvil = true, N99Tidy = true, N99Caves = false, N99FrogCave = true, N99Stew = true, N99AnvilHunt = true, N99AlienRaid = true, N99Ice = true, N99Guns = true, N99MotherTree = true, N99TreeFarm = true, N99FarmTrees = 80, N99Diamonds = true, N99Loot = true, N99Scrap = true, N99CraftMap = true, N99CraftBench = true, N99CraftBeds = true, N99WoodStock = 60, N99ScrapStock = 400, N99CraftMachines = true, N99CraftFarm = true, N99FarmPlots = 3, N99FarmBumped = false, N99Sprint = true, N99Teleport = true, N99Esp = true, N99EspFuel = false, N99EspScrap = false, N99EspFood = true, N99EspChests = true, N99EspTools = true, N99EspArmour = true, N99EspAmmo = false, N99EspHeal = true, N99EspGems = true, N99EspCoins = false, N99EspKids = true, N99EspEnemies = true, N99EspAnimals = false, N99EspNpcs = true, N99EspPlaces = false, N99EspCamp = true, N99EspTrees = false, N99EspGlow = true, N99EspDistance = true, N99EspRange = 350, N99EspPer = 10, N99Panel = true, N99Alerts = true, N99Guide = "Off", N99AutoSprint = false, N99ReachChests = false, N99ReachCoins = true, N99AssistEat = false, N99AssistFeed = false, N99AssistCook = false, N99AssistFight = false, N99AssistChop = false }) do
+for key, value in pairs({ N99Auto = false, N99AutoStart = true, N99CampAtNight = false, N99Fight = true, N99Hunt = true, N99Upgrades = true, N99Fish = true, N99Trader = true, N99FightRange = 18, N99RetreatHp = 40, N99FuelMinutes = 5, N99LevelFire = true, N99Food = true, N99EatAt = 110, N99Chests = true, N99Kids = true, N99Stronghold = true, N99AntiIdle = true, N99King = true, N99Jungle = true, N99Meteor = true, N99Bees = true, N99LobbyClaims = true, N99Tame = true, N99DefendCamp = true, N99Shops = true, N99Recover = true, N99HudScale = 100, N99HudX = -1, N99HudY = -1, N99HudAlpha = 8, N99HudFolded = false, N99Anvil = true, N99Tidy = true, N99Caves = false, N99CaveLoot = true, N99FrogCave = true, N99Stew = true, N99AnvilHunt = true, N99AlienRaid = true, N99Ice = true, N99Guns = true, N99MotherTree = true, N99TreeFarm = true, N99FarmTrees = 80, N99Diamonds = true, N99Loot = true, N99Scrap = true, N99CraftMap = true, N99CraftBench = true, N99CraftBeds = true, N99WoodStock = 60, N99ScrapStock = 400, N99CraftMachines = true, N99CraftFarm = true, N99FarmPlots = 3, N99FarmBumped = false, N99Sprint = true, N99Teleport = true, N99Esp = true, N99EspFuel = false, N99EspScrap = false, N99EspFood = true, N99EspChests = true, N99EspTools = true, N99EspArmour = true, N99EspAmmo = false, N99EspHeal = true, N99EspGems = true, N99EspCoins = false, N99EspKids = true, N99EspEnemies = true, N99EspAnimals = false, N99EspNpcs = true, N99EspPlaces = false, N99EspCamp = true, N99EspTrees = false, N99EspGlow = true, N99EspDistance = true, N99EspRange = 350, N99EspPer = 10, N99Panel = true, N99Alerts = true, N99Guide = "Off", N99AutoSprint = false, N99ReachChests = false, N99ReachCoins = true, N99AssistEat = false, N99AssistFeed = false, N99AssistCook = false, N99AssistFight = false, N99AssistChop = false }) do
 	Config[key] = value
 end
 Config.AntiAfk = false
@@ -5534,6 +5534,7 @@ local create, statusLabel, panel, nextOrder, makePage, rowBase, rowLabel, headin
 	local function remote(name)
 		return events and events:FindFirstChild(name)
 	end
+	N.remote = remote
 	local function send(name, ...)
 		local found = remote(name)
 		if found and found:IsA("RemoteEvent") then
@@ -5576,6 +5577,40 @@ local create, statusLabel, panel, nextOrder, makePage, rowBase, rowLabel, headin
 		return client or nil
 	end
 	---Runs one of the game's own client functions the way the game would.
+	---Full Auto in the caves only: the Bat's scream is decided on this client (BatClient's
+	---HitWithScream sends HitByBatScream itself), so that one function is made to do nothing
+	---and the Bat stops counting as a monster to run from. Read from the game's own code.
+	function N.quietBats()
+		if N.batQuiet then
+			return true
+		end
+		local base = gameClient()
+		local ok = pcall(function()
+			setthreadidentity(2)
+			local bats = base and base.BatClient
+			if type(bats) ~= "table" or type(bats.HitWithScream) ~= "function" then
+				error("missing")
+			end
+			N.batScream = N.batScream or bats.HitWithScream
+			bats.HitWithScream = function() end
+		end)
+		pcall(setthreadidentity, 8)
+		N.batQuiet = ok
+		return ok
+	end
+	---Puts the game's own scream back (on leaving the cave, so nothing stays changed outside it).
+	function N.loudBats()
+		if not (N.batQuiet and N.batScream) then
+			return
+		end
+		local base = gameClient()
+		pcall(function()
+			setthreadidentity(2)
+			base.BatClient.HitWithScream = N.batScream
+		end)
+		pcall(setthreadidentity, 8)
+		N.batQuiet = false
+	end
 	local function native(pathA, pathB, pathC, ...)
 		local base = gameClient()
 		local args = table.pack(...)
@@ -5762,7 +5797,7 @@ local create, statusLabel, panel, nextOrder, makePage, rowBase, rowLabel, headin
 				if distance <= within then
 					local maxHealth = hum and hum.MaxHealth or tonumber(model:GetAttribute("Health")) or 60
 					found[#found + 1] = {
-						model = model, part = part, distance = distance, monster = MONSTERS[model.Name] == true,
+						model = model, part = part, distance = distance, monster = MONSTERS[model.Name] == true and not (N.batQuiet and model.Name == "Bat"),
 						health = hum and hum.Health or maxHealth, maxHealth = maxHealth,
 						-- Not every creature says how hard it hits; the rest are guessed from their size.
 						damage = tonumber(model:GetAttribute("AttackDamage")) or math.clamp(maxHealth * 0.35, 10, 60),
@@ -14742,11 +14777,17 @@ end)()
 		end
 		getgenv().N99CaveDone = getgenv().N99CaveDone and getgenv().N99CaveDone.job == game.JobId and getgenv().N99CaveDone or { job = game.JobId, rooms = {}, tries = {} }
 		local book = getgenv().N99CaveDone
+		-- In order, 1 to 5.
 		local fort, entry
-		for _, level in ipairs(caves:GetChildren()) do
-			local works = level.Name:find("^CaveLevel") and level:FindFirstChild("Functional")
-			local door = works and (works:FindFirstChild("Detonator") or works:FindFirstChild("CaveExit") or works:FindFirstChild("CaveTeleport"))
-			if door and not book.rooms[level.Name] and (book.tries[level.Name] or 0) < 3 then
+		for number = 1, 5 do
+			local level = caves:FindFirstChild("CaveLevel" .. number)
+			local works = level and level:FindFirstChild("Functional")
+			local door = works and (works:FindFirstChild("Button") or works:FindFirstChild("Gate") or works:FindFirstChild("CaveExit") or works:FindFirstChild("CaveTeleport"))
+			-- "Unlocked" only says the room can be walked into (room 1 is, from the start, with
+			-- its waves still waiting); a room is done when this run cleared it.
+			if works and works:GetAttribute("CaveCleared") then
+				book.rooms[level.Name] = true
+			elseif door and not book.rooms[level.Name] and (book.tries[level.Name] or 0) < 6 and (number == 1 or works:GetAttribute("CaveSetUp") or works:GetAttribute("Unlocked")) then
 				fort, entry = works, door
 				break
 			end
@@ -14761,11 +14802,21 @@ end)()
 		local started, health = os.clock(), World.health
 		say("Cave fortress", room)
 		N.fighting, N.hoverFree = true, true
+		local links = {}
 		local function leave(why)
+			for _, link in ipairs(links) do
+				link:Disconnect()
+			end
+			table.clear(links)
+			if N.root().Position.X > 5000 or N.root().Position.Y < -300 then
+				pcall(N.ask, "RequestCaveTeleport", "Exit1", workspace:GetServerTimeNow() + 0.5)
+				task.wait(0.6)
+			end
 			N.hover(N.firePosition() + Vector3.new(10, 30, 0))
 			task.wait(0.4)
 			N.hoverFree, N.fighting = false, false
 			N.land()
+			N.loudBats()
 			N.refresh()
 			N.cave.note = room .. ": " .. why
 			log(("CAVE %s: %s after %ds; health %d -> %d"):format(room, why, os.clock() - started, health, World.health))
@@ -14775,12 +14826,32 @@ end)()
 		-- In through the cave's own door first (RequestCaveTeleport:InvokeServer("EntranceN",
 		-- server time + 0.5), from the game's code): flown to directly, the fortress waves
 		-- never started.
-		local door = "Entrance" .. (room:match("(%d+)$") or "1")
+		-- Only Entrance1 exists as a way in (workspace.CaveTeleport_Entrance1; "Entrance2"
+		-- answered nil): the other mouths are blocked until their room's detonator is used.
+		local door = "Entrance1"
+		-- A room whose detonator has been used has its own mouth (Entrance2 appeared so).
+		for number = tonumber(room:match("(%d+)$")) or 1, 2, -1 do
+			if typeof(workspace:GetAttribute("CaveTeleport_Entrance" .. number)) == "CFrame" then
+				door = "Entrance" .. number
+				break
+			end
+		end
 		local lastExit, lastReset = tonumber(localPlayer:GetAttribute("LastCaveExit")) or 0, tonumber(workspace:GetAttribute("LastCaveReset")) or 0
 		local entered = N.ask("RequestCaveTeleport", door, workspace:GetServerTimeNow() + 0.5)
 		task.wait(1.6)
 		log(("CAVE %s: asked to enter by %s: %s (last exit %.0f, last reset %.0f, locked %s); now %d studs from its fortress"):format(room, door, type(entered) == "table" and tostring(entered.Success) or tostring(entered), lastExit, lastReset, tostring(workspace:GetAttribute("CavesLocked")), N.gap(N.root().Position, spot)))
-		N.hover(spot + Vector3.new(0, 90, 0))
+		if N.root().Position.X < 5000 and N.root().Position.Y > -300 then
+			return leave("the door did not take me in")
+		end
+		if not N.quietBats() then
+			return leave("the Bat's scream could not be switched off")
+		end
+		-- Measured live in room 1: Wave1's TriggerZone is a box (28 x 18 x 35) on the cave
+		-- floor; walked through on the ground, two Shadow Cultists stood there two seconds
+		-- later (a touch sent from 44 studs up did nothing). The later waves have no zone:
+		-- each needs the one before it cleared (RequiresZoneCleared1), the last is WaveF.
+		-- Level-1 cultists: 150 health, weapon damage 5.
+		N.hover(N.root().Position + Vector3.new(0, 40, 0))
 		local waited = os.clock()
 		local waves, zone
 		while os.clock() - waited < 8 do
@@ -14788,34 +14859,110 @@ end)()
 			local level = tonumber(fort:GetAttribute("Level")) or 1
 			waves = fort:FindFirstChild(level <= 2 and "EnemyWaves12" or "EnemyWaves345") or fort:FindFirstChild("EnemyWaves12")
 			zone = waves and waves:FindFirstChild("Wave1") and waves.Wave1:FindFirstChild("TriggerZone")
-			if zone or fort:GetAttribute("Unlocked") then
+			if zone then
 				break
 			end
+			-- the room loads only from nearby
+			N.hover(spot + Vector3.new(0, 45, 0))
 		end
-		if not zone and not fort:GetAttribute("Unlocked") then
+		if not zone then
 			return leave("its trigger zone never loaded")
 		end
-		local centre = zone and zone.Position or spot
-		local quiet, touched, kills = os.clock(), 0, 0
-		while N.alive and Config.N99Auto and N.alive_() and os.clock() - started < 420 and not fort:GetAttribute("Unlocked") do
+		local centre = zone.Position
+		local function attrLineOf(thing)
+			local list = {}
+			for key, value in pairs(thing:GetAttributes()) do
+				list[#list + 1] = key .. "=" .. tostring(value)
+			end
+			table.sort(list)
+			return table.concat(list, ",")
+		end
+		local function crossZone()
+			local hit = workspace:Raycast(zone.Position + Vector3.new(0, 4, 0), Vector3.new(0, -90, 0))
+			local floor = (hit and hit.Position or zone.Position - Vector3.new(0, zone.Size.Y / 2, 0)) + Vector3.new(0, 3.2, 0)
+			local along = zone.Size.X < zone.Size.Z and zone.CFrame.RightVector or zone.CFrame.LookVector
+			N.land()
+			for step = -6, 6 do
+				N.character():PivotTo(CFrame.new(floor + along * (step * 0.5)))
+				task.wait(0.06)
+			end
+			pcall(function()
+				firetouchinterest(N.root(), zone, 0)
+				task.wait(0.1)
+				firetouchinterest(N.root(), zone, 1)
+			end)
+			for step = 6, -6, -1 do
+				N.character():PivotTo(CFrame.new(floor + along * (step * 0.5)))
+				task.wait(0.06)
+			end
+			N.hover(zone.Position + Vector3.new(0, 44, 0))
+		end
+		local before = attrLineOf(fort)
+		local quiet, touched, kills, cleared = os.clock(), 0, 0, false
+		-- where each wave appears, in order, and everything that arrives while the fight runs
+		local spawnSpots, arrivals = {}, {}
+		do
+			local list = waves:GetChildren()
+			table.sort(list, function(x, y)
+				return x.Name < y.Name
+			end)
+			for _, wave in ipairs(list) do
+				for _, child in ipairs(wave:GetChildren()) do
+					local part = child.Name == "SpawnZone" and child:FindFirstChildWhichIsA("BasePart")
+					if part then
+						spawnSpots[#spawnSpots + 1] = part.Position
+					end
+				end
+			end
+		end
+		local folder = workspace:FindFirstChild("Characters")
+		local gateOpened
+		local watchGate = N.remote and N.remote("UnlockGateAnimation")
+		local gateLink = watchGate and watchGate:IsA("RemoteEvent") and watchGate.OnClientEvent:Connect(function(...)
+			gateOpened = os.clock()
+			local seen = {}
+			for index = 1, select("#", ...) do
+				seen[#seen + 1] = tostring((select(index, ...)))
+			end
+			log(("CAVE %s: the server sent UnlockGateAnimation(%s)"):format(room, table.concat(seen, ", ")))
+		end)
+		local arriveLink = folder and folder.ChildAdded:Connect(function(model)
+			task.wait(0.3)
+			local part = model:FindFirstChild("HumanoidRootPart")
+			if part and part.Position.X > 5000 and #arrivals < 40 then
+				arrivals[#arrivals + 1] = ("%s@%d,%d +%ds"):format(model.Name, part.Position.X, part.Position.Z, os.clock() - started)
+			end
+		end)
+		links[#links + 1] = gateLink or nil
+		links[#links + 1] = arriveLink or nil
+		local visit = 0
+		while N.alive and Config.N99Auto and N.alive_() and os.clock() - started < 300 do
 			N.refresh()
 			if N.campAlarm then
 				return leave("the camp is under attack")
 			end
-			if World.health < World.maxHealth * 0.6 or (N.danger and N.danger > started) then
+			if World.health < World.maxHealth * 0.6 then
 				caveAfter = os.clock() + 120
-				return leave(("health fell to %d"):format(World.health))
+				return leave(("health fell to %d (%d killed)"):format(World.health, kills))
 			end
 			if World.state ~= "Day" or (World.left or 0) < 20 then
 				return leave(("night is coming (%d killed)"):format(kills))
 			end
 			local target
-			for _, foe in ipairs(N.enemies(260, centre)) do
-				if foe.monster then
-					caveAfter = os.clock() + 180
-					return leave(("%s is in the cave"):format(foe.model.Name))
+			for _, foe in ipairs(N.enemies(900, centre)) do
+				-- The Bat only screams, and its scream only hurts if this client reports it.
+				-- Room 2's last wave stood 338 studs from the first one's zone and was missed
+				-- by a 300-stud search: anything near any of the room's wave places counts.
+				local mine = foe.distance < 300
+				if not mine then
+					for _, place in ipairs(spawnSpots) do
+						if N.gap(foe.part.Position, place) < 130 then
+							mine = true
+							break
+						end
+					end
 				end
-				if not target or foe.distance < target.distance then
+				if mine and foe.model.Name ~= "Bat" and (not target or foe.distance < target.distance) then
 					target = foe
 				end
 			end
@@ -14844,70 +14991,367 @@ end)()
 					kills += 1
 				end
 			else
-				if zone and zone.Parent and os.clock() - touched > 5 then
+				if kills == 0 and os.clock() - touched > 6 then
 					touched = os.clock()
-					N.hover(zone.Position + Vector3.new(0, 50, 0))
-					task.wait(0.3)
-					pcall(function()
-						firetouchinterest(N.root(), zone, 0)
-						task.wait(0.1)
-						firetouchinterest(N.root(), zone, 1)
-					end)
-					task.wait(2)
-					if os.clock() - quiet > 12 and kills == 0 and #N.enemies(260, centre) == 0 then
-						Travel.exact(zone.Position + Vector3.new(0, 2, 0), 0.5)
-						pcall(function()
-							firetouchinterest(N.root(), zone, 0)
-							task.wait(0.1)
-							firetouchinterest(N.root(), zone, 1)
-						end)
-						N.hover(zone.Position + Vector3.new(0, 50, 0))
-						task.wait(1.5)
-					end
+					crossZone()
+					task.wait(2.2)
 				end
-				if os.clock() - quiet > 50 then
-					return leave(("nothing came for 50s (%d killed, unlocked=%s)"):format(kills, tostring(fort:GetAttribute("Unlocked"))))
+				-- The waves follow each other within seconds; quiet for 20 s after kills is the end.
+				if N.root().Position.X < 5000 and N.root().Position.Y > -300 then
+					return leave(("something took me out of the cave (%d killed)"):format(kills))
+				end
+				-- Measured: the room gets CaveCleared=true when its last wave (WaveF) is dead,
+				-- and the next room CaveSetUp/Unlocked (room 1: 11 cultists in five waves).
+				if fort:GetAttribute("CaveCleared") or (gateOpened and os.clock() - gateOpened > 3) then
+					cleared = true
+					break
+				end
+				if kills > 0 and os.clock() - quiet > 45 then
+					break
+				end
+				-- over each wave's place in turn while nothing is in sight
+				if kills > 0 and #spawnSpots > 0 then
+					visit += 1
+					N.hover(spawnSpots[(visit - 1) % #spawnSpots + 1] + Vector3.new(0, 44, 0))
+					task.wait(2.2)
+				end
+				if kills == 0 and os.clock() - quiet > 40 then
+					return leave("nothing came for 40s after walking through the trigger zone")
 				end
 				task.wait(0.3)
 			end
 		end
-		if not fort:GetAttribute("Unlocked") then
-			return leave(("stopped with %d kills, still locked"):format(kills))
+		log(("CAVE %s: arrived during the fight: %s"):format(room, #arrivals > 0 and table.concat(arrivals, "; ") or "nothing"))
+		local nextRoom = caves:FindFirstChild("CaveLevel" .. ((tonumber(room:match("(%d+)$")) or 1) + 1))
+		local nextWorks = nextRoom and nextRoom:FindFirstChild("Functional")
+		log(("CAVE %s: fight over after %ds, %d killed, quiet end %s; room {%s} -> {%s}; next room {%s}"):format(room, os.clock() - started, kills, tostring(cleared), before, attrLineOf(fort), nextWorks and attrLineOf(nextWorks) or "none"))
+		if not cleared then
+			return leave(("stopped with %d kills"):format(kills))
 		end
-		-- the blessing
-		local statues = fort:FindFirstChild("BlessingStatues")
-		local taken = "none offered"
-		if statues then
-			local options = {}
-			for _, thing in ipairs(statues:GetDescendants()) do
-				if thing:GetAttribute("BlessingStatue") then
-					options[thing.Name] = thing
+		-- its detonator opens this room's own mouth on the surface (a way in for next time)
+		local detonator = fort:FindFirstChild("Detonator")
+		if detonator and not detonator:GetAttribute("Detonated") then
+			N.hover(detonator:GetPivot().Position + Vector3.new(0, 12, 0))
+			task.wait(0.5)
+			N.send("RequestDetonateCaveEntrance", detonator)
+			task.wait(2)
+			log(("CAVE %s: detonator asked for: {%s}; way in now %s"):format(room, attrLineOf(detonator), tostring(workspace:GetAttribute("CaveTeleport_Entrance" .. (room:match("(%d+)$") or "?")) ~= nil)))
+		end
+		-- the blessings. From the game's code: a BlessingStatues model holds Statue1 and
+		-- Statue2, each with one model inside (the animal); its room must be Unlocked;
+		-- BlessingCompressButton:FireServer(statues), then RequestSelectBlessing:FireServer(
+		-- that animal's model). The caves' own landmark list says where the four sets stand.
+		local taken = "none in an unlocked room"
+		book.blessings = book.blessings or {}
+		local marks = caves:FindFirstChild("Landmarks")
+		for _, mark in ipairs(marks and marks:GetChildren() or {}) do
+			if mark:GetAttribute("LandmarkName") == "BlessingStatues" and World.health >= World.maxHealth * 0.6 then
+				local flat = mark:GetPivot().Position
+				local key = ("%d,%d"):format(flat.X, flat.Z)
+				if not book.blessings[key] then
+					N.hover(Vector3.new(flat.X, centre.Y + 40, flat.Z))
+					local statues
+					local looked = os.clock()
+					while os.clock() - looked < 4 and not statues do
+						task.wait(0.3)
+						for number = 1, 5 do
+							local level = caves:FindFirstChild("CaveLevel" .. number)
+							local works = level and level:FindFirstChild("Functional")
+							local found = works and works:FindFirstChild("BlessingStatues")
+							if found and found:FindFirstChild("Statue1") and N.gap(found:GetPivot().Position * Vector3.new(1, 0, 1), flat * Vector3.new(1, 0, 1)) < 90 then
+								statues = found
+							end
+						end
+					end
+					if not statues then
+						taken = ("statues at %s never loaded"):format(key)
+					elseif not statues.Parent:GetAttribute("Unlocked") then
+						taken = ("statues at %s: room %s not unlocked yet"):format(key, statues.Parent.Parent.Name)
+					elseif statues:GetAttribute("BlessingSelected") ~= nil then
+						book.blessings[key] = tostring(statues:GetAttribute("BlessingSelected"))
+						taken = ("statues at %s already gave %s"):format(key, book.blessings[key])
+					else
+						local options, names = {}, {}
+						for _, slot in ipairs({ "Statue1", "Statue2" }) do
+							local animal = statues:FindFirstChild(slot) and statues[slot]:FindFirstChildOfClass("Model")
+							if animal then
+								options[animal.Name] = animal
+								names[#names + 1] = ("%s {%s}"):format(animal.Name, attrLineOf(animal))
+							end
+						end
+						local pick
+						for _, name in ipairs(BLESSING_ORDER) do
+							pick = pick or options[name]
+						end
+						if not pick then
+							for name, animal in pairs(options) do
+								if name ~= "Deer" then
+									pick = pick or animal
+								end
+							end
+						end
+						if pick then
+							N.hover(statues:GetPivot().Position + Vector3.new(0, 14, 0))
+							task.wait(0.6)
+							N.send("BlessingCompressButton", statues)
+							task.wait(1.6)
+							N.send("RequestSelectBlessing", pick)
+							local asked = os.clock()
+							while os.clock() - asked < 4 and statues:GetAttribute("BlessingSelected") == nil do
+								task.wait(0.2)
+							end
+							local got = statues:GetAttribute("BlessingSelected")
+							taken = ("at %s offered %s; asked for %s: selected=%s"):format(key, table.concat(names, " / "), pick.Name, tostring(got))
+							if got ~= nil then
+								book.blessings[key] = tostring(got)
+								N.cave.blessed += 1
+							end
+						else
+							taken = ("at %s offered %s: only the Deer, left alone"):format(key, table.concat(names, " / "))
+							book.blessings[key] = "Deer only"
+						end
+					end
+					log(("CAVE %s: blessing: %s {%s}"):format(room, taken, statues and attrLineOf(statues) or ""))
 				end
-			end
-			local pick
-			for _, name in ipairs(BLESSING_ORDER) do
-				pick = pick or options[name]
-			end
-			if statues:GetAttribute("BlessingSelected") ~= nil then
-				taken = "already chosen: " .. tostring(statues:GetAttribute("BlessingSelected"))
-			elseif pick then
-				N.hover(pick:GetPivot().Position + Vector3.new(0, 9, 0))
-				task.wait(0.6)
-				N.send("BlessingCompressButton", statues)
-				task.wait(1.6)
-				N.send("RequestSelectBlessing", pick)
-				task.wait(2.5)
-				taken = ("asked for %s (%s): selected=%s"):format(pick.Name, tostring(pick:GetAttribute("Description")), tostring(statues:GetAttribute("BlessingSelected")))
-				if statues:GetAttribute("BlessingSelected") ~= nil then
-					N.cave.blessed += 1
-				end
-			else
-				taken = "only the Deer was offered"
 			end
 		end
 		book.rooms[room] = true
 		caveAfter = os.clock() + 30
 		return leave(("cleared with %d kills; blessing: %s"):format(kills, taken))
+	end
+	-- ── the caves' loot. Measured live (Day 1103): RequestCaveTeleport:InvokeServer(
+	-- "Entrance1", server time + 0.5) answers true and sets me at workspace's
+	-- CaveTeleport_Entrance1 (10237, -617, -187); "Exit1" brings me back out. Only Entrance1
+	-- has that attribute (the others are "blocked" until blown open), so every room is
+	-- reached through it. Inside lay eight stone chests and nine item chests, an Ammo Crate
+	-- Recipe Tablet, grenades, explosive ammunition and a rifle; Shadow and Darkstring
+	-- Cultists stand 116+ studs from the door and the Bat's scream only hurts if this client
+	-- reports being hit. Chests open from 55 studs, so everything is done from the air:
+	-- open, wait for the drops, pick up to eight, out by the door, set them down at the camp. ──
+	local caveLootAfter = 0
+	N.caveLoot = { trips = 0, brought = 0, opened = 0, note = "" }
+	local caveTried = {}
+	local function caveWorth(item, unloaded)
+		if (not unloaded and not item.PrimaryPart) or item:GetAttribute("Locked") or (caveTried[item] or 0) >= 2 then
+			return false
+		end
+		local owner = item:GetAttribute("Owner")
+		if owner ~= nil and owner ~= localPlayer.UserId then
+			return false
+		end
+		if item:GetAttribute("AddsRecipe") or item:GetAttribute("UpgradesRecipe") then
+			return true
+		end
+		local kind = N.kindOf(item)
+		-- Ten visits showed what is not worth the trip: a fourth Leather Body, grenades and
+		-- ammunition nothing at the camp then used. Tablets, gems, diamonds, healing, cake,
+		-- alien parts, and a weapon or armour only when it beats what is worn.
+		if kind == "diamond" or kind == "gem" or kind == "heal" or item.Name == "Cake" or item:GetAttribute("AlienTechId") then
+			return true
+		end
+		if kind == "tool" or kind == "armour" then
+			if unloaded then
+				return false
+			end
+			local ok, better = pcall(upgrade, item, kind)
+			return ok and better and true or false
+		end
+		return false
+	end
+	local caveSeen = {}
+	local function caveLoot()
+		if Config.N99CaveLoot == false or os.clock() < caveLootAfter or N.campAlarm or World.state ~= "Day" or (World.left or 0) < 100 or World.health < World.maxHealth * 0.9 then
+			return false
+		end
+		caveLootAfter = os.clock() + 60
+		local door = workspace:GetAttribute("CaveTeleport_Entrance1")
+		if typeof(door) ~= "CFrame" or workspace:GetAttribute("CavesLocked") or workspace:GetAttribute("CaveResetting") then
+			caveLootAfter = os.clock() + 600
+			return false
+		end
+		if not (N.multiplier and (N.multiplier.nowBeds or 0) >= 4 and (N.multiplier.nowKids or 0) >= 4) then
+			return false
+		end
+		getgenv().N99CaveLoot = getgenv().N99CaveLoot and getgenv().N99CaveLoot.job == game.JobId and getgenv().N99CaveLoot or { job = game.JobId, empty = 0, visits = 0 }
+		local book = getgenv().N99CaveLoot
+		-- Found empty twice in a row: nothing more comes until the cave is made anew.
+		if book.empty >= 2 and (tonumber(workspace:GetAttribute("LastCaveReset")) or 0) <= (book.resetSeen or 0) then
+			N.caveLoot.note = "the cave was empty on the last two visits"
+			caveLootAfter = os.clock() + 900
+			return false
+		end
+		local started, health = os.clock(), World.health
+		local fire = N.firePosition()
+		say("Cave", "going in for what lies there")
+		local answer = N.ask("RequestCaveTeleport", "Entrance1", workspace:GetServerTimeNow() + 0.5)
+		local waited = os.clock()
+		while os.clock() - waited < 3 and N.gap(N.root().Position, door.Position) > 80 do
+			task.wait(0.1)
+		end
+		if N.gap(N.root().Position, door.Position) > 80 then
+			N.caveLoot.note = ("the door did not take me in (%s)"):format(tostring(answer))
+			log("CAVE LOOT: " .. N.caveLoot.note)
+			caveLootAfter = os.clock() + 600
+			return true
+		end
+		book.visits += 1
+		book.resetSeen = tonumber(workspace:GetAttribute("LastCaveReset")) or 0
+		local origin = door.Position
+		N.fighting, N.hoverFree = true, true
+		N.hover(origin + Vector3.new(0, 40, 0))
+		task.wait(1.2)
+		local opened, held, why = 0, {}, "done"
+		local function hurt()
+			N.refresh()
+			return World.health < math.max(World.maxHealth * 0.7, health - 25) or (N.danger and N.danger > started)
+		end
+		-- Only what lies near the door is loaded (the recipe tablet lay 230 studs in with no
+		-- parts, just a place). With nothing loaded to fetch, go above the nearest thing that
+		-- is wanted but not loaded, and wait for that part of the cave to arrive.
+		local loaded = false
+		for _, item in ipairs(N.items()) do
+			if item.PrimaryPart and N.gap(item.PrimaryPart.Position, origin) < 1500 and (caveWorth(item) or (N.kindOf(item) == "chest" and not N.chestOpen(item) and not item:GetAttribute("Locked") and not caveTried[item])) then
+				loaded = true
+				break
+			end
+		end
+		if not loaded then
+			local far, gap
+			for _, item in ipairs(N.items()) do
+				if not item.PrimaryPart and not caveSeen[item] then
+					local spot = item:GetPivot().Position
+					local away = N.gap(spot, origin)
+					if away < 1500 and spot.Magnitude > 10 and (caveWorth(item, true) or (N.kindOf(item) == "chest" and not N.chestOpen(item))) and (not gap or away < gap) then
+						far, gap = item, away
+					end
+				end
+			end
+			if far then
+				caveSeen[far] = true
+				say("Cave", ("going %d studs in, to where a %s lies"):format(gap, far.Name))
+				N.hover(far:GetPivot().Position + Vector3.new(0, 40, 0))
+				local loading = os.clock()
+				while os.clock() - loading < 4 and not far.PrimaryPart and not hurt() do
+					task.wait(0.1)
+				end
+				log(("CAVE LOOT: went %d studs in to an unloaded %s: %s after %.1fs"):format(gap, far.Name, far.PrimaryPart and "it loaded" or "it never loaded", os.clock() - loading))
+			end
+		end
+		-- every closed chest, from 35 studs above it
+		for round = 1, 30 do
+			if hurt() or os.clock() - started > 70 then
+				break
+			end
+			local chest, gap
+			for _, item in ipairs(N.items()) do
+				if N.kindOf(item) == "chest" and item.PrimaryPart and not N.chestOpen(item) and not item:GetAttribute("Locked") and not caveTried[item] then
+					local away = N.gap(item.PrimaryPart.Position, origin)
+					if away < 1500 and (not gap or away < gap) then
+						chest, gap = item, away
+					end
+				end
+			end
+			if not chest then
+				break
+			end
+			caveTried[chest] = 1
+			say("Cave", ("opening %s, %d studs in"):format(chest.Name, gap))
+			N.hover(chest.PrimaryPart.Position + Vector3.new(0, 35, 0))
+			task.wait(0.6)
+			if Act.openChest(chest) then
+				opened += 1
+			end
+			task.wait(0.5)
+		end
+		if opened > 0 then
+			task.wait(1.4)
+		end
+		-- the best eight things that lie together
+		local first
+		if not hurt() then
+			for _, item in ipairs(N.items()) do
+				if caveWorth(item) and N.gap(item.PrimaryPart.Position, origin) < 1500 then
+					if not first or (item:GetAttribute("AddsRecipe") and not first:GetAttribute("AddsRecipe")) then
+						first = item
+					end
+				end
+			end
+		else
+			why = ("hurt (%d -> %d)"):format(health, World.health)
+		end
+		if first then
+			local there = first.PrimaryPart.Position
+			local batch = { first }
+			for _, item in ipairs(N.items()) do
+				if item ~= first and #batch < 8 and caveWorth(item) and N.gap(item.PrimaryPart.Position, there) < 55 then
+					batch[#batch + 1] = item
+				end
+			end
+			for _, item in ipairs(batch) do
+				caveTried[item] = (caveTried[item] or 0) + 1
+			end
+			say("Cave", ("picking up %d things"):format(#batch))
+			local crowded = #N.enemies(45, there) > 0
+			N.hover(there + Vector3.new(0, crowded and 40 or 8, 0))
+			task.wait(0.9)
+			for _, item in ipairs(batch) do
+				N.send("RequestStartDraggingItem", item)
+			end
+			local grab = os.clock()
+			while os.clock() - grab < 1.8 do
+				local all = true
+				for _, item in ipairs(batch) do
+					if item.Parent and item:GetAttribute("Owner") ~= localPlayer.UserId then
+						all = false
+					end
+				end
+				if all then
+					break
+				end
+				task.wait(0.05)
+			end
+			for _, item in ipairs(batch) do
+				if item.Parent and item:GetAttribute("Owner") == localPlayer.UserId then
+					held[#held + 1] = item
+				end
+			end
+		end
+		-- out by the door, then to the camp
+		local out = N.ask("RequestCaveTeleport", "Exit1", workspace:GetServerTimeNow() + 0.5)
+		local leaving = os.clock()
+		while os.clock() - leaving < 3 and N.gap(N.root().Position, origin) < 500 do
+			task.wait(0.1)
+		end
+		local home = fire + Vector3.new(16, 6, 0)
+		N.hover(home)
+		task.wait(1)
+		local names = {}
+		for index, item in ipairs(held) do
+			if item.Parent and item.PrimaryPart and item:GetAttribute("Owner") == localPlayer.UserId then
+				item:PivotTo(CFrame.new(home + Vector3.new(2 + index * 1.5, -2, 3)))
+				names[#names + 1] = item.Name
+			end
+		end
+		task.wait(0.6)
+		for _, item in ipairs(held) do
+			N.send("StopDraggingItem", item)
+		end
+		N.hoverFree, N.fighting = false, false
+		N.land()
+		N.refresh()
+		N.caveLoot.trips += 1
+		N.caveLoot.brought += #names
+		N.caveLoot.opened += opened
+		if opened == 0 and #names == 0 and why == "done" then
+			book.empty += 1
+		else
+			book.empty = 0
+		end
+		N.caveLoot.note = ("visit %d: %d chests opened, brought %s"):format(book.visits, opened, #names > 0 and table.concat(names, ", ") or "nothing")
+		log(("CAVE LOOT: in by Entrance1 (%s), out by Exit1 (%s) in %ds: %d chests opened, brought home %d of %d (%s); %s; health %d -> %d"):format(tostring(answer), tostring(out), os.clock() - started, opened, #names, #held, table.concat(names, ", "), why, health, World.health))
+		-- more to fetch: straight back; nothing: a long rest
+		caveLootAfter = os.clock() + ((#names > 0 or opened > 0) and 8 or (why == "done" and 900 or 240))
+		return true
 	end
 	-- ── the cultist stronghold: its chest and the gems beside it stay locked until it is cleared ──
 	local strongholdAfter = 0
@@ -15472,7 +15916,7 @@ end)()
 		if kidCare() or feedKids() or tasteCook() or stew() or gemMachines() or recipeTablets() then
 			return true
 		end
-		if frogCave() or caveFortress() then
+		if frogCave() or caveLoot() or caveFortress() then
 			return true
 		end
 		if remoteJobs() or shops() or bees() or taming() or anvilCraft() or gemFragments() or haulFar() or treeFarm() or motherTree() then
@@ -15756,6 +16200,7 @@ end)()
 		toggle(page, "Cook in the crock pot", "N99Stew", "Builds a crock pot and keeps it cooking: three ingredients make one meal worth far more than its parts. Every mix it tries is written down and the best is repeated.")
 		toggle(page, "Tidy up spare meat and pelts", "N99Tidy", "In spare time, feeds the surplus (raw steaks, morsels, wolf pelts, boar tusks, raw fish beyond a working stock) into the Biofuel Processor so a long run does not bury the map in thousands of loose items.")
 		toggle(page, "Frog cave and Frog King", "N99FrogCave", "On frog-invasion maps: puts eight Frog Keys in the cave gate, fights the waves and the Frog King from the air by day, and opens the Frog Chest. Leaves at once when health runs low.")
+		toggle(page, "Fetch the caves' loot", "N99CaveLoot", "By day, with all four kids and beds: in through the cave door, every chest opened from the air, up to eight finds at a time (recipe tablets, gems, ammunition, healing, weapons and armour not owned yet) carried out and set down at the camp.")
 		toggle(page, "Cave fortresses and blessings", "N99Caves", "EXPERIMENTAL, off by default: the waves would not start when tried (the fortress seems to need the cave entered and its gate blown open first). With a charged Respawn Capsule it goes to each cave fortress by day and takes its blessing if it gets that far.")
 		toggle(page, "Tree farm", "N99TreeFarm", "Plants loose saplings in one patch beside the camp and fells the whole patch each morning when they have grown.")
 		UI.slider(page, "Tree farm size", "N99FarmTrees", 10, 150, 10, function(value)

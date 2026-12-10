@@ -131,6 +131,7 @@
 	local function remote(name)
 		return events and events:FindFirstChild(name)
 	end
+	N.remote = remote
 	local function send(name, ...)
 		local found = remote(name)
 		if found and found:IsA("RemoteEvent") then
@@ -173,6 +174,40 @@
 		return client or nil
 	end
 	---Runs one of the game's own client functions the way the game would.
+	---Full Auto in the caves only: the Bat's scream is decided on this client (BatClient's
+	---HitWithScream sends HitByBatScream itself), so that one function is made to do nothing
+	---and the Bat stops counting as a monster to run from. Read from the game's own code.
+	function N.quietBats()
+		if N.batQuiet then
+			return true
+		end
+		local base = gameClient()
+		local ok = pcall(function()
+			setthreadidentity(2)
+			local bats = base and base.BatClient
+			if type(bats) ~= "table" or type(bats.HitWithScream) ~= "function" then
+				error("missing")
+			end
+			N.batScream = N.batScream or bats.HitWithScream
+			bats.HitWithScream = function() end
+		end)
+		pcall(setthreadidentity, 8)
+		N.batQuiet = ok
+		return ok
+	end
+	---Puts the game's own scream back (on leaving the cave, so nothing stays changed outside it).
+	function N.loudBats()
+		if not (N.batQuiet and N.batScream) then
+			return
+		end
+		local base = gameClient()
+		pcall(function()
+			setthreadidentity(2)
+			base.BatClient.HitWithScream = N.batScream
+		end)
+		pcall(setthreadidentity, 8)
+		N.batQuiet = false
+	end
 	local function native(pathA, pathB, pathC, ...)
 		local base = gameClient()
 		local args = table.pack(...)
@@ -359,7 +394,7 @@
 				if distance <= within then
 					local maxHealth = hum and hum.MaxHealth or tonumber(model:GetAttribute("Health")) or 60
 					found[#found + 1] = {
-						model = model, part = part, distance = distance, monster = MONSTERS[model.Name] == true,
+						model = model, part = part, distance = distance, monster = MONSTERS[model.Name] == true and not (N.batQuiet and model.Name == "Bat"),
 						health = hum and hum.Health or maxHealth, maxHealth = maxHealth,
 						-- Not every creature says how hard it hits; the rest are guessed from their size.
 						damage = tonumber(model:GetAttribute("AttackDamage")) or math.clamp(maxHealth * 0.35, 10, 60),
