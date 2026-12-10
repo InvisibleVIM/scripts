@@ -1952,3 +1952,12 @@ Next steps in order: Koala Kid; finish alien raid + compare Alien Shotgun/Dissol
 - Thorn Body forging verified (needed 3 loose Cultist Gems; `N.holdGems` keeps them out of the grinder once 6 gems are banked).
 - Still not on this map / untested: Fairy shop, Cultist King palace, alien raid, Frog Gate keys. FrogCave exists here (its chest opens from afar). Logging Camp has a `SawmillLever` (logs -> planks); wood is not short, not automated. Caves have `CaveDetonator`/`CaveTeleport` (CaveModules) — not explored.
 - Damage audit trick: parse HURT lines by "task / nearest (far)" to find what is costing health; "(far)" in a Thunderstorm = lightning.
+
+### 99 Nights n99-122..123 (2026-12-10)
+- STREAMING GOTCHA: parts stream in by distance. From the camp the stronghold's `EnemyWaves*/Wave1/TriggerZone` can be missing (level 4: "stops made 0, quiet 110s, gave up"). Always go over a place and WAIT for the parts you need before building a route; rebuild inside the loop. Same reason `Map.Landmarks` children/attributes can be absent (ToolWorkshop showed no WorkshopComplete until loaded).
+- Stronghold levels 3+ use `Functional.EnemyWaves345` (15 waves, still one TriggerZone on Wave1); level 4 cleared in 42 s once the zone was loaded.
+- Lightning: several bolts can be in the air at once; keep one list of active bolts (`N.lightning.active`) and pick the spot farthest from all of them (12 directions x 60/95 studs).
+- The log file is cut back when it grows (size was 6 KB right after ~1 MB); read recent history soon after events.
+- Kids: all four reach FriendLevel 5; Koala Kid's level-5 job is `Scrapper` (Working=FindScrap) — it walks off to find scrap, which is why it "disappears" (user's theory confirmed: nothing is wrong, the watcher shows it in the world).
+- HUD: extra muted line "Pets a / b · Honey n (+m/min) · Coins c".
+- Caves (`Map.Caves`, entrance CFrame in workspace attr `CaveTeleport_Entrance1`, ~10,000 studs away, y -617): Darkstring/Shadow Cultists and the Bat (unkillable) inside; light crystals, dynamite spawns, gates, blessing statues (`RequestSelectBlessing:FireServer(statue)`; Deer = longer day/shorter night, Bat = slower hunger, Ram = fewer lightning strikes). NOT automated: needs a wave dungeon with the Bat about; left for a session where a run can be risked.
