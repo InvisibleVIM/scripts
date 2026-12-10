@@ -1891,3 +1891,10 @@ Next steps in order: Koala Kid; finish alien raid + compare Alien Shotgun/Dissol
 - Fairy House shop (`ReplicatedStorage.Shops.Fairy`, pay with Flowers picked from FlowerRing landmarks, `BuyBox:InvokeServer(box)`), Beekeeper shop (honey), Strange Trader (diamonds: do not spend) not automated yet.
 - 4th forest-gem fragment came from the stronghold chest this run; stronghold cleared in 71 s from the air with no health loss until the last waves.
 - Time audit trick: sum seconds per `task:` line in the log tail to see where the bot spends time (Scrapping dominated with 500+ scrap unused -> candidate to cap).
+
+### 99 Nights n99-94..95 (2026-12-10)
+- User rule: cultists attacking the camp are killed IMMEDIATELY, before anything else. `campwatch` loop sets `N.campAlarm` (cultists within 85 studs of the fire); `defendCamp()` runs first in the planner and interrupts fishing, ice, stronghold (inline) and the alien raid stay. Verified: "came from 445 studs, 6 cultists at the fire, cleared in 8.5s".
+- Rod/flute upgrade at the Tool Smith is NOT handed over: the better tool is dropped by the bench (workspace.Items, ~13 studs from the smith). Take it right after an accepted upgrade (`N.wantBack[item] = true` + Act.take). Verified "took Good Rod".
+- Stronghold repeats: re-entered at `Functional.OpenTime` (20 min), level 2 cleared in 125 s, a fragment each time. Four raids = one Gem of the Forest (also ruby chests, late-night cultist drops).
+- Scrap grinding is capped by `N99ScrapStock` (400) unless the next craft is short of scrap; freed time goes to fishing.
+- Old Rod purchase path verified (coins 270 -> 250, received).
