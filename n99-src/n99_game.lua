@@ -908,7 +908,8 @@
 			swings += 1
 			shotId = shotId or (900000 + swings)
 			hitId = hitId or (swings .. "_" .. uid)
-			local part = target:FindFirstChild("Torso") or target:FindFirstChild("HumanoidRootPart") or target.PrimaryPart
+			-- The head first: a shot that lands there does more than one to the body.
+			local part = target:FindFirstChild("Head") or target:FindFirstChild("Torso") or target:FindFirstChild("HumanoidRootPart") or target.PrimaryPart
 			local explosive = kind ~= "Energy" and (tonumber(localPlayer:GetAttribute("Explosive" .. tostring(kind))) or 0) > 0
 			task.spawn(function()
 				local ok, result = pcall(function()

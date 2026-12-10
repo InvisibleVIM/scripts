@@ -1880,3 +1880,14 @@ Next steps in order: Koala Kid; finish alien raid + compare Alien Shotgun/Dissol
 - build.py used to cut the standard Music / Themes / Settings pages out of the 99 Nights hub; it now keeps them (cut ends before `UI.musicSection`). Every hub must end with Music, Themes, Settings and have Keybinds via Universal. 99 Nights also has a Misc page (run stats, copy status, reconnect toggle N99Recover, leave run, panel reset/show).
 - roblox-mcp screenshot-window can return a blank white image; do not conclude anything from it, use probes or ask for the user's screenshot.
 - When testing a panel the user is also moving: save and restore their Config position, never reset it.
+
+### 99 Nights n99-91..93 (2026-12-10)
+- User rule: NO scheduled check-ins any more. Work continuously inside the turn; move to the next task without waiting.
+- User: gun headshots do more damage, but melee hits several enemies per swing, so melee stays preferred for packs. `N.bestWeapon` already models this (melee = slowest member, gun = sum of shots). Guns now aim `Head` first (UNVERIFIED: no ammo left to measure; tool stats will self-correct).
+- Tool Smith (`Map.Landmarks.ToolSmith`): `RequestPurchaseExtra:FireServer("Bandage")` works from any distance (25 coins, +25 each time, lands in Inventory). `RequestPurchaseTool:FireServer("Old Rod"|"Old Taming Flute")` 20 coins (rod path unverified). `shops()` in n99_auto.
+- Chest "opened" flag is the attribute `<UserId>Opened`, not `Opened`.
+- Chest loot opened from afar can lie UNLOADED (no PrimaryPart, only a pivot), e.g. alien-ship stone chests 10k studs away. haulFar now hovers 45 above the pivot until it streams in, then hauls (verified: Cultist Gem brought home).
+- Kings Palace (`Map.Landmarks["Kings Palace"]`): 4 podiums take Cultist Gems (`RequestAddCultistPalaceGem:InvokeServer(podiumParent, gem)`) -> Cultist King boss (drops Cultist King Antler for the Infernal Helmet). NOT automated yet (costs 4 gems, boss risk).
+- Fairy House shop (`ReplicatedStorage.Shops.Fairy`, pay with Flowers picked from FlowerRing landmarks, `BuyBox:InvokeServer(box)`), Beekeeper shop (honey), Strange Trader (diamonds: do not spend) not automated yet.
+- 4th forest-gem fragment came from the stronghold chest this run; stronghold cleared in 71 s from the air with no health loss until the last waves.
+- Time audit trick: sum seconds per `task:` line in the log tail to see where the bot spends time (Scrapping dominated with 500+ scrap unused -> candidate to cap).
