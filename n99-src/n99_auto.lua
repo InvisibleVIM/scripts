@@ -88,7 +88,7 @@
 	local function swingGap(tool)
 		local own = tonumber(tool:GetAttribute("ToolCooldown")) or 0.5
 		-- Sent twice as often as the tool is counted, so no counted swing is ever late.
-		return Config.N99Teleport and math.clamp(0.5 / N.swingRate(tool), 0.15, 0.4) or own + 0.03
+		return Config.N99Teleport and math.clamp(N.swingEvery(tool) * 0.4, 0.12, 0.35) or own + 0.03
 	end
 	---How far out something hostile is dealt with. Teleporting, it is cleared well before it can shoot.
 	local function reachOut()
@@ -468,11 +468,20 @@
 				return true
 			end
 		end
-		local tool = N.bestTool("enemy")
+		-- The weapon is chosen for this fight: whichever kills these targets soonest.
+		local healths = {}
+		for _, other in ipairs(list) do
+			if not other.monster then
+				healths[#healths + 1] = other.health
+			end
+		end
+		local tool, eta = N.bestWeapon(healths)
+		tool = tool or N.bestTool("enemy")
 		if not tool then
 			goCamp("nothing to fight with")
 			return true
 		end
+		N.weapon = ("%s (should take %.1fs)"):format(tool.Name, eta or 0)
 		say("Fighting", ("%s, %d studs"):format(foe.model.Name, foe.distance))
 		Act.equip(tool)
 		local cooldown = swingGap(tool)
@@ -512,7 +521,7 @@
 				centre = pack[1].part.Position
 				N.hover(centre + Vector3.new(math.random(-14, 14), 56 + math.random(-4, 6), math.random(-14, 14)))
 				for _, target in ipairs(pack) do
-					counted[target.model] = counted[target.model] or { hits = 0, misses = 0, name = target.model.Name, target = target }
+					counted[target.model] = counted[target.model] or { hits = 0, misses = 0, name = target.model.Name, target = target, health = target.health }
 					local record = counted[target.model]
 					Act.swing(target.model, tool, function(ok)
 						if ok then
@@ -554,7 +563,31 @@
 				end
 			end
 			N.land()
-			N.noteSwings(tool, landed + refused, landed, os.clock() - started, 1)
+			-- What the kills prove about this weapon: every dead target lost all the health it had.
+			local dealt, dealtHits = 0, 0
+			for _, record in pairs(counted) do
+				if record.done and record.hits > 0 and dead(record.target) then
+					dealt += record.health
+					dealtHits += record.hits
+				end
+			end
+			local fought = 0
+			for _ in pairs(counted) do
+				fought += 1
+			end
+			-- Only a one-on-one fight says cleanly how often this weapon is counted.
+			if fought == 1 then
+				N.noteSwings(tool, landed + refused, landed, os.clock() - started, 1)
+			end
+			if dealtHits > 0 and N.toolStats[tool.Name] == nil then
+				N.noteSwings(tool, 0, 0, 0, 1)
+			end
+			if dealtHits > 0 then
+				local stats = N.toolStats[tool.Name]
+				-- Overkill on the last swing makes this a floor, which is all hitDamage uses it for.
+				stats.dealt = (stats.dealt or 0) + dealt
+				stats.dealtHits = (stats.dealtHits or 0) + dealtHits
+			end
 			N.stats.kills += killed
 			if killed > 0 then
 				log(("killed %d from the air (%s): %d swings counted, %d refused, health %d -> %d"):format(killed, table.concat(names, ", "), landed, refused, healthBefore, World.health))
@@ -1704,43 +1737,59 @@
 	-- ── the game's confirm prompts: read, logged, and answered ──
 	-- The server asks through Interface.Warning and waits for Confirm or Cancel.
 	do
+		-- The game shows each prompt as a *copy* of Interface.Warning (the original stays hidden as
+		-- the template), and a prompt left alone answers itself "Cancel" after its timeout.
 		local answered = {}
-		N.loop("prompts", 0.3, function()
+		function N.prompts()
+			local list = {}
+			local gui = localPlayer.PlayerGui:FindFirstChild("Interface")
+			for _, box in ipairs(gui and gui:GetChildren() or {}) do
+				if box.Name == "Warning" and box:IsA("GuiObject") and box.Visible and box:FindFirstChild("Buttons") then
+					list[#list + 1] = box
+				end
+			end
+			return list
+		end
+		N.loop("prompts", 0.1, function()
 			if not Config.N99Auto or LOBBY then
 				return
 			end
-			local gui = localPlayer.PlayerGui:FindFirstChild("Interface")
-			local box = gui and gui:FindFirstChild("Warning")
-			if not (box and box.Visible) then
-				return
-			end
-			local header = box:FindFirstChild("Header") and box.Header.Text or ""
-			local body = box:FindFirstChild("Description") and box.Description.Text or ""
-			local key = header .. "|" .. body
-			if answered[key] and os.clock() - answered[key] < 3 then
-				return
-			end
-			answered[key] = os.clock()
-			-- Befriending a kid that is home makes it a helper; that is always wanted. Anything
-			-- else is left for a person to read.
-			local yes = header:find("^Befriend") ~= nil
-			local buttons = box:FindFirstChild("Buttons")
-			local button = buttons and buttons:FindFirstChild(yes and "ConfirmButton_Lower" or "")
-			local pressed = 0
-			for _, part in ipairs(button and button:GetDescendants() or {}) do
-				if part:IsA("GuiButton") then
-					for _, connection in ipairs(getconnections(part.Activated)) do
-						pcall(connection.Function)
-						pressed += 1
+			for _, box in ipairs(N.prompts()) do
+				if not answered[box] then
+					answered[box] = true
+					local header = box:FindFirstChild("Header") and box.Header.Text or ""
+					local body = box:FindFirstChild("Description") and box.Description.Text or ""
+					-- Befriending a kid that is home makes it a helper; that is always wanted. Anything
+					-- else is left for a person to read.
+					local yes = header:find("^Befriend") ~= nil
+					local button = box.Buttons:FindFirstChild(yes and "ConfirmButton_Lower" or "")
+					local pressed = 0
+					for _, part in ipairs(button and button:GetDescendants() or {}) do
+						if part:IsA("GuiButton") then
+							for _, connection in ipairs(getconnections(part.Activated)) do
+								pcall(function()
+									connection:Fire()
+								end)
+								pressed += 1
+							end
+						end
+					end
+					local waited = os.clock()
+					while box.Parent and os.clock() - waited < 2 do
+						task.wait(0.05)
+					end
+					local closed = box.Parent == nil
+					N.lastPrompt = { header = header, body = body, confirmed = pressed > 0 and closed, at = os.clock() }
+					log(("PROMPT \"%s\": %s -> %s"):format(header, body:gsub("\n", " "), pressed > 0 and (closed and "confirmed, prompt closed" or "pressed Confirm but it is still open") or (yes and "could not press Confirm" or "left alone (not one I answer)")))
+					if not closed then
+						answered[box] = nil
 					end
 				end
 			end
-			N.lastPrompt = { header = header, body = body, confirmed = pressed > 0, at = os.clock() }
-			log(("PROMPT \"%s\": %s -> %s"):format(header, body:gsub("\n", " "), pressed > 0 and "confirmed" or (yes and "could not press Confirm" or "left alone (not one I answer)")))
 		end)
 	end
 	-- ── the kids' belongings: each kid at the camp takes the things with its name on them ──
-	local trinketTried, trinketAfter = {}, 0
+	local trinketTried, trinketAfter, trinketFails = {}, 0, 0
 	local function deliverTrinkets()
 		if not Config.N99Kids or os.clock() < trinketAfter or (tonumber(workspace:GetAttribute("CultistsAtFire")) or 0) > 0 then
 			return false
@@ -1756,7 +1805,7 @@
 		for _, item in ipairs(N.items()) do
 			local owner = item.Name:match("^(.- Kid)'s ")
 			local kid = owner and kids[owner]
-			if kid and item.PrimaryPart and not item:GetAttribute("Locked") and (trinketTried[item] or 0) < 2 and not N.trinketHome(item) and safe(item.PrimaryPart.Position) then
+			if kid and item.PrimaryPart and not item:GetAttribute("Locked") and (trinketTried[item] or 0) < 2 and (not kid:GetAttribute("Friending") or not N.trinketHome(item)) and safe(item.PrimaryPart.Position) then
 				trinketTried[item] = (trinketTried[item] or 0) + 1
 				trinketAfter = os.clock() + 6
 				local name = item.Name
@@ -1794,22 +1843,118 @@
 					end)
 				end
 				-- The hand-over is only done once whatever the game asks next has been answered.
+				-- A kid not yet befriended answers with "Befriend <Kid>?"; stay beside it until that
+				-- has been confirmed, has closed, and the kid really counts as a friend.
 				local asked = os.clock()
-				while ok and os.clock() - asked < 3.5 and not (N.lastPrompt and N.lastPrompt.at > asked - 0.5) do
+				local wasFriend = kid:GetAttribute("Friending")
+				while ok and os.clock() - asked < (wasFriend and 1.5 or 6) and not (N.lastPrompt and N.lastPrompt.at > asked - 0.5) do
+					if N.away(kid) > 8 then
+						Travel.jump(N.pivot(kid), 6)
+					end
+					task.wait(0.1)
+				end
+				local settle = os.clock()
+				while ok and not wasFriend and not kid:GetAttribute("Friending") and os.clock() - settle < 6 do
 					task.wait(0.2)
 				end
-				task.wait(0.8)
+				while #N.prompts() > 0 and os.clock() - settle < 8 do
+					task.wait(0.1)
+				end
+				if ok and not wasFriend and not kid:GetAttribute("Friending") then
+					-- Not done: the kid took it but is no friend yet, so this one may be given again.
+					trinketTried[item] = math.max((trinketTried[item] or 1) - 1, 0)
+					trinketFails = (trinketFails or 0) + 1
+					if trinketFails > 4 then
+						trinketTried[item] = 2
+					end
+				else
+					trinketFails = 0
+				end
 				N.stats.trinkets = (N.stats.trinkets or 0) + (ok and 1 or 0)
 				local fields = {}
 				for key, value in pairs(type(result) == "table" and result or {}) do
 					fields[#fields + 1] = tostring(key) .. "=" .. tostring(value)
 				end
 				local prompt = N.lastPrompt and N.lastPrompt.at > asked - 0.5 and (("prompt \"%s\" %s"):format(N.lastPrompt.header, N.lastPrompt.confirmed and "confirmed" or "not confirmed")) or "no prompt followed"
-				log(("gave %s to %s: %s {%s}; %s; kid holding %s, befriended %s, state %s"):format(name, owner, ok and "taken" or "refused", table.concat(fields, ", "), prompt, tostring(kid:GetAttribute("HoldingItem")), tostring(kid:GetAttribute("Friending")), tostring(kid:GetAttribute("State"))))
+				log(("gave %s to %s: %s {%s}; %s; kid holding %s, befriended %s (level %s, hunger %s), prompts left open %d"):format(name, owner, ok and "taken" or "refused", table.concat(fields, ", "), prompt, tostring(kid:GetAttribute("HoldingItem")), tostring(kid:GetAttribute("Friending")), tostring(kid:GetAttribute("FriendLevel")), tostring(kid:GetAttribute("Hunger")), #N.prompts()))
 				return true
 			end
 		end
 		trinketAfter = os.clock() + 30
+		return false
+	end
+	-- ── befriended kids have to be fed: hand each hungry one the most filling food at camp ──
+	local feedAfter, feedRefused = 0, {}
+	local function feedKids()
+		if not Config.N99Kids or os.clock() < feedAfter or (tonumber(workspace:GetAttribute("CultistsAtFire")) or 0) > 0 then
+			return false
+		end
+		local folder = workspace:FindFirstChild("Characters")
+		for _, kid in ipairs(folder and folder:GetChildren() or {}) do
+			local hunger = kid:GetAttribute("KidId") and kid:GetAttribute("Friending") and tonumber(kid:GetAttribute("Hunger"))
+			if hunger and hunger < 110 and not kid:GetAttribute("HoldingItem") then
+				local where = N.pivot(kid)
+				local food, worth
+				for _, item in ipairs(N.items()) do
+					local restores = tonumber(item:GetAttribute("RestoreHunger"))
+					if restores and item.PrimaryPart and not feedRefused[item.Name] and not item:GetAttribute("Locked") and N.gap(item.PrimaryPart.Position, where) < 150 then
+						-- Cooked food first, then whatever fills most without overshooting badly.
+						local score = restores + (item.Name:find("Cooked") and 100 or 0)
+						if not worth or score > worth then
+							food, worth = item, score
+						end
+					end
+				end
+				if not food then
+					feedAfter = os.clock() + 60
+					log(("FEED: %s is at %d hunger and there is no food near the camp to give"):format(tostring(kid:GetAttribute("PingName")), hunger))
+					return false
+				end
+				say("Feeding", ("%s (%d hunger) with %s"):format(tostring(kid:GetAttribute("PingName")), hunger, food.Name))
+				local name = food.Name
+				if N.away(food) > 50 then
+					Travel.jump(food.PrimaryPart.Position, 10)
+				end
+				N.send("RequestStartDraggingItem", food)
+				local waited = os.clock()
+				while food.Parent and food:GetAttribute("Owner") ~= localPlayer.UserId and os.clock() - waited < 1.2 do
+					task.wait(0.05)
+				end
+				where = N.pivot(kid)
+				Travel.jump(where, 8)
+				if food.Parent and food.PrimaryPart then
+					food:PivotTo(CFrame.new(where + Vector3.new(2, 2, 0)))
+					task.wait(0.4)
+				end
+				local home = food.Parent
+				pcall(function()
+					food.Parent = game:GetService("ReplicatedStorage"):FindFirstChild("TempStorage")
+				end)
+				local result = N.ask("AttemptGiveKidItem", kid, food)
+				local ok = type(result) == "table" and result.Success
+				if not ok then
+					task.wait(0.5)
+					pcall(function()
+						if home and food.Parent ~= home then
+							food.Parent = home
+						end
+					end)
+				end
+				-- Fed only when the kid's hunger really went up.
+				local fed = os.clock()
+				while ok and (tonumber(kid:GetAttribute("Hunger")) or 0) <= hunger and os.clock() - fed < 8 do
+					task.wait(0.2)
+				end
+				local now = tonumber(kid:GetAttribute("Hunger")) or 0
+				if now <= hunger then
+					feedRefused[name] = true
+				end
+				feedAfter = os.clock() + 2
+				log(("FEED %s with %s: %s, hunger %d -> %d%s"):format(tostring(kid:GetAttribute("PingName")), name, ok and "taken" or "refused", hunger, now, now <= hunger and " (did not count; this food will not be tried again)" or ""))
+				return true
+			end
+		end
+		feedAfter = os.clock() + 10
 		return false
 	end
 	-- ── the night-skipper: a gem charges it, and the next night is skipped whole ──
@@ -2247,6 +2392,9 @@
 		end
 		if upgradeTools() then
 			return
+		end
+		if feedKids() then
+			return true
 		end
 		if deliverTrinkets() then
 			return

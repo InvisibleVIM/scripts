@@ -682,47 +682,93 @@
 	-- What each tool really does: swings sent and swings the server counted, per tool.
 	-- Rankings use this once there is enough of it, the tool's own numbers until then.
 	local env = getgenv and getgenv() or {}
+	if env.N99ToolStatsVersion ~= 3 then
+		-- Earlier builds counted time wrongly for packs; start the measurements clean.
+		env.N99ToolStats, env.N99ToolStatsVersion = {}, 3
+	end
 	env.N99ToolStats = env.N99ToolStats or {}
 	N.toolStats = env.N99ToolStats
-	function N.noteSwings(tool, sent, counted, seconds, targets)
+	function N.noteSwings(tool, sent, counted, seconds, targets, dealt)
 		local stats = N.toolStats[tool.Name]
 		if not stats then
-			stats = { sent = 0, counted = 0, seconds = 0 }
+			stats = { sent = 0, counted = 0, seconds = 0, dealt = 0, dealtHits = 0 }
 			N.toolStats[tool.Name] = stats
 		end
 		stats.sent += sent
 		stats.counted += counted
 		-- Seconds of swinging per target, so a pack of five does not look five times faster.
 		stats.seconds += seconds * math.max(targets, 1)
-	end
-	---Swings per second the server actually counts for this tool on one target.
-	local function swingRate(tool)
-		local stats = N.toolStats[tool.Name]
-		if stats and stats.counted >= 25 and stats.seconds > 8 then
-			return stats.counted / stats.seconds
+		if dealt and dealt > 0 and counted > 0 then
+			stats.dealt = (stats.dealt or 0) + dealt
+			stats.dealtHits = (stats.dealtHits or 0) + counted
 		end
-		-- Before a tool has been measured: every melee tool measured so far was counted about
-		-- 1.5 times a second per target whatever its listed cooldown, so damage decides.
-		return 1.5
 	end
-	N.swingRate = swingRate
-	---The tool I own that does the most per second to `what` ("tree" or "enemy").
+	-- Measured live on bears and wolves: the server counts one swing per target roughly every
+	-- ToolCooldown (Poison Spear 0.45 -> 2.1/s, Strong Axe 0.5 -> 1.8/s, Morningstar 1.0 -> 1.2/s),
+	-- each for the tool's listed damage (the Poison Spear adds 4 on some hits).
+	---Seconds between swings the server counts for this tool on one target.
+	local function swingEvery(tool)
+		local stats = N.toolStats[tool.Name]
+		if stats and stats.counted >= 12 and stats.seconds > 5 then
+			return math.clamp(stats.seconds / stats.counted, 0.2, 3)
+		end
+		return math.max((tonumber(tool:GetAttribute("ToolCooldown")) or 0.5) * 0.95, 0.25)
+	end
+	local function swingRate(tool)
+		return 1 / swingEvery(tool)
+	end
+	---What one counted swing really takes off (poison and the like included once measured).
+	local function hitDamage(tool, what)
+		if what == "tree" then
+			return tonumber(tool:GetAttribute("WeaponResourceDamage")) or 0
+		end
+		local listed = tonumber(tool:GetAttribute("WeaponDamage")) or 0
+		local stats = N.toolStats[tool.Name]
+		if stats and (stats.dealtHits or 0) >= 10 then
+			return math.max(listed, stats.dealt / stats.dealtHits)
+		end
+		return listed
+	end
+	N.swingRate, N.swingEvery, N.hitDamage = swingRate, swingEvery, hitDamage
+	local function usable(tool)
+		local kind = tool:GetAttribute("ToolName")
+		return kind ~= "Firearm" and kind ~= "Item Bag" and kind ~= "Consumable" and kind ~= "Blueprint"
+	end
+	---The tool that does the most per second to `what` ("tree" or "enemy").
 	---Guns are left out until shooting is proven to count; they would also spend ammo.
 	local function bestTool(what)
 		local best, bestScore
 		for _, tool in ipairs(inventory()) do
-			local resource = tonumber(tool:GetAttribute("WeaponResourceDamage")) or 0
-			local damage = tonumber(tool:GetAttribute("WeaponDamage")) or 0
-			local kind = tool:GetAttribute("ToolName")
-			if kind ~= "Firearm" and kind ~= "Item Bag" and kind ~= "Consumable" and kind ~= "Blueprint" and (resource > 0 or damage > 0) then
-				local per = what == "tree" and resource or damage
+			local per = usable(tool) and hitDamage(tool, what) or 0
+			if per > 0 then
 				local score = per * swingRate(tool)
-				if per > 0 and (not bestScore or score > bestScore) then
+				if not bestScore or score > bestScore then
 					best, bestScore = tool, score
 				end
 			end
 		end
 		return best, bestScore
+	end
+	---The weapon that kills these particular targets soonest. Every target has its own
+	---cooldown, so the pack dies when its slowest member does: the first swing lands at
+	---once and each further one a cooldown later.
+	function N.bestWeapon(healths)
+		local best, bestTime, bestDps
+		for _, tool in ipairs(inventory()) do
+			local per = usable(tool) and hitDamage(tool, "enemy") or 0
+			if per > 0 then
+				local every = swingEvery(tool)
+				local slowest = 0
+				for _, health in ipairs(healths) do
+					slowest = math.max(slowest, (math.ceil(math.max(health, 1) / per) - 1) * every)
+				end
+				local dps = per / every
+				if not bestTime or slowest < bestTime - 0.05 or (math.abs(slowest - bestTime) <= 0.05 and dps > bestDps) then
+					best, bestTime, bestDps = tool, slowest, dps
+				end
+			end
+		end
+		return best, bestTime, bestDps
 	end
 	local equipped
 	function Act.equip(tool, force)

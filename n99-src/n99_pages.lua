@@ -60,6 +60,22 @@
 		UI.slider(page, "Eat below", "N99EatAt", 30, 180, 5, function(value)
 			return ("%d of 200"):format(value)
 		end)
+		heading(page, "Weapons, as measured", "left", "Counted swings and what they did, from this account's own fights. The weapon for each fight is whichever should kill those targets soonest.")
+		local arms = UI.infoLine(page, 110)
+		live(function()
+			local lines = {}
+			if not N.inLobby and N.inventory then
+				for _, tool in ipairs(N.inventory()) do
+					local per = N.hitDamage and N.hitDamage(tool, "enemy") or 0
+					if per > 0 and tool:GetAttribute("ToolName") ~= "Firearm" then
+						local stats = N.toolStats[tool.Name]
+						lines[#lines + 1] = ("%s: %.0f a hit, every %.2fs = %.0f a second%s"):format(tool.Name, per, N.swingEvery(tool), per / N.swingEvery(tool), stats and stats.counted >= 12 and "" or " (not measured yet)")
+					end
+				end
+			end
+			lines[#lines + 1] = N.weapon and ("Last fight: " .. N.weapon) or ""
+			arms.Text = table.concat(lines, "\n")
+		end)
 		heading(page, "The fire", "right")
 		UI.slider(page, "Keep the fire good for", "N99FuelMinutes", 2, 15, 1, function(value)
 			return ("%d minutes"):format(value)
