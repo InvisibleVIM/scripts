@@ -15,7 +15,7 @@ if not shared then
 end
 loadstring("getfenv().LPH_NO_VIRTUALIZE = function(...) return ... end")()
 
-local BeyRivals = { connections = {}, toggleRefreshers = {}, segmentRefreshers = {}, VERSION = "n99-100", alive = true }
+local BeyRivals = { connections = {}, toggleRefreshers = {}, segmentRefreshers = {}, VERSION = "n99-101", alive = true }
 if shared.NinetyNineNights then
 	pcall(shared.NinetyNineNights.detach)
 end
@@ -10248,6 +10248,12 @@ end)()
 	N.tame = { tamed = {}, released = 0, tries = 0, note = "", xp = {} }
 	local function taming()
 		if Config.N99Tame == false or os.clock() < tameAfter or N.campAlarm or World.state == "Night" or World.health < World.maxHealth * 0.8 then
+			return false
+		end
+		-- An extra, not an essential: only once the four beds and four kids are done (they
+		-- are what make every night count for more), so it never takes time or coins from them.
+		if not (N.multiplier and (N.multiplier.nowBeds or 0) >= 4 and (N.multiplier.nowKids or 0) >= 4) then
+			tameAfter = os.clock() + 60
 			return false
 		end
 		tameAfter = os.clock() + 25

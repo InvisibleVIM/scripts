@@ -2563,6 +2563,12 @@
 		if Config.N99Tame == false or os.clock() < tameAfter or N.campAlarm or World.state == "Night" or World.health < World.maxHealth * 0.8 then
 			return false
 		end
+		-- An extra, not an essential: only once the four beds and four kids are done (they
+		-- are what make every night count for more), so it never takes time or coins from them.
+		if not (N.multiplier and (N.multiplier.nowBeds or 0) >= 4 and (N.multiplier.nowKids or 0) >= 4) then
+			tameAfter = os.clock() + 60
+			return false
+		end
 		tameAfter = os.clock() + 25
 		local flute
 		for _, tool in ipairs(N.inventory()) do
