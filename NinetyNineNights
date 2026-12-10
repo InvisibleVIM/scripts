@@ -15,7 +15,7 @@ if not shared then
 end
 loadstring("getfenv().LPH_NO_VIRTUALIZE = function(...) return ... end")()
 
-local BeyRivals = { connections = {}, toggleRefreshers = {}, segmentRefreshers = {}, VERSION = "n99-211", alive = true }
+local BeyRivals = { connections = {}, toggleRefreshers = {}, segmentRefreshers = {}, VERSION = "n99-215", alive = true }
 if shared.NinetyNineNights then
 	pcall(shared.NinetyNineNights.detach)
 end
@@ -2411,7 +2411,7 @@ for key, value in pairs(PotentUniversal.DEFAULTS) do
 	Config[key] = value
 end
 -- 99 Nights settings.
-for key, value in pairs({ N99Auto = false, N99AutoStart = true, N99CampAtNight = false, N99Fight = true, N99Hunt = true, N99Upgrades = true, N99Fish = true, N99Trader = true, N99FightRange = 18, N99RetreatHp = 40, N99FuelMinutes = 5, N99LevelFire = true, N99Food = true, N99EatAt = 110, N99Chests = true, N99Kids = true, N99Stronghold = true, N99AntiIdle = true, N99King = true, N99Jungle = true, N99Meteor = true, N99Bees = true, N99LobbyClaims = true, N99Tame = true, N99DefendCamp = true, N99Shops = true, N99Recover = true, N99HudScale = 100, N99HudX = -1, N99HudY = -1, N99HudAlpha = 8, N99HudFolded = false, N99Anvil = true, N99Tidy = true, N99Caves = false, N99CaveLoot = true, N99FrogCave = true, N99Stew = true, N99AnvilHunt = true, N99AlienRaid = true, N99Ice = true, N99Guns = true, N99MotherTree = true, N99TreeFarm = true, N99FarmTrees = 80, N99Diamonds = true, N99Loot = true, N99Scrap = true, N99CraftMap = true, N99CraftBench = true, N99CraftBeds = true, N99WoodStock = 60, N99ScrapStock = 400, N99CraftMachines = true, N99CraftFarm = true, N99FarmPlots = 3, N99FarmBumped = false, N99Sprint = true, N99Teleport = true, N99Esp = true, N99EspFuel = false, N99EspScrap = false, N99EspFood = true, N99EspChests = true, N99EspTools = true, N99EspArmour = true, N99EspAmmo = false, N99EspHeal = true, N99EspGems = true, N99EspCoins = false, N99EspKids = true, N99EspEnemies = true, N99EspAnimals = false, N99EspNpcs = true, N99EspPlaces = false, N99EspCamp = true, N99EspTrees = false, N99EspGlow = true, N99EspDistance = true, N99EspRange = 350, N99EspPer = 10, N99Panel = true, N99Alerts = true, N99Guide = "Off", N99AutoSprint = false, N99ReachChests = false, N99ReachCoins = true, N99AssistEat = false, N99AssistFeed = false, N99AssistCook = false, N99AssistFight = false, N99AssistChop = false }) do
+for key, value in pairs({ N99Auto = false, N99AutoStart = true, N99CampAtNight = false, N99Fight = true, N99Hunt = true, N99Upgrades = true, N99Fish = true, N99Trader = true, N99FightRange = 18, N99RetreatHp = 40, N99FuelMinutes = 5, N99LevelFire = true, N99Food = true, N99EatAt = 110, N99Chests = true, N99Kids = true, N99Stronghold = true, N99AntiIdle = true, N99King = true, N99Jungle = true, N99Meteor = true, N99Bees = true, N99LobbyClaims = true, N99Tame = true, N99DefendCamp = true, N99Shops = true, N99Recover = true, N99HudScale = 100, N99HudX = -1, N99HudY = -1, N99HudAlpha = 8, N99HudFolded = false, N99Anvil = true, N99Tidy = true, N99Caves = true, N99CaveLoot = true, N99FrogCave = true, N99Stew = true, N99AnvilHunt = true, N99AlienRaid = true, N99Ice = true, N99Guns = true, N99MotherTree = true, N99TreeFarm = true, N99FarmTrees = 80, N99Diamonds = true, N99Loot = true, N99Scrap = true, N99CraftMap = true, N99CraftBench = true, N99CraftBeds = true, N99WoodStock = 60, N99ScrapStock = 400, N99CraftMachines = true, N99CraftFarm = true, N99FarmPlots = 3, N99FarmBumped = false, N99Sprint = true, N99Teleport = true, N99Esp = true, N99EspFuel = false, N99EspScrap = false, N99EspFood = true, N99EspChests = true, N99EspTools = true, N99EspArmour = true, N99EspAmmo = false, N99EspHeal = true, N99EspGems = true, N99EspCoins = false, N99EspKids = true, N99EspEnemies = true, N99EspAnimals = false, N99EspNpcs = true, N99EspPlaces = false, N99EspCamp = true, N99EspTrees = false, N99EspGlow = true, N99EspDistance = true, N99EspRange = 350, N99EspPer = 10, N99Panel = true, N99Alerts = true, N99Guide = "Off", N99AutoSprint = false, N99ReachChests = false, N99ReachCoins = true, N99AssistEat = false, N99AssistFeed = false, N99AssistCook = false, N99AssistFight = false, N99AssistChop = false }) do
 	Config[key] = value
 end
 Config.AntiAfk = false
@@ -14754,6 +14754,126 @@ end)()
 	local caveAfter = 0
 	N.cave = { note = "", blessed = 0 }
 	local BLESSING_ORDER = { "Bat", "Ram", "Owl" }
+	-- The blessings, seen from inside (Day 1238): each room from the second on holds a
+	-- BlessingStatues model {BlessingOption1, BlessingOption2, CrystalName, BlessingSelected}
+	-- with Statue1 and Statue2, each holding the animal's model {BlessingStatue=true,
+	-- Description}. Room 2: Deer/Bat (Bat taken, "Decreases hunger rate"), room 3: Deer/Bat,
+	-- room 4: Bat/Ram ("Decreases amount of lightning"), room 5: Ram/Owl ("Decreases chance
+	-- of rain"). The model's own pivot is nowhere near it, so the place to stand is the
+	-- room's Button. BlessingCompressButton:FireServer(statues), then
+	-- RequestSelectBlessing:FireServer(animal).
+	local function caveBlessings(caves, book)
+		book.blessTries = book.blessTries or {}
+		local pending
+		for number = 2, 5 do
+			local level = caves:FindFirstChild("CaveLevel" .. number)
+			local works = level and level:FindFirstChild("Functional")
+			if works and works:GetAttribute("Unlocked") and (book.blessTries[number] or 0) < 3 and not (book.blessDone and book.blessDone[number]) then
+				pending = pending or number
+			end
+			-- a room with no waves still has a detonator for its own mouth
+			if works and works:GetAttribute("Unlocked") and typeof(workspace:GetAttribute("CaveTeleport_Entrance" .. number)) ~= "CFrame" and not (works:FindFirstChild("EnemyWaves12") or works:FindFirstChild("EnemyWaves345")) and (book.blessTries["d" .. number] or 0) < 2 then
+				pending = pending or number
+			end
+		end
+		if not pending then
+			return false
+		end
+		local health = World.health
+		say("Cave fortress", "the blessings")
+		local entered = N.ask("RequestCaveTeleport", "Entrance1", workspace:GetServerTimeNow() + 0.5)
+		task.wait(1.6)
+		if N.root().Position.X < 5000 and N.root().Position.Y > -300 then
+			log(("CAVE blessings: the door did not take me in (%s)"):format(tostring(entered)))
+			return true
+		end
+		N.fighting, N.hoverFree = true, true
+		book.blessDone = book.blessDone or {}
+		local report = {}
+		for number = pending, 5 do
+			local level = caves:FindFirstChild("CaveLevel" .. number)
+			local works = level and level:FindFirstChild("Functional")
+			N.refresh()
+			if works and works:GetAttribute("Unlocked") and typeof(workspace:GetAttribute("CaveTeleport_Entrance" .. number)) ~= "CFrame" and not (works:FindFirstChild("EnemyWaves12") or works:FindFirstChild("EnemyWaves345")) and (book.blessTries["d" .. number] or 0) < 2 then
+				book.blessTries["d" .. number] = (book.blessTries["d" .. number] or 0) + 1
+				local stand = works:FindFirstChild("Button") or works:FindFirstChild("CaveExit")
+				N.hover(stand:GetPivot().Position + Vector3.new(0, 40, 0))
+				task.wait(2.5)
+				local detonator = works:FindFirstChild("Detonator")
+				if detonator then
+					N.hover(detonator:GetPivot().Position + Vector3.new(0, 12, 0))
+					task.wait(0.6)
+					N.send("RequestDetonateCaveEntrance", detonator)
+					task.wait(2.5)
+					report[#report + 1] = ("room %d: detonator asked for, Detonated=%s, way in now %s"):format(number, tostring(detonator:GetAttribute("Detonated")), tostring(typeof(workspace:GetAttribute("CaveTeleport_Entrance" .. number)) == "CFrame"))
+				end
+			end
+			if works and works:GetAttribute("Unlocked") and (book.blessTries[number] or 0) < 3 and not book.blessDone[number] and World.health >= World.maxHealth * 0.7 then
+				book.blessTries[number] = (book.blessTries[number] or 0) + 1
+				local stand = works:FindFirstChild("Button") or works:FindFirstChild("CaveExit")
+				N.hover(stand:GetPivot().Position + Vector3.new(0, 40, 0))
+				local statues
+				local looked = os.clock()
+				while os.clock() - looked < 5 do
+					statues = works:FindFirstChild("BlessingStatues")
+					if statues and statues:FindFirstChild("Statue1") and statues:FindFirstChild("Statue2") then
+						break
+					end
+					task.wait(0.3)
+				end
+				if not (statues and statues:FindFirstChild("Statue1")) then
+					report[#report + 1] = ("room %d: statues never loaded"):format(number)
+				elseif statues:GetAttribute("BlessingSelected") ~= nil then
+					book.blessDone[number] = true
+					report[#report + 1] = ("room %d: already chosen"):format(number)
+				else
+					local options, names = {}, {}
+					for _, thing in ipairs(statues:GetDescendants()) do
+						if thing:GetAttribute("BlessingStatue") and not options[thing.Name] then
+							options[thing.Name] = thing
+							names[#names + 1] = thing.Name
+						end
+					end
+					local pick
+					for _, name in ipairs(BLESSING_ORDER) do
+						pick = pick or options[name]
+					end
+					if not pick then
+						book.blessDone[number] = true
+						report[#report + 1] = ("room %d: offered %s, nothing wanted"):format(number, table.concat(names, "/"))
+					else
+						local button = works:FindFirstChild("Button")
+						local near = button and button:GetPivot().Position or stand:GetPivot().Position
+						N.hover(near + Vector3.new(0, 10, 0))
+						task.wait(0.7)
+						N.send("BlessingCompressButton", statues)
+						task.wait(1.6)
+						N.send("RequestSelectBlessing", pick)
+						local asked = os.clock()
+						while os.clock() - asked < 4 and statues:GetAttribute("BlessingSelected") == nil do
+							task.wait(0.2)
+						end
+						local got = statues:GetAttribute("BlessingSelected")
+						if got ~= nil then
+							book.blessDone[number] = true
+							N.cave.blessed += 1
+						end
+						report[#report + 1] = ("room %d: offered %s, asked for %s (%s): selected=%s"):format(number, table.concat(names, "/"), pick.Name, tostring(pick:GetAttribute("Description")), tostring(got))
+					end
+				end
+			end
+		end
+		pcall(N.ask, "RequestCaveTeleport", "Exit1", workspace:GetServerTimeNow() + 0.5)
+		task.wait(0.6)
+		N.hover(N.firePosition() + Vector3.new(10, 30, 0))
+		task.wait(0.4)
+		N.hoverFree, N.fighting = false, false
+		N.land()
+		N.refresh()
+		N.cave.note = "blessings: " .. table.concat(report, "; ")
+		log(("CAVE blessings: %s; health %d -> %d"):format(table.concat(report, "; "), health, World.health))
+		return true
+	end
 	local function caveFortress()
 		if Config.N99Caves ~= true or os.clock() < caveAfter or N.campAlarm or World.state ~= "Day" or (World.left or 0) < 110 or World.health < World.maxHealth * 0.9 then
 			return false
@@ -14777,6 +14897,10 @@ end)()
 		end
 		getgenv().N99CaveDone = getgenv().N99CaveDone and getgenv().N99CaveDone.job == game.JobId and getgenv().N99CaveDone or { job = game.JobId, rooms = {}, tries = {} }
 		local book = getgenv().N99CaveDone
+		if caveBlessings(caves, book) then
+			caveAfter = os.clock() + 20
+			return true
+		end
 		-- In order, 1 to 5.
 		local fort, entry
 		for number = 1, 5 do
@@ -14785,16 +14909,19 @@ end)()
 			local door = works and (works:FindFirstChild("Button") or works:FindFirstChild("Gate") or works:FindFirstChild("CaveExit") or works:FindFirstChild("CaveTeleport"))
 			-- "Unlocked" only says the room can be walked into (room 1 is, from the start, with
 			-- its waves still waiting); a room is done when this run cleared it.
-			if works and works:GetAttribute("CaveCleared") then
+			-- only the server's own CaveCleared says a room is done (an early version wrote
+			-- room 2 down as done after a quiet spell with its last wave still standing)
+			if works and (works:GetAttribute("CaveCleared") or not (works:FindFirstChild("EnemyWaves12") or works:FindFirstChild("EnemyWaves345"))) then
+				-- (room 5 has no waves at all: a BatDoor, a detonator and statues)
 				book.rooms[level.Name] = true
-			elseif door and not book.rooms[level.Name] and (book.tries[level.Name] or 0) < 6 and (number == 1 or works:GetAttribute("CaveSetUp") or works:GetAttribute("Unlocked")) then
+			elseif door and (book.tries[level.Name] or 0) < 6 and (number == 1 or works:GetAttribute("CaveSetUp") or works:GetAttribute("Unlocked")) then
 				fort, entry = works, door
 				break
 			end
 		end
 		if not fort then
-			N.cave.note = "every cave fortress is done or was tried three times"
-			caveAfter = os.clock() + 900
+			N.cave.note = "every cave fortress that is open is cleared, or was tried six times"
+			caveAfter = os.clock() + 300
 			return false
 		end
 		local room = fort.Parent.Name
@@ -15037,84 +15164,7 @@ end)()
 			task.wait(2)
 			log(("CAVE %s: detonator asked for: {%s}; way in now %s"):format(room, attrLineOf(detonator), tostring(workspace:GetAttribute("CaveTeleport_Entrance" .. (room:match("(%d+)$") or "?")) ~= nil)))
 		end
-		-- the blessings. From the game's code: a BlessingStatues model holds Statue1 and
-		-- Statue2, each with one model inside (the animal); its room must be Unlocked;
-		-- BlessingCompressButton:FireServer(statues), then RequestSelectBlessing:FireServer(
-		-- that animal's model). The caves' own landmark list says where the four sets stand.
-		local taken = "none in an unlocked room"
-		book.blessings = book.blessings or {}
-		local marks = caves:FindFirstChild("Landmarks")
-		for _, mark in ipairs(marks and marks:GetChildren() or {}) do
-			if mark:GetAttribute("LandmarkName") == "BlessingStatues" and World.health >= World.maxHealth * 0.6 then
-				local flat = mark:GetPivot().Position
-				local key = ("%d,%d"):format(flat.X, flat.Z)
-				if not book.blessings[key] then
-					N.hover(Vector3.new(flat.X, centre.Y + 40, flat.Z))
-					local statues
-					local looked = os.clock()
-					while os.clock() - looked < 4 and not statues do
-						task.wait(0.3)
-						for number = 1, 5 do
-							local level = caves:FindFirstChild("CaveLevel" .. number)
-							local works = level and level:FindFirstChild("Functional")
-							local found = works and works:FindFirstChild("BlessingStatues")
-							if found and found:FindFirstChild("Statue1") and N.gap(found:GetPivot().Position * Vector3.new(1, 0, 1), flat * Vector3.new(1, 0, 1)) < 90 then
-								statues = found
-							end
-						end
-					end
-					if not statues then
-						taken = ("statues at %s never loaded"):format(key)
-					elseif not statues.Parent:GetAttribute("Unlocked") then
-						taken = ("statues at %s: room %s not unlocked yet"):format(key, statues.Parent.Parent.Name)
-					elseif statues:GetAttribute("BlessingSelected") ~= nil then
-						book.blessings[key] = tostring(statues:GetAttribute("BlessingSelected"))
-						taken = ("statues at %s already gave %s"):format(key, book.blessings[key])
-					else
-						local options, names = {}, {}
-						for _, slot in ipairs({ "Statue1", "Statue2" }) do
-							local animal = statues:FindFirstChild(slot) and statues[slot]:FindFirstChildOfClass("Model")
-							if animal then
-								options[animal.Name] = animal
-								names[#names + 1] = ("%s {%s}"):format(animal.Name, attrLineOf(animal))
-							end
-						end
-						local pick
-						for _, name in ipairs(BLESSING_ORDER) do
-							pick = pick or options[name]
-						end
-						if not pick then
-							for name, animal in pairs(options) do
-								if name ~= "Deer" then
-									pick = pick or animal
-								end
-							end
-						end
-						if pick then
-							N.hover(statues:GetPivot().Position + Vector3.new(0, 14, 0))
-							task.wait(0.6)
-							N.send("BlessingCompressButton", statues)
-							task.wait(1.6)
-							N.send("RequestSelectBlessing", pick)
-							local asked = os.clock()
-							while os.clock() - asked < 4 and statues:GetAttribute("BlessingSelected") == nil do
-								task.wait(0.2)
-							end
-							local got = statues:GetAttribute("BlessingSelected")
-							taken = ("at %s offered %s; asked for %s: selected=%s"):format(key, table.concat(names, " / "), pick.Name, tostring(got))
-							if got ~= nil then
-								book.blessings[key] = tostring(got)
-								N.cave.blessed += 1
-							end
-						else
-							taken = ("at %s offered %s: only the Deer, left alone"):format(key, table.concat(names, " / "))
-							book.blessings[key] = "Deer only"
-						end
-					end
-					log(("CAVE %s: blessing: %s {%s}"):format(room, taken, statues and attrLineOf(statues) or ""))
-				end
-			end
-		end
+		local taken = "left for the blessing visit"
 		book.rooms[room] = true
 		caveAfter = os.clock() + 30
 		return leave(("cleared with %d kills; blessing: %s"):format(kills, taken))
@@ -16201,7 +16251,7 @@ end)()
 		toggle(page, "Tidy up spare meat and pelts", "N99Tidy", "In spare time, feeds the surplus (raw steaks, morsels, wolf pelts, boar tusks, raw fish beyond a working stock) into the Biofuel Processor so a long run does not bury the map in thousands of loose items.")
 		toggle(page, "Frog cave and Frog King", "N99FrogCave", "On frog-invasion maps: puts eight Frog Keys in the cave gate, fights the waves and the Frog King from the air by day, and opens the Frog Chest. Leaves at once when health runs low.")
 		toggle(page, "Fetch the caves' loot", "N99CaveLoot", "By day, with all four kids and beds: in through the cave door, every chest opened from the air, up to eight finds at a time (recipe tablets, gems, ammunition, healing, weapons and armour not owned yet) carried out and set down at the camp.")
-		toggle(page, "Cave fortresses and blessings", "N99Caves", "EXPERIMENTAL, off by default: the waves would not start when tried (the fortress seems to need the cave entered and its gate blown open first). With a charged Respawn Capsule it goes to each cave fortress by day and takes its blessing if it gets that far.")
+		toggle(page, "Cave fortresses and blessings", "N99Caves", "By day, with all four kids and beds and a charged Respawn Capsule: in through the cave door, each room's waves started by walking through their trigger zone and cleared from the air, its detonator used to open that room's own mouth, and a blessing taken from every set of statues (Bat first: slower hunger; never the Deer, whose longer days mean fewer nights).")
 		toggle(page, "Tree farm", "N99TreeFarm", "Plants loose saplings in one patch beside the camp and fells the whole patch each morning when they have grown.")
 		UI.slider(page, "Tree farm size", "N99FarmTrees", 10, 150, 10, function(value)
 			return ("%d trees"):format(value)
