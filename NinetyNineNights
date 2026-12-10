@@ -15,7 +15,7 @@ if not shared then
 end
 loadstring("getfenv().LPH_NO_VIRTUALIZE = function(...) return ... end")()
 
-local BeyRivals = { connections = {}, toggleRefreshers = {}, segmentRefreshers = {}, VERSION = "n99-64", alive = true }
+local BeyRivals = { connections = {}, toggleRefreshers = {}, segmentRefreshers = {}, VERSION = "n99-65", alive = true }
 if shared.NinetyNineNights then
 	pcall(shared.NinetyNineNights.detach)
 end
@@ -2405,7 +2405,7 @@ for key, value in pairs(PotentUniversal.DEFAULTS) do
 	Config[key] = value
 end
 -- 99 Nights settings.
-for key, value in pairs({ N99Auto = false, N99AutoStart = true, N99CampAtNight = false, N99Fight = true, N99Hunt = true, N99Upgrades = true, N99Fish = true, N99Trader = true, N99FightRange = 18, N99RetreatHp = 40, N99FuelMinutes = 5, N99LevelFire = true, N99Food = true, N99EatAt = 110, N99Chests = true, N99Kids = true, N99Stronghold = true, N99Loot = true, N99Scrap = true, N99CraftMap = true, N99CraftBench = true, N99CraftBeds = true, N99WoodStock = 60, N99CraftMachines = true, N99CraftFarm = true, N99FarmPlots = 3, N99Sprint = true, N99Teleport = true, N99Esp = true, N99EspFuel = false, N99EspScrap = false, N99EspFood = true, N99EspChests = true, N99EspTools = true, N99EspArmour = true, N99EspAmmo = false, N99EspHeal = true, N99EspGems = true, N99EspCoins = false, N99EspKids = true, N99EspEnemies = true, N99EspAnimals = false, N99EspNpcs = true, N99EspPlaces = false, N99EspCamp = true, N99EspTrees = false, N99EspGlow = true, N99EspDistance = true, N99EspRange = 350, N99EspPer = 10, N99Panel = true, N99Alerts = true, N99Guide = "Off", N99AutoSprint = false, N99ReachChests = false, N99ReachCoins = true, N99AssistEat = false, N99AssistFeed = false, N99AssistCook = false, N99AssistFight = false, N99AssistChop = false }) do
+for key, value in pairs({ N99Auto = false, N99AutoStart = true, N99CampAtNight = false, N99Fight = true, N99Hunt = true, N99Upgrades = true, N99Fish = true, N99Trader = true, N99FightRange = 18, N99RetreatHp = 40, N99FuelMinutes = 5, N99LevelFire = true, N99Food = true, N99EatAt = 110, N99Chests = true, N99Kids = true, N99Stronghold = true, N99Diamonds = true, N99Loot = true, N99Scrap = true, N99CraftMap = true, N99CraftBench = true, N99CraftBeds = true, N99WoodStock = 60, N99CraftMachines = true, N99CraftFarm = true, N99FarmPlots = 3, N99Sprint = true, N99Teleport = true, N99Esp = true, N99EspFuel = false, N99EspScrap = false, N99EspFood = true, N99EspChests = true, N99EspTools = true, N99EspArmour = true, N99EspAmmo = false, N99EspHeal = true, N99EspGems = true, N99EspCoins = false, N99EspKids = true, N99EspEnemies = true, N99EspAnimals = false, N99EspNpcs = true, N99EspPlaces = false, N99EspCamp = true, N99EspTrees = false, N99EspGlow = true, N99EspDistance = true, N99EspRange = 350, N99EspPer = 10, N99Panel = true, N99Alerts = true, N99Guide = "Off", N99AutoSprint = false, N99ReachChests = false, N99ReachCoins = true, N99AssistEat = false, N99AssistFeed = false, N99AssistCook = false, N99AssistFight = false, N99AssistChop = false }) do
 	Config[key] = value
 end
 Config.AntiAfk = false
@@ -5681,6 +5681,9 @@ local create, statusLabel, panel, nextOrder, makePage, rowBase, rowLabel, headin
 		if interaction == "ItemChest" then
 			return "chest"
 		end
+		if item:GetAttribute("Diamonds") then
+			return "diamond"
+		end
 		if item:GetAttribute("KidId") or item:FindFirstChild("KidCrying", true) then
 			return "kid"
 		end
@@ -6873,7 +6876,7 @@ end)()
 	local CATEGORY = {
 		fuel = { "N99EspFuel", Colors.FUEL }, scrap = { "N99EspScrap", Colors.SCRAP }, food = { "N99EspFood", Colors.FOOD },
 		chest = { "N99EspChests", Colors.CHEST }, tool = { "N99EspTools", Colors.TOOL }, armour = { "N99EspArmour", Colors.ARMOUR },
-		ammo = { "N99EspAmmo", Colors.AMMO }, heal = { "N99EspHeal", Colors.HEAL }, gem = { "N99EspGems", Colors.GEM },
+		ammo = { "N99EspAmmo", Colors.AMMO }, heal = { "N99EspHeal", Colors.HEAL }, gem = { "N99EspGems", Colors.GEM }, diamond = { "N99EspGems", Colors.GEM },
 		coin = { "N99EspCoins", Colors.COIN }, kid = { "N99EspKids", Colors.KID },
 	}
 	N.counts = {}
@@ -7051,7 +7054,7 @@ end)()
 		end
 		lines[#lines + 1] = fire
 		lines[#lines + 1] = ("Health %d/%d  ·  Hunger %d/200"):format(World.health or 0, World.maxHealth or 100, World.hunger or 0)
-		lines[#lines + 1] = ("Wood %d  ·  Scrap %d  ·  Gems %d  ·  Bench %d"):format(World.wood or 0, World.scrap or 0, World.gems or 0, World.bench or 1)
+		lines[#lines + 1] = ("Wood %d  ·  Scrap %d  ·  Gems %d  ·  Bench %d  ·  Diamonds %s%s"):format(World.wood or 0, World.scrap or 0, World.gems or 0, World.bench or 1, tostring(localPlayer:GetAttribute("Diamonds") or 0), N.diamonds and N.diamonds.waiting > 0 and (" (%d to collect)"):format(N.diamonds.waiting) or "")
 		if N.goal ~= "" then
 			lines[#lines + 1] = "Next: " .. N.goal
 		end
@@ -9004,6 +9007,56 @@ end)()
 		upgradeAfter = os.clock() + 30
 		return false
 	end
+	-- ── diamonds: taken the moment one exists, from wherever it lies ──
+	-- Verified live: RequestTakeDiamonds counts from any distance (70 -> 71 from 1,388 studs).
+	-- A diamond stays on the list until the account's total has really gone up for it.
+	do
+		local tries, lastNote = {}, 0
+		N.diamonds = { taken = 0, waiting = 0 }
+		N.loop("diamonds", 1.5, function()
+			if not Config.N99Auto or LOBBY or Config.N99Diamonds == false then
+				return
+			end
+			local waiting = 0
+			for _, item in ipairs(N.items()) do
+				local worth = tonumber(item:GetAttribute("Diamonds"))
+				if worth and item.Parent and not item:GetAttribute("Locked") then
+					local record = tries[item] or { n = 0, after = 0 }
+					tries[item] = record
+					if os.clock() >= record.after then
+						local before = tonumber(localPlayer:GetAttribute("Diamonds")) or 0
+						-- After two tries from afar, the next ones are made standing on it.
+						if record.n >= 2 and item.PrimaryPart and N.alive_() and not N.enemies(40)[1] and N.away(item) > 12 then
+							Travel.jump(item.PrimaryPart.Position, 6)
+						end
+						N.send("RequestTakeDiamonds", item)
+						local waited = os.clock()
+						while (tonumber(localPlayer:GetAttribute("Diamonds")) or 0) <= before and os.clock() - waited < 1.5 do
+							task.wait(0.05)
+						end
+						local now = tonumber(localPlayer:GetAttribute("Diamonds")) or 0
+						if now > before then
+							N.diamonds.taken += now - before
+							tries[item] = nil
+							log(("DIAMOND +%d (%s): total %d, %d taken this session"):format(now - before, tostring(item:GetAttribute("DiamondSource")), now, N.diamonds.taken))
+						else
+							record.n += 1
+							record.after = os.clock() + math.min(10 * record.n, 120)
+							waiting += 1
+							if record.n == 1 or record.n % 6 == 0 then
+								log(("DIAMOND not credited yet (%s, try %d): stays on the list"):format(tostring(item:GetAttribute("DiamondSource")), record.n))
+							end
+						end
+					else
+						waiting += 1
+					end
+				elseif worth then
+					waiting += 1
+				end
+			end
+			N.diamonds.waiting = waiting
+		end)
+	end
 	-- ── the game's confirm prompts: read, logged, and answered ──
 	-- The server asks through Interface.Warning and waits for Confirm or Cancel.
 	do
@@ -10034,6 +10087,7 @@ end)()
 		heading(page, "Gathering", "right")
 		toggle(page, "Rescue the missing kids", "N99Kids", "Goes to each lost kid it can see, clears what guards them, and carries them to the fire in the sack.")
 		toggle(page, "Clear the cultist stronghold", "N99Stronghold", "Goes through it wave by wave for the diamond chest and the gems the higher benches need.")
+		toggle(page, "Collect every diamond", "N99Diamonds", "Takes each diamond the moment it appears, from anywhere on the map, and keeps trying until it has been credited.")
 		toggle(page, "Open chests", "N99Chests")
 		toggle(page, "Fish when there is a rod", "N99Fish", "A few casts at the nearest water every few minutes, for fish, keys and whatever else comes up.")
 		toggle(page, "Trade pelts with the pelt trader", "N99Trader", "When he is at the camp it brings him the pelt he asks for and takes what he offers.")

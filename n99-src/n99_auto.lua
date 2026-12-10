@@ -1741,6 +1741,56 @@
 		upgradeAfter = os.clock() + 30
 		return false
 	end
+	-- ── diamonds: taken the moment one exists, from wherever it lies ──
+	-- Verified live: RequestTakeDiamonds counts from any distance (70 -> 71 from 1,388 studs).
+	-- A diamond stays on the list until the account's total has really gone up for it.
+	do
+		local tries, lastNote = {}, 0
+		N.diamonds = { taken = 0, waiting = 0 }
+		N.loop("diamonds", 1.5, function()
+			if not Config.N99Auto or LOBBY or Config.N99Diamonds == false then
+				return
+			end
+			local waiting = 0
+			for _, item in ipairs(N.items()) do
+				local worth = tonumber(item:GetAttribute("Diamonds"))
+				if worth and item.Parent and not item:GetAttribute("Locked") then
+					local record = tries[item] or { n = 0, after = 0 }
+					tries[item] = record
+					if os.clock() >= record.after then
+						local before = tonumber(localPlayer:GetAttribute("Diamonds")) or 0
+						-- After two tries from afar, the next ones are made standing on it.
+						if record.n >= 2 and item.PrimaryPart and N.alive_() and not N.enemies(40)[1] and N.away(item) > 12 then
+							Travel.jump(item.PrimaryPart.Position, 6)
+						end
+						N.send("RequestTakeDiamonds", item)
+						local waited = os.clock()
+						while (tonumber(localPlayer:GetAttribute("Diamonds")) or 0) <= before and os.clock() - waited < 1.5 do
+							task.wait(0.05)
+						end
+						local now = tonumber(localPlayer:GetAttribute("Diamonds")) or 0
+						if now > before then
+							N.diamonds.taken += now - before
+							tries[item] = nil
+							log(("DIAMOND +%d (%s): total %d, %d taken this session"):format(now - before, tostring(item:GetAttribute("DiamondSource")), now, N.diamonds.taken))
+						else
+							record.n += 1
+							record.after = os.clock() + math.min(10 * record.n, 120)
+							waiting += 1
+							if record.n == 1 or record.n % 6 == 0 then
+								log(("DIAMOND not credited yet (%s, try %d): stays on the list"):format(tostring(item:GetAttribute("DiamondSource")), record.n))
+							end
+						end
+					else
+						waiting += 1
+					end
+				elseif worth then
+					waiting += 1
+				end
+			end
+			N.diamonds.waiting = waiting
+		end)
+	end
 	-- ── the game's confirm prompts: read, logged, and answered ──
 	-- The server asks through Interface.Warning and waits for Confirm or Cancel.
 	do

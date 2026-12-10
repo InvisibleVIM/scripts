@@ -80,7 +80,7 @@
 	local CATEGORY = {
 		fuel = { "N99EspFuel", Colors.FUEL }, scrap = { "N99EspScrap", Colors.SCRAP }, food = { "N99EspFood", Colors.FOOD },
 		chest = { "N99EspChests", Colors.CHEST }, tool = { "N99EspTools", Colors.TOOL }, armour = { "N99EspArmour", Colors.ARMOUR },
-		ammo = { "N99EspAmmo", Colors.AMMO }, heal = { "N99EspHeal", Colors.HEAL }, gem = { "N99EspGems", Colors.GEM },
+		ammo = { "N99EspAmmo", Colors.AMMO }, heal = { "N99EspHeal", Colors.HEAL }, gem = { "N99EspGems", Colors.GEM }, diamond = { "N99EspGems", Colors.GEM },
 		coin = { "N99EspCoins", Colors.COIN }, kid = { "N99EspKids", Colors.KID },
 	}
 	N.counts = {}
@@ -258,7 +258,7 @@
 		end
 		lines[#lines + 1] = fire
 		lines[#lines + 1] = ("Health %d/%d  ·  Hunger %d/200"):format(World.health or 0, World.maxHealth or 100, World.hunger or 0)
-		lines[#lines + 1] = ("Wood %d  ·  Scrap %d  ·  Gems %d  ·  Bench %d"):format(World.wood or 0, World.scrap or 0, World.gems or 0, World.bench or 1)
+		lines[#lines + 1] = ("Wood %d  ·  Scrap %d  ·  Gems %d  ·  Bench %d  ·  Diamonds %s%s"):format(World.wood or 0, World.scrap or 0, World.gems or 0, World.bench or 1, tostring(localPlayer:GetAttribute("Diamonds") or 0), N.diamonds and N.diamonds.waiting > 0 and (" (%d to collect)"):format(N.diamonds.waiting) or "")
 		if N.goal ~= "" then
 			lines[#lines + 1] = "Next: " .. N.goal
 		end

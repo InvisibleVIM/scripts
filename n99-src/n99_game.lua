@@ -284,6 +284,9 @@
 		if interaction == "ItemChest" then
 			return "chest"
 		end
+		if item:GetAttribute("Diamonds") then
+			return "diamond"
+		end
 		if item:GetAttribute("KidId") or item:FindFirstChild("KidCrying", true) then
 			return "kid"
 		end
