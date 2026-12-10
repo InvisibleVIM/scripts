@@ -6821,6 +6821,7 @@
 		end
 		local health = World.health
 		say("Cave fortress", "the blessings")
+		N.noCatch = os.clock() + 5
 		local entered = N.ask("RequestCaveTeleport", "Entrance1", workspace:GetServerTimeNow() + 0.5)
 		task.wait(1.6)
 		if N.root().Position.X < 5000 and N.root().Position.Y > -300 then
@@ -7004,6 +7005,7 @@
 			end
 		end
 		local lastExit, lastReset = tonumber(localPlayer:GetAttribute("LastCaveExit")) or 0, tonumber(workspace:GetAttribute("LastCaveReset")) or 0
+		N.noCatch = os.clock() + 5
 		local entered = N.ask("RequestCaveTeleport", door, workspace:GetServerTimeNow() + 0.5)
 		task.wait(1.6)
 		log(("CAVE %s: asked to enter by %s: %s (last exit %.0f, last reset %.0f, locked %s); now %d studs from its fortress"):format(room, door, type(entered) == "table" and tostring(entered.Success) or tostring(entered), lastExit, lastReset, tostring(workspace:GetAttribute("CavesLocked")), N.gap(N.root().Position, spot)))
@@ -7273,6 +7275,7 @@
 		local started, health = os.clock(), World.health
 		local fire = N.firePosition()
 		say("Cave", "going in for what lies there")
+		N.noCatch = os.clock() + 5
 		local answer = N.ask("RequestCaveTeleport", "Entrance1", workspace:GetServerTimeNow() + 0.5)
 		local waited = os.clock()
 		while os.clock() - waited < 3 and N.gap(N.root().Position, door.Position) > 80 do
@@ -7281,7 +7284,14 @@
 		if N.gap(N.root().Position, door.Position) > 80 then
 			N.caveLoot.note = ("the door did not take me in (%s)"):format(tostring(answer))
 			log("CAVE LOOT: " .. N.caveLoot.note)
-			caveLootAfter = os.clock() + 600
+			-- the server may think otherwise (it answered true once while a fall-catcher
+			-- had put the character back at the camp): say goodbye properly either way
+			pcall(N.ask, "RequestCaveTeleport", "Exit1", workspace:GetServerTimeNow() + 0.5)
+			task.wait(0.8)
+			N.hover(fire + Vector3.new(10, 30, 0))
+			task.wait(0.5)
+			N.land()
+			caveLootAfter = os.clock() + 120
 			return true
 		end
 		book.visits += 1

@@ -503,7 +503,9 @@
 			end
 			lastCheck = os.clock()
 			local part = root()
-			if not part or hoverSpot then
+			-- (the cave door sets the character down before the cave floor has loaded: for
+			-- those few seconds a fall is expected and must not be "caught" back to the camp)
+			if not part or hoverSpot or (N.noCatch and os.clock() < N.noCatch) then
 				return
 			end
 			params.FilterDescendantsInstances = { character(), workspace:FindFirstChild("Items"), workspace:FindFirstChild("Characters") }
