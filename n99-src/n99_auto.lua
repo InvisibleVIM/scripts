@@ -1330,7 +1330,8 @@
 	local function eat()
 		local mine = N.root()
 		local ready = ground(function(item, _, position)
-			return item:GetAttribute("RestoreHunger") and not item:GetAttribute("Cookable") and inRange(position)
+			-- Cakes are kept for the kids, who ask for them by name.
+			return item:GetAttribute("RestoreHunger") and not item:GetAttribute("Cookable") and item.Name ~= "Cake" and inRange(position)
 		end)
 		local food, distance = nearest(ready, mine.Position)
 		if food then
@@ -2047,6 +2048,120 @@
 		haulAfter = os.clock() + 3
 		return true
 	end
+	-- ── the Mother Tree: acorns carried to its root tips until three roots reach a pool ──
+	-- Verified live (Day 745 run): each of the tree's three roots ends in a "TreeRootNode"; an
+	-- Acorn that is really lying 4-60 studs from that node (the server checks where the acorn
+	-- is, not the position sent) grows the root to it with RequestPlantAcorn. Fairy Springs
+	-- still open carry a "TreeRootEnd". When the third root arrives the Mossy Chest loses its
+	-- Locked attribute. Acorns are dropped by the fairy biome's Mossy Wolves.
+	local mother = { after = 0, planted = 0, fails = 0 }
+	N.mother = mother
+	local function motherTree()
+		if os.clock() < mother.after or Config.N99MotherTree == false or World.health < 70 then
+			return false
+		end
+		local map = workspace:FindFirstChild("Map")
+		local tree = map and map:FindFirstChild("Landmarks") and map.Landmarks:FindFirstChild("Fairy Tree")
+		local chest
+		for _, item in ipairs(N.items()) do
+			if item.Name == "Mossy Chest" then
+				chest = item
+			end
+		end
+		if not tree or (chest and not chest:GetAttribute("Locked")) or mother.done then
+			mother.after = os.clock() + 120
+			return false
+		end
+		local CollectionService = game:GetService("CollectionService")
+		local pools = {}
+		for _, landmark in ipairs(map.Landmarks:GetChildren()) do
+			local finish = landmark.Name == "Fairy Spring" and landmark:FindFirstChild("Functional") and landmark.Functional:FindFirstChild("TreeRootEnd")
+			if finish then
+				pools[#pools + 1] = N.pivot(finish)
+			end
+		end
+		local node
+		for _, candidate in ipairs(CollectionService:GetTagged("TreeRootNode")) do
+			if candidate:IsDescendantOf(workspace) and not candidate:GetAttribute("NodeCooldown") then
+				node = candidate
+			end
+		end
+		local acorn
+		for _, candidate in ipairs(CollectionService:GetTagged("Acorn")) do
+			if candidate.Parent == workspace:FindFirstChild("Items") and candidate.PrimaryPart then
+				acorn = candidate
+				break
+			end
+		end
+		local treeAt = N.pivot(tree)
+		if not node or not acorn or #pools == 0 then
+			-- Nothing to work with from here: look in on the tree now and then, from high up.
+			if N.gap(N.root().Position, treeAt) > 300 and (mother.looked or 0) < os.clock() then
+				mother.looked = os.clock() + 300
+				say("Mother Tree", "looking in on the roots")
+				N.hover(treeAt + Vector3.new(0, 70, 0))
+				task.wait(2.5)
+				return true
+			end
+			if not node and #pools <= 1 and chest and not chest:GetAttribute("Locked") then
+				mother.done = true
+			end
+			mother.after = os.clock() + 45
+			return false
+		end
+		local from = N.pivot(node)
+		local goal, far
+		for _, pool in ipairs(pools) do
+			local gap = N.gap(pool, from)
+			if not far or gap < far then
+				goal, far = pool, gap
+			end
+		end
+		local flat = Vector3.new(goal.X, from.Y, goal.Z) - from
+		local reach = math.min(52, math.max(far - 1, 5))
+		local params = RaycastParams.new()
+		params.FilterDescendantsInstances = { map:FindFirstChild("Ground") }
+		params.FilterType = Enum.RaycastFilterType.Include
+		local aim = from + flat.Unit * reach
+		local hit = workspace:Raycast(aim + Vector3.new(0, 80, 0), Vector3.new(0, -200, 0), params)
+		local spot = hit and hit.Position or aim
+		say("Mother Tree", ("acorn to a root %d studs short of its pool"):format(far))
+		-- Always from 45 studs up: the wolves here killed a character that hovered at eight.
+		N.hover(N.pivot(acorn) + Vector3.new(0, 45, 0))
+		task.wait(0.8)
+		N.send("RequestStartDraggingItem", acorn)
+		local waited = os.clock()
+		while acorn:GetAttribute("Owner") ~= localPlayer.UserId and os.clock() - waited < 1.5 do
+			task.wait(0.05)
+		end
+		N.hover(spot + Vector3.new(0, 45, 0))
+		task.wait(0.9)
+		if acorn.Parent and acorn.PrimaryPart then
+			acorn:PivotTo(CFrame.new(spot + Vector3.new(0, 1.5, 0)))
+		end
+		task.wait(0.7)
+		local at = N.pivot(acorn)
+		local home = acorn.Parent
+		pcall(function()
+			acorn.Parent = game:GetService("ReplicatedStorage"):FindFirstChild("TempStorage")
+		end)
+		local result = N.ask("RequestPlantAcorn", acorn, at)
+		local ok = type(result) == "table" and result.Success
+		if ok then
+			mother.planted += 1
+			mother.fails = 0
+		else
+			mother.fails += 1
+			pcall(function()
+				acorn.Parent = home
+			end)
+		end
+		task.wait(2)
+		local locked = chest and chest:GetAttribute("Locked")
+		log(("MOTHER TREE: acorn %d studs from the root tip, %d from its pool -> %s; %d planted, %d pools still open, chest %s"):format(N.gap(at, from), far, ok and "root grew" or "refused", mother.planted, #pools, chest and (locked and "locked" or "UNLOCKED") or "not in view"))
+		mother.after = os.clock() + (ok and 1 or math.min(30 * mother.fails, 300))
+		return true
+	end
 	-- ── the tree farm: saplings planted in one patch by the camp, felled all at once ──
 	-- Verified live: RequestPlantItem(sapling, groundPosition) works from any distance and at any
 	-- spacing (1.5 studs was accepted), the sapling shows in workspace.Particles as Sapling1..3 and
@@ -2404,7 +2519,7 @@
 				local food, worth
 				for _, item in ipairs(N.items()) do
 					local restores = tonumber(item:GetAttribute("RestoreHunger"))
-					if restores and (restores >= 20 or hunger < 70) and item.PrimaryPart and not feedRefused[item.Name] and not item:GetAttribute("Locked") and N.gap(item.PrimaryPart.Position, where) < 150 then
+					if restores and item.Name ~= "Cake" and (restores >= 20 or hunger < 70) and item.PrimaryPart and not feedRefused[item.Name] and not item:GetAttribute("Locked") and N.gap(item.PrimaryPart.Position, where) < 150 then
 						-- Cooked food first, then whatever fills most without overshooting badly.
 						local score = restores + (item.Name:find("Cooked") and 100 or 0)
 						if not worth or score > worth then
@@ -2633,6 +2748,53 @@
 				end
 			elseif lifted then
 				clearSince = nil
+			end
+		end)
+	end
+	-- ── test guard: keeps the character alive while Full Auto is paused for a live test ──
+	-- A run was lost at Day 745 because a manual test left the character hovering eight studs
+	-- over Mossy Wolves with Full Auto off and nothing watching its health. A test now calls
+	-- N.testGuard(seconds): for that long, any hostile close by or any real loss of health sends
+	-- the character high into the air, and Full Auto is switched back on when the time is up or
+	-- health gets low.
+	do
+		local guardUntil, guardHealth = 0, nil
+		function N.testGuard(seconds)
+			guardUntil = os.clock() + (seconds or 120)
+			local hum = N.humanoid()
+			guardHealth = hum and hum.Health or 100
+		end
+		N.loop("testguard", 0.1, function()
+			if guardUntil == 0 or LOBBY then
+				return
+			end
+			local hum, mine = N.humanoid(), N.root()
+			if not (hum and mine and N.alive_()) then
+				return
+			end
+			if os.clock() > guardUntil then
+				guardUntil = 0
+				if not Config.N99Auto then
+					Config.N99Auto = true
+					log("test guard: time up, Full Auto back on")
+				end
+				return
+			end
+			if Config.N99Auto then
+				return
+			end
+			local near = N.enemies(22)[1]
+			local hurt = hum.Health < (guardHealth or hum.Health) - 5
+			if hum.Health < hum.MaxHealth * 0.6 then
+				N.hover(N.firePosition() + Vector3.new(0, 70, 0))
+				Config.N99Auto = true
+				guardUntil = 0
+				log(("test guard: health %d, pulled back over the camp and Full Auto back on"):format(hum.Health))
+			elseif near or hurt then
+				guardHealth = hum.Health
+				N.hover(mine.Position + Vector3.new(0, 55, 0))
+				log(("test guard: %s, lifted 55 studs"):format(near and (near.model.Name .. " at " .. math.floor(near.distance) .. " studs") or "health dropped"))
+				task.wait(0.6)
 			end
 		end)
 	end
@@ -2907,7 +3069,7 @@
 		if kidCare() or feedKids() then
 			return true
 		end
-		if haulFar() or treeFarm() then
+		if haulFar() or treeFarm() or motherTree() then
 			return true
 		end
 		if deliverTrinkets() then
