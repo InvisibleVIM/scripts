@@ -23,22 +23,22 @@
 	if Config.BPWallCheck ~= nil then
 		Config.BPWallCheck = nil
 	end
-	-- USER (bp-7): "allow me add a keybind for the aimbot. default it to E". The key switches
-	-- "Help me aim" on and off; it can be changed or cleared (Backspace) on the Home page.
+	-- USER (bp-7/8): "allow me add a keybind for the aimbot. default it to E" ... "when i'm
+	-- holding e it should aimbot the person". Holding the key aims exactly as holding a mouse
+	-- button does; it can be changed or cleared (Backspace) on the Home page.
 	if Config.BPAimKey == nil then
 		Config.BPAimKey = "E"
 	end
-	table.insert(B.connections, UserInputService.InputBegan:Connect(function(input, typing)
-		if typing or UI.capturing or input.UserInputType ~= Enum.UserInputType.Keyboard or UserInputService:GetFocusedTextBox() then
-			return
+	local function aimKeyDown()
+		local name = Config.BPAimKey
+		if not name or name == "None" or UI.capturing then
+			return false
 		end
-		if Config.BPAimKey == "None" or input.KeyCode.Name ~= Config.BPAimKey then
-			return
-		end
-		Config.BPAim = not Config.BPAim
-		pcall(UI.refreshAll)
-		pcall(UI.toast, "Aim assist", Config.BPAim and "On" or "Off", 1.5)
-	end))
+		local ok, code = pcall(function()
+			return Enum.KeyCode[name]
+		end)
+		return ok and code ~= nil and UserInputService:IsKeyDown(code)
+	end
 	local DROP = 46.2
 	local HEAD, BODY = { "Head" }, { "UpperTorso", "LowerTorso" }
 	local LIMBS = { "LeftUpperLeg", "RightUpperLeg", "LeftLowerLeg", "RightLowerLeg", "LeftUpperArm", "RightUpperArm", "LeftLowerArm", "RightLowerArm", "LeftFoot", "RightFoot", "LeftHand", "RightHand" }
@@ -349,14 +349,14 @@
 			end
 			-- USER (bp-2): "i'm going to just auto click make it so that left click also
 			-- aimbots same as right click."
-			local held = UserInputService:IsMouseButtonPressed(Enum.UserInputType.MouseButton2) or (Config.BPLeftToo and UserInputService:IsMouseButtonPressed(Enum.UserInputType.MouseButton1))
+			local held = aimKeyDown() or UserInputService:IsMouseButtonPressed(Enum.UserInputType.MouseButton2) or (Config.BPLeftToo and UserInputService:IsMouseButtonPressed(Enum.UserInputType.MouseButton1))
 			-- An auto clicker lets go between clicks, so the hold is remembered for a moment.
 			if held then
 				heldAt = os.clock()
 			end
 			if os.clock() - heldAt > 0.3 then
 				current, currentBody, lastError = nil, nil, nil
-				B.aim.state = "ready (hold a mouse button)"
+				B.aim.state = "ready (hold the aim key or a mouse button)"
 				return
 			end
 			local now = os.clock()
