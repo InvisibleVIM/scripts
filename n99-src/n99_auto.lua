@@ -814,7 +814,10 @@
 			-- By the fire already (a refused burn leaves it there): only from close by.
 			-- Canisters and barrels are only worth the risk when the fire really needs them:
 			-- both deaths with no wound logged came seconds after one was refused by a full fire.
-			if (item.Name == "Fuel Canister" or item.Name == "Oil Barrel") and (World.level or 1) >= 6 and (fireNeed() == nil or World.fuel > World.fuelTarget * 0.6) then
+			-- (They are burned from the air now.) At the top level they go on whenever the fire
+			-- has room for all of one, so nothing is refused or wasted: 13 barrels stood at
+			-- the camp while the fire sat at 27%.
+			if (item.Name == "Fuel Canister" or item.Name == "Oil Barrel") and (World.level or 1) >= 6 and World.fuel + (tonumber(item:GetAttribute("BurnFuel")) or 0) > World.fuelTarget then
 				return false
 			end
 			return kind == "fuel" and inRange(position) and (tonumber(item:GetAttribute("Wet")) or 0) < 1 and (allowLogs or item.Name ~= "Log") and (not homeOnly or nearFire(position, 70))
@@ -829,7 +832,26 @@
 		end
 		if Config.N99Teleport then
 			-- Each item is its own little errand for the server, so a batch goes in together.
+			-- The richest fuel first: a barrel is 675, a canister 270, coal 90.
+			table.sort(close, function(x, y)
+				return (tonumber(x:GetAttribute("BurnFuel")) or 0) > (tonumber(y:GetAttribute("BurnFuel")) or 0)
+			end)
 			local batch, running, total = math.min(limit, #close, 8), 0, 0
+			if batch == 0 then
+				-- Nothing in reach this time; that says nothing about the fire being full.
+				return false
+			end
+			-- Never more than the fire has room for (a refused barrel is the dangerous one).
+			local room, fits = World.fuelTarget - World.fuel, 0
+			for index = 1, batch do
+				local worth = tonumber(close[index]:GetAttribute("BurnFuel")) or 0
+				if worth > room and fits > 0 then
+					break
+				end
+				room -= worth
+				fits += 1
+			end
+			batch = math.max(fits, 1)
 			say("Feeding the fire", ("%d at once"):format(batch))
 			-- From the air: nothing on the ground, and nothing that goes off, can reach it there.
 			local standing = N.root().Position
@@ -5053,7 +5075,10 @@
 		DinoKid = { { "Campfire", 3 } },
 		KrakenKid = { { "BetterFish", 3 } },
 		KoalaKid = { { "Scrapper", 5 } },
-		SquidKid = { { "Crockpot", 5, "Crock Pot" } },
+		-- Squid Kid cooks to his tent, not into the pot: left on the pot he drops whatever he
+		-- has cooked into it and every recipe comes out Stew (a Cake meant for Dino Kid's
+		-- Carrot Cake went that way). The pot is filled by the planner, by recipe.
+		SquidKid = { { "Tent", 1 } },
 	}
 	local needAfter, needTried = 0, {}
 	---Hands `item` to `kid` from right beside it. True when the server took it.
@@ -5281,9 +5306,30 @@
 		N.kidTaste[id] = N.kidTaste[id] or {}
 		return N.kidTaste[id][food], N.kidTaste[id]
 	end
+	---The kid a food is kept for: the one who called it a favourite, or is reported to.
+	local function keptFor(name)
+		for id, book in pairs(N.kidTaste) do
+			local known = book[name]
+			if type(known) == "table" and known.said and string.lower(known.said):find("favo") then
+				return id
+			end
+		end
+		for id, hint in pairs(KID_HINT) do
+			local known = N.kidTaste[id] and N.kidTaste[id][name]
+			-- kept for the hinted kid until that kid has tried it and not called it a favourite
+			if name:find(hint, 1, true) and not (known and (known.n or 0) > 0) then
+				return id
+			end
+		end
+		return nil
+	end
 	---How much this kid should want this food; nil when it should never get it.
 	local function appetite(kid, item)
 		local restores = tonumber(item:GetAttribute("RestoreHunger")) or 0
+		local owner = keptFor(item.Name)
+		if owner and owner ~= tostring(kid:GetAttribute("KidId")) then
+			return nil
+		end
 		local known = tasteOf(kid, item.Name)
 		if known and known.refused and os.clock() - known.refused < 180 and os.clock() >= known.refused then
 			return nil
@@ -6624,7 +6670,7 @@
 		local topLevel = (World.level or 1) >= 6
 		-- At the top level the bar buys nothing but time, and half a bar is over two hours of
 		-- it: topping it up to 93% all day was a minute and a half of every six for nothing.
-		local full = topLevel and ((World.fuelFull and os.clock() - World.fuelFull < 240) or World.fuel > World.fuelTarget * 0.5)
+		local full = topLevel and ((World.fuelFull and os.clock() - World.fuelFull < 240) or World.fuel > World.fuelTarget * 0.8)
 		if Config.N99LevelFire and not full and burnNearby(6, woodShort == 0, calmOrFire) then
 			return
 		end
