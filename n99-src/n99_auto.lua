@@ -449,7 +449,7 @@
 		if Config.N99CraftMachines then
 			-- The night-skipper first (it shortens the whole run), then free fuel.
 			-- The lightning rod first: storms hit for a quarter of full health a strike, anywhere.
-			for _, machine in ipairs({ "Lightning Rod", "Temporal Accelerometer", "Oil Drill", "Crock Pot" }) do
+			for _, machine in ipairs({ "Lightning Rod", "Temporal Accelerometer", "Oil Drill", "Crock Pot", "Respawn Capsule", "Weather Machine", "Biofuel Processor" }) do
 				if not owns(machine) then
 					wants[#wants + 1] = machine
 				end
@@ -458,6 +458,10 @@
 		-- (The setting now starts at ten.) Each is 10 wood, a night is nine days and a plot bears every two, and
 		-- carrots (Carrot Cake), pumpkins (taming a bear or a mammoth) and corn all come
 		-- from them. Three plots left 3 carrots and no pumpkin at Day 480.
+		-- Bee boxes give honeycomb every two days (the Beekeeper's tablet unlocks them).
+		if Config.N99CraftMachines and Config.N99Bees ~= false and have("Bee Box") < 5 then
+			wants[#wants + 1] = "Bee Box"
+		end
 		if Config.N99CraftFarm and have("Farm Plot") < Config.N99FarmPlots then
 			wants[#wants + 1] = "Farm Plot"
 		end
@@ -1662,9 +1666,9 @@
 	end
 
 	---Puts down anything crafted that still sits in the hotbar as a blueprint.
-	local placeFails, placeRetry = {}, {}
+	local placeFails, placeRetry, madeRoom = {}, {}, {}
 	local function placeBlueprints()
-		local blueprint
+		local blueprint, blueprintDefence
 		for _, tool in ipairs(N.inventory()) do
 			local waiting = placeRetry[tool]
 			if waiting and (os.clock() > waiting.at or World.level ~= waiting.level) then
@@ -1672,8 +1676,12 @@
 				placeRetry[tool], placeFails[tool], waiting = nil, 0, nil
 			end
 			if (tool:GetAttribute("ToolName") == "Blueprint" or tool.Name:find("Blueprint", 1, true)) and not waiting then
-				blueprint = tool
-				break
+				-- Machines and beds before defences, so a place just cleared for one is not
+				-- taken straight back by the barbed wire that stood there.
+				local defence = tool.Name:find("Defen", 1, true) or tool.Name:find("Barbed", 1, true) or tool.Name:find("Stakes", 1, true)
+				if not blueprint or (blueprintDefence and not defence) then
+					blueprint, blueprintDefence = tool, defence
+				end
 			end
 		end
 		if not blueprint then
@@ -1686,6 +1694,17 @@
 		local attempt = (placeFails[blueprint] or 0)
 		local ok, why = Act.place(blueprint)
 		log(("build %s: %s; %s"):format(blueprint.Name, ok and "standing" or "FAILED", tostring(why or "")))
+		if not ok and not blueprintDefence and tostring(why):find("no open ground", 1, true) and not madeRoom[blueprint] then
+			-- No room for something that matters (the Respawn Capsule had none in a camp ringed
+			-- with barbed wire): a defence or two is taken up to make it.
+			madeRoom[blueprint] = true
+			local taken = N.build.makeRoom((blueprint.Name:gsub(" Blueprint$", "")))
+			log(("build %s: took up %d defences to make room"):format(blueprint.Name, taken))
+			if taken > 0 then
+				ok, why = Act.place(blueprint)
+				log(("build %s: %s; %s"):format(blueprint.Name, ok and "standing" or "FAILED", tostring(why or "")))
+			end
+		end
 		if not ok then
 			-- Each failed call already tried six different spots; a few rounds, then it waits
 			-- for the camp to grow rather than hammering the same ground.
@@ -3100,9 +3119,12 @@
 		local keeper = shops and shops:FindFirstChild("Beekeeper")
 		local house = marks and marks:FindFirstChild("Beekeepers House")
 		if keeper and house then
-			local owned, guns = {}, {}
+			local owned, guns, jars = {}, {}, 0
 			for _, tool in ipairs(N.inventory()) do
 				owned[tool.Name] = true
+				if tool.Name == "Jar o' Honey" then
+					jars += 1
+				end
 				if N.isGun and N.isGun(tool) then
 					guns[tool.Name] = true
 				end
@@ -3124,7 +3146,7 @@
 						worth = 60
 					elseif name == "Honey Beenade" and (owned["Bee Stinger Spear"] or honey >= price + 100) then
 						worth = 20
-					elseif name == "Jar o' Honey" and honey >= price + 100 then
+					elseif name == "Jar o' Honey" and honey >= price + 100 and jars < 3 then
 						worth = 10
 					end
 				end
@@ -6187,6 +6209,67 @@
 		frogAfter = os.clock() + (kingDead and 1e9 or 300)
 		return leave(kingDead and ("cleared: Frog King dead, %d kills"):format(kills) or ("stopped with %d kills"):format(kills))
 	end
+	-- ── machines a gem sets going (from the game's GemActivateClient): the Respawn Capsule
+	-- ("next player to die after charging will respawn here instantly" - the run's life
+	-- insurance; RequestRechargeRespawnBeacon:FireServer(capsule)) and the Weather Machine
+	-- ("no rain or thunderstorms for 3 days"; RequestClearWeather:InvokeServer(machine)).
+	-- The night skipper keeps first call on gems. ──
+	local gemAfter = 0
+	N.gemMachines = { capsule = "", weather = "" }
+	local function attrLine(thing)
+		local out = {}
+		for key, value in pairs(thing:GetAttributes()) do
+			out[#out + 1] = key .. "=" .. tostring(value)
+		end
+		table.sort(out)
+		return table.concat(out, ", ")
+	end
+	local function gemMachines()
+		if Config.N99CraftMachines == false or os.clock() < gemAfter then
+			return false
+		end
+		gemAfter = os.clock() + 20
+		local structures = workspace:FindFirstChild("Structures")
+		local capsule = structures and structures:FindFirstChild("Respawn Capsule")
+		if capsule then
+			local cost = tonumber(capsule:GetAttribute("RechargeCost") or capsule:GetAttribute("GemPrice") or capsule:GetAttribute("UseCost")) or 1
+			local ready = capsule:GetAttribute("Charged") or capsule:GetAttribute("Active") or capsule:GetAttribute("Ready") or capsule:GetAttribute("Recharged")
+			if not ready and World.gems >= cost + 2 and os.clock() > (N.gemMachines.capsuleTry or 0) then
+				N.gemMachines.capsuleTry = os.clock() + 300
+				say("Charging", "the Respawn Capsule")
+				local before, gems = attrLine(capsule), World.gems
+				if N.away(capsule) > 40 then
+					Travel.to(N.pivot(capsule), 12, onlyDeath, 30)
+				end
+				N.send("RequestRechargeRespawnBeacon", capsule)
+				task.wait(1.5)
+				N.refresh()
+				N.gemMachines.capsule = attrLine(capsule)
+				log(("RESPAWN CAPSULE: asked to charge (cost %d): gems %d -> %d; before {%s}; after {%s}"):format(cost, gems, World.gems, before, N.gemMachines.capsule))
+				return true
+			end
+		end
+		local machine = structures and structures:FindFirstChild("Weather Machine")
+		if machine then
+			local cost = tonumber(machine:GetAttribute("UseCost") or machine:GetAttribute("GemPrice") or machine:GetAttribute("RechargeCost")) or 1
+			local readyAt = tonumber(workspace:GetAttribute("WeatherMachineReadyAt")) or 0
+			if workspace:GetServerTimeNow() >= readyAt and World.gems >= cost + 7 and os.clock() > (N.gemMachines.weatherTry or 0) then
+				N.gemMachines.weatherTry = os.clock() + 120
+				say("Charging", "the Weather Machine")
+				local before, gems, weather = attrLine(machine), World.gems, tostring(workspace:GetAttribute("Weather"))
+				if N.away(machine) > 40 then
+					Travel.to(N.pivot(machine), 12, onlyDeath, 30)
+				end
+				local result = N.ask("RequestClearWeather", machine)
+				task.wait(1.5)
+				N.refresh()
+				N.gemMachines.weather = attrLine(machine)
+				log(("WEATHER MACHINE: asked to clear the weather (cost %d): %s; gems %d -> %d; weather %s -> %s; ready again in %.0fs; before {%s}; after {%s}"):format(cost, type(result) == "table" and tostring(result.Success) or tostring(result), gems, World.gems, weather, tostring(workspace:GetAttribute("Weather")), (tonumber(workspace:GetAttribute("WeatherMachineReadyAt")) or 0) - workspace:GetServerTimeNow(), before, N.gemMachines.weather))
+				return true
+			end
+		end
+		return false
+	end
 	-- ── the cultist stronghold: its chest and the gems beside it stay locked until it is cleared ──
 	local strongholdAfter = 0
 	local function stronghold()
@@ -6747,7 +6830,7 @@
 		if upgradeTools() then
 			return
 		end
-		if kidCare() or feedKids() or stew() then
+		if kidCare() or feedKids() or stew() or gemMachines() then
 			return true
 		end
 		if frogCave() then

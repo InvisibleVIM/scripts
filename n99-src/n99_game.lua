@@ -1326,9 +1326,11 @@
 		params.FilterDescendantsInstances = { character(), workspace:FindFirstChild("Items"), workspace:FindFirstChild("Characters"), workspace:FindFirstChild("Structures") }
 		local found = {}
 		local from, to = math.max(inner, 9 + radius), outer - radius * 0.5
+		for pass = 1, 2 do
+		local fine = pass == 2
 		local ring = from
 		while ring <= to do
-			local step = math.max(0.12, (radius * 1.6) / ring)
+			local step = fine and 0.07 or math.max(0.12, (radius * 1.6) / ring)
 			local angle = 0
 			while angle < math.pi * 2 do
 				local at = centre + Vector3.new(math.sin(angle), 0, -math.cos(angle)) * ring
@@ -1361,12 +1363,103 @@
 				end
 				angle += step
 			end
-			ring += math.max(2.5, radius * 0.9)
+			ring += fine and 1.5 or math.max(2.5, radius * 0.9)
+		end
+		-- A crowded camp: the coarse sweep stepped over the last two gaps a Respawn Capsule
+		-- would fit in. One slow, fine sweep before saying there is no room.
+		if #found > 0 then
+			break
+		end
 		end
 		table.sort(found, function(x, y)
 			return x.score < y.score
 		end)
 		return found, inner, outer
+	end
+	---Clears a place for something that matters by taking up the fewest defences (barbed
+	---wire and stakes, tagged DefenceStructure) that stand in the way. Verified live:
+	---RequestPickUpStructure:InvokeServer(structure) needs no hammer and hands the piece
+	---back as a blueprint. Returns how many were taken up.
+	function Build.makeRoom(name)
+		local radius = 3
+		pcall(function()
+			local template = ReplicatedStorage.Assets.StructureTemplates:FindFirstChild(name)
+			if template then
+				radius = footprint(template)
+			end
+		end)
+		local inner, outer = Build.limits()
+		local centre = firePosition()
+		local structures = workspace:FindFirstChild("Structures")
+		local circles = {}
+		for _, built in ipairs(structures and structures:GetChildren() or {}) do
+			local where = pivot(built)
+			if where and gap(where, centre) < 120 then
+				circles[#circles + 1] = { position = where, radius = footprint(built) + 0.5, thing = built, loose = built:HasTag("DefenceStructure") or built:HasTag("CanBePickedUp") and built:GetAttribute("DefenceType") ~= nil }
+			end
+		end
+		local site = camp()
+		for _, fixed in ipairs(site and site:GetChildren() or {}) do
+			local where = fixed:IsA("Model") and fixed.Name ~= "MainFire" and pivot(fixed)
+			if where then
+				circles[#circles + 1] = { position = where, radius = footprint(fixed) + 1.5 }
+			end
+		end
+		local params = RaycastParams.new()
+		params.FilterType = Enum.RaycastFilterType.Exclude
+		params.FilterDescendantsInstances = { character(), workspace:FindFirstChild("Items"), workspace:FindFirstChild("Characters"), structures }
+		local best
+		local ring = math.max(inner, 9 + radius)
+		while ring <= outer - radius * 0.5 do
+			local angle = 0
+			while angle < math.pi * 2 do
+				local at = centre + Vector3.new(math.sin(angle), 0, -math.cos(angle)) * ring
+				local hit = workspace:Raycast(at + Vector3.new(0, 40, 0), Vector3.new(0, -90, 0), params)
+				if hit and (hit.Instance.Name == "Grass" or hit.Instance:GetAttribute("BuildingAllowed")) then
+					local blockers, ok = {}, true
+					for _, other in ipairs(circles) do
+						if gap(other.position, at) < other.radius + radius + 0.75 then
+							if not other.loose then
+								ok = false
+								break
+							end
+							blockers[#blockers + 1] = other.thing
+						end
+					end
+					if ok and #blockers > 0 and (not best or #blockers < #best) then
+						best = blockers
+					end
+				end
+				angle += 0.1
+			end
+			ring += 2
+		end
+		if not best or #best > 4 then
+			return 0
+		end
+		local taken = 0
+		for _, piece in ipairs(best) do
+			local where = pivot(piece)
+			if where then
+				N.hover(where + Vector3.new(0, 6, 0))
+				task.wait(0.4)
+				local home = piece.Parent
+				pcall(function()
+					piece.Parent = ReplicatedStorage:FindFirstChild("TempStorage")
+				end)
+				local result = ask("RequestPickUpStructure", piece)
+				if type(result) == "table" and result.Success then
+					taken += 1
+				else
+					pcall(function()
+						piece.Parent = home
+					end)
+				end
+				task.wait(0.3)
+			end
+		end
+		N.land()
+		return taken
 	end
 	---Places a crafted blueprint. Tries the best open spots in turn and only reports
 	---success once the thing is really standing there.

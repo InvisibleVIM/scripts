@@ -15,7 +15,7 @@ if not shared then
 end
 loadstring("getfenv().LPH_NO_VIRTUALIZE = function(...) return ... end")()
 
-local BeyRivals = { connections = {}, toggleRefreshers = {}, segmentRefreshers = {}, VERSION = "n99-171", alive = true }
+local BeyRivals = { connections = {}, toggleRefreshers = {}, segmentRefreshers = {}, VERSION = "n99-174", alive = true }
 if shared.NinetyNineNights then
 	pcall(shared.NinetyNineNights.detach)
 end
@@ -6729,9 +6729,11 @@ local create, statusLabel, panel, nextOrder, makePage, rowBase, rowLabel, headin
 		params.FilterDescendantsInstances = { character(), workspace:FindFirstChild("Items"), workspace:FindFirstChild("Characters"), workspace:FindFirstChild("Structures") }
 		local found = {}
 		local from, to = math.max(inner, 9 + radius), outer - radius * 0.5
+		for pass = 1, 2 do
+		local fine = pass == 2
 		local ring = from
 		while ring <= to do
-			local step = math.max(0.12, (radius * 1.6) / ring)
+			local step = fine and 0.07 or math.max(0.12, (radius * 1.6) / ring)
 			local angle = 0
 			while angle < math.pi * 2 do
 				local at = centre + Vector3.new(math.sin(angle), 0, -math.cos(angle)) * ring
@@ -6764,12 +6766,103 @@ local create, statusLabel, panel, nextOrder, makePage, rowBase, rowLabel, headin
 				end
 				angle += step
 			end
-			ring += math.max(2.5, radius * 0.9)
+			ring += fine and 1.5 or math.max(2.5, radius * 0.9)
+		end
+		-- A crowded camp: the coarse sweep stepped over the last two gaps a Respawn Capsule
+		-- would fit in. One slow, fine sweep before saying there is no room.
+		if #found > 0 then
+			break
+		end
 		end
 		table.sort(found, function(x, y)
 			return x.score < y.score
 		end)
 		return found, inner, outer
+	end
+	---Clears a place for something that matters by taking up the fewest defences (barbed
+	---wire and stakes, tagged DefenceStructure) that stand in the way. Verified live:
+	---RequestPickUpStructure:InvokeServer(structure) needs no hammer and hands the piece
+	---back as a blueprint. Returns how many were taken up.
+	function Build.makeRoom(name)
+		local radius = 3
+		pcall(function()
+			local template = ReplicatedStorage.Assets.StructureTemplates:FindFirstChild(name)
+			if template then
+				radius = footprint(template)
+			end
+		end)
+		local inner, outer = Build.limits()
+		local centre = firePosition()
+		local structures = workspace:FindFirstChild("Structures")
+		local circles = {}
+		for _, built in ipairs(structures and structures:GetChildren() or {}) do
+			local where = pivot(built)
+			if where and gap(where, centre) < 120 then
+				circles[#circles + 1] = { position = where, radius = footprint(built) + 0.5, thing = built, loose = built:HasTag("DefenceStructure") or built:HasTag("CanBePickedUp") and built:GetAttribute("DefenceType") ~= nil }
+			end
+		end
+		local site = camp()
+		for _, fixed in ipairs(site and site:GetChildren() or {}) do
+			local where = fixed:IsA("Model") and fixed.Name ~= "MainFire" and pivot(fixed)
+			if where then
+				circles[#circles + 1] = { position = where, radius = footprint(fixed) + 1.5 }
+			end
+		end
+		local params = RaycastParams.new()
+		params.FilterType = Enum.RaycastFilterType.Exclude
+		params.FilterDescendantsInstances = { character(), workspace:FindFirstChild("Items"), workspace:FindFirstChild("Characters"), structures }
+		local best
+		local ring = math.max(inner, 9 + radius)
+		while ring <= outer - radius * 0.5 do
+			local angle = 0
+			while angle < math.pi * 2 do
+				local at = centre + Vector3.new(math.sin(angle), 0, -math.cos(angle)) * ring
+				local hit = workspace:Raycast(at + Vector3.new(0, 40, 0), Vector3.new(0, -90, 0), params)
+				if hit and (hit.Instance.Name == "Grass" or hit.Instance:GetAttribute("BuildingAllowed")) then
+					local blockers, ok = {}, true
+					for _, other in ipairs(circles) do
+						if gap(other.position, at) < other.radius + radius + 0.75 then
+							if not other.loose then
+								ok = false
+								break
+							end
+							blockers[#blockers + 1] = other.thing
+						end
+					end
+					if ok and #blockers > 0 and (not best or #blockers < #best) then
+						best = blockers
+					end
+				end
+				angle += 0.1
+			end
+			ring += 2
+		end
+		if not best or #best > 4 then
+			return 0
+		end
+		local taken = 0
+		for _, piece in ipairs(best) do
+			local where = pivot(piece)
+			if where then
+				N.hover(where + Vector3.new(0, 6, 0))
+				task.wait(0.4)
+				local home = piece.Parent
+				pcall(function()
+					piece.Parent = ReplicatedStorage:FindFirstChild("TempStorage")
+				end)
+				local result = ask("RequestPickUpStructure", piece)
+				if type(result) == "table" and result.Success then
+					taken += 1
+				else
+					pcall(function()
+						piece.Parent = home
+					end)
+				end
+				task.wait(0.3)
+			end
+		end
+		N.land()
+		return taken
 	end
 	---Places a crafted blueprint. Tries the best open spots in turn and only reports
 	---success once the thing is really standing there.
@@ -8246,7 +8339,7 @@ end)()
 		if Config.N99CraftMachines then
 			-- The night-skipper first (it shortens the whole run), then free fuel.
 			-- The lightning rod first: storms hit for a quarter of full health a strike, anywhere.
-			for _, machine in ipairs({ "Lightning Rod", "Temporal Accelerometer", "Oil Drill", "Crock Pot" }) do
+			for _, machine in ipairs({ "Lightning Rod", "Temporal Accelerometer", "Oil Drill", "Crock Pot", "Respawn Capsule", "Weather Machine", "Biofuel Processor" }) do
 				if not owns(machine) then
 					wants[#wants + 1] = machine
 				end
@@ -8255,6 +8348,10 @@ end)()
 		-- (The setting now starts at ten.) Each is 10 wood, a night is nine days and a plot bears every two, and
 		-- carrots (Carrot Cake), pumpkins (taming a bear or a mammoth) and corn all come
 		-- from them. Three plots left 3 carrots and no pumpkin at Day 480.
+		-- Bee boxes give honeycomb every two days (the Beekeeper's tablet unlocks them).
+		if Config.N99CraftMachines and Config.N99Bees ~= false and have("Bee Box") < 5 then
+			wants[#wants + 1] = "Bee Box"
+		end
 		if Config.N99CraftFarm and have("Farm Plot") < Config.N99FarmPlots then
 			wants[#wants + 1] = "Farm Plot"
 		end
@@ -9459,9 +9556,9 @@ end)()
 	end
 
 	---Puts down anything crafted that still sits in the hotbar as a blueprint.
-	local placeFails, placeRetry = {}, {}
+	local placeFails, placeRetry, madeRoom = {}, {}, {}
 	local function placeBlueprints()
-		local blueprint
+		local blueprint, blueprintDefence
 		for _, tool in ipairs(N.inventory()) do
 			local waiting = placeRetry[tool]
 			if waiting and (os.clock() > waiting.at or World.level ~= waiting.level) then
@@ -9469,8 +9566,12 @@ end)()
 				placeRetry[tool], placeFails[tool], waiting = nil, 0, nil
 			end
 			if (tool:GetAttribute("ToolName") == "Blueprint" or tool.Name:find("Blueprint", 1, true)) and not waiting then
-				blueprint = tool
-				break
+				-- Machines and beds before defences, so a place just cleared for one is not
+				-- taken straight back by the barbed wire that stood there.
+				local defence = tool.Name:find("Defen", 1, true) or tool.Name:find("Barbed", 1, true) or tool.Name:find("Stakes", 1, true)
+				if not blueprint or (blueprintDefence and not defence) then
+					blueprint, blueprintDefence = tool, defence
+				end
 			end
 		end
 		if not blueprint then
@@ -9483,6 +9584,17 @@ end)()
 		local attempt = (placeFails[blueprint] or 0)
 		local ok, why = Act.place(blueprint)
 		log(("build %s: %s; %s"):format(blueprint.Name, ok and "standing" or "FAILED", tostring(why or "")))
+		if not ok and not blueprintDefence and tostring(why):find("no open ground", 1, true) and not madeRoom[blueprint] then
+			-- No room for something that matters (the Respawn Capsule had none in a camp ringed
+			-- with barbed wire): a defence or two is taken up to make it.
+			madeRoom[blueprint] = true
+			local taken = N.build.makeRoom((blueprint.Name:gsub(" Blueprint$", "")))
+			log(("build %s: took up %d defences to make room"):format(blueprint.Name, taken))
+			if taken > 0 then
+				ok, why = Act.place(blueprint)
+				log(("build %s: %s; %s"):format(blueprint.Name, ok and "standing" or "FAILED", tostring(why or "")))
+			end
+		end
 		if not ok then
 			-- Each failed call already tried six different spots; a few rounds, then it waits
 			-- for the camp to grow rather than hammering the same ground.
@@ -10897,9 +11009,12 @@ end)()
 		local keeper = shops and shops:FindFirstChild("Beekeeper")
 		local house = marks and marks:FindFirstChild("Beekeepers House")
 		if keeper and house then
-			local owned, guns = {}, {}
+			local owned, guns, jars = {}, {}, 0
 			for _, tool in ipairs(N.inventory()) do
 				owned[tool.Name] = true
+				if tool.Name == "Jar o' Honey" then
+					jars += 1
+				end
 				if N.isGun and N.isGun(tool) then
 					guns[tool.Name] = true
 				end
@@ -10921,7 +11036,7 @@ end)()
 						worth = 60
 					elseif name == "Honey Beenade" and (owned["Bee Stinger Spear"] or honey >= price + 100) then
 						worth = 20
-					elseif name == "Jar o' Honey" and honey >= price + 100 then
+					elseif name == "Jar o' Honey" and honey >= price + 100 and jars < 3 then
 						worth = 10
 					end
 				end
@@ -13984,6 +14099,67 @@ end)()
 		frogAfter = os.clock() + (kingDead and 1e9 or 300)
 		return leave(kingDead and ("cleared: Frog King dead, %d kills"):format(kills) or ("stopped with %d kills"):format(kills))
 	end
+	-- ── machines a gem sets going (from the game's GemActivateClient): the Respawn Capsule
+	-- ("next player to die after charging will respawn here instantly" - the run's life
+	-- insurance; RequestRechargeRespawnBeacon:FireServer(capsule)) and the Weather Machine
+	-- ("no rain or thunderstorms for 3 days"; RequestClearWeather:InvokeServer(machine)).
+	-- The night skipper keeps first call on gems. ──
+	local gemAfter = 0
+	N.gemMachines = { capsule = "", weather = "" }
+	local function attrLine(thing)
+		local out = {}
+		for key, value in pairs(thing:GetAttributes()) do
+			out[#out + 1] = key .. "=" .. tostring(value)
+		end
+		table.sort(out)
+		return table.concat(out, ", ")
+	end
+	local function gemMachines()
+		if Config.N99CraftMachines == false or os.clock() < gemAfter then
+			return false
+		end
+		gemAfter = os.clock() + 20
+		local structures = workspace:FindFirstChild("Structures")
+		local capsule = structures and structures:FindFirstChild("Respawn Capsule")
+		if capsule then
+			local cost = tonumber(capsule:GetAttribute("RechargeCost") or capsule:GetAttribute("GemPrice") or capsule:GetAttribute("UseCost")) or 1
+			local ready = capsule:GetAttribute("Charged") or capsule:GetAttribute("Active") or capsule:GetAttribute("Ready") or capsule:GetAttribute("Recharged")
+			if not ready and World.gems >= cost + 2 and os.clock() > (N.gemMachines.capsuleTry or 0) then
+				N.gemMachines.capsuleTry = os.clock() + 300
+				say("Charging", "the Respawn Capsule")
+				local before, gems = attrLine(capsule), World.gems
+				if N.away(capsule) > 40 then
+					Travel.to(N.pivot(capsule), 12, onlyDeath, 30)
+				end
+				N.send("RequestRechargeRespawnBeacon", capsule)
+				task.wait(1.5)
+				N.refresh()
+				N.gemMachines.capsule = attrLine(capsule)
+				log(("RESPAWN CAPSULE: asked to charge (cost %d): gems %d -> %d; before {%s}; after {%s}"):format(cost, gems, World.gems, before, N.gemMachines.capsule))
+				return true
+			end
+		end
+		local machine = structures and structures:FindFirstChild("Weather Machine")
+		if machine then
+			local cost = tonumber(machine:GetAttribute("UseCost") or machine:GetAttribute("GemPrice") or machine:GetAttribute("RechargeCost")) or 1
+			local readyAt = tonumber(workspace:GetAttribute("WeatherMachineReadyAt")) or 0
+			if workspace:GetServerTimeNow() >= readyAt and World.gems >= cost + 7 and os.clock() > (N.gemMachines.weatherTry or 0) then
+				N.gemMachines.weatherTry = os.clock() + 120
+				say("Charging", "the Weather Machine")
+				local before, gems, weather = attrLine(machine), World.gems, tostring(workspace:GetAttribute("Weather"))
+				if N.away(machine) > 40 then
+					Travel.to(N.pivot(machine), 12, onlyDeath, 30)
+				end
+				local result = N.ask("RequestClearWeather", machine)
+				task.wait(1.5)
+				N.refresh()
+				N.gemMachines.weather = attrLine(machine)
+				log(("WEATHER MACHINE: asked to clear the weather (cost %d): %s; gems %d -> %d; weather %s -> %s; ready again in %.0fs; before {%s}; after {%s}"):format(cost, type(result) == "table" and tostring(result.Success) or tostring(result), gems, World.gems, weather, tostring(workspace:GetAttribute("Weather")), (tonumber(workspace:GetAttribute("WeatherMachineReadyAt")) or 0) - workspace:GetServerTimeNow(), before, N.gemMachines.weather))
+				return true
+			end
+		end
+		return false
+	end
 	-- ── the cultist stronghold: its chest and the gems beside it stay locked until it is cleared ──
 	local strongholdAfter = 0
 	local function stronghold()
@@ -14544,7 +14720,7 @@ end)()
 		if upgradeTools() then
 			return
 		end
-		if kidCare() or feedKids() or stew() then
+		if kidCare() or feedKids() or stew() or gemMachines() then
 			return true
 		end
 		if frogCave() then
