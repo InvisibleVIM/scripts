@@ -15,7 +15,7 @@ if not shared then
 end
 loadstring("getfenv().LPH_NO_VIRTUALIZE = function(...) return ... end")()
 
-local BeyRivals = { connections = {}, toggleRefreshers = {}, segmentRefreshers = {}, VERSION = "n99-174", alive = true }
+local BeyRivals = { connections = {}, toggleRefreshers = {}, segmentRefreshers = {}, VERSION = "n99-175", alive = true }
 if shared.NinetyNineNights then
 	pcall(shared.NinetyNineNights.detach)
 end
@@ -11844,6 +11844,7 @@ end)()
 		return marks and marks:FindFirstChild("ToolWorkshop")
 	end
 	N.oreTried = setmetatable({}, { __mode = "k" })
+	local seedTried = {}
 	local function remoteJobs()
 		if os.clock() < remoteJobsAfter then
 			return false
@@ -11853,6 +11854,28 @@ end)()
 		local marks = map and map:FindFirstChild("Landmarks")
 		local storage = game:GetService("ReplicatedStorage"):FindFirstChild("TempStorage")
 		local did = false
+		-- Seed boxes (what the fairy sells, and what lies about): opening one plants its
+		-- seeds all over the map. Verified live from 2,265 studs:
+		-- RequestPlantSeeds:InvokeServer(box) planted Strawberries, Brightwood Trees and
+		-- Fireflies; four boxes had been lying unopened since the fairy sold them.
+		for _, box in ipairs(CollectionService:GetTagged("SeedBox")) do
+			if box:IsDescendantOf(workspace) and box:GetAttribute("SeedType") and box:GetAttribute("Owner") == nil and not seedTried[box] then
+				seedTried[box] = true
+				local kind, home = tostring(box:GetAttribute("SeedType")), box.Parent
+				pcall(function()
+					box.Parent = storage
+				end)
+				local result = N.ask("RequestPlantSeeds", box)
+				local ok = type(result) == "table" and result.Success
+				if not ok then
+					pcall(function()
+						box.Parent = home
+					end)
+				end
+				log(("SEEDS: %s box opened from afar: %s"):format(kind, ok and "planted all around the map" or "refused"))
+				did = true
+			end
+		end
 		-- The Jungle Temple opens when a Crystal Skull Key (tag JungleKey; one lies in each mini
 		-- temple) stands on each of its four podiums. Verified live from 1,000+ studs:
 		-- RequestAddJungleTempleGem:InvokeServer(key, podium) -> Success, podium GemAdded.
