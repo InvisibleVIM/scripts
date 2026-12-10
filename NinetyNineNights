@@ -15,7 +15,7 @@ if not shared then
 end
 loadstring("getfenv().LPH_NO_VIRTUALIZE = function(...) return ... end")()
 
-local BeyRivals = { connections = {}, toggleRefreshers = {}, segmentRefreshers = {}, VERSION = "n99-62", alive = true }
+local BeyRivals = { connections = {}, toggleRefreshers = {}, segmentRefreshers = {}, VERSION = "n99-64", alive = true }
 if shared.NinetyNineNights then
 	pcall(shared.NinetyNineNights.detach)
 end
@@ -8094,11 +8094,18 @@ end)()
 		-- Enough ready food lying about already: raw meat keeps.
 		local ready = 0
 		for _, item in ipairs(N.items()) do
-			if item:GetAttribute("RestoreHunger") and not item:GetAttribute("Cookable") and (tonumber(item:GetAttribute("RestoreHunger")) or 0) >= 20 then
+			if item:GetAttribute("RestoreHunger") and not item:GetAttribute("Cookable") and (tonumber(item:GetAttribute("RestoreHunger")) or 0) >= 20 and item.PrimaryPart and N.gap(item.PrimaryPart.Position, N.firePosition()) < 150 then
 				ready += 1
 			end
 		end
-		if ready >= 8 then
+		-- Every befriended kid eats too, about a meal every two minutes each.
+		local mouths = 0
+		for _, model in ipairs(workspace:FindFirstChild("Characters") and workspace.Characters:GetChildren() or {}) do
+			if model:GetAttribute("KidId") and model:GetAttribute("Friending") then
+				mouths += 1
+			end
+		end
+		if ready >= 8 + mouths * 8 then
 			return false
 		end
 		local raw = ground(function(item, _, position)
@@ -9146,6 +9153,152 @@ end)()
 		trinketAfter = os.clock() + 30
 		return false
 	end
+	-- ── looking after befriended kids: their needs, their beds and their jobs ──
+	-- Verified live: a Bandage clears NeedsBandage (+100 friendship), holding "Make Bed" on the
+	-- sleeping bag in the kid's tent clears NeedsSleep, SelectKidTask changes the job. A kid with
+	-- any need (or under a quarter hunger) is "sad". Weapons handed over are looked at and dropped
+	-- again with nothing gained, so none are given.
+	local KID_NEEDS = { "NeedsBandage", "NeedsSleep", "NeedsCake", "NeedsFire" }
+	local BEST_TASK = {
+		DinoKid = { { "Campfire", 3 } },
+		KrakenKid = { { "BetterFish", 3 } },
+		KoalaKid = { { "Scrapper", 5 } },
+	}
+	local needAfter, needTried = 0, {}
+	---Hands `item` to `kid` from right beside it. True when the server took it.
+	local function handOver(kid, item)
+		local waitFree = os.clock()
+		while kid:GetAttribute("HoldingItem") and os.clock() - waitFree < 6 do
+			task.wait(0.2)
+		end
+		if item.Parent == workspace:FindFirstChild("Items") then
+			if N.away(item) > 50 then
+				Travel.jump(item.PrimaryPart.Position, 10)
+			end
+			N.send("RequestStartDraggingItem", item)
+			local waited = os.clock()
+			while item.Parent and item:GetAttribute("Owner") ~= localPlayer.UserId and os.clock() - waited < 1.2 do
+				task.wait(0.05)
+			end
+		end
+		local where = N.pivot(kid)
+		Travel.jump(where, 8)
+		if item.Parent == workspace:FindFirstChild("Items") and item.PrimaryPart then
+			item:PivotTo(CFrame.new(where + Vector3.new(2, 2, 0)))
+			task.wait(0.4)
+		end
+		local home = item.Parent
+		pcall(function()
+			item.Parent = game:GetService("ReplicatedStorage"):FindFirstChild("TempStorage")
+		end)
+		local result = N.ask("AttemptGiveKidItem", kid, item)
+		local ok = type(result) == "table" and result.Success
+		if not ok then
+			task.wait(0.5)
+			pcall(function()
+				if home and item.Parent ~= home then
+					item.Parent = home
+				end
+			end)
+		end
+		return ok
+	end
+	local function kidCare()
+		if not Config.N99Kids or os.clock() < needAfter or (tonumber(workspace:GetAttribute("CultistsAtFire")) or 0) > 0 then
+			return false
+		end
+		local folder = workspace:FindFirstChild("Characters")
+		for _, kid in ipairs(folder and folder:GetChildren() or {}) do
+			local id = kid:GetAttribute("KidId")
+			if id and kid:GetAttribute("Friending") then
+				local title = tostring(kid:GetAttribute("PingName"))
+				-- The most useful job this kid's level allows.
+				local level = tonumber(kid:GetAttribute("FriendLevel")) or 1
+				for _, option in ipairs(BEST_TASK[id] or {}) do
+					if level >= option[2] and kid:GetAttribute("SelectedTask") ~= option[1] and (needTried[id .. option[1]] or 0) < os.clock() then
+						needTried[id .. option[1]] = os.clock() + 120
+						N.send("SelectKidTask", kid, option[1])
+						task.wait(1)
+						log(("KID %s (level %d): job set to %s -> now %s"):format(title, level, option[1], tostring(kid:GetAttribute("SelectedTask"))))
+					end
+				end
+				for _, need in ipairs(KID_NEEDS) do
+					local key = id .. need
+					if kid:GetAttribute(need) and (needTried[key] or 0) < os.clock() then
+						needTried[key] = os.clock() + 45
+						if need == "NeedsSleep" then
+							local bag
+							for _, structure in ipairs(workspace:FindFirstChild("Structures") and workspace.Structures:GetChildren() or {}) do
+								if structure.Name:find("^Tent" .. id) and structure:FindFirstChild("Sleeping Bag") then
+									bag = structure["Sleeping Bag"]
+								end
+							end
+							local prompt = bag and bag:FindFirstChildWhichIsA("ProximityPrompt", true)
+							if not prompt then
+								log(("KID %s is sleepy but its tent has no bed to make"):format(title))
+							else
+								say("Making bed", "for " .. title)
+								local spot = N.pivot(bag) + Vector3.new(0, 3, 3)
+								Travel.jump(spot, 4)
+								pcall(fireproximityprompt, prompt)
+								pcall(function()
+									prompt:InputHoldBegin()
+								end)
+								local started = os.clock()
+								while kid:GetAttribute(need) and os.clock() - started < 10 do
+									if N.away(bag) > 9 then
+										Travel.jump(spot, 4)
+									end
+									task.wait(0.2)
+								end
+								pcall(function()
+									prompt:InputHoldEnd()
+								end)
+								log(("KID %s: made the bed in %.1fs -> %s"):format(title, os.clock() - started, kid:GetAttribute(need) and "still sleepy (will try again)" or "no longer sleepy"))
+							end
+							return true
+						elseif need == "NeedsFire" then
+							log(("KID %s is freezing: fire %d/%d level %d"):format(title, World.fuel or 0, World.fuelTarget or 0, World.level or 0))
+						else
+							local wanted = need == "NeedsBandage" and "Bandage" or "Cake"
+							local item
+							for _, candidate in ipairs(N.items()) do
+								if candidate.Name == wanted and candidate.PrimaryPart and not candidate:GetAttribute("Locked") then
+									item = candidate
+									break
+								end
+							end
+							if not item and wanted == "Bandage" then
+								-- My own spare, but never the last two.
+								local mine = {}
+								for _, tool in ipairs(N.inventory()) do
+									if tool.Name == "Bandage" then
+										mine[#mine + 1] = tool
+									end
+								end
+								item = #mine > 2 and mine[1] or nil
+							end
+							if not item then
+								log(("KID %s needs a %s and there is none to give"):format(title, wanted))
+							else
+								say("Kid care", ("%s for %s"):format(wanted, title))
+								local xp = tonumber(kid:GetAttribute("FriendXP")) or 0
+								local ok = handOver(kid, item)
+								local waited = os.clock()
+								while ok and kid:GetAttribute(need) and os.clock() - waited < 6 do
+									task.wait(0.2)
+								end
+								log(("KID %s: gave %s (%s) -> %s, friendship %d -> %s (level %s)"):format(title, wanted, ok and "taken" or "refused", kid:GetAttribute(need) and "need still there" or "need met", xp, tostring(kid:GetAttribute("FriendXP")), tostring(kid:GetAttribute("FriendLevel"))))
+								return true
+							end
+						end
+					end
+				end
+			end
+		end
+		needAfter = os.clock() + 5
+		return false
+	end
 	-- ── befriended kids have to be fed: hand each hungry one the most filling food at camp ──
 	local feedAfter, feedRefused = 0, {}
 	local function feedKids()
@@ -9155,12 +9308,12 @@ end)()
 		local folder = workspace:FindFirstChild("Characters")
 		for _, kid in ipairs(folder and folder:GetChildren() or {}) do
 			local hunger = kid:GetAttribute("KidId") and kid:GetAttribute("Friending") and tonumber(kid:GetAttribute("Hunger"))
-			if hunger and hunger < 110 and not kid:GetAttribute("HoldingItem") then
+			if hunger and hunger < 135 and not kid:GetAttribute("HoldingItem") then
 				local where = N.pivot(kid)
 				local food, worth
 				for _, item in ipairs(N.items()) do
 					local restores = tonumber(item:GetAttribute("RestoreHunger"))
-					if restores and item.PrimaryPart and not feedRefused[item.Name] and not item:GetAttribute("Locked") and N.gap(item.PrimaryPart.Position, where) < 150 then
+					if restores and (restores >= 20 or hunger < 70) and item.PrimaryPart and not feedRefused[item.Name] and not item:GetAttribute("Locked") and N.gap(item.PrimaryPart.Position, where) < 150 then
 						-- Cooked food first, then whatever fills most without overshooting badly.
 						local score = restores + (item.Name:find("Cooked") and 100 or 0)
 						if not worth or score > worth then
@@ -9169,9 +9322,13 @@ end)()
 					end
 				end
 				if not food then
-					feedAfter = os.clock() + 60
-					log(("FEED: %s is at %d hunger and there is no food near the camp to give"):format(tostring(kid:GetAttribute("PingName")), hunger))
-					return false
+					if hunger < 70 then
+						feedAfter = os.clock() + 60
+						log(("FEED: %s is at %d hunger and there is no food near the camp to give"):format(tostring(kid:GetAttribute("PingName")), hunger))
+						return false
+					end
+					-- Only snacks about: wait for the cooking to catch up unless the kid is really hungry.
+					continue
 				end
 				say("Feeding", ("%s (%d hunger) with %s"):format(tostring(kid:GetAttribute("PingName")), hunger, food.Name))
 				local name = food.Name
@@ -9656,7 +9813,7 @@ end)()
 		if upgradeTools() then
 			return
 		end
-		if feedKids() then
+		if kidCare() or feedKids() then
 			return true
 		end
 		if deliverTrinkets() then
