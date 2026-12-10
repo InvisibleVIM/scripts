@@ -5610,7 +5610,9 @@
 		-- Only the top level has a bar that cannot be passed; below it, a nearly full bar is
 		-- exactly when to keep feeding (level 6 opens the last zone and its guarded kid).
 		local topLevel = (World.level or 1) >= 6
-		local full = topLevel and ((World.fuelFull and os.clock() - World.fuelFull < 240) or World.fuel > World.fuelTarget * 0.93)
+		-- At the top level the bar buys nothing but time, and half a bar is over two hours of
+		-- it: topping it up to 93% all day was a minute and a half of every six for nothing.
+		local full = topLevel and ((World.fuelFull and os.clock() - World.fuelFull < 240) or World.fuel > World.fuelTarget * 0.5)
 		if Config.N99LevelFire and not full and burnNearby(6, woodShort == 0, calmOrFire) then
 			return
 		end
