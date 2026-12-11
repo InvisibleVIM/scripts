@@ -965,6 +965,9 @@
 			if item.Name:find("Fragment", 1, true) or (N.holdGems and item.Name == "Cultist Gem") then
 				return false
 			end
+			if N.gemsOnly and kind ~= "gem" then
+				return false
+			end
 			-- Scrap is only worth the walk while it is wanted: with a full stock and nothing
 			-- waiting on it, grinding more was the single biggest use of the bot's time.
 			if kind == "scrap" and not N.scrapWanted and World.scrap >= (Config.N99ScrapStock or 400) then
@@ -7280,29 +7283,11 @@
 					N.hover(item.PrimaryPart.Position + Vector3.new(0, 9, 0))
 					task.wait(0.35)
 				end
-				N.send("RequestStartDraggingItem", item)
-				local held = os.clock()
-				while item.Parent and item:GetAttribute("Owner") ~= localPlayer.UserId and os.clock() - held < 1.2 do
-					task.wait(0.05)
-				end
-				N.hover(part.Position + Vector3.new(0, 9, 0))
-				task.wait(0.4)
-				if item.Parent and item.PrimaryPart then
-					item:PivotTo(part.CFrame + Vector3.new(0, 5, 0))
-					task.wait(0.3)
-				end
-				-- Set down in the grinder's mouth the game's own code takes it; the answer comes
-				-- seconds later as a pop-up ("bee box recipe has been added!").
-				N.send("StopDraggingItem", item)
-				local asked = os.clock()
-				local result
-				while os.clock() - asked < 6 and item.Parent == workspace:FindFirstChild("Items") do
-					task.wait(0.25)
-				end
-				if item.Parent == workspace:FindFirstChild("Items") then
-					result = N.ask("RequestScrapItem", scrapper, item)
-					task.wait(3)
-				end
+				-- The grinder is the bench (RequestScrapItem on CraftingBench, as for scrap): set
+				-- down in the old Scrapper's mouth a Boost Pad tablet stayed there, answer nil.
+				local okScrap, done = pcall(Act.scrap, item)
+				local result = { Success = okScrap and done or tostring(N.scrapWhy) }
+				task.wait(1.5)
 				local learned = false
 				for line, at in pairs(N.gui and N.gui.popups or {}) do
 					if os.clock() - at < 12 and line:find("recipe has been", 1, true) then
@@ -8212,7 +8197,10 @@
 			end
 		end
 		log(("STRONGHOLD: gave up after %ds, %d things still locked (stops made %d); why: alive %s/%s, auto %s, danger %.0fs ago, quiet %.0fs, health %d"):format(os.clock() - started, lockedLoot(), stops, tostring(N.alive), tostring(N.alive_()), tostring(Config.N99Auto), os.clock() - (N.danger or 0), os.clock() - quiet, World.health))
-		strongholdAfter = os.clock() + 600
+		-- Chased out by one of the night's unkillable things (the Owl, 52 s into a level 1
+		-- that was going fine): that is not the stronghold's fault, so back in half a minute,
+		-- not ten. The long wait is only for a stronghold where nothing would start.
+		strongholdAfter = os.clock() + ((os.clock() - quiet < 110 and os.clock() - started < 420) and 30 or 600)
 		return true
 	end
 	-- ── reflex: anything hostile that gets close while it is busy on the ground lifts it
@@ -8565,7 +8553,23 @@
 			if chargeSkipper() then
 				return
 			end
-			if multiplierDone and Config.N99Stronghold and World.health > World.maxHealth * 0.7 and World.hunger > 40 and stronghold() then
+			-- Gems lying anywhere on the map go to the grinder before anything else while a
+			-- build waits on them (the stronghold's own gems lay at its door for three minutes
+			-- with the bench one gem short).
+			if short and (short.gems or 0) > 0 and os.clock() > (N.gemRunAfter or 0) then
+				N.gemsOnly = true
+				local ok, did = pcall(scrapNearby, 8, 0, false)
+				N.gemsOnly = nil
+				N.gemRunAfter = os.clock() + (ok and did and 2 or 15)
+				if ok and did then
+					log(("GEM RUN: gems taken to the grinder first; now %d gems"):format(World.gems or -1))
+					return
+				end
+			end
+			-- The stronghold too, whenever the next build is waiting on gems (a run sat at
+			-- Bench 3 with one gem for 14 minutes while the open stronghold came after hauling
+			-- and the Mother Tree).
+			if (multiplierDone or (short and (short.gems or 0) > 0)) and Config.N99Stronghold and World.health > World.maxHealth * 0.7 and World.hunger > 40 and stronghold() then
 				return
 			end
 		end

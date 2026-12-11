@@ -2086,3 +2086,15 @@ Next steps in order: Koala Kid; finish alien raid + compare Alien Shotgun/Dissol
 - Forest-gem fragments: `RequestMergeGems:InvokeServer(bigger, smaller)`; 4 pieces = Gem of the Forest -> grinder -> green gem; green gems pay Bench 5, Respawn Capsule, Temporal Accelerometer, Weather Machine, Recycler (1 each). Old code only fetched them while the next build was short of one.
 - Cultist corpses: items tagged CultistCorpse, BurnFuel 25. Volcano maps: lava part tagged OnFirePart with attribute Volcano, `RequestLavaBurnItem:InvokeServer(body, lava)`; every 8th sacrifice pays Cultist Gems / fragment / Infernal weapon (guides) - coded, NOT yet seen live. Otherwise burned on the campfire.
 - The previous run (Day 1499) ended while the user played by hand (Auto off): cold and Arctic Foxes 730 studs from the fire.
+
+### n99-228..232: class rush verified, speed (2026-12-11)
+- VERIFIED end to end: Big Game Hunter run 1 used all 20 pelts in 37 min (Bunny/Wolf/Alpha by min 18, Arctic Fox 20, Polar Bear 30, Bear 34), `CLASS RUSH` left, lobby claims ran, new run loaded 37 s later. Class counters persist across runs (lobby `ClassProgress`: ConsumePelt=20, WolfKills=76). Bear prize pays at 5/5 (max health 100 -> 125).
+- bigHunt (hover over "<Animal> Spawn" landmarks) found Polar Bear / Bear / Arctic Fox that never came near the camp.
+- FIRE FIRST (day, before caves/hauling/tree jobs, until level 6 or beds+kids done): fire went level 4 (stalled 11 min at 120/2240 as a spare-time job) -> 5 in 6 min -> 6 in 12 min.
+- Stronghold: a lifeguard pull (Owl) 52 s in used to lock it out for 600 s; now 30 s unless nothing would start. Second go cleared it in 8 s. It also runs whenever the next build is short of gems (was only after beds+kids).
+- GEM RUN: while a build waits on gems, loose Cultist Gems anywhere on the map go to the grinder before everything else (3 lay at the stronghold door for 3 min with the bench 1 gem short).
+- Fragments: piled at the fire they merged by the game's own touch code (4 pieces -> "Gem of the Forest" within a minute); fragments with `Interaction=nil` are still in ice.
+- Tablets: grinder = CraftingBench via Act.scrap (the old Scrapper drop left a Boost Pad tablet "still there, answer nil" 22 s a try).
+- PATCH LESSON: a python splice `s[:i]+new+s[j:]` with `i` found by first match cut 1,100 lines out of the planner; it still compiled and the live planner errored every tick ("attempt to call a nil value"). Always anchor both indexes after the function's own header, assert the span is small, and `check.sh` now fails when deploy.lua shrinks by more than 150 lines.
+- Night "Holding the camp" with CampAtNight off comes from `N.homeUntil` (20 s after a night monster within 130 studs); measured over one night it did not idle (work continued), so left alone.
+- Talents (user asked): one extra perk from a random other class per owned class; unlock 25/40/100 diamonds, reroll 25. The user unlocked Big Game Hunter's (IncreasedVisibility). Never spend diamonds for him.
