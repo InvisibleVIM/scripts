@@ -122,12 +122,17 @@
 						local level = entry:GetAttribute("Level")
 						N.send("RequestLevelUpClass", entry.Name)
 						task.wait(2)
-						notes[#notes + 1] = ("class %s levelled up: %s -> %s"):format(entry.Name, tostring(level), tostring(entry:GetAttribute("Level")))
+						notes[#notes + 1] = ("class %s levelled up: %s -> %s (before {%s}; after: pelts %s, wolves %s, can level again %s)"):format(entry.Name, tostring(level), tostring(entry:GetAttribute("Level")), table.concat(stats, ","), tostring(entry:GetAttribute("ConsumePelt")), tostring(entry:GetAttribute("WolfKills")), tostring(entry:GetAttribute("CanLevelUp")))
 						if N.history then
 							N.history(("LOBBY class %s level %s -> %s"):format(entry.Name, tostring(level), tostring(entry:GetAttribute("Level"))))
 						end
 					else
 						notes[#notes + 1] = ("class %s {%s}"):format(entry.Name, table.concat(stats, ","))
+					end
+					if entry.Name == "Big Game Hunter" then
+						-- the run reads these: the server only repeats a counter when it moves
+						pcall(writefile, "NinetyNineNights/bgh_stats.txt", ("%s %s"):format(tostring(entry:GetAttribute("ConsumePelt") or 0), tostring(entry:GetAttribute("WolfKills") or 0)))
+						pcall(writefile, "NinetyNineNights/bgh_level.txt", tostring(entry:GetAttribute("Level") or 1))
 					end
 				end
 				task.wait(1.5)
@@ -957,7 +962,7 @@
 			return false
 		end
 		local pile = ground(function(item, kind, position)
-			if not inRange(position) or (homeOnly and not nearFire(position, 70)) then
+			if not (inRange(position) or (N.gemsOnly and Config.N99Teleport)) or (homeOnly and not nearFire(position, 70)) then
 				return false
 			end
 			-- Forest-gem fragments are not for the grinder: four of them lying together merge
@@ -4679,11 +4684,35 @@
 	-- Class levels (ClassesDatabase): level 2 = 50 pelts used and 70 wolf kills, level 3 = 100
 	-- and 150; the server reports progress through ClassStatUpdated. ──
 	do
-	local BGH_PREY = { ["Bunny Foot"] = "Bunny", ["Wolf Pelt"] = "Wolf", ["Arctic Fox Pelt"] = "Arctic Fox", ["Alpha Wolf Pelt"] = "Alpha Wolf", ["Bear Pelt"] = "Bear", ["Polar Bear Pelt"] = "Polar Bear", ["Mammoth Tusk"] = "Mammoth" }
+	local BGH_PREY = { ["Bunny Foot"] = "Bunny", ["Wolf Pelt"] = "Wolf", ["Arctic Fox Pelt"] = "Arctic Fox", ["Alpha Wolf Pelt"] = "Alpha Wolf", ["Bear Pelt"] = "Bear", ["Polar Bear Pelt"] = "Polar Bear", ["Mammoth Tusk"] = "Mammoth", ["Boar Tusk"] = "Boar", ["Blue Frog Leg"] = "FrogBlue" }
+	-- every biome brings its own (the volcano map: Scorpion Shell, Cultist King Antler);
+	-- an unlisted one is taken to be "<Animal> <part>"
+	setmetatable(BGH_PREY, { __index = function(_, pelt)
+		return type(pelt) == "string" and (pelt:gsub(" %a+$", "")) or nil
+	end })
+	-- (jungle maps: 10 Boar Tusks and 3 Blue Frog Legs in place of the snow animals, 27 a run)
 	N.bigGame = { used = 0, note = "", stats = {}, wanted = {} }
+	-- measured once (pelts past their prize are refused and do not count): not asked again
+	if isfile and isfile("NinetyNineNights/overcap.txt") then
+		N.bigGame.overCap = false
+	end
+	if isfile and isfile("NinetyNineNights/bgh_stats.txt") then
+		local pelts, wolves = tostring(readfile("NinetyNineNights/bgh_stats.txt")):match("(%d+) (%d+)")
+		N.bigGame.stats.ConsumePelt, N.bigGame.stats.WolfKills = pelts, wolves
+	end
 	do
-		local event = N.remote and N.remote("ClassStatUpdated")
-		if event and event:IsA("RemoteEvent") then
+		-- Loaded by autoexec the remote is not there yet: a whole run went by with the
+		-- counters frozen at 46/122 while the server was sending 50/143. So it is waited for.
+		task.spawn(function()
+		local event
+		for _ = 1, 600 do
+			event = N.remote and N.remote("ClassStatUpdated")
+			if event or not N.alive then
+				break
+			end
+			task.wait(1)
+		end
+		if event and event:IsA("RemoteEvent") and N.alive then
 			table.insert(N.connections, event.OnClientEvent:Connect(function(...)
 				local seen = {}
 				for index = 1, select("#", ...) do
@@ -4691,6 +4720,8 @@
 				end
 				local key = seen[1] == "Big Game Hunter" and seen[2] or seen[1]
 				N.bigGame.stats[tostring(key)] = seen[3] or seen[#seen]
+				-- kept on disk: a new run only hears a counter once it next moves
+				pcall(writefile, "NinetyNineNights/bgh_stats.txt", ("%s %s"):format(tostring(N.bigGame.stats.ConsumePelt or 0), tostring(N.bigGame.stats.WolfKills or 0)))
 				N.bigGame.statAt = N.bigGame.statAt or {}
 				N.bigGame.statAt[tostring(key)] = os.clock()
 				N.bigGame.lastStat = table.concat(seen, ", ")
@@ -4701,6 +4732,7 @@
 				end
 			end))
 		end
+		end)
 	end
 	local function bigGameOn()
 		return localPlayer:GetAttribute("Class") == "Big Game Hunter" and Config.N99BigGame ~= false
@@ -4752,7 +4784,7 @@
 		-- there if it is ready, and a new run starts. Only while the class is below level 3.
 		local level = tonumber(localPlayer:GetAttribute("ClassLevel")) or 1
 		if level < 3 and Config.N99ClassRush ~= false and Config.N99AutoStart and N.leaveRun then
-			local open, reachable = 0, 0
+			local open, reachable, present = 0, 0, 0
 			local folder = workspace:FindFirstChild("Characters")
 			local alive = {}
 			for _, model in ipairs(folder and folder:GetChildren() or {}) do
@@ -4768,7 +4800,10 @@
 				if more < 900 then
 					open += 1
 					local animal = BGH_PREY[peltName] or "?"
-					if alive[animal] or lying[peltName] or (marks and (marks:FindFirstChild(animal .. " Spawn") or marks:FindFirstChild(animal .. " Spawn No Respawn"))) then
+					if alive[animal] or lying[peltName] then
+						present += 1
+					end
+					if alive[animal] or lying[peltName] or (marks and (marks:FindFirstChild(animal .. " Spawn") or marks:FindFirstChild(animal .. " Spawn No Respawn") or (animal == "FrogBlue" and marks:FindFirstChild("Jungle Frog Spawn")) or (animal == "Bunny" and marks:FindFirstChild("Bunny Burrow")))) then
 						reachable += 1
 					end
 				end
@@ -4777,6 +4812,11 @@
 			-- (also when a prize is open and its animal should exist, but nothing has been
 			-- used for twelve minutes: the map is not giving it up)
 			local stale = N.bigGame.lastUse and os.clock() - N.bigGame.lastUse > 720
+			-- (four minutes when no wanted animal is alive anywhere in view and none of its
+			-- pelts lies about: fourteen looks at Jungle Frog Spawns found no blue frog)
+			if N.bigGame.lastUse and os.clock() - N.bigGame.lastUse > 240 and present == 0 then
+				stale = true
+			end
 			-- (how many this run has used is read from the list itself: the script's own count
 			-- starts again whenever it is reloaded)
 			local usedHere = 0
@@ -4785,12 +4825,39 @@
 			end
 			N.bigGame.usedHere = usedHere
 			N.bigGame.lastUse = N.bigGame.lastUse or os.clock()
-			if (reachable == 0 or stale) and usedHere > 0 and World.day >= 3 then
+			-- From ClassesDatabase: level 2 = 50 pelts used + 70 wolves, level 3 = 100 + 150.
+			-- The totals carry over between runs, so the moment both are met the run is left
+			-- (the lobby is where the level is claimed); and with the pelts done but the
+			-- wolves short, the run stays for wolves instead of leaving.
+			local needPelts, needWolves = level == 1 and 50 or 100, level == 1 and 70 or 150
+			local pelts, wolves = tonumber(N.bigGame.stats.ConsumePelt) or 0, tonumber(N.bigGame.stats.WolfKills) or 0
+			local ready = pelts >= needPelts and wolves >= needWolves
+			-- A level that was "ready" but came back from the lobby unclaimed is not chased
+			-- again (it would leave every run the moment it began).
+			if ready and N.bigGame.readyTried == nil then
+				N.bigGame.readyTried = isfile and isfile("NinetyNineNights/bgh_ready.txt") and readfile("NinetyNineNights/bgh_ready.txt") == tostring(level) or false
+				if N.bigGame.readyTried then
+					log(("CLASS RUSH: level %d looked ready (%s) but the lobby did not grant it last time; not leaving for it again"):format(level + 1, N.bigGame.need or "?"))
+				end
+			end
+			if N.bigGame.readyTried then
+				ready = false
+			end
+			N.bigGame.need = ("pelts %d/%d, wolves %d/%d"):format(pelts, needPelts, wolves, needWolves)
+			local wolvesOnly = pelts >= needPelts and wolves < needWolves
+			if ready and not N.bigGame.readySaid then
+				N.bigGame.readySaid = true
+				log(("CLASS RUSH: level %d is ready to be claimed (%s)"):format(level + 1, N.bigGame.need))
+			end
+			if (ready or ((reachable == 0 or stale) and usedHere > 0 and World.day >= 3)) and not wolvesOnly then
 				N.bigGame.quietSince = N.bigGame.quietSince or os.clock()
-				if os.clock() - N.bigGame.quietSince > 45 then
-					log(("CLASS RUSH: %d pelts used this run, %d prizes still open (%s); class level %d, counters: pelts %s, wolves %s. Leaving for the lobby to level up and start the next run."):format(usedHere, open, stale and "nothing used for twelve minutes" or "none of their animals lives on this map", level, tostring(N.bigGame.stats.ConsumePelt), tostring(N.bigGame.stats.WolfKills)))
+				if os.clock() - N.bigGame.quietSince > (ready and 3 or 45) then
+					log(("CLASS RUSH: %d pelts used this run, %d prizes still open (%s); class level %d, counters: pelts %s, wolves %s. Leaving for the lobby to level up and start the next run."):format(usedHere, open, ready and "the next level is ready to claim" or stale and "nothing more to be had here" or "none of their animals lives on this map", level, tostring(N.bigGame.stats.ConsumePelt), tostring(N.bigGame.stats.WolfKills)))
 					if N.history then
 						N.history(("CLASS RUSH leaving run: used %d, pelts %s, wolves %s, level %d"):format(N.bigGame.used, tostring(N.bigGame.stats.ConsumePelt), tostring(N.bigGame.stats.WolfKills), level))
+					end
+					if ready then
+						pcall(writefile, "NinetyNineNights/bgh_ready.txt", tostring(level))
 					end
 					task.wait(4.5)
 					N.leaveRun()
@@ -4808,7 +4875,7 @@
 		end
 		local pelt, gap
 		for _, item in ipairs(N.items()) do
-			if wants[item.Name] and item.PrimaryPart and not item:GetAttribute("Locked") and item:GetAttribute("Owner") == nil and (bigTried[item] or 0) < 2 and safe(item.PrimaryPart.Position) and inRange(item.PrimaryPart.Position) then
+			if wants[item.Name] and item.PrimaryPart and not item:GetAttribute("Locked") and item:GetAttribute("Owner") == nil and (bigTried[item] or 0) < 2 and safe(item.PrimaryPart.Position) and (Config.N99Teleport or inRange(item.PrimaryPart.Position)) then
 				local away = N.away(item)
 				if not gap or away < gap then
 					pelt, gap = item, away
@@ -4844,6 +4911,9 @@
 			local counted = ((N.bigGame.statAt and N.bigGame.statAt.ConsumePelt) or 0) > (N.bigGame.askedAt or math.huge)
 			if N.bigGame.overCap == nil then
 				N.bigGame.overCap = counted and pelt:IsDescendantOf(workspace) == false
+				if N.bigGame.overCap == false then
+					pcall(writefile, "NinetyNineNights/overcap.txt", "pelts past their prize do not count")
+				end
 				log(("BIG GAME: a %s past its prize was %s; the level counter went %s -> %s: such pelts %s"):format(name, pelt:IsDescendantOf(workspace) and "left lying" or "taken", tostring(statBefore), tostring(statNow), N.bigGame.overCap and "COUNT and will all be used" or "do not count and are left alone"))
 			end
 			taken = counted
@@ -4870,7 +4940,7 @@
 			return false
 		end
 		local level = tonumber(localPlayer:GetAttribute("ClassLevel")) or 1
-		if level >= 3 or World.state ~= "Day" or (World.left or 0) < 30 or World.health < World.maxHealth * 0.8 or N.campAlarm then
+		if level >= 3 or World.health < World.maxHealth * 0.8 or N.campAlarm then
 			return false
 		end
 		huntAfter = os.clock() + 2
@@ -4882,10 +4952,12 @@
 		end
 		-- wolves for the kill count, but only ones already in sight
 		local wolves = (tonumber(N.bigGame.stats.WolfKills) or 0) < (level == 1 and 70 or 150)
+		-- only the wolves are still short: go to them wherever they are
+		local wolfReach = (tonumber(N.bigGame.stats.ConsumePelt) or 0) >= (level == 1 and 50 or 100) and 3000 or 400
 		local prey
 		for _, foe in ipairs(N.enemies(3000)) do
 			local name = foe.model.Name
-			if (wantedPrey[name] or (wolves and (name == "Wolf" or name == "Alpha Wolf") and foe.distance < 400)) and not foe.monster and winnable(foe) and inRange(foe.part.Position) then
+			if (wantedPrey[name] or (wolves and (name == "Wolf" or name == "Alpha Wolf") and foe.distance < wolfReach)) and not foe.monster and winnable(foe) and (Config.N99Teleport or inRange(foe.part.Position)) then
 				if not prey or (wantedPrey[name] and not wantedPrey[prey.model.Name]) or (foe.distance < prey.distance and (wantedPrey[name] or not wantedPrey[prey.model.Name])) then
 					prey = foe
 				end
@@ -4910,10 +4982,14 @@
 			local animal = mark.Name:match("^(.-) Spawn") or (mark.Name:find("Bunny", 1, true) and "Bunny") or nil
 			if animal == "Any Wolf" then
 				animal = "Wolf"
+			elseif animal == "Jungle Frog" then
+				animal = "FrogBlue"
 			end
 			if animal and wantedPrey[animal] and (N.bigGame.looked[mark] or 0) < os.clock() then
 				local at = mark:GetPivot().Position
-				if inRange(at) and safe(at) then
+				-- (past the fog too: fifteen Bears stood 1,250-1,400 studs out, beyond what a
+				-- level-4 fire shows, with two Bear Pelts lying among them)
+				if (Config.N99Teleport or inRange(at)) and safe(at) then
 					local away = N.gap(at, N.root().Position)
 					if not gap or away < gap then
 						place, gap, whose = mark, away, animal
@@ -6867,6 +6943,13 @@
 	do
 	local corpseAfter, corpseTried = 0, {}
 	N.corpses = { burned = 0, sacrificed = 0, note = "" }
+	N.volcanoLava = function()
+		for _, part in ipairs(CollectionService:GetTagged("OnFirePart")) do
+			if part:GetAttribute("Volcano") and part:IsDescendantOf(workspace) and not part:GetAttribute("NoItemBurning") then
+				return part
+			end
+		end
+	end
 	local function volcanoLava()
 		for _, part in ipairs(CollectionService:GetTagged("OnFirePart")) do
 			if part:GetAttribute("Volcano") and part:IsDescendantOf(workspace) and not part:GetAttribute("NoItemBurning") then
@@ -6875,14 +6958,18 @@
 		end
 	end
 	local function corpses()
-		if Config.N99Corpses == false or os.clock() < corpseAfter or N.campAlarm or World.state ~= "Day" or World.health < World.maxHealth * 0.8 then
+		if Config.N99Corpses == false or os.clock() < corpseAfter or N.campAlarm then
+			return false
+		end
+		-- (the volcano takes them from anywhere, so that needs neither daylight nor health)
+		if not (N.corpses.afar and volcanoLava()) and (World.state ~= "Day" or World.health < World.maxHealth * 0.8) then
 			return false
 		end
 		corpseAfter = os.clock() + 5
 		local fire = N.firePosition()
 		local bodies = {}
 		for _, item in ipairs(N.items()) do
-			if item:HasTag("CultistCorpse") and item.PrimaryPart and not item:GetAttribute("Locked") and item:GetAttribute("Owner") == nil and (corpseTried[item] or 0) < 2 and inRange(item.PrimaryPart.Position) and safe(item.PrimaryPart.Position) then
+			if item:HasTag("CultistCorpse") and item.PrimaryPart and not item:GetAttribute("Locked") and item:GetAttribute("Owner") == nil and (corpseTried[item] or 0) < 2 and (Config.N99Teleport or inRange(item.PrimaryPart.Position)) and safe(item.PrimaryPart.Position) then
 				bodies[#bodies + 1] = item
 			end
 		end
@@ -6932,9 +7019,13 @@
 			local probe = N.ask("RequestLavaBurnItem", first, lava)
 			answers[#answers + 1] = "from afar: " .. tostring(type(probe) == "table" and probe.Success or probe)
 			if type(probe) == "table" and probe.Success then
+				-- VERIFIED on the first volcano map: "from afar: true", 4 of 4 taken from 1,142
+				-- studs without touching them. So every body on the map goes, not one clump.
 				taken += 1
-				for index = 2, #batch do
-					local result = N.ask("RequestLavaBurnItem", batch[index], lava)
+				N.corpses.afar = true
+				batch = bodies
+				for index = 2, #bodies do
+					local result = N.ask("RequestLavaBurnItem", bodies[index], lava)
 					if type(result) == "table" and result.Success then
 						taken += 1
 					end
@@ -8641,6 +8732,16 @@
 				return true
 			end
 			N.fireTurn = os.clock() + 20
+		end
+		-- While the class is being levelled by short runs, its pelts come before the caves
+		-- (a cave sitting is minutes; the run ends once the last prize is taken).
+		if N.bigGameJob() or N.bigHuntJob() then
+			return true
+		end
+		-- (a volcano takes corpses from anywhere and pays gems for every eighth: no trip, so
+		-- it does not wait for spare time)
+		if N.corpses.afar ~= false and N.volcanoLava() and N.corpsesJob() then
+			return true
 		end
 		if frogCave() or N.caveLootJob() or caveFortress() then
 			return true
