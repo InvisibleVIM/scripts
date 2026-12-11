@@ -1164,7 +1164,14 @@
 	end
 
 	local function choppable(tree, tier)
-		if not (tree.Name == "Small Tree" or tree.Name == "Fairy Small Tree" or tree.Name:find("Dead Tree", 1, true)) then
+		-- Hard Mode's corrupted trees are felled by the rift job only (N.riftChop), wherever
+		-- they stand; the wood runs leave them alone.
+		local corrupted = tree.Name:find("Corrupted", 1, true) ~= nil
+		if N.riftChop then
+			if not corrupted then
+				return nil
+			end
+		elseif corrupted or not (tree.Name == "Small Tree" or tree.Name == "Fairy Small Tree" or tree.Name:find("Dead Tree", 1, true)) then
 			return nil
 		end
 		if tree:GetAttribute("Health") == nil or (tonumber(tree:GetAttribute("ToolTier")) or 0) > tier or skipped(tree) then
@@ -1184,7 +1191,7 @@
 		local all = {}
 		for _, tree in ipairs(map.Foliage:GetChildren()) do
 			local trunk = choppable(tree, tier)
-			if trunk and inRange(trunk.Position) and (not homeOnly or nearFire(trunk.Position, 45)) then
+			if trunk and (N.riftChop or inRange(trunk.Position)) and (not homeOnly or nearFire(trunk.Position, 45)) then
 				all[#all + 1] = { tree = tree, trunk = trunk, gap = N.gap(trunk.Position, mine.Position) }
 			end
 		end
@@ -7301,6 +7308,59 @@
 		return true
 	end
 	N.hardModeJob = hardMode
+	-- Rifts (seen live, Hardcore run of 2026-12-11): landmarks tagged HardModeRift, named
+	-- "Corrupted Tree Rift" / "Corrupted Wolf Rift", each with its own CorruptionLevel;
+	-- workspace.CorruptionLevel is the run's (6.8% by day 12 with two rifts open). A tree
+	-- rift grows "Corrupted Small Tree"s in Map.Foliage; a wolf rift sends Corrupted
+	-- Wolves. Felling and killing them is what quiets a rift (wiki), so both are done as
+	-- soon as they exist, before the fire and the errands.
+	local riftAfter = 0
+	N.rift = { fells = 0, kills = 0, note = "" }
+	local function rifts()
+		local level = workspace:GetAttribute("CorruptionLevel")
+		if level == nil or Config.N99Rifts == false or os.clock() < riftAfter or N.campAlarm or World.health < World.maxHealth * 0.6 then
+			return false
+		end
+		riftAfter = os.clock() + 8
+		local prey, preyGap
+		for _, foe in ipairs(N.enemies(3000)) do
+			if foe.model.Name:find("Corrupted", 1, true) and not foe.monster and winnable(foe) and safe(foe.part.Position) and (not preyGap or foe.distance < preyGap) then
+				prey, preyGap = foe, foe.distance
+			end
+		end
+		if prey then
+			say("Rift", ("killing a %s, %d studs away (corruption %.1f%%)"):format(prey.model.Name, preyGap, level))
+			fight({ prey })
+			N.rift.kills += 1
+			riftAfter = os.clock() + 1
+			return true
+		end
+		local map = workspace:FindFirstChild("Map")
+		local trees = 0
+		for _, tree in ipairs(map and map:FindFirstChild("Foliage") and map.Foliage:GetChildren() or {}) do
+			if tree.Name:find("Corrupted", 1, true) then
+				trees += 1
+			end
+		end
+		if trees > 0 then
+			N.riftChop = true
+			local ok, did = pcall(chop, calmOrFire, false, 12)
+			N.riftChop = nil
+			local left = 0
+			for _, tree in ipairs(map.Foliage:GetChildren()) do
+				if tree.Name:find("Corrupted", 1, true) then
+					left += 1
+				end
+			end
+			N.rift.fells += math.max(0, trees - left)
+			N.rift.note = ("corrupted trees %d -> %d (%s); corruption %.1f%%, %s rifts"):format(trees, left, ok and tostring(did) or tostring(did), workspace:GetAttribute("CorruptionLevel") or -1, tostring(workspace:GetAttribute("NumberRifts")))
+			log("RIFT: " .. N.rift.note)
+			riftAfter = os.clock() + (left < trees and 1 or 45)
+			return ok and did and true or false
+		end
+		return false
+	end
+	N.riftJob = rifts
 	end
 	-- ── cultist corpses. Read live: a dead cultist is an item tagged CultistCorpse
 	-- {Dead, RagdollBody, BurnFuel = 25, SoulsRequired (the Necromancer's use)}. So to the
@@ -9106,7 +9166,7 @@
 		-- Until the bench is at 3 the fire and the class hunt only get every second turn: two
 		-- short runs sat at Bench 1 with no wood or scrap for eight minutes while those two
 		-- handed the turn back and forth.
-		if N.hardModeJob() then
+		if N.hardModeJob() or N.riftJob() then
 			return true
 		end
 		N.turn = (N.turn or 0) + 1
