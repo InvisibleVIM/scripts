@@ -15,7 +15,7 @@ if not shared then
 end
 loadstring("getfenv().LPH_NO_VIRTUALIZE = function(...) return ... end")()
 
-local BeyRivals = { connections = {}, toggleRefreshers = {}, segmentRefreshers = {}, VERSION = "n99-263", alive = true }
+local BeyRivals = { connections = {}, toggleRefreshers = {}, segmentRefreshers = {}, VERSION = "n99-264", alive = true }
 if shared.NinetyNineNights then
 	pcall(shared.NinetyNineNights.detach)
 end
@@ -7802,6 +7802,17 @@ end)()
 				end
 			end
 			m.nowKids = home
+			-- counted now, not at the last dusk or dawn (the panel said 2/4 with three built)
+			local built = workspace:FindFirstChild("Structures")
+			if built then
+				local beds = 0
+				for _, bed in ipairs({ "Old Bed", "Regular Bed", "Good Bed", "Giant Bed" }) do
+					if built:FindFirstChild(bed) then
+						beds += 1
+					end
+				end
+				m.nowBeds = beds
+			end
 			N.campNow = { beds = m.nowBeds, kids = home, friends = friends, away = away, last = m.last }
 			lines[#lines + 1] = ("Beds %d/4  ·  Kids home %d/4 (%d befriended%s)%s"):format(m.nowBeds, home, friends, away > 0 and (", %d away"):format(away) or "", m.last and ("  ·  last night +%d days"):format(m.last) or "")
 		end
@@ -17295,6 +17306,25 @@ end)()
 		if Config.N99Food and cookNearby(home) then
 			return
 		end
+		-- Kept home only because one of the night's unkillable things was near: once it is
+		-- more than 130 studs off again the hold ends at once instead of running out its
+		-- twenty seconds doing nothing ("Holding the camp, waiting for morning" with the
+		-- camp-at-night setting off).
+		if home and not (Config.N99CampAtNight and World.state == "Night") then
+			local close
+			for _, foe in ipairs(N.enemies(130)) do
+				if foe.monster then
+					close = foe
+					break
+				end
+			end
+			if not close then
+				N.homeUntil = 0
+				home = false
+			else
+				N.keptHome = close.model.Name
+			end
+		end
 		if home then
 			-- Close trees are still fair game at night while the fire wants fuel.
 			if need and chop(function()
@@ -17305,7 +17335,7 @@ end)()
 			if need and burnNearby(6, true, nil, true) then
 				return
 			end
-			say("Holding the camp", World.state == "Night" and "waiting for morning" or "night is close")
+			say("Holding the camp", (not Config.N99CampAtNight and N.keptHome) and ("keeping clear of the %s nearby"):format(N.keptHome) or (World.state == "Night" and "waiting for morning" or "night is close"))
 			if World.campGap > 9 then
 				Travel.to(N.firePosition() + Vector3.new(7, 0, 0), 4, nil, 20)
 			end

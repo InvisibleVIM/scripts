@@ -577,6 +577,17 @@
 				end
 			end
 			m.nowKids = home
+			-- counted now, not at the last dusk or dawn (the panel said 2/4 with three built)
+			local built = workspace:FindFirstChild("Structures")
+			if built then
+				local beds = 0
+				for _, bed in ipairs({ "Old Bed", "Regular Bed", "Good Bed", "Giant Bed" }) do
+					if built:FindFirstChild(bed) then
+						beds += 1
+					end
+				end
+				m.nowBeds = beds
+			end
 			N.campNow = { beds = m.nowBeds, kids = home, friends = friends, away = away, last = m.last }
 			lines[#lines + 1] = ("Beds %d/4  ·  Kids home %d/4 (%d befriended%s)%s"):format(m.nowBeds, home, friends, away > 0 and (", %d away"):format(away) or "", m.last and ("  ·  last night +%d days"):format(m.last) or "")
 		end
