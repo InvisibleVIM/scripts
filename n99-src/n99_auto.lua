@@ -107,6 +107,29 @@
 						end
 					end
 				end
+				-- A class whose level-up quests are done shows CanLevelUp=true on its entry in
+				-- Player.ClassProgress; the lobby's own button sends
+				-- RequestLevelUpClass:FireServer(class name). (Never RequestLevelSkipClass: that
+				-- one is paid for.)
+				local progress = localPlayer:FindFirstChild("ClassProgress")
+				for _, entry in ipairs(progress and progress:GetChildren() or {}) do
+					local stats = {}
+					for key, value in pairs(entry:GetAttributes()) do
+						stats[#stats + 1] = key .. "=" .. tostring(value)
+					end
+					table.sort(stats)
+					if entry:GetAttribute("CanLevelUp") == true then
+						local level = entry:GetAttribute("Level")
+						N.send("RequestLevelUpClass", entry.Name)
+						task.wait(2)
+						notes[#notes + 1] = ("class %s levelled up: %s -> %s"):format(entry.Name, tostring(level), tostring(entry:GetAttribute("Level")))
+						if N.history then
+							N.history(("LOBBY class %s level %s -> %s"):format(entry.Name, tostring(level), tostring(entry:GetAttribute("Level"))))
+						end
+					else
+						notes[#notes + 1] = ("class %s {%s}"):format(entry.Name, table.concat(stats, ","))
+					end
+				end
 				task.wait(1.5)
 				local now = tonumber(localPlayer:GetAttribute("Diamonds")) or 0
 				N.lobbyClaims.diamonds = now - before
@@ -449,7 +472,7 @@
 		if Config.N99CraftMachines then
 			-- The night-skipper first (it shortens the whole run), then free fuel.
 			-- The lightning rod first: storms hit for a quarter of full health a strike, anywhere.
-			for _, machine in ipairs({ "Lightning Rod", "Temporal Accelerometer", "Oil Drill", "Crock Pot", "Respawn Capsule", "Weather Machine", "Biofuel Processor" }) do
+			for _, machine in ipairs({ "Lightning Rod", "Temporal Accelerometer", "Oil Drill", "Crock Pot", "Respawn Capsule", "Weather Machine", "Biofuel Processor", "Recycler" }) do
 				if not owns(machine) then
 					wants[#wants + 1] = machine
 				end
@@ -4642,59 +4665,313 @@
 		iceAfter = os.clock() + 2
 		return true
 	end
+	-- ── Big Game Hunter. Read from the game's own class module (Big Game HunterClass) and the
+	-- player's PeltList, live on Day 1: things tagged BigGameHunterPelt are consumed with
+	-- RequestBGHConsumePelt:FireServer(pelt) from within 8 studs (the game's own prompt
+	-- distance). Each kind has a count and a prize, per run:
+	--   3 Bunny Foot = sprint 15% faster      3 Wolf Pelt = 5% damage
+	--   3 Arctic Fox Pelt = warmth            3 Alpha Wolf Pelt = 10% ammo refund
+	--   5 Bear Pelt = 25 hp                   3 Polar Bear Pelt = 10% damage
+	--   Mammoth Tusk = 5 hp each, without end (class level 3 only)
+	-- Class levels (ClassesDatabase): level 2 = 50 pelts used and 70 wolf kills, level 3 = 100
+	-- and 150; the server reports progress through ClassStatUpdated. ──
+	do
+	local BGH_PREY = { ["Bunny Foot"] = "Bunny", ["Wolf Pelt"] = "Wolf", ["Arctic Fox Pelt"] = "Arctic Fox", ["Alpha Wolf Pelt"] = "Alpha Wolf", ["Bear Pelt"] = "Bear", ["Polar Bear Pelt"] = "Polar Bear", ["Mammoth Tusk"] = "Mammoth" }
+	N.bigGame = { used = 0, note = "", stats = {}, wanted = {} }
+	do
+		local event = N.remote and N.remote("ClassStatUpdated")
+		if event and event:IsA("RemoteEvent") then
+			table.insert(N.connections, event.OnClientEvent:Connect(function(...)
+				local seen = {}
+				for index = 1, select("#", ...) do
+					seen[#seen + 1] = tostring((select(index, ...)))
+				end
+				local key = seen[1] == "Big Game Hunter" and seen[2] or seen[1]
+				N.bigGame.stats[tostring(key)] = seen[3] or seen[#seen]
+				N.bigGame.statAt = N.bigGame.statAt or {}
+				N.bigGame.statAt[tostring(key)] = os.clock()
+				N.bigGame.lastStat = table.concat(seen, ", ")
+				if (N.bigGame.statLogs or 0) < 40 or os.clock() - (N.bigGame.statLogged or 0) > 120 then
+					N.bigGame.statLogs = (N.bigGame.statLogs or 0) + 1
+					N.bigGame.statLogged = os.clock()
+					log(("CLASS: the server sent ClassStatUpdated(%s)"):format(N.bigGame.lastStat))
+				end
+			end))
+		end
+	end
+	local function bigGameOn()
+		return localPlayer:GetAttribute("Class") == "Big Game Hunter" and Config.N99BigGame ~= false
+	end
+	---Which pelt kinds are still worth having: name -> how many more.
+	local function bigGameWants()
+		local wants = {}
+		local list = localPlayer:FindFirstChild("PeltList")
+		if not (bigGameOn() and list) then
+			return wants
+		end
+		local level = tonumber(localPlayer:GetAttribute("ClassLevel")) or 1
+		for _, entry in ipairs(list:GetChildren()) do
+			-- Does a pelt past its prize still count toward the class level (50, then 100
+			-- "pelts used")? Unknown until tried: one is offered, and the server's own
+			-- ConsumePelt counter answers. If it counts, every spare pelt is used while the
+			-- class is below level 3; if not, none is wasted on it again.
+			if entry:GetAttribute("Complete") ~= nil and not entry:GetAttribute("IsCount") and level < 3 and N.bigGame.overCap ~= false then
+				wants[entry.Name] = 999
+				N.bigGame.past = N.bigGame.past or {}
+				N.bigGame.past[entry.Name] = true
+			end
+			if entry:GetAttribute("Complete") == nil then
+				if entry:GetAttribute("IsCount") then
+					if level >= 3 then
+						wants[entry.Name] = 999
+					end
+				else
+					local goal = tonumber(tostring(entry:GetAttribute("Description")):match("/(%d+)")) or 3
+					wants[entry.Name] = math.max(1, goal - (tonumber(entry:GetAttribute("Count")) or 0))
+				end
+			end
+		end
+		N.bigGame.wanted = wants
+		return wants
+	end
+	local bigAfter, bigTried = 0, {}
+	local function bigGame()
+		if os.clock() < bigAfter or not bigGameOn() or World.health < World.maxHealth * 0.6 then
+			return false
+		end
+		bigAfter = os.clock() + 3
+		local wants = bigGameWants()
+		-- Measured (Day 6 of the first run with the class): a pelt past its prize is left
+		-- lying and the level counter does not move (7 -> 7), so one run can add at most
+		-- 3+3+3+3+5+3 = 20 to "pelts used" (14 where there is no snow biome). Level 2 wants
+		-- 50 and level 3 wants 100, so the class is levelled by SHORT runs: once every prize
+		-- this map can give is taken, the run is left for the lobby, the level is claimed
+		-- there if it is ready, and a new run starts. Only while the class is below level 3.
+		local level = tonumber(localPlayer:GetAttribute("ClassLevel")) or 1
+		if level < 3 and Config.N99ClassRush ~= false and Config.N99AutoStart and N.leaveRun then
+			local open, reachable = 0, 0
+			local folder = workspace:FindFirstChild("Characters")
+			local alive = {}
+			for _, model in ipairs(folder and folder:GetChildren() or {}) do
+				alive[model.Name] = true
+			end
+			local lying = {}
+			for _, item in ipairs(N.items()) do
+				lying[item.Name] = true
+			end
+			local map = workspace:FindFirstChild("Map")
+			local marks = map and map:FindFirstChild("Landmarks")
+			for peltName, more in pairs(wants) do
+				if more < 900 then
+					open += 1
+					local animal = BGH_PREY[peltName] or "?"
+					if alive[animal] or lying[peltName] or (marks and (marks:FindFirstChild(animal .. " Spawn") or marks:FindFirstChild(animal .. " Spawn No Respawn"))) then
+						reachable += 1
+					end
+				end
+			end
+			N.bigGame.open, N.bigGame.reachable = open, reachable
+			-- (also when a prize is open and its animal should exist, but nothing has been
+			-- used for twelve minutes: the map is not giving it up)
+			local stale = N.bigGame.lastUse and os.clock() - N.bigGame.lastUse > 720
+			-- (how many this run has used is read from the list itself: the script's own count
+			-- starts again whenever it is reloaded)
+			local usedHere = 0
+			for _, entry in ipairs(localPlayer.PeltList:GetChildren()) do
+				usedHere += tonumber(entry:GetAttribute("Count")) or 0
+			end
+			N.bigGame.usedHere = usedHere
+			N.bigGame.lastUse = N.bigGame.lastUse or os.clock()
+			if (reachable == 0 or stale) and usedHere > 0 and World.day >= 3 then
+				N.bigGame.quietSince = N.bigGame.quietSince or os.clock()
+				if os.clock() - N.bigGame.quietSince > 45 then
+					log(("CLASS RUSH: %d pelts used this run, %d prizes still open (%s); class level %d, counters: pelts %s, wolves %s. Leaving for the lobby to level up and start the next run."):format(usedHere, open, stale and "nothing used for twelve minutes" or "none of their animals lives on this map", level, tostring(N.bigGame.stats.ConsumePelt), tostring(N.bigGame.stats.WolfKills)))
+					if N.history then
+						N.history(("CLASS RUSH leaving run: used %d, pelts %s, wolves %s, level %d"):format(N.bigGame.used, tostring(N.bigGame.stats.ConsumePelt), tostring(N.bigGame.stats.WolfKills), level))
+					end
+					task.wait(4.5)
+					N.leaveRun()
+					bigAfter = os.clock() + 60
+					return true
+				end
+			else
+				N.bigGame.quietSince = nil
+			end
+		end
+		if next(wants) == nil then
+			N.bigGame.note = "every pelt prize of this run is taken"
+			bigAfter = os.clock() + 60
+			return false
+		end
+		local pelt, gap
+		for _, item in ipairs(N.items()) do
+			if wants[item.Name] and item.PrimaryPart and not item:GetAttribute("Locked") and item:GetAttribute("Owner") == nil and (bigTried[item] or 0) < 2 and safe(item.PrimaryPart.Position) and inRange(item.PrimaryPart.Position) then
+				local away = N.away(item)
+				if not gap or away < gap then
+					pelt, gap = item, away
+				end
+			end
+		end
+		if not pelt then
+			return false
+		end
+		bigTried[pelt] = (bigTried[pelt] or 0) + 1
+		local list = localPlayer.PeltList
+		local entry = list:FindFirstChild(pelt.Name)
+		local before = entry and tostring(entry:GetAttribute("Description")) or "?"
+		local countBefore = entry and tonumber(entry:GetAttribute("Count")) or 0
+		say("Big game", ("using a %s (%s)"):format(pelt.Name, before))
+		local name = pelt.Name
+		N.hover(pelt.PrimaryPart.Position + Vector3.new(0, 5, 0))
+		task.wait(0.7)
+		N.bigGame.statAtAsk = N.bigGame.stats.ConsumePelt
+		N.bigGame.askedAt = os.clock()
+		N.send("RequestBGHConsumePelt", pelt)
+		local waited = os.clock()
+		while os.clock() - waited < 2.5 and pelt:IsDescendantOf(workspace) and (entry and tonumber(entry:GetAttribute("Count")) or 0) == countBefore do
+			task.wait(0.1)
+		end
+		local taken = not pelt:IsDescendantOf(workspace) or (entry and tonumber(entry:GetAttribute("Count")) or 0) > countBefore
+		if N.bigGame.past and N.bigGame.past[name] and entry and entry:GetAttribute("Complete") ~= nil then
+			-- a pelt past its prize: only the level counter can say whether it was worth it
+			local statBefore = tonumber(N.bigGame.statAtAsk) or -1
+			task.wait(1.5)
+			local statNow = tonumber(N.bigGame.stats.ConsumePelt) or -1
+			-- (the server sends ClassStatUpdated(class, "ConsumePelt", total, level) each time one counts)
+			local counted = ((N.bigGame.statAt and N.bigGame.statAt.ConsumePelt) or 0) > (N.bigGame.askedAt or math.huge)
+			if N.bigGame.overCap == nil then
+				N.bigGame.overCap = counted and pelt:IsDescendantOf(workspace) == false
+				log(("BIG GAME: a %s past its prize was %s; the level counter went %s -> %s: such pelts %s"):format(name, pelt:IsDescendantOf(workspace) and "left lying" or "taken", tostring(statBefore), tostring(statNow), N.bigGame.overCap and "COUNT and will all be used" or "do not count and are left alone"))
+			end
+			taken = counted
+		end
+		N.land()
+		N.refresh()
+		if taken then
+			N.bigGame.used += 1
+			N.bigGame.lastUse = os.clock()
+		end
+		N.bigGame.note = ("%s: %s -> %s"):format(name, before, entry and tostring(entry:GetAttribute("Description")) or "?")
+		log(("BIG GAME: %s %s; %s -> %s%s; %d used this run; max health %d; last stat: %s"):format(name, taken and "consumed" or "NOT taken", before, entry and tostring(entry:GetAttribute("Description")) or "?", entry and entry:GetAttribute("Complete") ~= nil and " (COMPLETE)" or "", N.bigGame.used, World.maxHealth, tostring(N.bigGame.lastStat)))
+		bigAfter = os.clock() + (taken and 0.5 or 20)
+		return true
+	end
 	-- ── forest-gem fragments: every loose one is brought to one spot by the fire to merge ──
-	local fragAfter = 0
+	N.BGH_PREY, N.bigGameOn, N.bigGameWants, N.bigGameJob = BGH_PREY, bigGameOn, bigGameWants, bigGame
+	end
+	-- From the game's GreenGemQuarter module: two fragments merge when the client asks
+	-- RequestMergeGems:InvokeServer(bigger, smaller) (it does so when they touch); four pieces
+	-- make a whole Gem of the Forest, which the grinder turns into a green gem. Green gems pay
+	-- for Crafting Bench 5, the Respawn Capsule, the Temporal Accelerometer, the Weather
+	-- Machine and the Recycler (Crafting Table, GreenGemPrice = 1 each).
+	-- They used to be fetched only while the very next thing to build was short of a green
+	-- gem; at any other time they lay where they fell (five by the fire at Day 1427). Now
+	-- every loose fragment is brought to one spot and merged there, and the merge is asked
+	-- for outright instead of waiting for the pieces to roll into each other.
+	do
+	local fragAfter, fragTried = 0, {}
+	N.fragments = { merged = 0, note = "" }
 	local function gemFragments()
 		if os.clock() < fragAfter or World.health < 70 then
 			return false
 		end
-		if not N.greenWanted then
-			-- everything that takes a green gem is built: the jungle temple keeps handing
-			-- out fragments and fetching each one was eight seconds for nothing
-			fragAfter = os.clock() + 60
-			return false
-		end
+		fragAfter = os.clock() + 6
 		local fire = N.firePosition()
 		local spot = fire + Vector3.new(-18, 3, 6)
+		local loose = {}
 		for _, item in ipairs(N.items()) do
 			-- Only loose ones: a fragment still inside ice has no Interaction yet.
-			if item.Name:find("Forest Fragment", 1, true) and item:GetAttribute("Interaction") == "Item" and item.PrimaryPart then
-				if N.gap(item.PrimaryPart.Position, spot) > 5 then
-					local from = item.PrimaryPart.Position
-					say("Gem fragments", ("bringing one home from %d studs"):format(N.gap(from, fire)))
-					N.hover(from + Vector3.new(0, 45, 0))
-					task.wait(0.9)
-					N.send("RequestStartDraggingItem", item)
-					local waited = os.clock()
-					while item:GetAttribute("Owner") ~= localPlayer.UserId and os.clock() - waited < 1.6 do
-						task.wait(0.05)
-					end
-					local mine = item:GetAttribute("Owner") == localPlayer.UserId
-					N.hover(spot + Vector3.new(0, 8, 0))
-					task.wait(0.9)
-					if mine and item.Parent and item.PrimaryPart then
-						item:PivotTo(CFrame.new(spot))
-						task.wait(0.5)
-					end
-					N.send("StopDraggingItem", item)
-					N.land()
-					task.wait(1.2)
-					local pieces, whole = 0, 0
-					for _, other in ipairs(N.items()) do
-						if other.Name:find("Forest Fragment", 1, true) and other.PrimaryPart and N.gap(other.PrimaryPart.Position, spot) < 8 then
-							pieces += tonumber(other:GetAttribute("NumberPieces")) or 1
-						elseif other.Name == "Gem of the Forest" then
-							whole += 1
-						end
-					end
-					log(("FRAGMENT: %s from %d studs; %d pieces now together by the fire, %d whole forest gems in the world"):format(mine and "brought" or "could not take hold of it", N.gap(from, fire), pieces, whole))
-					fragAfter = os.clock() + (mine and 2 or 120)
-					return true
-				end
+			if item.Name:find("Forest Fragment", 1, true) and item:GetAttribute("Interaction") == "Item" and item.PrimaryPart and not item:GetAttribute("Locked") and (fragTried[item] or 0) < 3 and (tonumber(item:GetAttribute("NumberPieces")) or 1) < 4 then
+				loose[#loose + 1] = item
 			end
 		end
-		fragAfter = os.clock() + 30
-		return false
+		if #loose == 0 then
+			fragAfter = os.clock() + 30
+			return false
+		end
+		-- one far from the spot: bring it home first
+		for _, item in ipairs(loose) do
+			local from = item.PrimaryPart.Position
+			if N.gap(from, spot) > 6 and (N.greenWanted or #loose >= 2 or N.gap(from, fire) < 200) and safe(from) then
+				fragTried[item] = (fragTried[item] or 0) + 1
+				say("Gem fragments", ("bringing one to the pile from %d studs"):format(N.gap(from, fire)))
+				N.hover(from + Vector3.new(0, 45, 0))
+				task.wait(0.9)
+				N.send("RequestStartDraggingItem", item)
+				local waited = os.clock()
+				while item:GetAttribute("Owner") ~= localPlayer.UserId and os.clock() - waited < 1.6 do
+					task.wait(0.05)
+				end
+				local mine = item:GetAttribute("Owner") == localPlayer.UserId
+				N.hover(spot + Vector3.new(0, 8, 0))
+				task.wait(0.9)
+				if mine and item.Parent and item.PrimaryPart then
+					item:PivotTo(CFrame.new(spot + Vector3.new(0, 0.5, 0)))
+					task.wait(0.5)
+				end
+				N.send("StopDraggingItem", item)
+				N.land()
+				if mine then
+					fragTried[item] = 0
+				end
+				log(("FRAGMENT: %s from %d studs to the pile by the fire"):format(mine and "brought" or "could not take hold of it", N.gap(from, fire)))
+				fragAfter = os.clock() + (mine and 1 or 60)
+				return true
+			end
+		end
+		-- two or more at the spot: merge the two that make the most without passing four
+		local pile = {}
+		for _, item in ipairs(loose) do
+			if N.gap(item.PrimaryPart.Position, spot) <= 12 then
+				pile[#pile + 1] = item
+			end
+		end
+		if #pile < 2 then
+			fragAfter = os.clock() + 30
+			return false
+		end
+		table.sort(pile, function(a, b)
+			return (tonumber(a:GetAttribute("NumberPieces")) or 1) > (tonumber(b:GetAttribute("NumberPieces")) or 1)
+		end)
+		local big, small = pile[1], pile[#pile]
+		local piecesBig, piecesSmall = tonumber(big:GetAttribute("NumberPieces")) or 1, tonumber(small:GetAttribute("NumberPieces")) or 1
+		fragTried[small] = (fragTried[small] or 0) + 1
+		say("Gem fragments", ("merging %d + %d pieces"):format(piecesBig, piecesSmall))
+		N.hover(big.PrimaryPart.Position + Vector3.new(0, 7, 0))
+		task.wait(0.6)
+		N.send("RequestStartDraggingItem", small)
+		local waited = os.clock()
+		while small:GetAttribute("Owner") ~= localPlayer.UserId and os.clock() - waited < 1.5 do
+			task.wait(0.05)
+		end
+		if small.Parent and small.PrimaryPart and big.PrimaryPart then
+			small:PivotTo(CFrame.new(big.PrimaryPart.Position + Vector3.new(0, 1.2, 0)))
+		end
+		task.wait(0.3)
+		local ok, result = pcall(N.ask, "RequestMergeGems", big, small)
+		task.wait(0.8)
+		if small:IsDescendantOf(workspace) then
+			N.send("StopDraggingItem", small)
+		end
+		N.land()
+		local won = ok and type(result) == "table" and result.Success == true
+		local now = big.Parent and tonumber(big:GetAttribute("NumberPieces")) or -1
+		local whole = 0
+		for _, item in ipairs(N.items()) do
+			if item.Name == "Gem of the Forest" then
+				whole += 1
+			end
+		end
+		if won then
+			N.fragments.merged += 1
+			fragTried[small] = 0
+		end
+		N.fragments.note = ("%d + %d -> %s (%s)"):format(piecesBig, piecesSmall, tostring(now), won and "merged" or "refused")
+		log(("FRAGMENT MERGE: %d + %d pieces: server said %s; the big one now has %s pieces (it is called %s); %d whole forest gems lying, %d green gems banked"):format(piecesBig, piecesSmall, won and "Success" or tostring(type(result) == "table" and (result.Message or result.Reason or "no success") or result), tostring(now), big.Parent and big.Name or "gone", whole, tonumber(N.camp() and N.camp():GetAttribute("TotalGreenGems")) or -1))
+		fragAfter = os.clock() + (won and 1 or 45)
+		return true
+	end
+	N.fragmentsJob = gemFragments
 	end
 	-- ── the alien command ship: the raid that the repaired ship by the fire leads to ──
 	-- The beam that boards it only moves the character to workspace attribute
@@ -6481,10 +6758,178 @@
 		frogAfter = os.clock() + (kingDead and 1e9 or 300)
 		return leave(kingDead and ("cleared: Frog King dead, %d kills"):format(kills) or ("stopped with %d kills"):format(kills))
 	end
+	-- ── cultist corpses. Read live: a dead cultist is an item tagged CultistCorpse
+	-- {Dead, RagdollBody, BurnFuel = 25, SoulsRequired (the Necromancer's use)}. So to the
+	-- fire it is 25 fuel like any other, and once the fire is full nothing took them: 173
+	-- Cultists and 83 Crossbow Cultists lay about the last long run.
+	-- Where the map has a volcano they are worth far more (public guides, and the game's
+	-- LavaClient): every eighth body thrown in pays Cultist Gems, a forest-gem fragment or an
+	-- Infernal weapon. The lava is a part tagged OnFirePart with the attribute Volcano, and
+	-- the client asks RequestLavaBurnItem:InvokeServer(body, lavaPart) when a body it has
+	-- handled touches it. NOT YET SEEN LIVE (no volcano on the maps played since): every
+	-- step is logged so the first volcano map shows what works.
+	-- Without a volcano they go on the campfire, eight at a time, full or not. ──
+	do
+	local corpseAfter, corpseTried = 0, {}
+	N.corpses = { burned = 0, sacrificed = 0, note = "" }
+	local function volcanoLava()
+		for _, part in ipairs(CollectionService:GetTagged("OnFirePart")) do
+			if part:GetAttribute("Volcano") and part:IsDescendantOf(workspace) and not part:GetAttribute("NoItemBurning") then
+				return part
+			end
+		end
+	end
+	local function corpses()
+		if Config.N99Corpses == false or os.clock() < corpseAfter or N.campAlarm or World.state ~= "Day" or World.health < World.maxHealth * 0.8 then
+			return false
+		end
+		corpseAfter = os.clock() + 5
+		local fire = N.firePosition()
+		local bodies = {}
+		for _, item in ipairs(N.items()) do
+			if item:HasTag("CultistCorpse") and item.PrimaryPart and not item:GetAttribute("Locked") and item:GetAttribute("Owner") == nil and (corpseTried[item] or 0) < 2 and inRange(item.PrimaryPart.Position) and safe(item.PrimaryPart.Position) then
+				bodies[#bodies + 1] = item
+			end
+		end
+		if #bodies == 0 then
+			corpseAfter = os.clock() + 30
+			return false
+		end
+		local lava = volcanoLava()
+		-- a clump of up to eight around the one nearest the camp
+		table.sort(bodies, function(a, b)
+			return N.gap(a.PrimaryPart.Position, fire) < N.gap(b.PrimaryPart.Position, fire)
+		end)
+		local first = bodies[1]
+		local batch = {}
+		for _, item in ipairs(bodies) do
+			if #batch < 8 and N.gap(item.PrimaryPart.Position, first.PrimaryPart.Position) < 50 then
+				batch[#batch + 1] = item
+				corpseTried[item] = (corpseTried[item] or 0) + 1
+			end
+		end
+		local function grab()
+			N.hover(first.PrimaryPart.Position + Vector3.new(0, #N.enemies(40, first.PrimaryPart.Position) > 0 and 40 or 8, 0))
+			task.wait(0.9)
+			for _, item in ipairs(batch) do
+				N.send("RequestStartDraggingItem", item)
+			end
+			local waited = os.clock()
+			while os.clock() - waited < 1.8 do
+				local all = true
+				for _, item in ipairs(batch) do
+					if item.Parent and item:GetAttribute("Owner") ~= localPlayer.UserId then
+						all = false
+					end
+				end
+				if all then
+					break
+				end
+				task.wait(0.05)
+			end
+		end
+		if lava then
+			-- first from where they lie: if the server takes a body without it being carried
+			-- there, the trip is saved
+			say("Corpses", ("%d to the volcano"):format(#batch))
+			local before = World.health
+			local taken, answers = 0, {}
+			local probe = N.ask("RequestLavaBurnItem", first, lava)
+			answers[#answers + 1] = "from afar: " .. tostring(type(probe) == "table" and probe.Success or probe)
+			if type(probe) == "table" and probe.Success then
+				taken += 1
+				for index = 2, #batch do
+					local result = N.ask("RequestLavaBurnItem", batch[index], lava)
+					if type(result) == "table" and result.Success then
+						taken += 1
+					end
+				end
+			else
+				grab()
+				N.noCatch = os.clock() + 6
+				N.hoverFree = true
+				N.hover(lava.Position + Vector3.new(0, 45, 0))
+				task.wait(1.2)
+				for _, item in ipairs(batch) do
+					if item:IsDescendantOf(workspace) and item.PrimaryPart and item:GetAttribute("Owner") == localPlayer.UserId then
+						item:PivotTo(CFrame.new(lava.Position + Vector3.new(0, 3, 0)))
+						task.wait(0.35)
+						local result = N.ask("RequestLavaBurnItem", item, lava)
+						if type(result) == "table" and result.Success then
+							taken += 1
+						else
+							answers[#answers + 1] = "carried: " .. tostring(type(result) == "table" and (result.Message or result.Reason or result.Success) or result)
+							N.send("StopDraggingItem", item)
+						end
+					end
+				end
+				N.hover(fire + Vector3.new(10, 30, 0))
+				task.wait(0.5)
+				N.hoverFree = false
+				N.land()
+			end
+			N.refresh()
+			N.corpses.sacrificed += taken
+			N.corpses.note = ("volcano took %d of %d (%d in all)"):format(taken, #batch, N.corpses.sacrificed)
+			log(("CORPSES: volcano took %d of %d (%d sacrificed in all; rewards come every eighth); answers: %s; health %d -> %d"):format(taken, #batch, N.corpses.sacrificed, table.concat(answers, "; "):sub(1, 200), before, World.health))
+			corpseAfter = os.clock() + (taken > 0 and 1 or 600)
+			return true
+		end
+		-- no volcano: the campfire
+		say("Corpses", ("burning %d on the campfire"):format(#batch))
+		local fuelBefore = World.fuel
+		if N.gap(first.PrimaryPart.Position, fire) > 50 then
+			grab()
+		end
+		N.hover(fire + Vector3.new(0, 16, 6))
+		task.wait(0.7)
+		local mainFire = N.camp() and (N.camp():FindFirstChild("MainFire") or N.camp():FindFirstChild("Campfire"))
+		local gone = 0
+		for _, item in ipairs(batch) do
+			if item:IsDescendantOf(workspace) and item.PrimaryPart then
+				if item:GetAttribute("Owner") ~= localPlayer.UserId then
+					N.send("RequestStartDraggingItem", item)
+					local waited = os.clock()
+					while item.Parent and item:GetAttribute("Owner") ~= localPlayer.UserId and os.clock() - waited < 1.2 do
+						task.wait(0.05)
+					end
+				end
+				if item:IsDescendantOf(workspace) and item.PrimaryPart and item:GetAttribute("Owner") == localPlayer.UserId then
+					item:PivotTo(CFrame.new(fire + Vector3.new(0, 4, 0)))
+					task.wait(0.3)
+					if item:IsDescendantOf(workspace) and mainFire then
+						N.send("RequestBurnItem", mainFire, item)
+					end
+					local waited = os.clock()
+					while item:IsDescendantOf(workspace) and os.clock() - waited < 1.5 do
+						task.wait(0.05)
+					end
+					if item:IsDescendantOf(workspace) then
+						N.send("StopDraggingItem", item)
+					else
+						gone += 1
+					end
+				end
+			end
+		end
+		N.land()
+		N.refresh()
+		N.corpses.burned += gone
+		local left = #bodies - gone
+		N.corpses.note = ("burned %d of %d (%d in all), %d left"):format(gone, #batch, N.corpses.burned, left)
+		if N.corpses.burned <= 40 or gone < #batch or N.corpses.burned % 80 < 8 then
+			log(("CORPSES: burned %d of %d on the campfire (%d in all, %d still lying); fire %d -> %d/%d"):format(gone, #batch, N.corpses.burned, left, fuelBefore, World.fuel, World.fuelTarget))
+		end
+		corpseAfter = os.clock() + (gone > 0 and 1 or 300)
+		return true
+	end
+	N.corpsesJob = corpses
+	end
 	-- ── tidying up: thousands of loose things nobody will ever use pile up over a long run
 	-- (2,399 raw steaks by Day 950). In spare time the surplus goes into the Biofuel
 	-- Processor eight at a time - verified live: a steak, a wolf pelt and a boar tusk set on
 	-- its TouchZone were all taken. What it gives back is logged. ──
+	do
 	local TIDY_KEEP = { Steak = 150, Morsel = 80, ["Wolf Pelt"] = 20, ["Boar Tusk"] = 12, Salmon = 150, Swordfish = 120, ["Morsel?"] = 0, Ribs = 20 }
 	local tidyAfter = 0
 	N.tidy = { fed = 0, note = "" }
@@ -6714,6 +7159,8 @@
 			tidyAfter = os.clock() + 40
 		end
 		return true
+	end
+	N.tidyJob = tidy
 	end
 	-- ── recipe tablets (items with AddsRecipe / UpgradesRecipe, tagged CanBeGrinded: the
 	-- Beekeeper's "Bee Box Recipe Tablet", "Ammo Crate Recipe Tablet", "Log Wall Recipe
@@ -7281,6 +7728,7 @@
 	-- Cultists stand 116+ studs from the door and the Bat's scream only hurts if this client
 	-- reports being hit. Chests open from 55 studs, so everything is done from the air:
 	-- open, wait for the drops, pick up to eight, out by the door, set them down at the camp. ──
+	do
 	local caveLootAfter = 0
 	N.caveLoot = { trips = 0, brought = 0, opened = 0, note = "" }
 	local caveTried = {}
@@ -7513,6 +7961,8 @@
 		-- more to fetch: straight back; nothing: a long rest
 		caveLootAfter = os.clock() + ((#names > 0 or opened > 0) and 8 or (why == "done" and 900 or 240))
 		return true
+	end
+	N.caveLootJob = caveLoot
 	end
 	-- ── the cultist stronghold: its chest and the gems beside it stay locked until it is cleared ──
 	local strongholdAfter = 0
@@ -8077,10 +8527,10 @@
 		if kidCare() or feedKids() or tasteCook() or stew() or gemMachines() or recipeTablets() then
 			return true
 		end
-		if frogCave() or caveLoot() or caveFortress() then
+		if frogCave() or N.caveLootJob() or caveFortress() then
 			return true
 		end
-		if remoteJobs() or shops() or bees() or taming() or anvilCraft() or gemFragments() or haulFar() or treeFarm() or motherTree() then
+		if remoteJobs() or shops() or bees() or taming() or N.bigGameJob() or anvilCraft() or N.fragmentsJob() or haulFar() or treeFarm() or motherTree() then
 			return true
 		end
 		if N.multiplier and (N.multiplier.nowBeds or 0) >= 4 and (thawIce() or junglePit() or cultistKing() or alienRaid()) then
@@ -8189,10 +8639,24 @@
 				end
 			end
 			local meatEnough = (meatLying or 0) > 150
+			-- A Big Game Hunter wants particular animals: the ones whose pelt prize is not
+			-- complete yet, and wolves until the class is at its top level (70 wolf kills for
+			-- level 2, 150 for level 3).
+			local wantedPrey = {}
+			if N.bigGameOn() then
+				for peltName in pairs(N.bigGameWants()) do
+					wantedPrey[N.BGH_PREY[peltName] or ""] = true
+				end
+				if (tonumber(localPlayer:GetAttribute("ClassLevel")) or 1) < 3 then
+					wantedPrey.Wolf = true
+					wantedPrey["Alpha Wolf"] = true
+				end
+			end
 			local prey, preyScore
 			for _, foe in ipairs(N.enemies(3000)) do
-				if not foe.monster and winnable(foe) and inRange(foe.part.Position) and (not meatEnough or foe.model.Name:find("Cultist", 1, true)) then
-					local score = foe.distance - (foe.model.Name:find("Cultist", 1, true) and 600 or 0)
+				local sought = wantedPrey[foe.model.Name]
+				if not foe.monster and winnable(foe) and inRange(foe.part.Position) and (not meatEnough or sought or foe.model.Name:find("Cultist", 1, true)) then
+					local score = foe.distance - (foe.model.Name:find("Cultist", 1, true) and 600 or 0) - (sought and 900 or 0)
 					if not preyScore or score < preyScore then
 						prey, preyScore = foe, score
 					end
@@ -8204,8 +8668,50 @@
 				fight({ prey })
 				return
 			end
+			-- A wanted animal that is nowhere in sight: only what is near is loaded, so go
+			-- and look over the places the map says it lives ("Bear Spawn", "Arctic Fox
+			-- Spawn", "Bunny Burrow", ...), one at a time.
+			if next(wantedPrey) and World.state == "Day" and (World.left or 0) > 40 then
+				local map = workspace:FindFirstChild("Map")
+				local marks = map and map:FindFirstChild("Landmarks")
+				N.bigGame.looked = N.bigGame.looked or {}
+				local place, gap, whose
+				for _, mark in ipairs(marks and marks:GetChildren() or {}) do
+					local animal = mark.Name:match("^(.-) Spawn") or (mark.Name:find("Bunny", 1, true) and "Bunny") or nil
+					if animal == "Any Wolf" then
+						animal = "Wolf"
+					end
+					if animal and wantedPrey[animal] and (N.bigGame.looked[mark] or 0) < os.clock() then
+						local at = mark:GetPivot().Position
+						if inRange(at) and safe(at) then
+							local away = N.gap(at, N.root().Position)
+							if not gap or away < gap then
+								place, gap, whose = mark, away, animal
+							end
+						end
+					end
+				end
+				if place then
+					N.bigGame.looked[place] = os.clock() + 240
+					say("Big game", ("looking for a %s at %s, %d studs away"):format(whose, place.Name, gap))
+					N.hover(place:GetPivot().Position + Vector3.new(0, 45, 0))
+					task.wait(1.6)
+					local seen = false
+					for _, foe in ipairs(N.enemies(160)) do
+						if wantedPrey[foe.model.Name] then
+							seen = true
+						end
+					end
+					if not seen then
+						N.hover(N.firePosition() + Vector3.new(10, 30, 0))
+						task.wait(0.3)
+						N.land()
+					end
+					return
+				end
+			end
 		end
-		if tidy() then
+		if N.corpsesJob() or N.tidyJob() then
 			return
 		end
 		say("Nothing to do", "Everything in reach is done.")
