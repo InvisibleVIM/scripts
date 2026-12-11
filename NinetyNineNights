@@ -15,7 +15,7 @@ if not shared then
 end
 loadstring("getfenv().LPH_NO_VIRTUALIZE = function(...) return ... end")()
 
-local BeyRivals = { connections = {}, toggleRefreshers = {}, segmentRefreshers = {}, VERSION = "n99-259", alive = true }
+local BeyRivals = { connections = {}, toggleRefreshers = {}, segmentRefreshers = {}, VERSION = "n99-260", alive = true }
 if shared.NinetyNineNights then
 	pcall(shared.NinetyNineNights.detach)
 end
@@ -2411,7 +2411,7 @@ for key, value in pairs(PotentUniversal.DEFAULTS) do
 	Config[key] = value
 end
 -- 99 Nights settings.
-for key, value in pairs({ N99Auto = false, N99AutoStart = true, N99CampAtNight = false, N99Fight = true, N99Hunt = true, N99Upgrades = true, N99Fish = true, N99Trader = true, N99FightRange = 18, N99RetreatHp = 40, N99FuelMinutes = 5, N99LevelFire = true, N99Food = true, N99EatAt = 110, N99Chests = true, N99Kids = true, N99Stronghold = true, N99AntiIdle = true, N99King = true, N99Jungle = true, N99Meteor = true, N99Bees = true, N99LobbyClaims = true, N99Tame = true, N99DefendCamp = true, N99Shops = true, N99Recover = true, N99HudScale = 100, N99HudX = -1, N99HudY = -1, N99HudAlpha = 8, N99HudFolded = false, N99Anvil = true, N99Tidy = true, N99BigGame = true, N99Corpses = true, N99ClassRush = true, N99Caves = true, N99CaveLoot = true, N99FrogCave = true, N99Stew = true, N99AnvilHunt = true, N99AlienRaid = true, N99Ice = true, N99Guns = true, N99MotherTree = true, N99TreeFarm = true, N99FarmTrees = 80, N99Diamonds = true, N99Loot = true, N99Scrap = true, N99CraftMap = true, N99CraftBench = true, N99CraftBeds = true, N99WoodStock = 60, N99Diet = "Any", N99Homemaking = false, N99KingAfterDay = 0, N99ScrapStock = 400, N99CraftMachines = true, N99CraftFarm = true, N99FarmPlots = 3, N99FarmBumped = false, N99Sprint = true, N99Teleport = true, N99Esp = true, N99EspFuel = false, N99EspScrap = false, N99EspFood = true, N99EspChests = true, N99EspTools = true, N99EspArmour = true, N99EspAmmo = false, N99EspHeal = true, N99EspGems = true, N99EspCoins = false, N99EspKids = true, N99EspEnemies = true, N99EspAnimals = false, N99EspNpcs = true, N99EspPlaces = false, N99EspCamp = true, N99EspTrees = false, N99EspGlow = true, N99EspDistance = true, N99EspRange = 350, N99EspPer = 10, N99Panel = true, N99Alerts = true, N99Guide = "Off", N99AutoSprint = false, N99ReachChests = false, N99ReachCoins = true, N99AssistEat = false, N99AssistFeed = false, N99AssistCook = false, N99AssistFight = false, N99AssistChop = false }) do
+for key, value in pairs({ N99Auto = false, N99AutoStart = true, N99CampAtNight = false, N99Fight = true, N99Hunt = true, N99Upgrades = true, N99Fish = true, N99Trader = true, N99FightRange = 18, N99RetreatHp = 40, N99FuelMinutes = 5, N99LevelFire = true, N99Food = true, N99EatAt = 110, N99Chests = true, N99Kids = true, N99Stronghold = true, N99AntiIdle = true, N99King = true, N99Jungle = true, N99Meteor = true, N99Bees = true, N99LobbyClaims = true, N99Tame = true, N99DefendCamp = true, N99Shops = true, N99Recover = true, N99HudScale = 100, N99HudX = -1, N99HudY = -1, N99HudAlpha = 8, N99HudFolded = false, N99Anvil = true, N99Tidy = true, N99BigGame = true, N99Corpses = true, N99ClassRush = true, N99Caves = true, N99CaveLoot = true, N99FrogCave = true, N99Stew = true, N99AnvilHunt = true, N99AlienRaid = true, N99Ice = true, N99Guns = true, N99MotherTree = true, N99TreeFarm = true, N99FarmTrees = 80, N99Diamonds = true, N99Loot = true, N99Scrap = true, N99CraftMap = true, N99CraftBench = true, N99CraftBeds = true, N99WoodStock = 60, N99Diet = "Any", N99Homemaking = false, N99KingAfterDay = 0, N99HardMode = false, N99ScrapStock = 400, N99CraftMachines = true, N99CraftFarm = true, N99FarmPlots = 3, N99FarmBumped = false, N99Sprint = true, N99Teleport = true, N99Esp = true, N99EspFuel = false, N99EspScrap = false, N99EspFood = true, N99EspChests = true, N99EspTools = true, N99EspArmour = true, N99EspAmmo = false, N99EspHeal = true, N99EspGems = true, N99EspCoins = false, N99EspKids = true, N99EspEnemies = true, N99EspAnimals = false, N99EspNpcs = true, N99EspPlaces = false, N99EspCamp = true, N99EspTrees = false, N99EspGlow = true, N99EspDistance = true, N99EspRange = 350, N99EspPer = 10, N99Panel = true, N99Alerts = true, N99Guide = "Off", N99AutoSprint = false, N99ReachChests = false, N99ReachCoins = true, N99AssistEat = false, N99AssistFeed = false, N99AssistCook = false, N99AssistFight = false, N99AssistChop = false }) do
 	Config[key] = value
 end
 Config.AntiAfk = false
@@ -15167,6 +15167,113 @@ end)()
 	end
 	N.homemakingJob = homemaking
 	end
+	-- ── Hard Mode (the badge with the scrambled name: 99 days in it). It is switched on in
+	-- the run, at a Research Outpost: the map's icon list (ReplicatedStorage.Map, one folder
+	-- per notable place, there from the first second) says whether this map has one. The
+	-- vote terminal carries my UserId and Interaction "HardModeVote"; the game's own click
+	-- sends RequestActivateHardModeLever(terminal). It must be pulled before Day 3. A map
+	-- without an outpost is left for the next one, ten at most. NOT YET SEEN LIVE: every
+	-- step is logged. ──
+	do
+	N.hard = { note = "", loaded = os.clock() }
+	local hardAfter = 0
+	local function hardMode()
+		if not Config.N99HardMode or N.hard.done or os.clock() < hardAfter then
+			return false
+		end
+		hardAfter = os.clock() + 5
+		if workspace:GetAttribute("CorruptionLevel") ~= nil then
+			N.hard.done, N.hard.on = true, true
+			log(("HARD MODE: on (corruption %s, rifts %s)"):format(tostring(workspace:GetAttribute("CorruptionLevel")), tostring(workspace:GetAttribute("NumberRifts"))))
+			return false
+		end
+		local icons = game:GetService("ReplicatedStorage"):FindFirstChild("Map")
+		local outpost
+		for _, icon in ipairs(icons and icons:GetChildren() or {}) do
+			if icon.Name:find("Research", 1, true) or icon.Name:find("Outpost", 1, true) then
+				outpost = icon
+			end
+		end
+		local tries = tonumber(isfile("NinetyNineNights/hard_tries.txt") and readfile("NinetyNineNights/hard_tries.txt") or "") or 0
+		if not outpost then
+			if os.clock() - N.hard.loaded < 25 then
+				return false
+			end
+			if tries >= 10 or (World.day or 0) > 2 then
+				N.hard.done = true
+				log(("HARD MODE: no Research Outpost on this map (%d maps tried); playing it as a normal run"):format(tries))
+				return false
+			end
+			pcall(writefile, "NinetyNineNights/hard_tries.txt", tostring(tries + 1))
+			log(("HARD MODE: no Research Outpost among this map's %d places (try %d); leaving for another map"):format(#icons:GetChildren(), tries + 1))
+			if N.history then
+				N.history(("HARD MODE: map %d has no Research Outpost, leaving"):format(tries + 1))
+			end
+			task.wait(1)
+			N.leaveRun()
+			return true
+		end
+		if N.hard.sent or getgenv().N99HardPulled == game.JobId then
+			-- asked once; a second pull might take the vote back. The cutscene comes on Day 3.
+			if (World.day or 0) > 4 then
+				N.hard.done = true
+				log("HARD MODE: the lever was pulled but no corruption came by day 5")
+			end
+			hardAfter = os.clock() + 30
+			return false
+		end
+		if (World.day or 0) > 2 or (N.hard.pulls or 0) >= 6 then
+			N.hard.done = true
+			log(("HARD MODE: not started (day %d, %d pulls): %s"):format(World.day or 0, N.hard.pulls or 0, N.hard.note))
+			return false
+		end
+		local at = outpost:GetAttribute("Position")
+		if typeof(at) ~= "Vector3" then
+			N.hard.done = true
+			log("HARD MODE: the outpost's icon has no position: " .. tostring(at))
+			return false
+		end
+		say("Hard Mode", ("to the Research Outpost, %d studs away"):format(N.gap(at, N.root().Position)))
+		N.noCatch = os.clock() + 8
+		N.hover(at + Vector3.new(0, 30, 0))
+		task.wait(2)
+		local terminal
+		for _, place in ipairs(CollectionService:GetTagged("ResearchOutpost")) do
+			for _, piece in ipairs(place:GetDescendants()) do
+				if piece:GetAttribute("UserId") == localPlayer.UserId or piece:GetAttribute("Interaction") == "HardModeVote" then
+					terminal = piece
+				end
+			end
+		end
+		N.hard.pulls = (N.hard.pulls or 0) + 1
+		if not terminal then
+			N.hard.note = ("no vote terminal found at the outpost (%d outposts tagged)"):format(#CollectionService:GetTagged("ResearchOutpost"))
+			log("HARD MODE: " .. N.hard.note)
+			N.hoverFree = false
+			hardAfter = os.clock() + 20
+			return true
+		end
+		N.hover(terminal:GetPivot().Position + Vector3.new(0, 6, 0))
+		task.wait(1)
+		local sent = N.send("RequestActivateHardModeLever", terminal)
+		if sent then
+			N.hard.sent = true
+			getgenv().N99HardPulled = game.JobId
+		end
+		task.wait(2)
+		local fields = {}
+		for key, value in pairs(terminal:GetAttributes()) do
+			fields[#fields + 1] = ("%s=%s"):format(key, tostring(value))
+		end
+		N.hard.note = ("lever asked (remote there: %s); terminal %s {%s}"):format(tostring(sent), terminal.Name, table.concat(fields, ", "):sub(1, 160))
+		log("HARD MODE: " .. N.hard.note)
+		pcall(writefile, "NinetyNineNights/hard_tries.txt", "0")
+		N.hoverFree = false
+		hardAfter = os.clock() + 30
+		return true
+	end
+	N.hardModeJob = hardMode
+	end
 	-- ── cultist corpses. Read live: a dead cultist is an item tagged CultistCorpse
 	-- {Dead, RagdollBody, BurnFuel = 25, SoulsRequired (the Necromancer's use)}. So to the
 	-- fire it is 25 fuel like any other, and once the fire is full nothing took them: 173
@@ -16971,6 +17078,9 @@ end)()
 		-- Until the bench is at 3 the fire and the class hunt only get every second turn: two
 		-- short runs sat at Bench 1 with no wood or scrap for eight minutes while those two
 		-- handed the turn back and forth.
+		if N.hardModeJob() then
+			return true
+		end
 		N.turn = (N.turn or 0) + 1
 		-- how far down the list each turn got (N.cpHist): shows what starves what
 		N.cpHist = N.cpHist or {}
