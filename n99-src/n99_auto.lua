@@ -3252,7 +3252,7 @@
 		end
 		beesAfter = os.clock() + 45
 		-- extras wait for the beds and the kids, like taming
-		if not (N.multiplier and (N.multiplier.nowBeds or 0) >= 4 and (N.multiplier.nowKids or 0) >= 4) then
+		if not (N.multiplier and (N.multiplier.nowBeds or 0) >= 4 and ((N.multiplier.nowKids or 0) >= 4 or Config.N99Kids == false)) then
 			beesAfter = os.clock() + 90
 			return false
 		end
@@ -3555,7 +3555,7 @@
 		if N.kingWants and (World.gems or 0) >= 6 then
 			N.holdGems = true
 		end
-		local ready = World.state == "Day" and World.left > 120 and World.health >= World.maxHealth * 0.9 and N.multiplier and (N.multiplier.nowBeds or 0) >= 4 and (N.multiplier.nowKids or 0) >= 4
+		local ready = World.state == "Day" and World.left > 120 and World.health >= World.maxHealth * 0.9 and N.multiplier and (N.multiplier.nowBeds or 0) >= 4 and ((N.multiplier.nowKids or 0) >= 4 or Config.N99Kids == false)
 		if not ready then
 			return false
 		end
@@ -3566,7 +3566,14 @@
 		end
 		local storage = game:GetService("ReplicatedStorage"):FindFirstChild("TempStorage")
 		if not king and #empty > 0 then
-			if (World.gems or 0) < 8 or N.king.tries >= 2 then
+			-- (6, the same number that starts the holding of loose gems: at 8 the two rules
+			-- locked each other, the bank sitting at 6 for ever with the gems held loose)
+			if (World.gems or 0) < 6 or N.king.tries >= 2 then
+				return false
+			end
+			-- A run being played for a 99-day badge does not risk the King before that day.
+			if (Config.N99KingAfterDay or 0) > (World.day or 0) then
+				N.king.note = ("waiting for day %d"):format(Config.N99KingAfterDay)
 				return false
 			end
 			local gems = {}
@@ -3865,7 +3872,7 @@
 		end
 		-- An extra, not an essential: only once the four beds and four kids are done (they
 		-- are what make every night count for more), so it never takes time or coins from them.
-		if not (N.multiplier and (N.multiplier.nowBeds or 0) >= 4 and (N.multiplier.nowKids or 0) >= 4) then
+		if not (N.multiplier and (N.multiplier.nowBeds or 0) >= 4 and ((N.multiplier.nowKids or 0) >= 4 or Config.N99Kids == false)) then
 			tameAfter = os.clock() + 60
 			return false
 		end
@@ -6835,7 +6842,7 @@
 			return false
 		end
 		frogAfter = os.clock() + 60
-		if not (N.multiplier and (N.multiplier.nowBeds or 0) >= 4 and (N.multiplier.nowKids or 0) >= 4) then
+		if not (N.multiplier and (N.multiplier.nowBeds or 0) >= 4 and ((N.multiplier.nowKids or 0) >= 4 or Config.N99Kids == false)) then
 			frogAfter = os.clock() + 120
 			return false
 		end
@@ -7072,6 +7079,11 @@
 						end
 					end
 					N.badges[name] = has and true or false
+					-- the diet runs end with their badge: back to eating everything
+					if has and ((name == "Vegetarian" and Config.N99Diet == "Veg") or (name == "Carnivory" and Config.N99Diet == "Meat")) then
+						Config.N99Diet = "Any"
+						log(("BADGE: %s is held, diet back to anything"):format(name))
+					end
 				end
 				task.wait(0.4)
 			end
@@ -7814,7 +7826,7 @@
 			return false
 		end
 		caveAfter = os.clock() + 120
-		if not (N.multiplier and (N.multiplier.nowBeds or 0) >= 4 and (N.multiplier.nowKids or 0) >= 4) then
+		if not (N.multiplier and (N.multiplier.nowBeds or 0) >= 4 and ((N.multiplier.nowKids or 0) >= 4 or Config.N99Kids == false)) then
 			return false
 		end
 		local structures = workspace:FindFirstChild("Structures")
@@ -8156,7 +8168,7 @@
 			caveLootAfter = os.clock() + 600
 			return false
 		end
-		if not (N.multiplier and (N.multiplier.nowBeds or 0) >= 4 and (N.multiplier.nowKids or 0) >= 4) then
+		if not (N.multiplier and (N.multiplier.nowBeds or 0) >= 4 and ((N.multiplier.nowKids or 0) >= 4 or Config.N99Kids == false)) then
 			return false
 		end
 		getgenv().N99CaveLoot = getgenv().N99CaveLoot and getgenv().N99CaveLoot.job == game.JobId and getgenv().N99CaveLoot or { job = game.JobId, empty = 0, visits = 0 }

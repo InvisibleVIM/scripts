@@ -15,7 +15,7 @@ if not shared then
 end
 loadstring("getfenv().LPH_NO_VIRTUALIZE = function(...) return ... end")()
 
-local BeyRivals = { connections = {}, toggleRefreshers = {}, segmentRefreshers = {}, VERSION = "n99-256", alive = true }
+local BeyRivals = { connections = {}, toggleRefreshers = {}, segmentRefreshers = {}, VERSION = "n99-259", alive = true }
 if shared.NinetyNineNights then
 	pcall(shared.NinetyNineNights.detach)
 end
@@ -2411,7 +2411,7 @@ for key, value in pairs(PotentUniversal.DEFAULTS) do
 	Config[key] = value
 end
 -- 99 Nights settings.
-for key, value in pairs({ N99Auto = false, N99AutoStart = true, N99CampAtNight = false, N99Fight = true, N99Hunt = true, N99Upgrades = true, N99Fish = true, N99Trader = true, N99FightRange = 18, N99RetreatHp = 40, N99FuelMinutes = 5, N99LevelFire = true, N99Food = true, N99EatAt = 110, N99Chests = true, N99Kids = true, N99Stronghold = true, N99AntiIdle = true, N99King = true, N99Jungle = true, N99Meteor = true, N99Bees = true, N99LobbyClaims = true, N99Tame = true, N99DefendCamp = true, N99Shops = true, N99Recover = true, N99HudScale = 100, N99HudX = -1, N99HudY = -1, N99HudAlpha = 8, N99HudFolded = false, N99Anvil = true, N99Tidy = true, N99BigGame = true, N99Corpses = true, N99ClassRush = true, N99Caves = true, N99CaveLoot = true, N99FrogCave = true, N99Stew = true, N99AnvilHunt = true, N99AlienRaid = true, N99Ice = true, N99Guns = true, N99MotherTree = true, N99TreeFarm = true, N99FarmTrees = 80, N99Diamonds = true, N99Loot = true, N99Scrap = true, N99CraftMap = true, N99CraftBench = true, N99CraftBeds = true, N99WoodStock = 60, N99Diet = "Any", N99Homemaking = false, N99ScrapStock = 400, N99CraftMachines = true, N99CraftFarm = true, N99FarmPlots = 3, N99FarmBumped = false, N99Sprint = true, N99Teleport = true, N99Esp = true, N99EspFuel = false, N99EspScrap = false, N99EspFood = true, N99EspChests = true, N99EspTools = true, N99EspArmour = true, N99EspAmmo = false, N99EspHeal = true, N99EspGems = true, N99EspCoins = false, N99EspKids = true, N99EspEnemies = true, N99EspAnimals = false, N99EspNpcs = true, N99EspPlaces = false, N99EspCamp = true, N99EspTrees = false, N99EspGlow = true, N99EspDistance = true, N99EspRange = 350, N99EspPer = 10, N99Panel = true, N99Alerts = true, N99Guide = "Off", N99AutoSprint = false, N99ReachChests = false, N99ReachCoins = true, N99AssistEat = false, N99AssistFeed = false, N99AssistCook = false, N99AssistFight = false, N99AssistChop = false }) do
+for key, value in pairs({ N99Auto = false, N99AutoStart = true, N99CampAtNight = false, N99Fight = true, N99Hunt = true, N99Upgrades = true, N99Fish = true, N99Trader = true, N99FightRange = 18, N99RetreatHp = 40, N99FuelMinutes = 5, N99LevelFire = true, N99Food = true, N99EatAt = 110, N99Chests = true, N99Kids = true, N99Stronghold = true, N99AntiIdle = true, N99King = true, N99Jungle = true, N99Meteor = true, N99Bees = true, N99LobbyClaims = true, N99Tame = true, N99DefendCamp = true, N99Shops = true, N99Recover = true, N99HudScale = 100, N99HudX = -1, N99HudY = -1, N99HudAlpha = 8, N99HudFolded = false, N99Anvil = true, N99Tidy = true, N99BigGame = true, N99Corpses = true, N99ClassRush = true, N99Caves = true, N99CaveLoot = true, N99FrogCave = true, N99Stew = true, N99AnvilHunt = true, N99AlienRaid = true, N99Ice = true, N99Guns = true, N99MotherTree = true, N99TreeFarm = true, N99FarmTrees = 80, N99Diamonds = true, N99Loot = true, N99Scrap = true, N99CraftMap = true, N99CraftBench = true, N99CraftBeds = true, N99WoodStock = 60, N99Diet = "Any", N99Homemaking = false, N99KingAfterDay = 0, N99ScrapStock = 400, N99CraftMachines = true, N99CraftFarm = true, N99FarmPlots = 3, N99FarmBumped = false, N99Sprint = true, N99Teleport = true, N99Esp = true, N99EspFuel = false, N99EspScrap = false, N99EspFood = true, N99EspChests = true, N99EspTools = true, N99EspArmour = true, N99EspAmmo = false, N99EspHeal = true, N99EspGems = true, N99EspCoins = false, N99EspKids = true, N99EspEnemies = true, N99EspAnimals = false, N99EspNpcs = true, N99EspPlaces = false, N99EspCamp = true, N99EspTrees = false, N99EspGlow = true, N99EspDistance = true, N99EspRange = 350, N99EspPer = 10, N99Panel = true, N99Alerts = true, N99Guide = "Off", N99AutoSprint = false, N99ReachChests = false, N99ReachCoins = true, N99AssistEat = false, N99AssistFeed = false, N99AssistCook = false, N99AssistFight = false, N99AssistChop = false }) do
 	Config[key] = value
 end
 Config.AntiAfk = false
@@ -11269,7 +11269,7 @@ end)()
 		end
 		beesAfter = os.clock() + 45
 		-- extras wait for the beds and the kids, like taming
-		if not (N.multiplier and (N.multiplier.nowBeds or 0) >= 4 and (N.multiplier.nowKids or 0) >= 4) then
+		if not (N.multiplier and (N.multiplier.nowBeds or 0) >= 4 and ((N.multiplier.nowKids or 0) >= 4 or Config.N99Kids == false)) then
 			beesAfter = os.clock() + 90
 			return false
 		end
@@ -11572,7 +11572,7 @@ end)()
 		if N.kingWants and (World.gems or 0) >= 6 then
 			N.holdGems = true
 		end
-		local ready = World.state == "Day" and World.left > 120 and World.health >= World.maxHealth * 0.9 and N.multiplier and (N.multiplier.nowBeds or 0) >= 4 and (N.multiplier.nowKids or 0) >= 4
+		local ready = World.state == "Day" and World.left > 120 and World.health >= World.maxHealth * 0.9 and N.multiplier and (N.multiplier.nowBeds or 0) >= 4 and ((N.multiplier.nowKids or 0) >= 4 or Config.N99Kids == false)
 		if not ready then
 			return false
 		end
@@ -11583,7 +11583,14 @@ end)()
 		end
 		local storage = game:GetService("ReplicatedStorage"):FindFirstChild("TempStorage")
 		if not king and #empty > 0 then
-			if (World.gems or 0) < 8 or N.king.tries >= 2 then
+			-- (6, the same number that starts the holding of loose gems: at 8 the two rules
+			-- locked each other, the bank sitting at 6 for ever with the gems held loose)
+			if (World.gems or 0) < 6 or N.king.tries >= 2 then
+				return false
+			end
+			-- A run being played for a 99-day badge does not risk the King before that day.
+			if (Config.N99KingAfterDay or 0) > (World.day or 0) then
+				N.king.note = ("waiting for day %d"):format(Config.N99KingAfterDay)
 				return false
 			end
 			local gems = {}
@@ -11882,7 +11889,7 @@ end)()
 		end
 		-- An extra, not an essential: only once the four beds and four kids are done (they
 		-- are what make every night count for more), so it never takes time or coins from them.
-		if not (N.multiplier and (N.multiplier.nowBeds or 0) >= 4 and (N.multiplier.nowKids or 0) >= 4) then
+		if not (N.multiplier and (N.multiplier.nowBeds or 0) >= 4 and ((N.multiplier.nowKids or 0) >= 4 or Config.N99Kids == false)) then
 			tameAfter = os.clock() + 60
 			return false
 		end
@@ -14852,7 +14859,7 @@ end)()
 			return false
 		end
 		frogAfter = os.clock() + 60
-		if not (N.multiplier and (N.multiplier.nowBeds or 0) >= 4 and (N.multiplier.nowKids or 0) >= 4) then
+		if not (N.multiplier and (N.multiplier.nowBeds or 0) >= 4 and ((N.multiplier.nowKids or 0) >= 4 or Config.N99Kids == false)) then
 			frogAfter = os.clock() + 120
 			return false
 		end
@@ -15089,6 +15096,11 @@ end)()
 						end
 					end
 					N.badges[name] = has and true or false
+					-- the diet runs end with their badge: back to eating everything
+					if has and ((name == "Vegetarian" and Config.N99Diet == "Veg") or (name == "Carnivory" and Config.N99Diet == "Meat")) then
+						Config.N99Diet = "Any"
+						log(("BADGE: %s is held, diet back to anything"):format(name))
+					end
 				end
 				task.wait(0.4)
 			end
@@ -15831,7 +15843,7 @@ end)()
 			return false
 		end
 		caveAfter = os.clock() + 120
-		if not (N.multiplier and (N.multiplier.nowBeds or 0) >= 4 and (N.multiplier.nowKids or 0) >= 4) then
+		if not (N.multiplier and (N.multiplier.nowBeds or 0) >= 4 and ((N.multiplier.nowKids or 0) >= 4 or Config.N99Kids == false)) then
 			return false
 		end
 		local structures = workspace:FindFirstChild("Structures")
@@ -16173,7 +16185,7 @@ end)()
 			caveLootAfter = os.clock() + 600
 			return false
 		end
-		if not (N.multiplier and (N.multiplier.nowBeds or 0) >= 4 and (N.multiplier.nowKids or 0) >= 4) then
+		if not (N.multiplier and (N.multiplier.nowBeds or 0) >= 4 and ((N.multiplier.nowKids or 0) >= 4 or Config.N99Kids == false)) then
 			return false
 		end
 		getgenv().N99CaveLoot = getgenv().N99CaveLoot and getgenv().N99CaveLoot.job == game.JobId and getgenv().N99CaveLoot or { job = game.JobId, empty = 0, visits = 0 }
