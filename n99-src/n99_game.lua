@@ -576,7 +576,8 @@
 		return hoverSpot ~= nil
 	end
 	local function handReach()
-		return (Config.N99Auto and Config.N99Teleport and not N.inLobby) and 55 or HAND_REACH
+		-- (N.reach_: a Blatant-page action or a far job lending its own reach for one call)
+		return N.reach_ or ((Config.N99Auto and Config.N99Teleport and not N.inLobby) and 55 or HAND_REACH)
 	end
 	N.handReach = handReach
 	---Puts the character straight at a point: beside it, on the ground, held still until

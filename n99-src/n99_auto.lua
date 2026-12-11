@@ -107,6 +107,25 @@
 						end
 					end
 				end
+				-- Today's three daily quests only exist once the lobby board's lever has been
+				-- pulled (Player.DailyQuests.QuestDay lags workspace.DailyQuestDay until then).
+				-- Pulled by hand on day 408 with the board's own prompt; done here every visit
+				-- that finds the day not rolled yet, so the Errands badges count up by themselves.
+				if Config.N99DailyRoll ~= false and fireproximityprompt and workspace:GetAttribute("DailyQuestDay") ~= nil and (not quests or quests:GetAttribute("QuestDay") ~= workspace:GetAttribute("DailyQuestDay")) then
+					local board = workspace:FindFirstChild("DailyQuests")
+					local prompt = board and board:FindFirstChild("ProximityPrompt", true)
+					if prompt then
+						pcall(fireproximityprompt, prompt)
+						task.wait(3)
+						quests = localPlayer:FindFirstChild("DailyQuests")
+						local rolled = quests and quests:GetAttribute("QuestDay") == workspace:GetAttribute("DailyQuestDay")
+						local list = {}
+						for _, quest in ipairs(rolled and quests:GetChildren() or {}) do
+							list[#list + 1] = tostring(quest:GetAttribute("Description"))
+						end
+						notes[#notes + 1] = ("daily quests for day %s: %s"):format(tostring(workspace:GetAttribute("DailyQuestDay")), rolled and ("rolled (" .. table.concat(list, " / ") .. ")") or "the lever did not answer")
+					end
+				end
 				-- A class whose level-up quests are done shows CanLevelUp=true on its entry in
 				-- Player.ClassProgress; the lobby's own button sends
 				-- RequestLevelUpClass:FireServer(class name). (Never RequestLevelSkipClass: that
@@ -7363,6 +7382,472 @@
 	end
 	N.riftJob = rifts
 	end
+	-- ── the Hedge Maze (Halloween Carnival Flame burned at the campfire). Read and played
+	-- live on 2026-12-11: the entrance (Landmarks["Halloween Maze Entrance"]) appears on the
+	-- third real morning; the maze itself sits ~10,000 studs away under the map. Inside:
+	-- three carnival games (each answers to its own remotes and prints one Carnival Ticket),
+	-- a Prize Booth that takes the tickets and gives one prize by how many it was fed
+	-- (1: Lifesteal Grenade / 5 Potions, 2: Bouncing Blade / Vampire Boots, 3: Vampire
+	-- Scythe / Vampire Cloak), a graveyard whose trigger raises five Resurrected Cultists
+	-- and leaves a chest, and chests along the hedges. Getting out alive is the
+	-- Pathfinding badge. The server only moves a character that is not being held in the
+	-- air, so the door is taken standing. ──
+	do
+		local mazeAfter, mazeTries = 0, 0
+		N.maze = { note = "", done = false }
+		local MAZE_AT = Vector3.new(-10000, -300, -4000)
+		local function parts()
+			local map = workspace:FindFirstChild("Map")
+			local marks = map and map:FindFirstChild("Landmarks")
+			local maze = marks and marks:FindFirstChild("HalloweenMaze")
+			local door = marks and marks:FindFirstChild("Halloween Maze Entrance")
+			door = door and door:FindFirstChild("Games")
+			door = door and door:FindFirstChild("Maze Entrance")
+			return maze, door
+		end
+		local function inside()
+			local mine, maze = N.root(), parts()
+			return mine ~= nil and maze ~= nil and (mine.Position - maze:GetPivot().Position).Magnitude < 1200
+		end
+		N.mazeInside = inside
+		local function mine(name)
+			return tonumber(localPlayer:GetAttribute(name)) or 0
+		end
+		local function tagged(tag)
+			return CollectionService:GetTagged(tag)[1]
+		end
+		local function over(position, height, seconds)
+			N.hover(position + Vector3.new(0, height or 8, 0))
+			task.wait(seconds or 1.2)
+		end
+		---Through the door. True once the character stands in the maze.
+		function N.mazeEnter()
+			local maze, door = parts()
+			if inside() then
+				return true
+			end
+			local stand = door and door:FindFirstChild("PlayerPart", true)
+			if not (maze and stand) then
+				return false, "no entrance yet"
+			end
+			N.noCatch = os.clock() + 25
+			N.land()
+			task.wait(0.3)
+			local character = localPlayer.Character
+			if not character then
+				return false, "no character"
+			end
+			character:PivotTo(stand.CFrame)
+			task.wait(1)
+			local answer = N.ask("RequestTeleport", "Halloween Maze", workspace:GetServerTimeNow() + 3)
+			local started = os.clock()
+			while not inside() and os.clock() - started < 9 do
+				task.wait(0.2)
+			end
+			task.wait(0.5)
+			return inside(), ("the door answered %s"):format(tostring(answer))
+		end
+		---Out by the nearest exit. True once the character is back on the map.
+		function N.mazeLeave()
+			local maze = parts()
+			if not inside() then
+				return true
+			end
+			local root = N.root()
+			local exit, exitGap
+			for _, thing in ipairs(maze and maze:FindFirstChild("Functional") and maze.Functional:GetChildren() or {}) do
+				if thing.Name == "ExitMaze" then
+					local gap = (thing:GetPivot().Position - root.Position).Magnitude
+					if not exitGap or gap < exitGap then
+						exit, exitGap = thing, gap
+					end
+				end
+			end
+			if not exit then
+				return false, "no exit found"
+			end
+			N.noCatch = os.clock() + 25
+			N.land()
+			task.wait(0.2)
+			localPlayer.Character:PivotTo(exit:GetPivot() + Vector3.new(0, 4, 0))
+			task.wait(1.2)
+			local answer = N.ask("RequestTeleport", "MazeExit", workspace:GetServerTimeNow() + 1)
+			local started = os.clock()
+			while inside() and os.clock() - started < 8 do
+				task.wait(0.2)
+			end
+			task.wait(0.5)
+			return not inside(), ("the exit answered %s"):format(tostring(answer))
+		end
+		local function games()
+			local won = {}
+			local function play(name, tag, run)
+				local booth = tagged(tag)
+				if not booth or mine("CarnivalTickets") >= 3 or booth:GetAttribute("PotentPlayed") then
+					return
+				end
+				local before = mine("CarnivalTickets")
+				over(booth:GetPivot().Position, 6, 1.6)
+				local stamp = workspace:GetServerTimeNow()
+				booth:SetAttribute("TimerStart", stamp)
+				run(booth, stamp)
+				local started = os.clock()
+				while mine("CarnivalTickets") <= before and os.clock() - started < 6 do
+					task.wait(0.2)
+				end
+				booth:SetAttribute("PotentPlayed", true)
+				won[#won + 1] = ("%s %s"):format(name, mine("CarnivalTickets") > before and "won" or "gave nothing")
+			end
+			play("basketball", "MazeBasketballGallery", function(booth, stamp)
+				for shot = 1, tonumber(booth:GetAttribute("HoopGoal")) or 3 do
+					N.send("CarnivalBasketballHoop", booth, shot == 1 and stamp or nil)
+					task.wait(0.4)
+				end
+				N.send("CarnivalCompleteBasketballGallery", booth)
+			end)
+			play("shooting", "MazeShootingGallery", function(booth, stamp)
+				local plates = booth:FindFirstChild("Functional") and booth.Functional:FindFirstChild("Plates")
+				for index, holder in ipairs(plates and plates:GetChildren() or {}) do
+					local plate = holder:FindFirstChild("Plate")
+					if plate then
+						N.send("CarnivalShootPlate", plate, index == 1 and stamp or nil)
+						task.wait(0.15)
+					end
+				end
+				task.wait(0.3)
+				N.send("CarnivalCompleteShootingGallery", booth)
+			end)
+			play("ring toss", "MazeRingToss", function(booth, stamp)
+				N.send("CarnivalRingTossStart", booth, stamp)
+				task.wait(1)
+				N.send("CarnivalCompleteRingToss", booth)
+			end)
+			return table.concat(won, ", ")
+		end
+		local function booth()
+			if localPlayer:GetAttribute("PrizeBoothClaimed") then
+				return "prize already taken"
+			end
+			local zone, bell = tagged("PrizeBoothTouchZone"), tagged("PrizeBoothBell")
+			if not (zone and bell) then
+				return "no prize booth"
+			end
+			local folder = workspace:FindFirstChild("Items")
+			for _, ticket in ipairs(folder and folder:GetChildren() or {}) do
+				if ticket.Name == "Carnival Ticket" and mine("PrizeBoothTicketsAdded") < 3 then
+					over(ticket:GetPivot().Position, 6, 1)
+					N.send("RequestStartDraggingItem", ticket)
+					local started = os.clock()
+					while ticket.Parent and ticket:GetAttribute("Owner") ~= localPlayer.UserId and os.clock() - started < 1.5 do
+						task.wait(0.05)
+					end
+					N.hover(zone.Position + Vector3.new(0, 6, 0))
+					-- the booth's own touch handler hands the ticket in the moment it lands
+					pcall(function()
+						ticket:PivotTo(CFrame.new(zone.Position + Vector3.new(0, 2, 0)))
+					end)
+					task.wait(1.1)
+					if ticket.Parent == folder then
+						N.ask("RequestAddPrizeBoothTicket", ticket, zone)
+						if ticket.Parent then
+							N.send("StopDraggingItem", ticket)
+						end
+					end
+					task.wait(0.3)
+				end
+			end
+			-- (a ticket the game's handler parked while it asked)
+			local storage = game:GetService("ReplicatedStorage"):FindFirstChild("TempStorage")
+			for _, ticket in ipairs(storage and storage:GetChildren() or {}) do
+				if ticket.Name == "Carnival Ticket" then
+					N.ask("RequestAddPrizeBoothTicket", ticket, zone)
+					task.wait(0.5)
+				end
+			end
+			over(bell:GetPivot().Position, 6, 1.5)
+			local offer = N.ask("RequestPrizeBoothRewards", bell)
+			if type(offer) ~= "table" or type(offer.Rewards) ~= "table" or not offer.Rewards[1] then
+				return ("the booth offered nothing (%d tickets in)"):format(mine("PrizeBoothTickets"))
+			end
+			local pick = offer.Rewards[1]
+			if Config.N99MazePrize == "Second" and offer.Rewards[2] then
+				pick = offer.Rewards[2]
+			elseif Config.N99MazePrize ~= "First" and offer.Rewards[2] then
+				-- Auto: the first is the weapon; the other one when that weapon is already carried
+				for _, tool in ipairs(N.inventory()) do
+					if tool.Name == pick.Name then
+						pick = offer.Rewards[2]
+						break
+					end
+				end
+			end
+			local answer = N.ask("ClaimPrizeBoothReward", bell, pick.Name)
+			local took = type(answer) == "table" and answer.Success
+			return ("%s-ticket prize: %s%s %s (the other was %s)"):format(tostring(offer.Level), pick.Name, pick.Amount and (" x" .. pick.Amount) or "", took and "claimed" or "REFUSED", offer.Rewards[2] and (pick == offer.Rewards[1] and offer.Rewards[2].Name or offer.Rewards[1].Name) or "none")
+		end
+		local function graveyard()
+			local yard = tagged("MazeGraveyard")
+			if not yard then
+				return "no graveyard"
+			end
+			if yard:GetAttribute("GraveyardComplete") then
+				return "graveyard already cleared"
+			end
+			local at = yard:GetPivot().Position
+			over(at, 12, 1.5)
+			if not yard:GetAttribute("GraveyardTriggered") then
+				N.ask("RequestTriggerMazeGraveyard", yard)
+				task.wait(2.5)
+			end
+			local started, kills = os.clock(), 0
+			local startHealth = World.health
+			while N.alive and N.alive_() and os.clock() - started < 75 and not yard:GetAttribute("GraveyardComplete") do
+				N.refresh()
+				if World.health < World.maxHealth * 0.5 then
+					return ("left the graveyard at %d health"):format(World.health)
+				end
+				local foe
+				for _, other in ipairs(N.enemies(140, at)) do
+					if not other.monster then
+						foe = other
+						break
+					end
+				end
+				if foe then
+					local tool = N.bestTool("enemy")
+					if not tool then
+						return "no weapon for the graveyard"
+					end
+					Act.equip(tool, true)
+					N.hover(foe.part.Position + Vector3.new(0, 14, 0))
+					task.wait(0.12)
+					local health = foe.model:FindFirstChildOfClass("Humanoid")
+					Act.hit(foe.model, tool)
+					task.wait(N.swingEvery(tool))
+					if not foe.model.Parent or (health and health.Health <= 0) then
+						kills += 1
+					end
+				else
+					N.hover(at + Vector3.new(0, 14, 0))
+					task.wait(0.5)
+				end
+			end
+			return ("graveyard %s: %d kills in %.0fs, health %d -> %d"):format(yard:GetAttribute("GraveyardComplete") and "cleared" or "NOT cleared", kills, os.clock() - started, startHealth, World.health)
+		end
+		local function loot()
+			local folder = workspace:FindFirstChild("Items")
+			local opened, taken, bagged = 0, {}, 0
+			local maze = parts()
+			local centre = maze and maze:GetPivot().Position or MAZE_AT
+			local function near(item)
+				local ok, position = pcall(function()
+					return item:GetPivot().Position
+				end)
+				return ok and (position - centre).Magnitude < 1200 and position or nil
+			end
+			for _, chest in ipairs(folder:GetChildren()) do
+				local position = N.kindOf(chest) == "chest" and not N.chestOpen(chest) and near(chest)
+				if position then
+					over(position, 6, 0.9)
+					N.reach_ = 55
+					if Act.openChest(chest) then
+						opened += 1
+					end
+					N.reach_ = nil
+					task.wait(0.8)
+				end
+			end
+			task.wait(0.6)
+			local skip = { ["Carnival Ring"] = true, ["Carnival Basketball"] = true, ["Air Rifle"] = true, ["Carnival Ticket"] = true }
+			for _, item in ipairs(folder:GetChildren()) do
+				local position = not skip[item.Name] and near(item)
+				local kind = position and N.kindOf(item)
+				if kind == "tool" or kind == "heal" or kind == "gem" or kind == "ammo" then
+					-- The server swaps a carried tool out for a picked-up one of the same family
+					-- (UniqueToolType / LockedHotbarSlot), better or worse: on 2026-12-11 this
+					-- step traded an Ice Bow for a Ghost Crossbow and the prize scythe was gone
+					-- after it. So nothing that shares a family with a carried tool is touched,
+					-- and a melee weapon is only taken when it beats the best one carried.
+					local family, slot = item:GetAttribute("UniqueToolType"), item:GetAttribute("LockedHotbarSlot")
+					local clash, owned = false, false
+					for _, tool in ipairs(N.inventory()) do
+						owned = owned or tool.Name == item.Name
+						clash = clash or (family ~= nil and tool:GetAttribute("UniqueToolType") == family) or (slot ~= nil and tool:GetAttribute("LockedHotbarSlot") == slot)
+					end
+					local wanted = kind ~= "tool"
+					if kind == "tool" and not clash then
+						local made = item:GetAttribute("ToolName")
+						local melee = (tonumber(item:GetAttribute("WeaponDamage")) or 0) > 0
+						if melee then
+							local _, bestScore = N.bestTool("enemy")
+							wanted = not owned and N.hitDamage(item, "enemy") * N.swingRate(item) > (bestScore or 0) * 1.05
+						elseif made == "Firearm" or made == "ThrownWeapon" then
+							wanted = not owned
+						else
+							wanted = true
+						end
+					end
+					if wanted and #taken < 8 then
+						over(position, 5, 0.6)
+						if Act.take(item, "tool") then
+							taken[#taken + 1] = item.Name
+						end
+					end
+				elseif kind == "food" and N.bagRoom and N.bagRoom() > 2 and bagged < 6 then
+					over(position, 5, 0.6)
+					N.reach_ = 55
+					if Act.stash(item) then
+						bagged += 1
+					end
+					N.reach_ = nil
+				end
+			end
+			return ("%d chests opened, took %s, %d food in the sack"):format(opened, #taken > 0 and table.concat(taken, ", ") or "nothing", bagged)
+		end
+		---The whole visit: in, games, prize, graveyard, loot, out. Runs with Full Auto on or
+		---off (the Blatant page's button calls it too). Returns a line saying what happened.
+		function N.mazeRun(why)
+			local notes = {}
+			N.fighting, N.hoverFree = true, true
+			local startHealth = World.health
+			local ok, problem = pcall(function()
+				local entered, how = N.mazeEnter()
+				if not entered then
+					notes[#notes + 1] = "could not get in: " .. tostring(how)
+					return
+				end
+				notes[#notes + 1] = "in (" .. tostring(how) .. ")"
+				local played = games()
+				notes[#notes + 1] = played ~= "" and played or ("tickets %d"):format(mine("CarnivalTickets"))
+				notes[#notes + 1] = booth()
+				notes[#notes + 1] = graveyard()
+				notes[#notes + 1] = loot()
+			end)
+			if not ok then
+				notes[#notes + 1] = "ERROR " .. tostring(problem)
+			end
+			local out, how = false, "not inside"
+			for _ = 1, 3 do
+				local left, said = pcall(N.mazeLeave)
+				out, how = left and said, left and "left" or tostring(said)
+				if out then
+					break
+				end
+				task.wait(1)
+			end
+			notes[#notes + 1] = out and "out alive" or ("STILL INSIDE (" .. how .. ")")
+			N.fighting, N.hoverFree = false, nil
+			N.land()
+			N.refresh()
+			N.maze.note = ("%s | health %d -> %d"):format(table.concat(notes, "; "), startHealth, World.health)
+			log(("MAZE (%s): %s"):format(why or "full auto", N.maze.note))
+			return N.maze.note
+		end
+		local function mazeJob()
+			if os.clock() < mazeAfter or N.campAlarm then
+				return false
+			end
+			mazeAfter = os.clock() + 20
+			-- left standing in the maze by anything at all (a visit cut short, a hop that
+			-- never came back): out by the exit before any other work
+			if inside() and not N.hovering() then
+				say("Hedge Maze", "still inside; leaving by the exit")
+				local out, how = N.mazeLeave()
+				log(("MAZE: found the character inside between jobs; exit %s (%s)"):format(out and "taken" or "FAILED", tostring(how)))
+				return true
+			end
+			local maze, door = parts()
+			if Config.N99Maze == false or N.maze.done or not (maze and door) then
+				return false
+			end
+			local yard = tagged("MazeGraveyard")
+			if localPlayer:GetAttribute("PrizeBoothClaimed") and (not yard or yard:GetAttribute("GraveyardComplete")) then
+				N.maze.done = true
+				return false
+			end
+			-- by day, fed, healthy, and with the fire good for the visit (about two minutes)
+			if World.state ~= "Day" or World.left < 100 or World.health < World.maxHealth * 0.8 or (World.fireSeconds or 0) < 240 or World.hunger < 60 then
+				return false
+			end
+			mazeTries += 1
+			say("Hedge Maze", ("visit %d: carnival games, prize booth, graveyard, chests"):format(mazeTries))
+			N.mazeRun("full auto, visit " .. mazeTries)
+			if mazeTries >= 3 then
+				N.maze.done = true
+			end
+			mazeAfter = os.clock() + 90
+			return true
+		end
+		N.mazeJob = mazeJob
+	end
+	-- ── small landmark errands that nothing else covers. The Snow Biome's Bell Tower: its
+	-- rope (Interaction "BellRope") answers RequestRingSnowBell and sets workspace
+	-- SnowBellRung, after which players freeze more slowly (and it is the Bellringing
+	-- badge). The Dino Kid's toy cage (Interaction "DinoToyCage"): AttemptOpenTrinketCage,
+	-- then SelectTrinketReward(cage, 3) for three cultist gems and a green one, at the
+	-- price of a mega cultist wave the next night, so it is a switch that starts off. ──
+	do
+		local scanAfter, found = 0, {}
+		local tried = {}
+		local function errands()
+			if os.clock() < scanAfter or N.campAlarm or World.state ~= "Day" or World.left < 40 or World.health < World.maxHealth * 0.7 then
+				return false
+			end
+			scanAfter = os.clock() + 75
+			found = {}
+			local map = workspace:FindFirstChild("Map")
+			-- (only inside the few landmarks that can hold one: the whole map is far too many parts)
+			for _, place in ipairs(map and map:FindFirstChild("Landmarks") and map.Landmarks:GetChildren() or {}) do
+				local name = place.Name:lower()
+				if name:find("bell", 1, true) or name:find("dino", 1, true) or name:find("toy", 1, true) or name:find("cage", 1, true) or name:find("jail cellar", 1, true) then
+					for _, thing in ipairs(place:GetDescendants()) do
+						local what = thing:GetAttribute("Interaction")
+						if what == "BellRope" or what == "DinoToyCage" then
+							found[what] = thing
+						end
+					end
+				end
+			end
+			local rope = found.BellRope
+			if rope and Config.N99Bell ~= false and not workspace:GetAttribute("SnowBellRung") and (tried.bell or 0) < 3 then
+				tried.bell = (tried.bell or 0) + 1
+				local ok, at = pcall(function()
+					return rope:IsA("BasePart") and rope.Position or rope:GetPivot().Position
+				end)
+				if ok and safe(at) then
+					say("Bell Tower", "ringing the snow bell")
+					N.fighting = true
+					N.hover(at + Vector3.new(0, 3, 0))
+					task.wait(1.5)
+					N.send("RequestRingSnowBell", rope)
+					task.wait(2)
+					N.fighting = false
+					N.land()
+					log(("BELL: rang the Bell Tower's rope (try %d); SnowBellRung = %s"):format(tried.bell, tostring(workspace:GetAttribute("SnowBellRung"))))
+					return true
+				end
+			end
+			local cage = found.DinoToyCage
+			if cage and Config.N99ToyCage and (tried.cage or 0) < 3 and not cage:GetAttribute("Opened") then
+				tried.cage = (tried.cage or 0) + 1
+				local at = cage:IsA("BasePart") and cage.Position or cage:GetPivot().Position
+				if safe(at) then
+					say("Toy cage", "opening the Dino Kid's toy cage")
+					N.fighting = true
+					N.hover(at + Vector3.new(0, 5, 0))
+					task.wait(1.5)
+					local opened = N.ask("AttemptOpenTrinketCage", cage)
+					local picked = opened and N.ask("SelectTrinketReward", cage, 3)
+					N.fighting = false
+					N.land()
+					log(("TOY CAGE: open answered %s, reward 3 answered %s (try %d)"):format(tostring(opened), tostring(picked), tried.cage))
+					return true
+				end
+			end
+			return false
+		end
+		N.errandJob = errands
+	end
 	-- ── cultist corpses. Read live: a dead cultist is an item tagged CultistCorpse
 	-- {Dead, RagdollBody, BurnFuel = 25, SoulsRequired (the Necromancer's use)}. So to the
 	-- fire it is 25 fuel like any other, and once the fire is full nothing took them: 173
@@ -9167,7 +9652,7 @@
 		-- Until the bench is at 3 the fire and the class hunt only get every second turn: two
 		-- short runs sat at Bench 1 with no wood or scrap for eight minutes while those two
 		-- handed the turn back and forth.
-		if N.hardModeJob() or N.riftJob() then
+		if N.hardModeJob() or N.riftJob() or N.mazeJob() or N.errandJob() then
 			return true
 		end
 		N.turn = (N.turn or 0) + 1

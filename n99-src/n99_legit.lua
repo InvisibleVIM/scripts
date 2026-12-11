@@ -720,6 +720,86 @@
 		end
 	end)
 
+	-- ── Legit Fishing: you cast, it reels. The game's own minigame (Tools."Fishing Rod"):
+	-- once something bites, Interface.FishingCatchFrame shows and TimingBar.Bar swings up
+	-- and down (a sine, 0.5 to 0.9 sweeps a second by difficulty) past a green SuccessArea
+	-- (33% of the bar's track down to 4%). A click while the two overlap adds one to the
+	-- catch, a click outside takes one (four or seven on the hard ones) away, and only one
+	-- click counts per sweep. So: one press per sweep, on the frame the bar is as deep in
+	-- the green as it is going to get. The press is the game's own "use the held tool"
+	-- (InventoryHandler.ActivateTool), the same call a mouse click makes. Nothing is cast,
+	-- nothing is reeled in early and the character is never moved. ──
+	do
+		local RunService = game:GetService("RunService")
+		local frame
+		local showing, pressedThisPass, lastGap, lastCentre = false, false, nil, nil
+		N.legitFish = { games = 0, presses = 0, good = 0, last = "" }
+		local book = N.legitFish
+		local startedAt, pressesAtStart = 0, 0
+		local function find()
+			if frame and frame.Parent then
+				return frame
+			end
+			local gui = localPlayer:FindFirstChild("PlayerGui")
+			local interface = gui and gui:FindFirstChild("Interface")
+			frame = interface and interface:FindFirstChild("FishingCatchFrame") or (gui and gui:FindFirstChild("FishingCatchFrame", true))
+			return frame
+		end
+		table.insert(N.connections, RunService.RenderStepped:Connect(function(delta)
+			if not Config.N99LegitFish or Config.N99Auto then
+				showing = false
+				return
+			end
+			local catch = find()
+			local on = catch ~= nil and catch.Visible
+			if on ~= showing then
+				showing = on
+				pressedThisPass, lastGap, lastCentre = false, nil, nil
+				if on then
+					book.games += 1
+					startedAt, pressesAtStart = os.clock(), book.presses
+				else
+					book.last = ("%d presses in %.1fs"):format(book.presses - pressesAtStart, os.clock() - startedAt)
+					N.log(("legit fishing: minigame %d over, %s"):format(book.games, book.last))
+				end
+			end
+			if not on then
+				return
+			end
+			local timing = catch:FindFirstChild("TimingBar")
+			local bar = timing and timing:FindFirstChild("Bar")
+			local zone = timing and timing:FindFirstChild("SuccessArea")
+			if not (bar and zone) then
+				return
+			end
+			local barTop, barSize = bar.AbsolutePosition.Y, bar.AbsoluteSize.Y
+			local zoneTop, zoneSize = zone.AbsolutePosition.Y, zone.AbsoluteSize.Y
+			local centre, middle = barTop + barSize / 2, zoneTop + zoneSize / 2
+			-- the game's own test: the two spans overlap
+			local overlap = barTop < zoneTop + zoneSize and zoneTop < barTop + barSize
+			local gap = math.abs(centre - middle)
+			if not overlap then
+				pressedThisPass = false
+			elseif not pressedThisPass then
+				-- where the bar will be next frame, at the speed it is moving now
+				local speed = lastCentre and (centre - lastCentre) or 0
+				local nextGap = math.abs(centre + speed - middle)
+				local inside = centre >= zoneTop and centre <= zoneTop + zoneSize
+				-- press when the centre is in the green, or when this frame is the closest
+				-- the bar will come (a narrow zone can be stepped over between two frames)
+				if inside or nextGap >= gap then
+					pressedThisPass = true
+					book.presses += 1
+					local ok = N.native("InventoryHandler", "ActivateTool")
+					if ok then
+						book.good += 1
+					end
+				end
+			end
+			lastGap, lastCentre = gap, centre
+		end))
+	end
+
 	-- ── reach assists (only what is within arm's reach, and only while Full Auto is off) ──
 	local lastSwing = 0
 	N.loop("assist", 0.2, function()

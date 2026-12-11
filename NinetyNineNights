@@ -15,7 +15,7 @@ if not shared then
 end
 loadstring("getfenv().LPH_NO_VIRTUALIZE = function(...) return ... end")()
 
-local BeyRivals = { connections = {}, toggleRefreshers = {}, segmentRefreshers = {}, VERSION = "n99-264", alive = true }
+local BeyRivals = { connections = {}, toggleRefreshers = {}, segmentRefreshers = {}, VERSION = "n99-267", alive = true }
 if shared.NinetyNineNights then
 	pcall(shared.NinetyNineNights.detach)
 end
@@ -2411,7 +2411,7 @@ for key, value in pairs(PotentUniversal.DEFAULTS) do
 	Config[key] = value
 end
 -- 99 Nights settings.
-for key, value in pairs({ N99Auto = false, N99AutoStart = true, N99CampAtNight = false, N99Fight = true, N99Hunt = true, N99Upgrades = true, N99Fish = true, N99Trader = true, N99FightRange = 18, N99RetreatHp = 40, N99FuelMinutes = 5, N99LevelFire = true, N99Food = true, N99EatAt = 110, N99Chests = true, N99Kids = true, N99Stronghold = true, N99AntiIdle = true, N99King = true, N99Jungle = true, N99Meteor = true, N99Bees = true, N99LobbyClaims = true, N99Tame = true, N99DefendCamp = true, N99Shops = true, N99Recover = true, N99HudScale = 100, N99HudX = -1, N99HudY = -1, N99HudAlpha = 8, N99HudFolded = false, N99Anvil = true, N99Tidy = true, N99BigGame = true, N99Corpses = true, N99ClassRush = true, N99Caves = true, N99CaveLoot = true, N99FrogCave = true, N99Stew = true, N99AnvilHunt = true, N99AlienRaid = true, N99Ice = true, N99Guns = true, N99MotherTree = true, N99TreeFarm = true, N99FarmTrees = 80, N99Diamonds = true, N99Loot = true, N99Scrap = true, N99CraftMap = true, N99CraftBench = true, N99CraftBeds = true, N99WoodStock = 60, N99Diet = "Any", N99Homemaking = false, N99KingAfterDay = 0, N99HardMode = false, N99Hardcore = false, N99Biome = "Random", N99MiniBiome = "Random", N99ScrapStock = 400, N99CraftMachines = true, N99CraftFarm = true, N99FarmPlots = 3, N99FarmBumped = false, N99Sprint = true, N99Teleport = true, N99Esp = true, N99EspFuel = false, N99EspScrap = false, N99EspFood = true, N99EspChests = true, N99EspTools = true, N99EspArmour = true, N99EspAmmo = false, N99EspHeal = true, N99EspGems = true, N99EspCoins = false, N99EspKids = true, N99EspEnemies = true, N99EspAnimals = false, N99EspNpcs = true, N99EspPlaces = false, N99EspCamp = true, N99EspTrees = false, N99EspGlow = true, N99EspDistance = true, N99EspRange = 350, N99EspPer = 10, N99Panel = true, N99Alerts = true, N99Guide = "Off", N99AutoSprint = false, N99ReachChests = false, N99ReachCoins = true, N99AssistEat = false, N99AssistFeed = false, N99AssistCook = false, N99AssistFight = false, N99AssistChop = false }) do
+for key, value in pairs({ N99Auto = false, N99AutoStart = true, N99CampAtNight = false, N99Fight = true, N99Hunt = true, N99Upgrades = true, N99Fish = true, N99Trader = true, N99FightRange = 18, N99RetreatHp = 40, N99FuelMinutes = 5, N99LevelFire = true, N99Food = true, N99EatAt = 110, N99Chests = true, N99Kids = true, N99Stronghold = true, N99AntiIdle = true, N99King = true, N99Jungle = true, N99Meteor = true, N99Bees = true, N99LobbyClaims = true, N99Tame = true, N99DefendCamp = true, N99Shops = true, N99Recover = true, N99HudScale = 100, N99HudX = -1, N99HudY = -1, N99HudAlpha = 8, N99HudFolded = false, N99Anvil = true, N99Tidy = true, N99BigGame = true, N99Corpses = true, N99ClassRush = true, N99Caves = true, N99CaveLoot = true, N99FrogCave = true, N99Stew = true, N99AnvilHunt = true, N99AlienRaid = true, N99Ice = true, N99Guns = true, N99MotherTree = true, N99TreeFarm = true, N99FarmTrees = 80, N99Diamonds = true, N99Loot = true, N99Scrap = true, N99CraftMap = true, N99CraftBench = true, N99CraftBeds = true, N99WoodStock = 60, N99Diet = "Any", N99Homemaking = false, N99KingAfterDay = 0, N99HardMode = false, N99Hardcore = false, N99Biome = "Random", N99MiniBiome = "Random", N99ScrapStock = 400, N99CraftMachines = true, N99CraftFarm = true, N99FarmPlots = 3, N99FarmBumped = false, N99Sprint = true, N99Teleport = true, N99Esp = true, N99EspFuel = false, N99EspScrap = false, N99EspFood = true, N99EspChests = true, N99EspTools = true, N99EspArmour = true, N99EspAmmo = false, N99EspHeal = true, N99EspGems = true, N99EspCoins = false, N99EspKids = true, N99EspEnemies = true, N99EspAnimals = false, N99EspNpcs = true, N99EspPlaces = false, N99EspCamp = true, N99EspTrees = false, N99EspGlow = true, N99EspDistance = true, N99EspRange = 350, N99EspPer = 10, N99Panel = true, N99Alerts = true, N99Guide = "Off", N99AutoSprint = false, N99ReachChests = false, N99ReachCoins = true, N99AssistEat = false, N99AssistFeed = false, N99AssistCook = false, N99AssistFight = false, N99AssistChop = false, N99LegitFish = false, N99DailyRoll = true, N99Maze = true, N99MazePrize = "Auto", N99Bell = true, N99ToyCage = false, N99Rifts = true, N99BKillAura = false, N99BAuraRange = 30, N99BAuraTargets = 3, N99BAuraWeapon = "Held", N99BAuraAnimals = false, N99BTreeAura = false, N99BTreeRange = 25, N99BEscape = false, N99BEscapeRange = 60, N99BReach = 50, N99BChests = false, N99BCoins = false, N99BEat = false, N99BBurn = false, N99BBurnAlways = false, N99BCook = false, N99BGrind = false, N99BFish = false, N99BBringWhat = "Fuel", N99BBringMax = 25 }) do
 	Config[key] = value
 end
 Config.AntiAfk = false
@@ -5979,7 +5979,8 @@ local create, statusLabel, panel, nextOrder, makePage, rowBase, rowLabel, headin
 		return hoverSpot ~= nil
 	end
 	local function handReach()
-		return (Config.N99Auto and Config.N99Teleport and not N.inLobby) and 55 or HAND_REACH
+		-- (N.reach_: a Blatant-page action or a far job lending its own reach for one call)
+		return N.reach_ or ((Config.N99Auto and Config.N99Teleport and not N.inLobby) and 55 or HAND_REACH)
 	end
 	N.handReach = handReach
 	---Puts the character straight at a point: beside it, on the ground, held still until
@@ -7945,6 +7946,86 @@ end)()
 		end
 	end)
 
+	-- ── Legit Fishing: you cast, it reels. The game's own minigame (Tools."Fishing Rod"):
+	-- once something bites, Interface.FishingCatchFrame shows and TimingBar.Bar swings up
+	-- and down (a sine, 0.5 to 0.9 sweeps a second by difficulty) past a green SuccessArea
+	-- (33% of the bar's track down to 4%). A click while the two overlap adds one to the
+	-- catch, a click outside takes one (four or seven on the hard ones) away, and only one
+	-- click counts per sweep. So: one press per sweep, on the frame the bar is as deep in
+	-- the green as it is going to get. The press is the game's own "use the held tool"
+	-- (InventoryHandler.ActivateTool), the same call a mouse click makes. Nothing is cast,
+	-- nothing is reeled in early and the character is never moved. ──
+	do
+		local RunService = game:GetService("RunService")
+		local frame
+		local showing, pressedThisPass, lastGap, lastCentre = false, false, nil, nil
+		N.legitFish = { games = 0, presses = 0, good = 0, last = "" }
+		local book = N.legitFish
+		local startedAt, pressesAtStart = 0, 0
+		local function find()
+			if frame and frame.Parent then
+				return frame
+			end
+			local gui = localPlayer:FindFirstChild("PlayerGui")
+			local interface = gui and gui:FindFirstChild("Interface")
+			frame = interface and interface:FindFirstChild("FishingCatchFrame") or (gui and gui:FindFirstChild("FishingCatchFrame", true))
+			return frame
+		end
+		table.insert(N.connections, RunService.RenderStepped:Connect(function(delta)
+			if not Config.N99LegitFish or Config.N99Auto then
+				showing = false
+				return
+			end
+			local catch = find()
+			local on = catch ~= nil and catch.Visible
+			if on ~= showing then
+				showing = on
+				pressedThisPass, lastGap, lastCentre = false, nil, nil
+				if on then
+					book.games += 1
+					startedAt, pressesAtStart = os.clock(), book.presses
+				else
+					book.last = ("%d presses in %.1fs"):format(book.presses - pressesAtStart, os.clock() - startedAt)
+					N.log(("legit fishing: minigame %d over, %s"):format(book.games, book.last))
+				end
+			end
+			if not on then
+				return
+			end
+			local timing = catch:FindFirstChild("TimingBar")
+			local bar = timing and timing:FindFirstChild("Bar")
+			local zone = timing and timing:FindFirstChild("SuccessArea")
+			if not (bar and zone) then
+				return
+			end
+			local barTop, barSize = bar.AbsolutePosition.Y, bar.AbsoluteSize.Y
+			local zoneTop, zoneSize = zone.AbsolutePosition.Y, zone.AbsoluteSize.Y
+			local centre, middle = barTop + barSize / 2, zoneTop + zoneSize / 2
+			-- the game's own test: the two spans overlap
+			local overlap = barTop < zoneTop + zoneSize and zoneTop < barTop + barSize
+			local gap = math.abs(centre - middle)
+			if not overlap then
+				pressedThisPass = false
+			elseif not pressedThisPass then
+				-- where the bar will be next frame, at the speed it is moving now
+				local speed = lastCentre and (centre - lastCentre) or 0
+				local nextGap = math.abs(centre + speed - middle)
+				local inside = centre >= zoneTop and centre <= zoneTop + zoneSize
+				-- press when the centre is in the green, or when this frame is the closest
+				-- the bar will come (a narrow zone can be stepped over between two frames)
+				if inside or nextGap >= gap then
+					pressedThisPass = true
+					book.presses += 1
+					local ok = N.native("InventoryHandler", "ActivateTool")
+					if ok then
+						book.good += 1
+					end
+				end
+			end
+			lastGap, lastCentre = gap, centre
+		end))
+	end
+
 	-- ── reach assists (only what is within arm's reach, and only while Full Auto is off) ──
 	local lastSwing = 0
 	N.loop("assist", 0.2, function()
@@ -8133,6 +8214,25 @@ end)()
 							notes[#notes + 1] = ("daily quest %s (%s): %s"):format(tostring(quest:GetAttribute("QuestNumber")), tostring(quest:GetAttribute("Description")), paid and "paid" or "refused")
 							task.wait(0.5)
 						end
+					end
+				end
+				-- Today's three daily quests only exist once the lobby board's lever has been
+				-- pulled (Player.DailyQuests.QuestDay lags workspace.DailyQuestDay until then).
+				-- Pulled by hand on day 408 with the board's own prompt; done here every visit
+				-- that finds the day not rolled yet, so the Errands badges count up by themselves.
+				if Config.N99DailyRoll ~= false and fireproximityprompt and workspace:GetAttribute("DailyQuestDay") ~= nil and (not quests or quests:GetAttribute("QuestDay") ~= workspace:GetAttribute("DailyQuestDay")) then
+					local board = workspace:FindFirstChild("DailyQuests")
+					local prompt = board and board:FindFirstChild("ProximityPrompt", true)
+					if prompt then
+						pcall(fireproximityprompt, prompt)
+						task.wait(3)
+						quests = localPlayer:FindFirstChild("DailyQuests")
+						local rolled = quests and quests:GetAttribute("QuestDay") == workspace:GetAttribute("DailyQuestDay")
+						local list = {}
+						for _, quest in ipairs(rolled and quests:GetChildren() or {}) do
+							list[#list + 1] = tostring(quest:GetAttribute("Description"))
+						end
+						notes[#notes + 1] = ("daily quests for day %s: %s"):format(tostring(workspace:GetAttribute("DailyQuestDay")), rolled and ("rolled (" .. table.concat(list, " / ") .. ")") or "the lever did not answer")
 					end
 				end
 				-- A class whose level-up quests are done shows CanLevelUp=true on its entry in
@@ -15391,6 +15491,472 @@ end)()
 	end
 	N.riftJob = rifts
 	end
+	-- ── the Hedge Maze (Halloween Carnival Flame burned at the campfire). Read and played
+	-- live on 2026-12-11: the entrance (Landmarks["Halloween Maze Entrance"]) appears on the
+	-- third real morning; the maze itself sits ~10,000 studs away under the map. Inside:
+	-- three carnival games (each answers to its own remotes and prints one Carnival Ticket),
+	-- a Prize Booth that takes the tickets and gives one prize by how many it was fed
+	-- (1: Lifesteal Grenade / 5 Potions, 2: Bouncing Blade / Vampire Boots, 3: Vampire
+	-- Scythe / Vampire Cloak), a graveyard whose trigger raises five Resurrected Cultists
+	-- and leaves a chest, and chests along the hedges. Getting out alive is the
+	-- Pathfinding badge. The server only moves a character that is not being held in the
+	-- air, so the door is taken standing. ──
+	do
+		local mazeAfter, mazeTries = 0, 0
+		N.maze = { note = "", done = false }
+		local MAZE_AT = Vector3.new(-10000, -300, -4000)
+		local function parts()
+			local map = workspace:FindFirstChild("Map")
+			local marks = map and map:FindFirstChild("Landmarks")
+			local maze = marks and marks:FindFirstChild("HalloweenMaze")
+			local door = marks and marks:FindFirstChild("Halloween Maze Entrance")
+			door = door and door:FindFirstChild("Games")
+			door = door and door:FindFirstChild("Maze Entrance")
+			return maze, door
+		end
+		local function inside()
+			local mine, maze = N.root(), parts()
+			return mine ~= nil and maze ~= nil and (mine.Position - maze:GetPivot().Position).Magnitude < 1200
+		end
+		N.mazeInside = inside
+		local function mine(name)
+			return tonumber(localPlayer:GetAttribute(name)) or 0
+		end
+		local function tagged(tag)
+			return CollectionService:GetTagged(tag)[1]
+		end
+		local function over(position, height, seconds)
+			N.hover(position + Vector3.new(0, height or 8, 0))
+			task.wait(seconds or 1.2)
+		end
+		---Through the door. True once the character stands in the maze.
+		function N.mazeEnter()
+			local maze, door = parts()
+			if inside() then
+				return true
+			end
+			local stand = door and door:FindFirstChild("PlayerPart", true)
+			if not (maze and stand) then
+				return false, "no entrance yet"
+			end
+			N.noCatch = os.clock() + 25
+			N.land()
+			task.wait(0.3)
+			local character = localPlayer.Character
+			if not character then
+				return false, "no character"
+			end
+			character:PivotTo(stand.CFrame)
+			task.wait(1)
+			local answer = N.ask("RequestTeleport", "Halloween Maze", workspace:GetServerTimeNow() + 3)
+			local started = os.clock()
+			while not inside() and os.clock() - started < 9 do
+				task.wait(0.2)
+			end
+			task.wait(0.5)
+			return inside(), ("the door answered %s"):format(tostring(answer))
+		end
+		---Out by the nearest exit. True once the character is back on the map.
+		function N.mazeLeave()
+			local maze = parts()
+			if not inside() then
+				return true
+			end
+			local root = N.root()
+			local exit, exitGap
+			for _, thing in ipairs(maze and maze:FindFirstChild("Functional") and maze.Functional:GetChildren() or {}) do
+				if thing.Name == "ExitMaze" then
+					local gap = (thing:GetPivot().Position - root.Position).Magnitude
+					if not exitGap or gap < exitGap then
+						exit, exitGap = thing, gap
+					end
+				end
+			end
+			if not exit then
+				return false, "no exit found"
+			end
+			N.noCatch = os.clock() + 25
+			N.land()
+			task.wait(0.2)
+			localPlayer.Character:PivotTo(exit:GetPivot() + Vector3.new(0, 4, 0))
+			task.wait(1.2)
+			local answer = N.ask("RequestTeleport", "MazeExit", workspace:GetServerTimeNow() + 1)
+			local started = os.clock()
+			while inside() and os.clock() - started < 8 do
+				task.wait(0.2)
+			end
+			task.wait(0.5)
+			return not inside(), ("the exit answered %s"):format(tostring(answer))
+		end
+		local function games()
+			local won = {}
+			local function play(name, tag, run)
+				local booth = tagged(tag)
+				if not booth or mine("CarnivalTickets") >= 3 or booth:GetAttribute("PotentPlayed") then
+					return
+				end
+				local before = mine("CarnivalTickets")
+				over(booth:GetPivot().Position, 6, 1.6)
+				local stamp = workspace:GetServerTimeNow()
+				booth:SetAttribute("TimerStart", stamp)
+				run(booth, stamp)
+				local started = os.clock()
+				while mine("CarnivalTickets") <= before and os.clock() - started < 6 do
+					task.wait(0.2)
+				end
+				booth:SetAttribute("PotentPlayed", true)
+				won[#won + 1] = ("%s %s"):format(name, mine("CarnivalTickets") > before and "won" or "gave nothing")
+			end
+			play("basketball", "MazeBasketballGallery", function(booth, stamp)
+				for shot = 1, tonumber(booth:GetAttribute("HoopGoal")) or 3 do
+					N.send("CarnivalBasketballHoop", booth, shot == 1 and stamp or nil)
+					task.wait(0.4)
+				end
+				N.send("CarnivalCompleteBasketballGallery", booth)
+			end)
+			play("shooting", "MazeShootingGallery", function(booth, stamp)
+				local plates = booth:FindFirstChild("Functional") and booth.Functional:FindFirstChild("Plates")
+				for index, holder in ipairs(plates and plates:GetChildren() or {}) do
+					local plate = holder:FindFirstChild("Plate")
+					if plate then
+						N.send("CarnivalShootPlate", plate, index == 1 and stamp or nil)
+						task.wait(0.15)
+					end
+				end
+				task.wait(0.3)
+				N.send("CarnivalCompleteShootingGallery", booth)
+			end)
+			play("ring toss", "MazeRingToss", function(booth, stamp)
+				N.send("CarnivalRingTossStart", booth, stamp)
+				task.wait(1)
+				N.send("CarnivalCompleteRingToss", booth)
+			end)
+			return table.concat(won, ", ")
+		end
+		local function booth()
+			if localPlayer:GetAttribute("PrizeBoothClaimed") then
+				return "prize already taken"
+			end
+			local zone, bell = tagged("PrizeBoothTouchZone"), tagged("PrizeBoothBell")
+			if not (zone and bell) then
+				return "no prize booth"
+			end
+			local folder = workspace:FindFirstChild("Items")
+			for _, ticket in ipairs(folder and folder:GetChildren() or {}) do
+				if ticket.Name == "Carnival Ticket" and mine("PrizeBoothTicketsAdded") < 3 then
+					over(ticket:GetPivot().Position, 6, 1)
+					N.send("RequestStartDraggingItem", ticket)
+					local started = os.clock()
+					while ticket.Parent and ticket:GetAttribute("Owner") ~= localPlayer.UserId and os.clock() - started < 1.5 do
+						task.wait(0.05)
+					end
+					N.hover(zone.Position + Vector3.new(0, 6, 0))
+					-- the booth's own touch handler hands the ticket in the moment it lands
+					pcall(function()
+						ticket:PivotTo(CFrame.new(zone.Position + Vector3.new(0, 2, 0)))
+					end)
+					task.wait(1.1)
+					if ticket.Parent == folder then
+						N.ask("RequestAddPrizeBoothTicket", ticket, zone)
+						if ticket.Parent then
+							N.send("StopDraggingItem", ticket)
+						end
+					end
+					task.wait(0.3)
+				end
+			end
+			-- (a ticket the game's handler parked while it asked)
+			local storage = game:GetService("ReplicatedStorage"):FindFirstChild("TempStorage")
+			for _, ticket in ipairs(storage and storage:GetChildren() or {}) do
+				if ticket.Name == "Carnival Ticket" then
+					N.ask("RequestAddPrizeBoothTicket", ticket, zone)
+					task.wait(0.5)
+				end
+			end
+			over(bell:GetPivot().Position, 6, 1.5)
+			local offer = N.ask("RequestPrizeBoothRewards", bell)
+			if type(offer) ~= "table" or type(offer.Rewards) ~= "table" or not offer.Rewards[1] then
+				return ("the booth offered nothing (%d tickets in)"):format(mine("PrizeBoothTickets"))
+			end
+			local pick = offer.Rewards[1]
+			if Config.N99MazePrize == "Second" and offer.Rewards[2] then
+				pick = offer.Rewards[2]
+			elseif Config.N99MazePrize ~= "First" and offer.Rewards[2] then
+				-- Auto: the first is the weapon; the other one when that weapon is already carried
+				for _, tool in ipairs(N.inventory()) do
+					if tool.Name == pick.Name then
+						pick = offer.Rewards[2]
+						break
+					end
+				end
+			end
+			local answer = N.ask("ClaimPrizeBoothReward", bell, pick.Name)
+			local took = type(answer) == "table" and answer.Success
+			return ("%s-ticket prize: %s%s %s (the other was %s)"):format(tostring(offer.Level), pick.Name, pick.Amount and (" x" .. pick.Amount) or "", took and "claimed" or "REFUSED", offer.Rewards[2] and (pick == offer.Rewards[1] and offer.Rewards[2].Name or offer.Rewards[1].Name) or "none")
+		end
+		local function graveyard()
+			local yard = tagged("MazeGraveyard")
+			if not yard then
+				return "no graveyard"
+			end
+			if yard:GetAttribute("GraveyardComplete") then
+				return "graveyard already cleared"
+			end
+			local at = yard:GetPivot().Position
+			over(at, 12, 1.5)
+			if not yard:GetAttribute("GraveyardTriggered") then
+				N.ask("RequestTriggerMazeGraveyard", yard)
+				task.wait(2.5)
+			end
+			local started, kills = os.clock(), 0
+			local startHealth = World.health
+			while N.alive and N.alive_() and os.clock() - started < 75 and not yard:GetAttribute("GraveyardComplete") do
+				N.refresh()
+				if World.health < World.maxHealth * 0.5 then
+					return ("left the graveyard at %d health"):format(World.health)
+				end
+				local foe
+				for _, other in ipairs(N.enemies(140, at)) do
+					if not other.monster then
+						foe = other
+						break
+					end
+				end
+				if foe then
+					local tool = N.bestTool("enemy")
+					if not tool then
+						return "no weapon for the graveyard"
+					end
+					Act.equip(tool, true)
+					N.hover(foe.part.Position + Vector3.new(0, 14, 0))
+					task.wait(0.12)
+					local health = foe.model:FindFirstChildOfClass("Humanoid")
+					Act.hit(foe.model, tool)
+					task.wait(N.swingEvery(tool))
+					if not foe.model.Parent or (health and health.Health <= 0) then
+						kills += 1
+					end
+				else
+					N.hover(at + Vector3.new(0, 14, 0))
+					task.wait(0.5)
+				end
+			end
+			return ("graveyard %s: %d kills in %.0fs, health %d -> %d"):format(yard:GetAttribute("GraveyardComplete") and "cleared" or "NOT cleared", kills, os.clock() - started, startHealth, World.health)
+		end
+		local function loot()
+			local folder = workspace:FindFirstChild("Items")
+			local opened, taken, bagged = 0, {}, 0
+			local maze = parts()
+			local centre = maze and maze:GetPivot().Position or MAZE_AT
+			local function near(item)
+				local ok, position = pcall(function()
+					return item:GetPivot().Position
+				end)
+				return ok and (position - centre).Magnitude < 1200 and position or nil
+			end
+			for _, chest in ipairs(folder:GetChildren()) do
+				local position = N.kindOf(chest) == "chest" and not N.chestOpen(chest) and near(chest)
+				if position then
+					over(position, 6, 0.9)
+					N.reach_ = 55
+					if Act.openChest(chest) then
+						opened += 1
+					end
+					N.reach_ = nil
+					task.wait(0.8)
+				end
+			end
+			task.wait(0.6)
+			local skip = { ["Carnival Ring"] = true, ["Carnival Basketball"] = true, ["Air Rifle"] = true, ["Carnival Ticket"] = true }
+			for _, item in ipairs(folder:GetChildren()) do
+				local position = not skip[item.Name] and near(item)
+				local kind = position and N.kindOf(item)
+				if kind == "tool" or kind == "heal" or kind == "gem" or kind == "ammo" then
+					-- The server swaps a carried tool out for a picked-up one of the same family
+					-- (UniqueToolType / LockedHotbarSlot), better or worse: on 2026-12-11 this
+					-- step traded an Ice Bow for a Ghost Crossbow and the prize scythe was gone
+					-- after it. So nothing that shares a family with a carried tool is touched,
+					-- and a melee weapon is only taken when it beats the best one carried.
+					local family, slot = item:GetAttribute("UniqueToolType"), item:GetAttribute("LockedHotbarSlot")
+					local clash, owned = false, false
+					for _, tool in ipairs(N.inventory()) do
+						owned = owned or tool.Name == item.Name
+						clash = clash or (family ~= nil and tool:GetAttribute("UniqueToolType") == family) or (slot ~= nil and tool:GetAttribute("LockedHotbarSlot") == slot)
+					end
+					local wanted = kind ~= "tool"
+					if kind == "tool" and not clash then
+						local made = item:GetAttribute("ToolName")
+						local melee = (tonumber(item:GetAttribute("WeaponDamage")) or 0) > 0
+						if melee then
+							local _, bestScore = N.bestTool("enemy")
+							wanted = not owned and N.hitDamage(item, "enemy") * N.swingRate(item) > (bestScore or 0) * 1.05
+						elseif made == "Firearm" or made == "ThrownWeapon" then
+							wanted = not owned
+						else
+							wanted = true
+						end
+					end
+					if wanted and #taken < 8 then
+						over(position, 5, 0.6)
+						if Act.take(item, "tool") then
+							taken[#taken + 1] = item.Name
+						end
+					end
+				elseif kind == "food" and N.bagRoom and N.bagRoom() > 2 and bagged < 6 then
+					over(position, 5, 0.6)
+					N.reach_ = 55
+					if Act.stash(item) then
+						bagged += 1
+					end
+					N.reach_ = nil
+				end
+			end
+			return ("%d chests opened, took %s, %d food in the sack"):format(opened, #taken > 0 and table.concat(taken, ", ") or "nothing", bagged)
+		end
+		---The whole visit: in, games, prize, graveyard, loot, out. Runs with Full Auto on or
+		---off (the Blatant page's button calls it too). Returns a line saying what happened.
+		function N.mazeRun(why)
+			local notes = {}
+			N.fighting, N.hoverFree = true, true
+			local startHealth = World.health
+			local ok, problem = pcall(function()
+				local entered, how = N.mazeEnter()
+				if not entered then
+					notes[#notes + 1] = "could not get in: " .. tostring(how)
+					return
+				end
+				notes[#notes + 1] = "in (" .. tostring(how) .. ")"
+				local played = games()
+				notes[#notes + 1] = played ~= "" and played or ("tickets %d"):format(mine("CarnivalTickets"))
+				notes[#notes + 1] = booth()
+				notes[#notes + 1] = graveyard()
+				notes[#notes + 1] = loot()
+			end)
+			if not ok then
+				notes[#notes + 1] = "ERROR " .. tostring(problem)
+			end
+			local out, how = false, "not inside"
+			for _ = 1, 3 do
+				local left, said = pcall(N.mazeLeave)
+				out, how = left and said, left and "left" or tostring(said)
+				if out then
+					break
+				end
+				task.wait(1)
+			end
+			notes[#notes + 1] = out and "out alive" or ("STILL INSIDE (" .. how .. ")")
+			N.fighting, N.hoverFree = false, nil
+			N.land()
+			N.refresh()
+			N.maze.note = ("%s | health %d -> %d"):format(table.concat(notes, "; "), startHealth, World.health)
+			log(("MAZE (%s): %s"):format(why or "full auto", N.maze.note))
+			return N.maze.note
+		end
+		local function mazeJob()
+			if os.clock() < mazeAfter or N.campAlarm then
+				return false
+			end
+			mazeAfter = os.clock() + 20
+			-- left standing in the maze by anything at all (a visit cut short, a hop that
+			-- never came back): out by the exit before any other work
+			if inside() and not N.hovering() then
+				say("Hedge Maze", "still inside; leaving by the exit")
+				local out, how = N.mazeLeave()
+				log(("MAZE: found the character inside between jobs; exit %s (%s)"):format(out and "taken" or "FAILED", tostring(how)))
+				return true
+			end
+			local maze, door = parts()
+			if Config.N99Maze == false or N.maze.done or not (maze and door) then
+				return false
+			end
+			local yard = tagged("MazeGraveyard")
+			if localPlayer:GetAttribute("PrizeBoothClaimed") and (not yard or yard:GetAttribute("GraveyardComplete")) then
+				N.maze.done = true
+				return false
+			end
+			-- by day, fed, healthy, and with the fire good for the visit (about two minutes)
+			if World.state ~= "Day" or World.left < 100 or World.health < World.maxHealth * 0.8 or (World.fireSeconds or 0) < 240 or World.hunger < 60 then
+				return false
+			end
+			mazeTries += 1
+			say("Hedge Maze", ("visit %d: carnival games, prize booth, graveyard, chests"):format(mazeTries))
+			N.mazeRun("full auto, visit " .. mazeTries)
+			if mazeTries >= 3 then
+				N.maze.done = true
+			end
+			mazeAfter = os.clock() + 90
+			return true
+		end
+		N.mazeJob = mazeJob
+	end
+	-- ── small landmark errands that nothing else covers. The Snow Biome's Bell Tower: its
+	-- rope (Interaction "BellRope") answers RequestRingSnowBell and sets workspace
+	-- SnowBellRung, after which players freeze more slowly (and it is the Bellringing
+	-- badge). The Dino Kid's toy cage (Interaction "DinoToyCage"): AttemptOpenTrinketCage,
+	-- then SelectTrinketReward(cage, 3) for three cultist gems and a green one, at the
+	-- price of a mega cultist wave the next night, so it is a switch that starts off. ──
+	do
+		local scanAfter, found = 0, {}
+		local tried = {}
+		local function errands()
+			if os.clock() < scanAfter or N.campAlarm or World.state ~= "Day" or World.left < 40 or World.health < World.maxHealth * 0.7 then
+				return false
+			end
+			scanAfter = os.clock() + 75
+			found = {}
+			local map = workspace:FindFirstChild("Map")
+			-- (only inside the few landmarks that can hold one: the whole map is far too many parts)
+			for _, place in ipairs(map and map:FindFirstChild("Landmarks") and map.Landmarks:GetChildren() or {}) do
+				local name = place.Name:lower()
+				if name:find("bell", 1, true) or name:find("dino", 1, true) or name:find("toy", 1, true) or name:find("cage", 1, true) or name:find("jail cellar", 1, true) then
+					for _, thing in ipairs(place:GetDescendants()) do
+						local what = thing:GetAttribute("Interaction")
+						if what == "BellRope" or what == "DinoToyCage" then
+							found[what] = thing
+						end
+					end
+				end
+			end
+			local rope = found.BellRope
+			if rope and Config.N99Bell ~= false and not workspace:GetAttribute("SnowBellRung") and (tried.bell or 0) < 3 then
+				tried.bell = (tried.bell or 0) + 1
+				local ok, at = pcall(function()
+					return rope:IsA("BasePart") and rope.Position or rope:GetPivot().Position
+				end)
+				if ok and safe(at) then
+					say("Bell Tower", "ringing the snow bell")
+					N.fighting = true
+					N.hover(at + Vector3.new(0, 3, 0))
+					task.wait(1.5)
+					N.send("RequestRingSnowBell", rope)
+					task.wait(2)
+					N.fighting = false
+					N.land()
+					log(("BELL: rang the Bell Tower's rope (try %d); SnowBellRung = %s"):format(tried.bell, tostring(workspace:GetAttribute("SnowBellRung"))))
+					return true
+				end
+			end
+			local cage = found.DinoToyCage
+			if cage and Config.N99ToyCage and (tried.cage or 0) < 3 and not cage:GetAttribute("Opened") then
+				tried.cage = (tried.cage or 0) + 1
+				local at = cage:IsA("BasePart") and cage.Position or cage:GetPivot().Position
+				if safe(at) then
+					say("Toy cage", "opening the Dino Kid's toy cage")
+					N.fighting = true
+					N.hover(at + Vector3.new(0, 5, 0))
+					task.wait(1.5)
+					local opened = N.ask("AttemptOpenTrinketCage", cage)
+					local picked = opened and N.ask("SelectTrinketReward", cage, 3)
+					N.fighting = false
+					N.land()
+					log(("TOY CAGE: open answered %s, reward 3 answered %s (try %d)"):format(tostring(opened), tostring(picked), tried.cage))
+					return true
+				end
+			end
+			return false
+		end
+		N.errandJob = errands
+	end
 	-- ── cultist corpses. Read live: a dead cultist is an item tagged CultistCorpse
 	-- {Dead, RagdollBody, BurnFuel = 25, SoulsRequired (the Necromancer's use)}. So to the
 	-- fire it is 25 fuel like any other, and once the fire is full nothing took them: 173
@@ -17195,7 +17761,7 @@ end)()
 		-- Until the bench is at 3 the fire and the class hunt only get every second turn: two
 		-- short runs sat at Bench 1 with no wood or scrap for eight minutes while those two
 		-- handed the turn back and forth.
-		if N.hardModeJob() or N.riftJob() then
+		if N.hardModeJob() or N.riftJob() or N.mazeJob() or N.errandJob() then
 			return true
 		end
 		N.turn = (N.turn or 0) + 1
@@ -17487,6 +18053,551 @@ end)()
 		end
 	end)
 end)()
+-- ── 99 Nights: the Blatant page's features. Each one works by itself while you play by
+-- hand; none of them needs Full Auto, and all of them stand aside while Full Auto is on
+-- (it does every one of these itself). ───────────────────────────────────────────
+;(function()
+	local N = BeyRivals
+	if N.inLobby then
+		return
+	end
+	local World, Act, Travel = N.world, N.act, N.travel
+	local log = N.log
+	local CollectionService = game:GetService("CollectionService")
+	local B = { status = "", busy = false, stop = false, counts = { hits = 0, chops = 0, chests = 0, coins = 0, burned = 0, cooked = 0, ground = 0, brought = 0, fish = 0, eaten = 0, escapes = 0 } }
+	N.blatant = B
+	local function manual()
+		return not Config.N99Auto and N.alive_() and not N.fighting
+	end
+	local function reach()
+		return math.clamp(tonumber(Config.N99BReach) or 50, 12, 66)
+	end
+	---Runs `body` with the page's reach lent to every Act call inside it.
+	local function withReach(body)
+		N.reach_ = reach() - 3
+		local ok, result = pcall(body)
+		N.reach_ = nil
+		if not ok then
+			log("blatant: " .. tostring(result))
+		end
+		return ok and result
+	end
+	local function held()
+		local ok, tool = N.native("InventoryHandler", "GetCurrentlyEquipped")
+		tool = ok and tool or nil
+		if type(tool) == "table" then
+			tool = tool.Model
+		end
+		return typeof(tool) == "Instance" and tool or nil
+	end
+
+	-- ── kill aura and tree aura ──
+	local lastHit, lastChop = 0, 0
+	local function weaponFor(what)
+		local tool = held()
+		local damage = tool and N.hitDamage(tool, what) or 0
+		if tool and damage > 0 and not N.isGun(tool) and Config.N99BAuraWeapon ~= "Best" then
+			return tool, false
+		end
+		local best
+		local bestScore = 0
+		for _, other in ipairs(N.inventory()) do
+			if not N.isGun(other) then
+				local score = N.hitDamage(other, what) * N.swingRate(other)
+				if score > bestScore then
+					best, bestScore = other, score
+				end
+			end
+		end
+		return best, best ~= nil and best ~= tool
+	end
+	local function harmless()
+		local found = {}
+		local folder = workspace:FindFirstChild("Characters")
+		local mine = N.root()
+		for _, model in ipairs(folder and mine and folder:GetChildren() or {}) do
+			local hum = model:FindFirstChildOfClass("Humanoid")
+			local part = model:FindFirstChild("HumanoidRootPart") or model.PrimaryPart
+			-- only the small game the hunt itself goes for; never a trader, a kid or a pet
+			if part and hum and hum.Health > 0 and (model.Name == "Bunny" or model.Name == "Rabbit" or model.Name:find("Bunny", 1, true)) and not model:GetAttribute("Owner") then
+				found[#found + 1] = { model = model, part = part, distance = N.gap(part.Position, mine.Position) }
+			end
+		end
+		return found
+	end
+	N.loop("blatantAura", 0.08, function()
+		if not manual() then
+			return
+		end
+		if Config.N99BKillAura then
+			local range = tonumber(Config.N99BAuraRange) or 30
+			local targets = {}
+			for _, foe in ipairs(N.enemies(range)) do
+				if not foe.monster then
+					targets[#targets + 1] = foe
+				end
+			end
+			if Config.N99BAuraAnimals then
+				for _, animal in ipairs(harmless()) do
+					if animal.distance <= range then
+						targets[#targets + 1] = animal
+					end
+				end
+			end
+			if #targets > 0 then
+				local tool, swap = weaponFor("enemy")
+				if tool then
+					if swap then
+						Act.equip(tool)
+					end
+					local every = N.swingEvery(tool)
+					if os.clock() - lastHit >= every then
+						lastHit = os.clock()
+						-- one swing reaches every target in range, like the game's own area hits
+						for index, target in ipairs(targets) do
+							if index > (tonumber(Config.N99BAuraTargets) or 3) then
+								break
+							end
+							task.spawn(function()
+								if Act.hit(target.model, tool) then
+									B.counts.hits += 1
+								end
+							end)
+						end
+					end
+				end
+			end
+		end
+		if Config.N99BTreeAura then
+			local mine = N.root()
+			local range = tonumber(Config.N99BTreeRange) or 25
+			local map = workspace:FindFirstChild("Map")
+			local tool, swap = weaponFor("tree")
+			if tool and mine and os.clock() - lastChop >= N.swingEvery(tool) then
+				local tier = tonumber(tool:GetAttribute("ToolTier")) or 1
+				local best, bestGap
+				for _, tree in ipairs(map and map:FindFirstChild("Foliage") and map.Foliage:GetChildren() or {}) do
+					local trunk = tree:FindFirstChild("Trunk")
+					if trunk and (tonumber(tree:GetAttribute("ToolTier")) or 0) <= tier then
+						local gap = N.gap(trunk.Position, mine.Position)
+						if gap <= range and (not bestGap or gap < bestGap) then
+							best, bestGap = tree, gap
+						end
+					end
+				end
+				if best then
+					if swap and not (Config.N99BKillAura and #N.enemies(tonumber(Config.N99BAuraRange) or 30) > 0) then
+						Act.equip(tool)
+					end
+					lastChop = os.clock()
+					task.spawn(function()
+						if Act.hit(best, tool) then
+							B.counts.chops += 1
+						end
+					end)
+				end
+			end
+		end
+	end)
+
+	-- ── away from the things that cannot be killed ──
+	N.loop("blatantEscape", 0.25, function()
+		if not (Config.N99BEscape and manual()) then
+			return
+		end
+		local range = tonumber(Config.N99BEscapeRange) or 60
+		for _, foe in ipairs(N.enemies(range)) do
+			if foe.monster then
+				local fire = N.firePosition()
+				local mine = N.root()
+				-- to the fire; when the thing is at the fire as well, straight up instead
+				local atFire = N.gap(foe.part.Position, fire) < range
+				B.counts.escapes += 1
+				B.status = ("got away from the %s (%d studs)"):format(foe.model.Name, foe.distance)
+				log("blatant: " .. B.status)
+				if atFire then
+					N.hover(mine.Position + Vector3.new(0, 90, 0))
+					task.wait(4)
+					N.land()
+				else
+					Travel.jump(fire + Vector3.new(7, 0, 0), 4)
+				end
+				return
+			end
+		end
+	end)
+
+	-- ── things in reach: chests, coins, food, the fire, the grinder ──
+	N.loop("blatantReach", 0.3, function()
+		if not manual() or B.busy then
+			return
+		end
+		if not (Config.N99BChests or Config.N99BCoins or Config.N99BEat or Config.N99BBurn or Config.N99BCook or Config.N99BGrind) then
+			return
+		end
+		withReach(function()
+			local within = reach() - 4
+			local fire = N.firePosition()
+			local mine = N.root()
+			local campNear = N.gap(mine.Position, fire) <= within
+			local did = 0
+			for _, item in ipairs(N.items()) do
+				if did >= 3 or not manual() then
+					break
+				end
+				local gap = N.away(item)
+				if gap <= within and item.Parent then
+					local kind = N.kindOf(item)
+					if kind == "chest" then
+						if Config.N99BChests and not N.chestOpen(item) and Act.openChest(item) then
+							B.counts.chests += 1
+							did += 1
+						end
+					elseif kind == "coin" then
+						if Config.N99BCoins and Act.coins(item) then
+							B.counts.coins += 1
+							did += 1
+						end
+					elseif item:GetAttribute("Owner") and item:GetAttribute("Owner") ~= localPlayer.UserId then
+						-- something another player is holding
+					elseif Config.N99BEat and World.hunger < (tonumber(Config.N99EatAt) or 110) and item:GetAttribute("RestoreHunger") and not item:GetAttribute("Cookable") then
+						if Act.eat(item) then
+							B.counts.eaten += 1
+							did += 1
+							N.refresh()
+						end
+					elseif campNear and Config.N99BCook and item:GetAttribute("Cookable") then
+						if Act.cook(item) then
+							B.counts.cooked += 1
+							did += 1
+						end
+					elseif campNear and Config.N99BBurn and kind == "fuel" and (Config.N99BBurnAlways or World.fuel < World.fuelTarget) then
+						-- (never a log the grinder switch is about to take, and never the last food)
+						if Act.burn(item) > 0 then
+							B.counts.burned += 1
+							did += 1
+							N.refresh()
+						end
+					elseif campNear and Config.N99BGrind and kind == "scrap" then
+						if Act.scrap(item) then
+							B.counts.ground += 1
+							did += 1
+						end
+					end
+				end
+			end
+		end)
+	end)
+
+	-- ── fishing without the minigame ──
+	N.loop("blatantFish", 0.5, function()
+		if not (Config.N99BFish and manual()) or B.busy then
+			return
+		end
+		local rod
+		for _, tool in ipairs(N.inventory()) do
+			if tool:GetAttribute("ToolName") == "Fishing Rod" then
+				rod = tool
+			end
+		end
+		local mine = N.root()
+		if not (rod and mine) then
+			B.fishNote = "no rod carried"
+			return
+		end
+		local water, waterGap, spot
+		for _, part in ipairs(CollectionService:GetTagged("Water")) do
+			if part:IsA("BasePart") and part:IsDescendantOf(workspace) then
+				local half = part.Size / 2
+				local localPoint = part.CFrame:PointToObjectSpace(mine.Position)
+				local clamped = Vector3.new(math.clamp(localPoint.X, -half.X + 2, half.X - 2), half.Y, math.clamp(localPoint.Z, -half.Z + 2, half.Z - 2))
+				local point = part.CFrame:PointToWorldSpace(clamped)
+				local gap = (point - mine.Position).Magnitude
+				if not waterGap or gap < waterGap then
+					water, waterGap, spot = part, gap, point + Vector3.new(0, 0.2, 0)
+				end
+			end
+		end
+		if not water or waterGap > 60 then
+			B.fishNote = "no water within 60 studs"
+			return
+		end
+		-- a splashing patch on that water bites in a second or two
+		for _, patch in ipairs(CollectionService:GetTagged("FishHotspot")) do
+			if patch:IsA("BasePart") and patch:GetAttribute("Active") == true and (patch.Position - mine.Position).Magnitude < 60 then
+				spot = Vector3.new(patch.Position.X, spot.Y, patch.Position.Z)
+				break
+			end
+		end
+		if held() ~= rod then
+			Act.equip(rod, true)
+		end
+		B.fishNote = "line out"
+		local done, result = false, nil
+		task.spawn(function()
+			local ok, value = pcall(function()
+				return game:GetService("ReplicatedStorage").RemoteEvents.StartCatchTimer:InvokeServer(rod, water, spot)
+			end)
+			result, done = ok and value or nil, true
+		end)
+		local waited = os.clock()
+		while not done and os.clock() - waited < 25 and Config.N99BFish and manual() do
+			task.wait(0.1)
+		end
+		if type(result) == "table" and result.Item then
+			N.send("ConfirmCatchItem")
+			B.counts.fish += 1
+			B.fishNote = "caught " .. tostring(result.Item)
+			task.wait(0.7)
+		end
+		N.send("EndCatching")
+	end)
+
+	-- ── one-shot actions (buttons). One at a time; "Stop" ends the one that is running. ──
+	local function start(name, body)
+		if B.busy then
+			return "Busy: " .. B.status
+		end
+		if Config.N99Auto then
+			return "Full Auto is on"
+		end
+		if not N.alive_() then
+			return "Not in a run"
+		end
+		B.busy, B.stop, B.status = true, false, name
+		task.spawn(function()
+			local mine = N.root()
+			local home = mine and mine.CFrame
+			local ok, result = pcall(body, home)
+			N.reach_ = nil
+			N.land()
+			B.busy = false
+			B.status = ok and tostring(result or (name .. ": done")) or (name .. " failed: " .. tostring(result))
+			log("blatant: " .. B.status)
+		end)
+		return "Started"
+	end
+	B.start = start
+	local function going()
+		return N.alive and N.alive_() and not B.stop and not Config.N99Auto
+	end
+	---Above a far thing and still, long enough for the server to see the character there.
+	local function over(position, seconds)
+		N.hover(position + Vector3.new(0, 6, 0))
+		task.wait(seconds or 0.45)
+	end
+	local function back(home)
+		if home then
+			N.hover(home.Position + Vector3.new(0, 1, 0))
+			task.wait(0.3)
+		end
+		N.land()
+	end
+	local KINDS = { Fuel = "fuel", Scrap = "scrap", Food = "food", Gems = "gem", Healing = "heal", Ammo = "ammo", Tools = "tool", Armour = "armour" }
+	B.KINDS = { "Fuel", "Scrap", "Food", "Gems", "Healing", "Ammo", "Tools", "Armour" }
+	---Every loose thing of one kind, nearest first, set down at `drop`.
+	local function bring(what, toCamp)
+		local kind = KINDS[what] or "fuel"
+		return start(("Bringing %s"):format(what:lower()), function(home)
+			local most = tonumber(Config.N99BBringMax) or 25
+			local fire = N.firePosition()
+			local centre = toCamp and (fire + Vector3.new(10, 3, 0)) or (home.Position + home.LookVector * 5 + Vector3.new(0, 2, 0))
+			local list = {}
+			for _, item in ipairs(N.items()) do
+				local position = N.pivot(item)
+				if position and N.kindOf(item) == kind and not item:GetAttribute("Owner") and N.gap(position, centre) > 14 and not (N.mazeInside and (position - home.Position).Magnitude > 5000) then
+					list[#list + 1] = { item = item, gap = N.gap(position, home.Position) }
+				end
+			end
+			table.sort(list, function(a, b)
+				return a.gap < b.gap
+			end)
+			local moved = 0
+			for index, entry in ipairs(list) do
+				if moved >= most or not going() then
+					break
+				end
+				local item = entry.item
+				local position = item.Parent and N.pivot(item)
+				if position then
+					B.status = ("Bringing %s: %d of %d"):format(what:lower(), moved + 1, math.min(most, #list))
+					if N.away(item) > 55 then
+						over(position)
+					end
+					N.send("RequestStartDraggingItem", item)
+					local started = os.clock()
+					while item.Parent and item:GetAttribute("Owner") ~= localPlayer.UserId and os.clock() - started < 1.2 do
+						task.wait(0.05)
+					end
+					if item.Parent and item.PrimaryPart and item:GetAttribute("Owner") == localPlayer.UserId then
+						local drop = centre + Vector3.new((moved % 5 - 2) * 2.2, 0.5 + (moved // 25) * 1.5, (moved // 5 % 5 - 2) * 2.2)
+						-- the character goes with it: the server lets go of a thing dragged out of reach
+						N.hover(drop + Vector3.new(0, 7, 0))
+						pcall(function()
+							item:PivotTo(CFrame.new(drop))
+							for _, part in ipairs(item:GetDescendants()) do
+								if part:IsA("BasePart") then
+									part.AssemblyLinearVelocity, part.AssemblyAngularVelocity = Vector3.zero, Vector3.zero
+								end
+							end
+						end)
+						task.wait(0.35)
+						N.send("StopDraggingItem", item)
+						moved += 1
+						B.counts.brought += 1
+					end
+				end
+			end
+			back(home)
+			return ("Brought %d %s %s"):format(moved, what:lower(), toCamp and "to the campfire" or "to you")
+		end)
+	end
+	B.bring = bring
+	---Every chest on the map that is still shut, and every coin stack beside the way.
+	function B.sweepChests()
+		return start("Opening every chest", function(home)
+			local list = {}
+			for _, item in ipairs(N.items()) do
+				local position = N.pivot(item)
+				if position and N.kindOf(item) == "chest" and not N.chestOpen(item) and (position - home.Position).Magnitude < 5000 then
+					list[#list + 1] = { item = item, at = position, gap = N.gap(position, home.Position) }
+				end
+			end
+			table.sort(list, function(a, b)
+				return a.gap < b.gap
+			end)
+			local opened = 0
+			for index, entry in ipairs(list) do
+				if not going() then
+					break
+				end
+				local close
+				for _, foe in ipairs(N.enemies(70, entry.at)) do
+					close = close or (foe.monster and foe)
+				end
+				if entry.item.Parent and not close then
+					B.status = ("Opening chests: %d of %d"):format(index, #list)
+					over(entry.at, 0.5)
+					N.reach_ = 55
+					if Act.openChest(entry.item) then
+						opened += 1
+						B.counts.chests += 1
+					end
+					task.wait(0.35)
+				end
+			end
+			back(home)
+			return ("Opened %d of %d chests"):format(opened, #list)
+		end)
+	end
+	function B.sweepCoins()
+		return start("Collecting coins", function(home)
+			local taken, seen = 0, 0
+			for _, item in ipairs(N.items()) do
+				if not going() then
+					break
+				end
+				local position = N.pivot(item)
+				if position and item.Parent and N.kindOf(item) == "coin" and (position - home.Position).Magnitude < 5000 then
+					seen += 1
+					over(position, 0.4)
+					N.reach_ = 55
+					if Act.coins(item) then
+						taken += 1
+						B.counts.coins += 1
+					end
+				end
+			end
+			back(home)
+			return ("Collected %d of %d coin stacks"):format(taken, seen)
+		end)
+	end
+	---Straight to a place, set down on solid ground.
+	function B.go(name, position)
+		if Config.N99Auto then
+			return "Full Auto is on"
+		end
+		if not position then
+			return "Nothing to go to"
+		end
+		if B.busy then
+			return "Busy: " .. B.status
+		end
+		task.spawn(function()
+			local ok = Travel.jump(position, 5)
+			B.status = ok and ("Went to " .. name) or ("Could not land at " .. name)
+		end)
+		return "Going"
+	end
+	function B.nearest(kind)
+		local mine = N.root()
+		local best, bestGap, bestName
+		if not mine then
+			return nil
+		end
+		if kind == "kid" then
+			local map = workspace:FindFirstChild("Map")
+			for name, value in pairs(map and map:FindFirstChild("MissingKids") and map.MissingKids:GetAttributes() or {}) do
+				if typeof(value) == "Vector3" and (not bestGap or N.gap(value, mine.Position) < bestGap) then
+					best, bestGap, bestName = value, N.gap(value, mine.Position), name
+				end
+			end
+			return best, bestName
+		end
+		for _, item in ipairs(N.items()) do
+			local position = N.pivot(item)
+			if position and N.kindOf(item) == kind and not (kind == "chest" and N.chestOpen(item)) then
+				local gap = N.gap(position, mine.Position)
+				if gap > 8 and gap < 5000 and (not bestGap or gap < bestGap) then
+					best, bestGap, bestName = position, gap, item.Name
+				end
+			end
+		end
+		return best, bestName
+	end
+	function B.landmarks()
+		local names, seen = {}, {}
+		local map = workspace:FindFirstChild("Map")
+		for _, place in ipairs(map and map:FindFirstChild("Landmarks") and map.Landmarks:GetChildren() or {}) do
+			if not seen[place.Name] and place.Name ~= "HalloweenMaze" then
+				seen[place.Name] = true
+				names[#names + 1] = place.Name
+			end
+		end
+		table.sort(names)
+		return names
+	end
+	function B.landmarkAt(name)
+		local map = workspace:FindFirstChild("Map")
+		local mine = N.root()
+		local best, bestGap
+		for _, place in ipairs(map and map:FindFirstChild("Landmarks") and map.Landmarks:GetChildren() or {}) do
+			if place.Name == name then
+				local ok, at = pcall(function()
+					return place:GetPivot().Position
+				end)
+				if ok and mine then
+					local gap = N.gap(at, mine.Position)
+					if not bestGap or gap < bestGap then
+						best, bestGap = at, gap
+					end
+				end
+			end
+		end
+		return best
+	end
+	function B.maze(what)
+		if what == "run" then
+			return start("Hedge Maze", function()
+				return "Maze: " .. N.mazeRun("the Blatant page")
+			end)
+		end
+		return start(what == "enter" and "Entering the maze" or "Leaving the maze", function()
+			local ok, how = (what == "enter" and N.mazeEnter or N.mazeLeave)()
+			return ("%s: %s"):format(what == "enter" and (ok and "In the maze" or "Not in") or (ok and "Out of the maze" or "Still inside"), tostring(how or ""))
+		end)
+	end
+end)()
 
 -- 99 Nights pages.
 ;(function()
@@ -17534,6 +18645,7 @@ end)()
 		heading(page, "Full Auto", "left", "One switch. Everything below only shapes what it does.")
 		toggle(page, "Play for me", "N99Auto", "Takes over the character. Switch it off at any time and you have control back at once.")
 		toggle(page, "Claim lobby rewards", "N99LobbyClaims", "On every visit to the lobby, takes the diamonds waiting on earned badges and finished daily quests before the next run starts.")
+		toggle(page, "Roll the daily quests", "N99DailyRoll", "On the first lobby visit of each day, pulls the quest board's lever so the day's three quests are running during your runs.")
 		toggle(page, "Start runs from the lobby", "N99AutoStart", "In the lobby it walks onto an empty pad, makes a party of one and starts. After a death the game sends you back there and it goes again.")
 		toggle(page, "Teleport instead of walking", "N99Teleport", "Goes straight to whatever it needs. Far faster and far safer for the run, and plainly not something a player can do. Off, it walks and sprints.")
 		toggle(page, "Sprint when walking", "N99Sprint")
@@ -17616,6 +18728,21 @@ end)()
 		toggle(page, "Frog cave and Frog King", "N99FrogCave", "On frog-invasion maps: puts eight Frog Keys in the cave gate, fights the waves and the Frog King from the air by day, and opens the Frog Chest. Leaves at once when health runs low.")
 		toggle(page, "Fetch the caves' loot", "N99CaveLoot", "By day, with all four kids and beds: in through the cave door, every chest opened from the air, up to eight finds at a time (recipe tablets, gems, ammunition, healing, weapons and armour not owned yet) carried out and set down at the camp.")
 		toggle(page, "Cave fortresses and blessings", "N99Caves", "By day, with all four kids and beds and a charged Respawn Capsule: in through the cave door, each room's waves started by walking through their trigger zone and cleared from the air, its detonator used to open that room's own mouth, and a blessing taken from every set of statues (Bat first: slower hunger; never the Deer, whose longer days mean fewer nights).")
+		toggle(page, "Hedge Maze", "N99Maze", "When a Halloween Carnival Offering has been burned: from the third morning, by day, goes in through the door, wins the three carnival games, feeds the tickets to the Prize Booth and takes the prize, clears the graveyard, opens the chests, takes what is worth carrying and leaves by the exit.")
+		UI.segmented(page, "Maze prize", "N99MazePrize", { "Auto", "First", "Second" }, "The booth offers two prizes for three tickets (Vampire Scythe or Vampire Cloak). Auto takes the weapon unless you already carry it.")
+		toggle(page, "Ring the snow bell", "N99Bell", "On maps with the Snow Biome's Bell Tower: rings it once, after which you freeze more slowly.")
+		toggle(page, "Open the Dino Kid's toy cage", "N99ToyCage", "Takes the cage's best reward (three cultist gems and a green one). It brings a very large cultist wave to the camp the next night, so it starts off.")
+		toggle(page, "Quiet the rifts", "N99Rifts", "Hard Mode: fells the corrupted trees and kills the corrupted wolves a rift sends, before anything else.")
+		toggle(page, "Research outposts", "N99HardMode", "Hard Mode: works the research outposts for the Hard Mode badge.")
+		UI.segmented(page, "Eat only", "N99Diet", { "Any", "Meat", "Veg" }, "For the Carnivory and Vegetarian badges. Goes back to Any by itself once the badge is held.")
+		toggle(page, "Rearrange the camp", "N99Homemaking", "Picks up and sets down camp furniture for the Homemaking badge.")
+		UI.slider(page, "Cultist King from day", "N99KingAfterDay", 0, 200, 5, function(value)
+			return value == 0 and "any day" or ("day %d"):format(value)
+		end)
+		heading(page, "The next run", "right", "Chosen in the lobby when it makes the party.")
+		toggle(page, "Hard Mode", "N99Hardcore", "Starts the next runs with the party's Hardcore option on.")
+		UI.segmented(page, "Biome", "N99Biome", { "Random", "Snow", "Volcanic", "Jungle" }, "The party's biome option. A name the lobby does not offer is left on Random.")
+		heading(page, "More gathering", "right")
 		toggle(page, "Tree farm", "N99TreeFarm", "Plants loose saplings in one patch beside the camp and fells the whole patch each morning when they have grown.")
 		UI.slider(page, "Tree farm size", "N99FarmTrees", 10, 150, 10, function(value)
 			return ("%d trees"):format(value)
@@ -17651,6 +18778,13 @@ end)()
 		toggle(page, "Pick up coins I walk past", "N99ReachCoins")
 		toggle(page, "Eat when hungry", "N99AssistEat", "Eats ready food lying next to you once hunger drops below the Full Auto page's 'Eat below'.")
 		toggle(page, "Always sprint", "N99AutoSprint")
+		heading(page, "Fishing", "left", "You cast and choose the water; this only plays the bar.")
+		toggle(page, "Reel in for me", "N99LegitFish", "When something bites and the catch bar appears, presses for you each time the marker crosses the green, once per sweep, on every difficulty. It starts when the bar shows and lets go when it closes. It never casts, never moves you, and has nothing to do with Full Auto's fishing or the Blatant page's.")
+		local fishLine = UI.infoLine(page, 20)
+		live(function()
+			local book = N.legitFish
+			fishLine.Text = (book and book.games > 0) and ("Bars played %d  ·  last: %s"):format(book.games, book.last ~= "" and book.last or "in progress") or ""
+		end)
 		heading(page, "At the fire", "right", "While you stand by the campfire.")
 		toggle(page, "Burn fuel dropped by the fire", "N99AssistFeed", "Anything burnable lying within a few steps of the fire goes in, until it is full.")
 		toggle(page, "Cook raw food dropped by the fire", "N99AssistCook")
@@ -17663,6 +18797,116 @@ end)()
 			local c = N.counts or {}
 			counts.Text = N.inLobby and "Start a run to see this." or ("Unopened chests %d\nFuel %d  ·  Scrap %d  ·  Food %d\nTools %d  ·  Armour %d  ·  Bandages %d\nGems %d  ·  Coin stacks %d"):format(
 				c.chest or 0, c.fuel or 0, c.scrap or 0, c.food or 0, c.tool or 0, c.armour or 0, c.heal or 0, c.gem or 0, c.coin or 0)
+		end)
+	end
+	do
+		local page = makePage("Blatant", "Full Auto's own tricks, one switch each, for when you play by hand. None of this looks like a person playing. Everything here stands aside while Full Auto is on.", "Play")
+		heading(page, "Fighting", "left", "Swings land from where you stand, through walls and without facing the target.")
+		toggle(page, "Kill aura", "N99BKillAura", "Hits every hostile thing inside the range at your weapon's own speed. Traders, kids and pets are never touched, and the night's unkillable monsters are left alone.")
+		UI.slider(page, "Kill aura range", "N99BAuraRange", 8, 60, 1, function(value)
+			return ("%d studs"):format(value)
+		end)
+		UI.slider(page, "Targets a swing", "N99BAuraTargets", 1, 8, 1, function(value)
+			return ("%d"):format(value)
+		end, "How many things one swing is sent at.")
+		UI.segmented(page, "Swing with", "N99BAuraWeapon", { "Held", "Best" }, "Held: whatever is in your hand, when it can hurt. Best: takes out the strongest melee weapon you carry. Guns are never fired by the aura.")
+		toggle(page, "Also hit rabbits", "N99BAuraAnimals")
+		toggle(page, "Tree aura", "N99BTreeAura", "Chops the nearest tree your axe is good enough for, from inside the range.")
+		UI.slider(page, "Tree aura range", "N99BTreeRange", 8, 60, 1, function(value)
+			return ("%d studs"):format(value)
+		end)
+		toggle(page, "Get away from night monsters", "N99BEscape", "The moment the Deer, the Owl or the Ram comes inside the range you are put at the campfire. If it is at the fire too, you are lifted out of its reach for a few seconds.")
+		UI.slider(page, "Get away at", "N99BEscapeRange", 30, 150, 5, function(value)
+			return ("%d studs"):format(value)
+		end)
+		heading(page, "Long reach", "left", "The same things the Legit page does at arm's length, from much further.")
+		UI.slider(page, "Reach", "N99BReach", 12, 66, 2, function(value)
+			return ("%d studs"):format(value)
+		end, "The server itself stops answering at 80.")
+		toggle(page, "Open chests in reach", "N99BChests")
+		toggle(page, "Collect coins in reach", "N99BCoins")
+		toggle(page, "Eat from reach when hungry", "N99BEat", "Ready food anywhere in reach, below the Full Auto page's 'Eat below'.")
+		toggle(page, "Burn fuel in reach", "N99BBurn", "While the campfire is in reach: every log, coal and other fuel lying in reach goes in until the fire is full.")
+		toggle(page, "Keep burning when full", "N99BBurnAlways", "Goes on past full, which is what levels the fire up.")
+		toggle(page, "Cook raw food in reach", "N99BCook")
+		toggle(page, "Grind scrap in reach", "N99BGrind", "While the camp is in reach, loose scrap goes through the grinder.")
+		heading(page, "Fishing", "left")
+		toggle(page, "Fish without the minigame", "N99BFish", "With a rod carried and water within 60 studs: casts, takes what bites and casts again, with no bar to play. Aims at a splashing patch when one is close.")
+		local fishing = UI.infoLine(page, 20)
+		heading(page, "Bring things", "right", "Goes to each one, takes hold of it and sets it down in a tidy pile. Nearest first.")
+		UI.dropdown(page, "What", function()
+			return N.blatant and N.blatant.KINDS or { "Fuel", "Scrap", "Food", "Gems", "Healing", "Ammo", "Tools", "Armour" }
+		end, function()
+			return Config.N99BBringWhat or "Fuel"
+		end, function(option)
+			Config.N99BBringWhat = option
+		end)
+		UI.slider(page, "At most", "N99BBringMax", 5, 100, 5, function(value)
+			return ("%d things"):format(value)
+		end)
+		UI.buttonPair(page, "Bring to me", function()
+			return N.blatant.bring(Config.N99BBringWhat or "Fuel", false)
+		end, "Bring to the campfire", function()
+			return N.blatant.bring(Config.N99BBringWhat or "Fuel", true)
+		end)
+		heading(page, "Sweep the map", "right")
+		UI.buttonPair(page, "Open every chest", function()
+			return N.blatant.sweepChests()
+		end, "Collect every coin", function()
+			return N.blatant.sweepCoins()
+		end)
+		button(page, "Stop what is running", function()
+			N.blatant.stop = true
+			return "Stopping"
+		end)
+		local status = UI.infoLine(page, 56)
+		heading(page, "Go to", "right", "Sets you down on solid ground there.")
+		UI.buttonPair(page, "The campfire", function()
+			return N.blatant.go("the campfire", N.firePosition() + Vector3.new(7, 0, 0))
+		end, "Nearest shut chest", function()
+			local at, name = N.blatant.nearest("chest")
+			return N.blatant.go(name or "a chest", at)
+		end)
+		UI.buttonPair(page, "Nearest lost kid", function()
+			local at, name = N.blatant.nearest("kid")
+			return N.blatant.go(name or "a kid", at)
+		end, "Nearest gem", function()
+			local at, name = N.blatant.nearest("gem")
+			return N.blatant.go(name or "a gem", at)
+		end)
+		local chosen
+		UI.dropdown(page, "Place", function()
+			return N.blatant.landmarks()
+		end, function()
+			return chosen or "Pick a place"
+		end, function(option)
+			chosen = option
+		end, "Every named place on this map.")
+		button(page, "Go to that place", function()
+			if not chosen then
+				return "Pick a place first"
+			end
+			return N.blatant.go(chosen, N.blatant.landmarkAt(chosen))
+		end)
+		heading(page, "Hedge Maze", "right", "Only when a Halloween Carnival Offering was burned this run, from the third morning on.")
+		button(page, "Do the whole maze", function()
+			return N.blatant.maze("run")
+		end)
+		UI.buttonPair(page, "Go in", function()
+			return N.blatant.maze("enter")
+		end, "Get out", function()
+			return N.blatant.maze("leave")
+		end)
+		hint(page, "Flying, walking through walls, speed and jumping are on the Movement page, and every switch can be given a key on the Keybinds page.")
+		live(function()
+			local b = N.blatant
+			if N.inLobby or not b then
+				status.Text = "Start a run to use these."
+				return
+			end
+			local c = b.counts
+			status.Text = ("%s\nHits %d  ·  Chops %d  ·  Chests %d  ·  Coins %d  ·  Brought %d\nBurned %d  ·  Cooked %d  ·  Ground %d  ·  Eaten %d  ·  Fish %d"):format(Config.N99Auto and "Full Auto is on: these are paused." or (b.status ~= "" and b.status or "Idle."), c.hits, c.chops, c.chests, c.coins, c.brought, c.burned, c.cooked, c.ground, c.eaten, c.fish)
+			fishing.Text = Config.N99BFish and (b.fishNote or "") or ""
 		end)
 	end
 	do
