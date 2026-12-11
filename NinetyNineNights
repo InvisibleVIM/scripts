@@ -15,7 +15,7 @@ if not shared then
 end
 loadstring("getfenv().LPH_NO_VIRTUALIZE = function(...) return ... end")()
 
-local BeyRivals = { connections = {}, toggleRefreshers = {}, segmentRefreshers = {}, VERSION = "n99-227", alive = true }
+local BeyRivals = { connections = {}, toggleRefreshers = {}, segmentRefreshers = {}, VERSION = "n99-229", alive = true }
 if shared.NinetyNineNights then
 	pcall(shared.NinetyNineNights.detach)
 end
@@ -12874,7 +12874,99 @@ end)()
 		return true
 	end
 	-- ── forest-gem fragments: every loose one is brought to one spot by the fire to merge ──
-	N.BGH_PREY, N.bigGameOn, N.bigGameWants, N.bigGameJob = BGH_PREY, bigGameOn, bigGameWants, bigGame
+	-- While the class is being levelled its animals are not left to spare time (a whole day
+	-- went on roots, hauling and scrap with three prizes still open): by day, between other
+	-- jobs, the nearest wanted animal in sight is killed, and when none is in sight the
+	-- places the map says they live are looked over one at a time.
+	local huntAfter = 0
+	local function bigHunt()
+		if os.clock() < huntAfter or not bigGameOn() or Config.N99ClassRush == false or not Config.N99Hunt then
+			return false
+		end
+		local level = tonumber(localPlayer:GetAttribute("ClassLevel")) or 1
+		if level >= 3 or World.state ~= "Day" or (World.left or 0) < 30 or World.health < World.maxHealth * 0.8 or N.campAlarm then
+			return false
+		end
+		huntAfter = os.clock() + 2
+		local wantedPrey = {}
+		for peltName, more in pairs(bigGameWants()) do
+			if more < 900 then
+				wantedPrey[BGH_PREY[peltName] or ""] = true
+			end
+		end
+		-- wolves for the kill count, but only ones already in sight
+		local wolves = (tonumber(N.bigGame.stats.WolfKills) or 0) < (level == 1 and 70 or 150)
+		local prey
+		for _, foe in ipairs(N.enemies(3000)) do
+			local name = foe.model.Name
+			if (wantedPrey[name] or (wolves and (name == "Wolf" or name == "Alpha Wolf") and foe.distance < 400)) and not foe.monster and winnable(foe) and inRange(foe.part.Position) then
+				if not prey or (wantedPrey[name] and not wantedPrey[prey.model.Name]) or (foe.distance < prey.distance and (wantedPrey[name] or not wantedPrey[prey.model.Name])) then
+					prey = foe
+				end
+			end
+		end
+		if prey then
+			say("Hunting", ("%s for the Big Game Hunter"):format(prey.model.Name))
+			N.stats.hunts = (N.stats.hunts or 0) + 1
+			fight({ prey })
+			huntAfter = os.clock() + 1
+			return true
+		end
+		if next(wantedPrey) == nil then
+			huntAfter = os.clock() + 20
+			return false
+		end
+		local map = workspace:FindFirstChild("Map")
+		local marks = map and map:FindFirstChild("Landmarks")
+		N.bigGame.looked = N.bigGame.looked or {}
+		local place, gap, whose
+		for _, mark in ipairs(marks and marks:GetChildren() or {}) do
+			local animal = mark.Name:match("^(.-) Spawn") or (mark.Name:find("Bunny", 1, true) and "Bunny") or nil
+			if animal == "Any Wolf" then
+				animal = "Wolf"
+			end
+			if animal and wantedPrey[animal] and (N.bigGame.looked[mark] or 0) < os.clock() then
+				local at = mark:GetPivot().Position
+				if inRange(at) and safe(at) then
+					local away = N.gap(at, N.root().Position)
+					if not gap or away < gap then
+						place, gap, whose = mark, away, animal
+					end
+				end
+			end
+		end
+		if not place then
+			huntAfter = os.clock() + 30
+			return false
+		end
+		N.bigGame.looked[place] = os.clock() + 200
+		say("Big game", ("looking for a %s at %s, %d studs away"):format(whose, place.Name, gap))
+		N.hover(place:GetPivot().Position + Vector3.new(0, 45, 0))
+		task.wait(1.6)
+		local seen
+		for _, foe in ipairs(N.enemies(220)) do
+			if wantedPrey[foe.model.Name] and winnable(foe) then
+				seen = foe
+				break
+			end
+		end
+		N.bigGame.looks = (N.bigGame.looks or 0) + 1
+		if (N.bigGame.looks or 0) <= 30 then
+			log(("BIG GAME: looked for a %s at %s (%d studs): %s"):format(whose, place.Name, gap, seen and ("found a " .. seen.model.Name) or "none there"))
+		end
+		if seen then
+			say("Hunting", ("%s for the Big Game Hunter"):format(seen.model.Name))
+			fight({ seen })
+		else
+			N.hover(N.firePosition() + Vector3.new(10, 30, 0))
+			task.wait(0.3)
+			N.land()
+		end
+		-- other work gets a turn between looks
+		huntAfter = os.clock() + (seen and 1 or 6)
+		return true
+	end
+	N.BGH_PREY, N.bigGameOn, N.bigGameWants, N.bigGameJob, N.bigHuntJob = BGH_PREY, bigGameOn, bigGameWants, bigGame, bigHunt
 	end
 	-- From the game's GreenGemQuarter module: two fragments merge when the client asks
 	-- RequestMergeGems:InvokeServer(bigger, smaller) (it does so when they touch); four pieces
@@ -16544,10 +16636,29 @@ end)()
 		if kidCare() or feedKids() or tasteCook() or stew() or gemMachines() or recipeTablets() then
 			return true
 		end
+		-- The campfire's level is what opens the map, and the map is where the last kids are:
+		-- measured on a fresh run, the fire reached level 4 at eight minutes and then sat at
+		-- 140 of 2,240 for ten more, because feeding it past "will last the night" was left
+		-- to spare time, behind roots, hauling, scrap and hunting. Until the fire is at its
+		-- top level (or all four kids are home) it is fed, and trees are felled for it,
+		-- before those; other jobs still get every second turn.
+		if Config.N99LevelFire and (World.level or 1) < 6 and not multiplierDone and not home and World.state == "Day" and os.clock() > (N.fireTurn or 0) then
+			local before = World.fuel
+			if burnNearby(8, true, calmOrFire) or chop(calmOrFire, false, 10) then
+				N.fireTurn = os.clock() + 6
+				N.fireFirst = (N.fireFirst or 0) + 1
+				if N.fireFirst <= 12 or N.fireFirst % 25 == 0 then
+					N.refresh()
+					log(("FIRE FIRST: level %s, %d -> %d of %d (turn %d)"):format(tostring(World.level), before, World.fuel, World.fuelTarget, N.fireFirst))
+				end
+				return true
+			end
+			N.fireTurn = os.clock() + 20
+		end
 		if frogCave() or N.caveLootJob() or caveFortress() then
 			return true
 		end
-		if remoteJobs() or shops() or bees() or taming() or N.bigGameJob() or anvilCraft() or N.fragmentsJob() or haulFar() or treeFarm() or motherTree() then
+		if remoteJobs() or shops() or bees() or taming() or N.bigGameJob() or N.bigHuntJob() or anvilCraft() or N.fragmentsJob() or haulFar() or treeFarm() or motherTree() then
 			return true
 		end
 		if N.multiplier and (N.multiplier.nowBeds or 0) >= 4 and (thawIce() or junglePit() or cultistKing() or alienRaid()) then
