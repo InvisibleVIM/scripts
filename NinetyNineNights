@@ -15,7 +15,7 @@ if not shared then
 end
 loadstring("getfenv().LPH_NO_VIRTUALIZE = function(...) return ... end")()
 
-local BeyRivals = { connections = {}, toggleRefreshers = {}, segmentRefreshers = {}, VERSION = "n99-253", alive = true }
+local BeyRivals = { connections = {}, toggleRefreshers = {}, segmentRefreshers = {}, VERSION = "n99-254", alive = true }
 if shared.NinetyNineNights then
 	pcall(shared.NinetyNineNights.detach)
 end
@@ -9094,10 +9094,11 @@ end)()
 		if World.fuel <= 0 then
 			return false
 		end
-		-- Enough ready food lying about already: raw meat keeps.
+		-- Enough ready food lying about already: raw meat keeps. Only meat counts as a meal
+		-- (fruit and the kids' share do not: see mineToEat).
 		local ready = 0
 		for _, item in ipairs(N.items()) do
-			if item:GetAttribute("RestoreHunger") and not item:GetAttribute("Cookable") and (tonumber(item:GetAttribute("RestoreHunger")) or 0) >= 20 and item.PrimaryPart and N.gap(item.PrimaryPart.Position, N.firePosition()) < 150 then
+			if item:GetAttribute("RestoreHunger") and not item:GetAttribute("Cookable") and (tonumber(item:GetAttribute("RestoreHunger")) or 0) >= 20 and item.Name ~= "Strawberry" and item.Name ~= "Cake" and item.Name ~= "Carrot Cake" and not (N.keptFor and N.keptFor(item.Name)) and item.PrimaryPart and N.gap(item.PrimaryPart.Position, N.firePosition()) < 150 then
 				ready += 1
 			end
 		end
@@ -9658,13 +9659,49 @@ end)()
 		return true
 	end
 
+	-- What the kids' share is: Cakes always; of Strawberries, Cooked Salmon and anything
+	-- kept for tasting, six apiece. The rest is mine. (Day 587: hunger 0 and health 45 with
+	-- 111 Strawberries and 42 Cooked Salmon lying at the fire, all of them "the kids'", and
+	-- the cook counting those same pieces as meals ready, so 640 Steaks stayed raw.)
+	local function mineToEat(item, counts)
+		if not item:GetAttribute("RestoreHunger") or item:GetAttribute("Cookable") then
+			return false
+		end
+		local name = item.Name
+		if name == "Cake" or name == "Carrot Cake" then
+			return false
+		end
+		if name == "Strawberry" or name == "Cooked Salmon" or (getgenv().N99TasteKeep and getgenv().N99TasteKeep[name]) then
+			return (counts[name] or 0) > 6 or World.hunger < 40
+		end
+		return true
+	end
+	local function foodCounts()
+		local counts = {}
+		for _, item in ipairs(N.items()) do
+			if item:GetAttribute("RestoreHunger") and not item:GetAttribute("Cookable") then
+				counts[item.Name] = (counts[item.Name] or 0) + 1
+			end
+		end
+		return counts
+	end
 	local function eat()
 		local mine = N.root()
+		local counts = foodCounts()
 		local ready = ground(function(item, _, position)
-			-- Cakes are kept for the kids, who ask for them by name; so is anything cooked
-			-- specially for a kid to taste, and every kid's favourite.
-			return item:GetAttribute("RestoreHunger") and not item:GetAttribute("Cookable") and item.Name ~= "Cake" and item.Name ~= "Carrot Cake" and item.Name ~= "Strawberry" and item.Name ~= "Cooked Salmon" and not (getgenv().N99TasteKeep and getgenv().N99TasteKeep[item.Name]) and inRange(position)
+			return mineToEat(item, counts) and (inRange(position) or Config.N99Teleport)
 		end)
+		-- the most filling first, not the nearest berry (10 a bite against a night's 60)
+		table.sort(ready, function(x, y)
+			return (tonumber(x:GetAttribute("RestoreHunger")) or 0) > (tonumber(y:GetAttribute("RestoreHunger")) or 0)
+		end)
+		if ready[1] and (tonumber(ready[1]:GetAttribute("RestoreHunger")) or 0) > 15 then
+			for index = #ready, 1, -1 do
+				if (tonumber(ready[index]:GetAttribute("RestoreHunger")) or 0) < (tonumber(ready[1]:GetAttribute("RestoreHunger")) or 0) then
+					table.remove(ready, index)
+				end
+			end
+		end
 		local food, distance = nearest(ready, mine.Position)
 		if food then
 			say("Eating", food.Name)
@@ -14047,9 +14084,16 @@ end)()
 		return nil
 	end
 	---How much this kid should want this food; nil when it should never get it.
+	N.keptFor = keptFor
 	local function appetite(kid, item)
 		local restores = tonumber(item:GetAttribute("RestoreHunger")) or 0
 		local owner = keptFor(item.Name)
+		-- One kid's favourite is still food for the others when there is plenty of it, or when
+		-- they are starving: three kids sat at 0 for hours beside 41 Cooked Salmon "kept for"
+		-- Kraken Kid.
+		if owner and owner ~= tostring(kid:GetAttribute("KidId")) and ((foodCount[item.Name] or 0) > 10 or (tonumber(kid:GetAttribute("Hunger")) or 100) < 40) then
+			owner = nil
+		end
 		if owner and owner ~= tostring(kid:GetAttribute("KidId")) then
 			-- ...unless there is a heap of it and this kid, whose own favourite is still
 			-- unknown, has never had a taste (127 strawberries lay about untried by Squid Kid).
@@ -14184,10 +14228,11 @@ end)()
 					end
 				end
 				if not food then
-					if hunger < 70 then
-						feedAfter = os.clock() + 60
+					if hunger < 70 and os.clock() > (N.noFoodSaid or 0) then
+						-- (said once a minute; the other kids are still looked at: this used to
+						-- end the round, so one kid nothing suited starved all four)
+						N.noFoodSaid = os.clock() + 60
 						log(("FEED: %s is at %d hunger and there is no food near the camp to give"):format(tostring(kid:GetAttribute("PingName")), hunger))
-						return false
 					end
 					-- Only snacks about: wait for the cooking to catch up unless the kid is really hungry.
 					continue
