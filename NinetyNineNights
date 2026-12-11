@@ -15,7 +15,7 @@ if not shared then
 end
 loadstring("getfenv().LPH_NO_VIRTUALIZE = function(...) return ... end")()
 
-local BeyRivals = { connections = {}, toggleRefreshers = {}, segmentRefreshers = {}, VERSION = "n99-239", alive = true }
+local BeyRivals = { connections = {}, toggleRefreshers = {}, segmentRefreshers = {}, VERSION = "n99-244", alive = true }
 if shared.NinetyNineNights then
 	pcall(shared.NinetyNineNights.detach)
 end
@@ -12834,6 +12834,19 @@ end)()
 			if N.bigGame.lastUse and os.clock() - N.bigGame.lastUse > 240 and present == 0 then
 				stale = true
 			end
+			-- Measured over four runs: a fresh map gives ~16 pelts in its first seven minutes
+			-- (wolves, alphas, the biome's ten), then the last prizes (Bear Pelts, a drop in
+			-- five kills) trickle at one every few minutes. A new run costs 40 s. So once
+			-- twelve are in and nothing has been used for two and a half minutes, it moves on.
+			if N.bigGame.lastUse and os.clock() - N.bigGame.lastUse > 150 then
+				local usedSoFar = 0
+				for _, entry in ipairs(localPlayer.PeltList:GetChildren()) do
+					usedSoFar += tonumber(entry:GetAttribute("Count")) or 0
+				end
+				if usedSoFar >= 12 then
+					stale = true
+				end
+			end
 			-- (how many this run has used is read from the list itself: the script's own count
 			-- starts again whenever it is reloaded)
 			local usedHere = 0
@@ -16737,7 +16750,16 @@ end)()
 		-- to spare time, behind roots, hauling, scrap and hunting. Until the fire is at its
 		-- top level (or all four kids are home) it is fed, and trees are felled for it,
 		-- before those; other jobs still get every second turn.
-		if Config.N99LevelFire and (World.level or 1) < 6 and not multiplierDone and not home and World.state == "Day" and os.clock() > (N.fireTurn or 0) then
+		-- Until the bench is at 3 the fire and the class hunt only get every second turn: two
+		-- short runs sat at Bench 1 with no wood or scrap for eight minutes while those two
+		-- handed the turn back and forth.
+		N.turn = (N.turn or 0) + 1
+		-- how far down the list each turn got (N.cpHist): shows what starves what
+		N.cpHist = N.cpHist or {}
+		N.cpHist[N.cp or 0] = (N.cpHist[N.cp or 0] or 0) + 1
+		N.cp = 1
+		local early = (World.bench or 1) < 3 and N.turn % 2 == 1
+		if not early and Config.N99LevelFire and (World.level or 1) < 6 and not multiplierDone and not home and World.state == "Day" and os.clock() > (N.fireTurn or 0) then
 			local before = World.fuel
 			if burnNearby(8, true, calmOrFire) or chop(calmOrFire, false, 10) then
 				N.fireTurn = os.clock() + 6
@@ -16752,7 +16774,7 @@ end)()
 		end
 		-- While the class is being levelled by short runs, its pelts come before the caves
 		-- (a cave sitting is minutes; the run ends once the last prize is taken).
-		if N.bigGameJob() or N.bigHuntJob() then
+		if N.bigGameJob() or (not early and N.bigHuntJob()) then
 			return true
 		end
 		-- (a volcano takes corpses from anywhere and pays gems for every eighth: no trip, so
@@ -16760,15 +16782,17 @@ end)()
 		if N.corpses.afar ~= false and N.volcanoLava() and N.corpsesJob() then
 			return true
 		end
-		if frogCave() or N.caveLootJob() or caveFortress() then
+		if not early and (frogCave() or N.caveLootJob() or caveFortress()) then
 			return true
 		end
-		if remoteJobs() or shops() or bees() or taming() or N.bigGameJob() or N.bigHuntJob() or anvilCraft() or N.fragmentsJob() or haulFar() or treeFarm() or motherTree() then
+		-- (the optional errands too: single far hauls took four of five turns at Bench 1)
+		if not early and (remoteJobs() or shops() or bees() or taming() or anvilCraft() or N.fragmentsJob() or haulFar() or treeFarm() or motherTree()) then
 			return true
 		end
 		if N.multiplier and (N.multiplier.nowBeds or 0) >= 4 and (thawIce() or junglePit() or cultistKing() or alienRaid()) then
 			return true
 		end
+		N.cp = 2
 		if deliverTrinkets() then
 			return
 		end
@@ -16782,11 +16806,13 @@ end)()
 		if not home and Config.N99Kids and rescue() then
 			return
 		end
+		N.cp = 3
 		if woodShort > 0 then
 			-- Logs already on the ground go to the grinder before another tree comes down.
 			local logs = ground(function(item, _, position)
 				return item.Name == "Log" and inRange(position) and (not home or nearFire(position, 70))
 			end)
+			N.cpLogs = #logs
 			if #logs > 0 and scrapNearby(8, woodShort, home) then
 				return
 			end
@@ -16808,9 +16834,11 @@ end)()
 				return
 			end
 		end
+		N.cp = 4
 		if scrapNearby(6, woodShort, home) then
 			return
 		end
+		N.cp = 5
 		if Config.N99Food and cookNearby(home) then
 			return
 		end
