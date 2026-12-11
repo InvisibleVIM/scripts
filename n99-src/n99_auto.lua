@@ -4857,6 +4857,23 @@
 					stale = true
 				end
 			end
+			-- (a trickle kept that clock from ever running out: 0.5 a minute for ten minutes.
+			-- So also by rate: two or fewer in the last four minutes.)
+			N.bigGame.since = N.bigGame.since or os.clock()
+			if os.clock() - N.bigGame.since > 240 then
+				local recent, usedSoFar = 0, 0
+				for _, at in ipairs(N.bigGame.useTimes or {}) do
+					if os.clock() - at < 240 then
+						recent += 1
+					end
+				end
+				for _, entry in ipairs(localPlayer.PeltList:GetChildren()) do
+					usedSoFar += tonumber(entry:GetAttribute("Count")) or 0
+				end
+				if recent <= 2 and usedSoFar >= 12 then
+					stale = true
+				end
+			end
 			-- (how many this run has used is read from the list itself: the script's own count
 			-- starts again whenever it is reloaded)
 			local usedHere = 0
@@ -4963,6 +4980,8 @@
 		if taken then
 			N.bigGame.used += 1
 			N.bigGame.lastUse = os.clock()
+			N.bigGame.useTimes = N.bigGame.useTimes or {}
+			table.insert(N.bigGame.useTimes, os.clock())
 		end
 		N.bigGame.note = ("%s: %s -> %s"):format(name, before, entry and tostring(entry:GetAttribute("Description")) or "?")
 		log(("BIG GAME: %s %s; %s -> %s%s; %d used this run; max health %d; last stat: %s"):format(name, taken and "consumed" or "NOT taken", before, entry and tostring(entry:GetAttribute("Description")) or "?", entry and entry:GetAttribute("Complete") ~= nil and " (COMPLETE)" or "", N.bigGame.used, World.maxHealth, tostring(N.bigGame.lastStat)))
@@ -7070,6 +7089,15 @@
 						taken += 1
 					end
 				end
+			elseif probe == nil and (N.corpses.afar or (N.corpses.nils or 0) < 3) then
+				N.corpses.nils = (N.corpses.nils or 0) + 1
+				-- no answer at all, on a map where it has worked from afar: a body too fresh
+				-- or a slow server. Asked again shortly; not carried there, not locked out.
+				for _, item in ipairs(batch) do
+					corpseTried[item] = 0
+				end
+				corpseAfter = os.clock() + 20
+				return false
 			else
 				grab()
 				N.noCatch = os.clock() + 6
