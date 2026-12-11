@@ -2116,3 +2116,4 @@ Next steps in order: Koala Kid; finish alien raid + compare Alien Shotgun/Dissol
 - A fresh run after the day's planner fixes (n99-251/252): Bench 3 + 2 beds at 3.5 min, Bench 4 at 11 min (the first run of the day: Bench 3 at 8 min, Bench 4 at 36 min).
 - The copy that reloads after a teleport is the one the RUNNING instance saved, not deploy.lua: a build committed to disk mid-run is only live after execute-file.
 - Volcano: `RequestLavaBurnItem` sometimes answers nil (fresh body / slow server); that is retried in 20 s, not treated as "must be carried there" (which then locked the job for 10 min).
+- n99-253: at class level 3 the Big Game hunt continues as a daytime errand (20 s apart, Bench 3+): open prizes and Mammoths (tusk = +5 health each, no limit). Normal run after the fixes: Bench 3 at 1.7 min, 2 beds + 2 kids + fire level 4 at 4.5 min, fire level 5 + 3 beds + 3 kids at 11 min.
