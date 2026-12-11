@@ -2674,9 +2674,16 @@
 		-- only a pivot. Going above that spot streams it in; then it is hauled like the rest.
 		if not first and World.health >= 85 then
 			for _, item in ipairs(N.items()) do
-				if not item.PrimaryPart and item.Name:find("Gem", 1, true) and not item:GetAttribute("Locked") and (haulTried[item] or 0) < 2 then
+				-- (Cakes too: two lay unloaded at a tea-party scene 10,860 studs off while two
+				-- kids had been asking for cake all night; and bandages and MedKits, which
+				-- the kids take as well. Not the caves: the cave run goes in by its door.)
+				local wantedFar = item.Name:find("Gem", 1, true) or item.Name == "Cake" or item.Name == "MedKit" or item.Name == "Bandage"
+				if not item.PrimaryPart and wantedFar and not item:GetAttribute("Locked") and (haulTried[item] or 0) < 2 then
 					local spot = item:GetPivot().Position
-					if N.gap(spot, fire) > 2500 and spot.Magnitude > 10 then
+					local caveDoor = workspace:GetAttribute("CaveTeleport_Entrance1")
+					local inCaves = typeof(caveDoor) == "CFrame" and N.gap(spot, caveDoor.Position) < 1600
+					if N.gap(spot, fire) > 2500 and spot.Magnitude > 10 and (not inCaves or item.Name:find("Gem", 1, true)) then
+						N.noCatch = os.clock() + 8
 						haulTried[item] = (haulTried[item] or 0) + 1
 						say("Hauling", ("going to where a %s lies unloaded, %d studs away"):format(item.Name, N.gap(spot, fire)))
 						N.hover(spot + Vector3.new(0, 45, 0))

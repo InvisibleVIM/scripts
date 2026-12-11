@@ -76,13 +76,55 @@
 	end
 
 	local pending = {}
+	local logBytes
+	-- The log rolls over every few hours, and a run that ended overnight left no trace of how
+	-- (the client had restarted and a new run was at Day 1364 by morning). history.txt keeps
+	-- what must outlive that: every load, every death and respawn, and a line every two
+	-- minutes with the day, health, task and the client's memory. It is never rolled away
+	-- until it passes 600 KB.
+	local function history(text)
+		pcall(function()
+			if not isfolder(FOLDER) then
+				makefolder(FOLDER)
+			end
+			local file = FOLDER .. "/history.txt"
+			local line = ("%s job %s d%s %s\n"):format(os.date("!%Y-%m-%d %H:%M:%S"), game.JobId:sub(1, 8), tostring(workspace:GetAttribute("StoryDayCounter") or workspace:GetAttribute("RealDayCounter") or "-"), text)
+			if isfile(file) then
+				appendfile(file, line)
+			else
+				writefile(file, line)
+			end
+		end)
+	end
+	N.history = history
 	local function log(text)
 		local line = ("%s d%s %s %s"):format(os.date("!%H:%M:%S"), tostring(workspace:GetAttribute("StoryDayCounter") or workspace:GetAttribute("RealDayCounter") or "-"), tostring(workspace:GetAttribute("State") or "-"), text)
 		table.insert(N.lines, 1, line)
 		N.lines[41] = nil
 		pending[#pending + 1] = line
+		if text:find("DIED", 1, true) or text:find("Respawn", 1, true) or text:find("respawn", 1, true) or text:find("LOBBY", 1, true) or text:find("new run", 1, true) or text:find("kicked", 1, true) then
+			history(text:sub(1, 400))
+		end
 	end
 	N.log = log
+	task.spawn(function()
+		history(("LOADED %s place %s; memory %d MB"):format(tostring(N.VERSION), tostring(game.PlaceId), game:GetService("Stats"):GetTotalMemoryUsageMb()))
+		pcall(function()
+			local file = FOLDER .. "/history.txt"
+			if isfile(file) and #readfile(file) > 600000 then
+				writefile(FOLDER .. "/history_old.txt", readfile(file))
+				writefile(file, "")
+			end
+		end)
+		local beats = 0
+		while N.alive do
+			task.wait(120)
+			beats += 1
+			local character = game:GetService("Players").LocalPlayer.Character
+			local humanoid = character and character:FindFirstChildOfClass("Humanoid")
+			history(("beat %d: health %s, task %s, memory %d MB, items %d"):format(beats, humanoid and tostring(math.floor(humanoid.Health)) or "-", tostring(N.task), game:GetService("Stats"):GetTotalMemoryUsageMb(), workspace:FindFirstChild("Items") and #workspace.Items:GetChildren() or 0))
+		end
+	end)
 	task.spawn(function()
 		while N.alive do
 			task.wait(4)
@@ -94,7 +136,9 @@
 						makefolder(FOLDER)
 					end
 					local file = FOLDER .. "/log.txt"
-					if isfile(file) and #readfile(file) > 400000 then
+					logBytes = (logBytes or (isfile(file) and #readfile(file) or 0)) + #chunk
+					if isfile(file) and logBytes > 400000 then
+						logBytes = 0
 						writefile(FOLDER .. "/log_old.txt", readfile(file))
 						writefile(file, "")
 					end
