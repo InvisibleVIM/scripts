@@ -1651,6 +1651,14 @@
 			return false
 		end
 		local name = item.Name
+		-- The diet badges: Carnivory ("only eating meat", stew counts only with meat in it, so
+		-- stew is left out) and Vegetarian ("without eating any meat"). One wrong bite spoils
+		-- a 99-day run, so each list is what is certainly allowed, nothing guessed.
+		if Config.N99Diet == "Meat" then
+			return name == "Cooked Morsel" or name == "Cooked Steak" or name == "Cooked Ribs"
+		elseif Config.N99Diet == "Veg" then
+			return name == "Berry" or name == "Carrot" or name == "Corn" or name == "Pumpkin" or name == "Apple" or name == "Strawberry" or name == "Chilli" or name == "Watermelon" or name == "Honeycomb"
+		end
 		if name == "Cake" or name == "Carrot Cake" then
 			return false
 		end
@@ -7039,6 +7047,97 @@
 		frogAfter = os.clock() + (kingDead and 1e9 or 300)
 		return leave(kingDead and ("cleared: Frog King dead, %d kills"):format(kills) or ("stopped with %d kills"):format(kills))
 	end
+	-- ── badges. The lobby's BadgeDatabase lists them; in a run the only honest check is
+	-- BadgeService:UserHasBadgeAsync (true for Survive 10 Days, false for one not owned;
+	-- it turned true the moment the basketball went through the hoop). Checked once a
+	-- minute; a badge newly held is logged and put in the history file. ──
+	do
+	local BADGES = { ["Free Throwing"] = 2845838727179258, ["Pathfinding"] = 1933467836100073, ["Usurpation"] = 387000908551525, ["Hoarding"] = 3192661534592164, ["Homemaking"] = 503686365012057, ["Carnivory"] = 2378691038276486, ["Self-Preservation"] = 334197250508484, ["Vegetarian"] = 416205278974903, ["Humiliation"] = 1578027557968563, ["Errands I"] = 1573608851271592 }
+	N.badges = N.badges or {}
+	N.loop("badges", 60, function()
+		if LOBBY or not N.alive_() then
+			return
+		end
+		local service = game:GetService("BadgeService")
+		for name, id in pairs(BADGES) do
+			if not N.badges[name] then
+				local ok, has = pcall(function()
+					return service:UserHasBadgeAsync(localPlayer.UserId, id)
+				end)
+				if ok then
+					if has and N.badges[name] == false then
+						log(("BADGE EARNED: %s (day %d)"):format(name, World.day or 0))
+						if N.history then
+							N.history(("BADGE EARNED: %s"):format(name))
+						end
+					end
+					N.badges[name] = has and true or false
+				end
+				task.wait(0.4)
+			end
+		end
+	end)
+	-- Homemaking: "place over 50 pieces of furniture at your base in one game". The map's
+	-- own furniture (Toilets, Thin Tables, Chair Sets..., in workspace.Structures, tagged
+	-- CanBePickedUp and MapStructure) comes up as a blueprint with RequestPickUpStructure,
+	-- no hammer needed, and the builder then sets it down in the camp.
+	local homeAfter, homeTried = 0, {}
+	N.homemaking = { moved = 0, note = "" }
+	local function homemaking()
+		if not Config.N99Homemaking or N.badges["Homemaking"] ~= false or os.clock() < homeAfter or N.campAlarm or World.state ~= "Day" or (World.bench or 1) < 3 then
+			return false
+		end
+		homeAfter = os.clock() + 4
+		for _, tool in ipairs(N.inventory()) do
+			if tool:GetAttribute("ToolName") == "Blueprint" or tool.Name:find("Blueprint", 1, true) then
+				return false -- one in hand already: the builder's turn
+			end
+		end
+		local fire = N.firePosition()
+		local atBase, best, bestGap = 0, nil, math.huge
+		for _, piece in ipairs(CollectionService:GetTagged("CanBePickedUp")) do
+			if piece.Parent == workspace:FindFirstChild("Structures") then
+				local gap = N.gap(piece:GetPivot().Position, fire)
+				if gap < 75 then
+					atBase += 1
+				elseif piece:HasTag("MapStructure") and piece.Name ~= "Hoop" and (homeTried[piece] or 0) < 2 and safe(piece:GetPivot().Position) then
+					local away = N.gap(piece:GetPivot().Position, N.root().Position)
+					if away < bestGap then
+						best, bestGap = piece, away
+					end
+				end
+			end
+		end
+		N.homemaking.atBase = atBase
+		if not best then
+			homeAfter = os.clock() + 60
+			return false
+		end
+		homeTried[best] = (homeTried[best] or 0) + 1
+		local name = best.Name
+		say("Homemaking", ("fetching a %s, %d studs away (%d pieces at the base)"):format(name, bestGap, atBase))
+		local result = N.ask("RequestPickUpStructure", best)
+		local how = "from afar"
+		if not (type(result) == "table" and result.Success) and best.Parent then
+			how = "from beside it"
+			N.noCatch = os.clock() + 6
+			N.hover(best:GetPivot().Position + Vector3.new(0, 9, 0))
+			task.wait(0.8)
+			result = N.ask("RequestPickUpStructure", best)
+			N.hoverFree = false
+		end
+		local ok = type(result) == "table" and result.Success
+		if ok then
+			N.homemaking.moved += 1
+		end
+		N.homemaking.note = ("%s %s: %s"):format(name, how, ok and "taken" or tostring(type(result) == "table" and (result.Message or result.Reason or result.Success) or result))
+		if N.homemaking.moved <= 3 or not ok then
+			log(("HOMEMAKING: %s (%d moved, %d pieces at the base)"):format(N.homemaking.note, N.homemaking.moved, atBase))
+		end
+		return true
+	end
+	N.homemakingJob = homemaking
+	end
 	-- ── cultist corpses. Read live: a dead cultist is an item tagged CultistCorpse
 	-- {Dead, RagdollBody, BurnFuel = 25, SoulsRequired (the Necromancer's use)}. So to the
 	-- fire it is 25 fuel like any other, and once the fire is full nothing took them: 173
@@ -8758,7 +8857,8 @@
 		end
 		-- The night-skipper is charged the moment it can be, and the stronghold (its gems) is
 		-- cleared the moment it opens, once the beds and kids are done.
-		local multiplierDone = N.multiplier and (N.multiplier.nowBeds or 0) >= 4 and (N.multiplier.nowKids or 0) >= 4
+		-- (with the kids switched off, for the Self-Preservation badge, the beds alone are "done")
+		local multiplierDone = N.multiplier and (N.multiplier.nowBeds or 0) >= 4 and ((N.multiplier.nowKids or 0) >= 4 or Config.N99Kids == false)
 		if need ~= "urgent" and not resting then
 			if chargeSkipper() then
 				return
@@ -8900,6 +9000,9 @@
 			if placeBlueprints() or craft() then
 				return
 			end
+		end
+		if N.homemakingJob() then
+			return
 		end
 		-- Kids and beds are what make each night count for more days, so they come before
 		-- everything that is not staying alive.
