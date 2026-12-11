@@ -15,7 +15,7 @@ if not shared then
 end
 loadstring("getfenv().LPH_NO_VIRTUALIZE = function(...) return ... end")()
 
-local BeyRivals = { connections = {}, toggleRefreshers = {}, segmentRefreshers = {}, VERSION = "n99-220", alive = true }
+local BeyRivals = { connections = {}, toggleRefreshers = {}, segmentRefreshers = {}, VERSION = "n99-221", alive = true }
 if shared.NinetyNineNights then
 	pcall(shared.NinetyNineNights.detach)
 end
@@ -10286,6 +10286,23 @@ end)()
 				end)
 				result, done = ok and value or nil, true
 			end)
+			-- The game's one chat code: "yay fishing", typed while a line is out, pays 2 diamonds
+			-- (from the public code lists; the lobby codes are redeemed by RequestInputCode).
+			-- Said once per account; the file remembers.
+			if not N.yayFishing and not (isfile and isfile(N.FOLDER .. "/yayfishing.txt")) then
+				N.yayFishing = true
+				task.spawn(function()
+					task.wait(0.4)
+					local before = tonumber(localPlayer:GetAttribute("Diamonds")) or tonumber(workspace:GetAttribute("Diamonds")) or -1
+					local sent = pcall(function()
+						game:GetService("TextChatService").TextChannels.RBXGeneral:SendAsync("yay fishing")
+					end)
+					task.wait(3)
+					local after = tonumber(localPlayer:GetAttribute("Diamonds")) or tonumber(workspace:GetAttribute("Diamonds")) or -1
+					log(("CODE: said \"yay fishing\" in chat while fishing (%s); diamonds %s -> %s"):format(sent and "sent" or "chat refused it", tostring(before), tostring(after)))
+					pcall(writefile, N.FOLDER .. "/yayfishing.txt", os.date("!%Y-%m-%d %H:%M:%S") .. " " .. tostring(before) .. " -> " .. tostring(after))
+				end)
+			end
 			local waited = os.clock()
 			while not done and os.clock() - waited < 25 and not N.campAlarm and os.clock() - (N.danger or 0) > 5 do
 				task.wait(0.1)
