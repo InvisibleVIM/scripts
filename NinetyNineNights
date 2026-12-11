@@ -15,7 +15,7 @@ if not shared then
 end
 loadstring("getfenv().LPH_NO_VIRTUALIZE = function(...) return ... end")()
 
-local BeyRivals = { connections = {}, toggleRefreshers = {}, segmentRefreshers = {}, VERSION = "n99-260", alive = true }
+local BeyRivals = { connections = {}, toggleRefreshers = {}, segmentRefreshers = {}, VERSION = "n99-261", alive = true }
 if shared.NinetyNineNights then
 	pcall(shared.NinetyNineNights.detach)
 end
@@ -2411,7 +2411,7 @@ for key, value in pairs(PotentUniversal.DEFAULTS) do
 	Config[key] = value
 end
 -- 99 Nights settings.
-for key, value in pairs({ N99Auto = false, N99AutoStart = true, N99CampAtNight = false, N99Fight = true, N99Hunt = true, N99Upgrades = true, N99Fish = true, N99Trader = true, N99FightRange = 18, N99RetreatHp = 40, N99FuelMinutes = 5, N99LevelFire = true, N99Food = true, N99EatAt = 110, N99Chests = true, N99Kids = true, N99Stronghold = true, N99AntiIdle = true, N99King = true, N99Jungle = true, N99Meteor = true, N99Bees = true, N99LobbyClaims = true, N99Tame = true, N99DefendCamp = true, N99Shops = true, N99Recover = true, N99HudScale = 100, N99HudX = -1, N99HudY = -1, N99HudAlpha = 8, N99HudFolded = false, N99Anvil = true, N99Tidy = true, N99BigGame = true, N99Corpses = true, N99ClassRush = true, N99Caves = true, N99CaveLoot = true, N99FrogCave = true, N99Stew = true, N99AnvilHunt = true, N99AlienRaid = true, N99Ice = true, N99Guns = true, N99MotherTree = true, N99TreeFarm = true, N99FarmTrees = 80, N99Diamonds = true, N99Loot = true, N99Scrap = true, N99CraftMap = true, N99CraftBench = true, N99CraftBeds = true, N99WoodStock = 60, N99Diet = "Any", N99Homemaking = false, N99KingAfterDay = 0, N99HardMode = false, N99ScrapStock = 400, N99CraftMachines = true, N99CraftFarm = true, N99FarmPlots = 3, N99FarmBumped = false, N99Sprint = true, N99Teleport = true, N99Esp = true, N99EspFuel = false, N99EspScrap = false, N99EspFood = true, N99EspChests = true, N99EspTools = true, N99EspArmour = true, N99EspAmmo = false, N99EspHeal = true, N99EspGems = true, N99EspCoins = false, N99EspKids = true, N99EspEnemies = true, N99EspAnimals = false, N99EspNpcs = true, N99EspPlaces = false, N99EspCamp = true, N99EspTrees = false, N99EspGlow = true, N99EspDistance = true, N99EspRange = 350, N99EspPer = 10, N99Panel = true, N99Alerts = true, N99Guide = "Off", N99AutoSprint = false, N99ReachChests = false, N99ReachCoins = true, N99AssistEat = false, N99AssistFeed = false, N99AssistCook = false, N99AssistFight = false, N99AssistChop = false }) do
+for key, value in pairs({ N99Auto = false, N99AutoStart = true, N99CampAtNight = false, N99Fight = true, N99Hunt = true, N99Upgrades = true, N99Fish = true, N99Trader = true, N99FightRange = 18, N99RetreatHp = 40, N99FuelMinutes = 5, N99LevelFire = true, N99Food = true, N99EatAt = 110, N99Chests = true, N99Kids = true, N99Stronghold = true, N99AntiIdle = true, N99King = true, N99Jungle = true, N99Meteor = true, N99Bees = true, N99LobbyClaims = true, N99Tame = true, N99DefendCamp = true, N99Shops = true, N99Recover = true, N99HudScale = 100, N99HudX = -1, N99HudY = -1, N99HudAlpha = 8, N99HudFolded = false, N99Anvil = true, N99Tidy = true, N99BigGame = true, N99Corpses = true, N99ClassRush = true, N99Caves = true, N99CaveLoot = true, N99FrogCave = true, N99Stew = true, N99AnvilHunt = true, N99AlienRaid = true, N99Ice = true, N99Guns = true, N99MotherTree = true, N99TreeFarm = true, N99FarmTrees = 80, N99Diamonds = true, N99Loot = true, N99Scrap = true, N99CraftMap = true, N99CraftBench = true, N99CraftBeds = true, N99WoodStock = 60, N99Diet = "Any", N99Homemaking = false, N99KingAfterDay = 0, N99HardMode = false, N99Hardcore = false, N99Biome = "Random", N99MiniBiome = "Random", N99ScrapStock = 400, N99CraftMachines = true, N99CraftFarm = true, N99FarmPlots = 3, N99FarmBumped = false, N99Sprint = true, N99Teleport = true, N99Esp = true, N99EspFuel = false, N99EspScrap = false, N99EspFood = true, N99EspChests = true, N99EspTools = true, N99EspArmour = true, N99EspAmmo = false, N99EspHeal = true, N99EspGems = true, N99EspCoins = false, N99EspKids = true, N99EspEnemies = true, N99EspAnimals = false, N99EspNpcs = true, N99EspPlaces = false, N99EspCamp = true, N99EspTrees = false, N99EspGlow = true, N99EspDistance = true, N99EspRange = 350, N99EspPer = 10, N99Panel = true, N99Alerts = true, N99Guide = "Off", N99AutoSprint = false, N99ReachChests = false, N99ReachCoins = true, N99AssistEat = false, N99AssistFeed = false, N99AssistCook = false, N99AssistFight = false, N99AssistChop = false }) do
 	Config[key] = value
 end
 Config.AntiAfk = false
@@ -8174,6 +8174,48 @@ end)()
 			local create = gui and gui:FindFirstChild("LobbyCreate")
 			if create and create.Visible then
 				say("Lobby", "Making a party of one")
+				-- "customize": BIOME / HARDCORE / MINI BIOME, each a drop-down whose SelectedText
+				-- shows the choice (TeleporterExtras: Hardcore Off/On, Biome Random/Snow/
+				-- Volcanic/Jungle, MiniBiome Random/Fairy/Bees).
+				local function choose(option, value)
+					local panel = create:FindFirstChild("ExtrasPanel", true)
+					local row = panel and panel:FindFirstChild(option, true)
+					local selected = row and row:FindFirstChild("SelectedText", true)
+					if not selected then
+						return "no such option"
+					end
+					if selected.Text == value then
+						return "already " .. value
+					end
+					if not panel.Visible then
+						press(create:FindFirstChild("ExtrasButton", true))
+						task.wait(0.5)
+					end
+					press(row:FindFirstChild("OptionButton"))
+					task.wait(0.5)
+					local holder = row:FindFirstChild("HolderFrame", true)
+					press(holder and holder:FindFirstChild(value))
+					task.wait(0.5)
+					return selected.Text == value and ("set to " .. value) or ("still " .. selected.Text)
+				end
+				local picked = {}
+				if Config.N99Hardcore then
+					picked[#picked + 1] = "Hardcore " .. choose("HardcoreOption", "On")
+				end
+				if Config.N99Biome and Config.N99Biome ~= "Random" then
+					picked[#picked + 1] = "Biome " .. choose("BiomeOption", Config.N99Biome)
+				end
+				if Config.N99MiniBiome and Config.N99MiniBiome ~= "Random" then
+					picked[#picked + 1] = "Mini biome " .. choose("MiniBiomeOption", Config.N99MiniBiome)
+				end
+				if #picked > 0 then
+					pcall(appendfile, N.FOLDER .. "/log.txt", ("%s LOBBY party options: %s\n"):format(os.date("!%H:%M:%S"), table.concat(picked, "; ")))
+					if Config.N99Hardcore and not picked[1]:find("On", 1, true) then
+						-- not what was asked for: do not start a normal run in its place
+						task.wait(3)
+						return
+					end
+				end
 				local list = create:FindFirstChild("ButtonList", true)
 				press(list and list:FindFirstChild("Button1"))
 				task.wait(0.6)
@@ -15194,24 +15236,25 @@ end)()
 				outpost = icon
 			end
 		end
-		local tries = tonumber(isfile("NinetyNineNights/hard_tries.txt") and readfile("NinetyNineNights/hard_tries.txt") or "") or 0
+		-- (Since June 2026 the mode is chosen in the lobby: party menu, "customize", HARDCORE
+		-- On; ten ordinary maps in a row had no outpost at all. The lobby loop sets it when
+		-- N99Hardcore is on. Here: find the outpost by its icon or its tag and pull the lever
+		-- in case the vote is still wanted.)
 		if not outpost then
-			if os.clock() - N.hard.loaded < 25 then
-				return false
+			for _, place in ipairs(CollectionService:GetTagged("ResearchOutpost")) do
+				outpost = place
 			end
-			if tries >= 10 or (World.day or 0) > 2 then
+		end
+		if not outpost then
+			if (World.day or 0) > 2 then
 				N.hard.done = true
-				log(("HARD MODE: no Research Outpost on this map (%d maps tried); playing it as a normal run"):format(tries))
-				return false
+				log("HARD MODE: no Research Outpost seen by day 3 and no corruption: this is a normal run")
 			end
-			pcall(writefile, "NinetyNineNights/hard_tries.txt", tostring(tries + 1))
-			log(("HARD MODE: no Research Outpost among this map's %d places (try %d); leaving for another map"):format(#icons:GetChildren(), tries + 1))
-			if N.history then
-				N.history(("HARD MODE: map %d has no Research Outpost, leaving"):format(tries + 1))
-			end
-			task.wait(1)
-			N.leaveRun()
-			return true
+			return false
+		end
+		if not N.hard.seen then
+			N.hard.seen = true
+			log(("HARD MODE: Research Outpost found (%s)"):format(outpost:GetFullName()))
 		end
 		if N.hard.sent or getgenv().N99HardPulled == game.JobId then
 			-- asked once; a second pull might take the vote back. The cutscene comes on Day 3.
@@ -15229,8 +15272,11 @@ end)()
 		end
 		local at = outpost:GetAttribute("Position")
 		if typeof(at) ~= "Vector3" then
+			at = outpost:IsA("Model") and outpost:GetPivot().Position or nil
+		end
+		if not at then
 			N.hard.done = true
-			log("HARD MODE: the outpost's icon has no position: " .. tostring(at))
+			log("HARD MODE: the outpost has no position")
 			return false
 		end
 		say("Hard Mode", ("to the Research Outpost, %d studs away"):format(N.gap(at, N.root().Position)))
@@ -15267,7 +15313,6 @@ end)()
 		end
 		N.hard.note = ("lever asked (remote there: %s); terminal %s {%s}"):format(tostring(sent), terminal.Name, table.concat(fields, ", "):sub(1, 160))
 		log("HARD MODE: " .. N.hard.note)
-		pcall(writefile, "NinetyNineNights/hard_tries.txt", "0")
 		N.hoverFree = false
 		hardAfter = os.clock() + 30
 		return true

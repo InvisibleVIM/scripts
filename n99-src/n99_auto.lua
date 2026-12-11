@@ -157,6 +157,48 @@
 			local create = gui and gui:FindFirstChild("LobbyCreate")
 			if create and create.Visible then
 				say("Lobby", "Making a party of one")
+				-- "customize": BIOME / HARDCORE / MINI BIOME, each a drop-down whose SelectedText
+				-- shows the choice (TeleporterExtras: Hardcore Off/On, Biome Random/Snow/
+				-- Volcanic/Jungle, MiniBiome Random/Fairy/Bees).
+				local function choose(option, value)
+					local panel = create:FindFirstChild("ExtrasPanel", true)
+					local row = panel and panel:FindFirstChild(option, true)
+					local selected = row and row:FindFirstChild("SelectedText", true)
+					if not selected then
+						return "no such option"
+					end
+					if selected.Text == value then
+						return "already " .. value
+					end
+					if not panel.Visible then
+						press(create:FindFirstChild("ExtrasButton", true))
+						task.wait(0.5)
+					end
+					press(row:FindFirstChild("OptionButton"))
+					task.wait(0.5)
+					local holder = row:FindFirstChild("HolderFrame", true)
+					press(holder and holder:FindFirstChild(value))
+					task.wait(0.5)
+					return selected.Text == value and ("set to " .. value) or ("still " .. selected.Text)
+				end
+				local picked = {}
+				if Config.N99Hardcore then
+					picked[#picked + 1] = "Hardcore " .. choose("HardcoreOption", "On")
+				end
+				if Config.N99Biome and Config.N99Biome ~= "Random" then
+					picked[#picked + 1] = "Biome " .. choose("BiomeOption", Config.N99Biome)
+				end
+				if Config.N99MiniBiome and Config.N99MiniBiome ~= "Random" then
+					picked[#picked + 1] = "Mini biome " .. choose("MiniBiomeOption", Config.N99MiniBiome)
+				end
+				if #picked > 0 then
+					pcall(appendfile, N.FOLDER .. "/log.txt", ("%s LOBBY party options: %s\n"):format(os.date("!%H:%M:%S"), table.concat(picked, "; ")))
+					if Config.N99Hardcore and not picked[1]:find("On", 1, true) then
+						-- not what was asked for: do not start a normal run in its place
+						task.wait(3)
+						return
+					end
+				end
 				local list = create:FindFirstChild("ButtonList", true)
 				press(list and list:FindFirstChild("Button1"))
 				task.wait(0.6)
@@ -7177,24 +7219,25 @@
 				outpost = icon
 			end
 		end
-		local tries = tonumber(isfile("NinetyNineNights/hard_tries.txt") and readfile("NinetyNineNights/hard_tries.txt") or "") or 0
+		-- (Since June 2026 the mode is chosen in the lobby: party menu, "customize", HARDCORE
+		-- On; ten ordinary maps in a row had no outpost at all. The lobby loop sets it when
+		-- N99Hardcore is on. Here: find the outpost by its icon or its tag and pull the lever
+		-- in case the vote is still wanted.)
 		if not outpost then
-			if os.clock() - N.hard.loaded < 25 then
-				return false
+			for _, place in ipairs(CollectionService:GetTagged("ResearchOutpost")) do
+				outpost = place
 			end
-			if tries >= 10 or (World.day or 0) > 2 then
+		end
+		if not outpost then
+			if (World.day or 0) > 2 then
 				N.hard.done = true
-				log(("HARD MODE: no Research Outpost on this map (%d maps tried); playing it as a normal run"):format(tries))
-				return false
+				log("HARD MODE: no Research Outpost seen by day 3 and no corruption: this is a normal run")
 			end
-			pcall(writefile, "NinetyNineNights/hard_tries.txt", tostring(tries + 1))
-			log(("HARD MODE: no Research Outpost among this map's %d places (try %d); leaving for another map"):format(#icons:GetChildren(), tries + 1))
-			if N.history then
-				N.history(("HARD MODE: map %d has no Research Outpost, leaving"):format(tries + 1))
-			end
-			task.wait(1)
-			N.leaveRun()
-			return true
+			return false
+		end
+		if not N.hard.seen then
+			N.hard.seen = true
+			log(("HARD MODE: Research Outpost found (%s)"):format(outpost:GetFullName()))
 		end
 		if N.hard.sent or getgenv().N99HardPulled == game.JobId then
 			-- asked once; a second pull might take the vote back. The cutscene comes on Day 3.
@@ -7212,8 +7255,11 @@
 		end
 		local at = outpost:GetAttribute("Position")
 		if typeof(at) ~= "Vector3" then
+			at = outpost:IsA("Model") and outpost:GetPivot().Position or nil
+		end
+		if not at then
 			N.hard.done = true
-			log("HARD MODE: the outpost's icon has no position: " .. tostring(at))
+			log("HARD MODE: the outpost has no position")
 			return false
 		end
 		say("Hard Mode", ("to the Research Outpost, %d studs away"):format(N.gap(at, N.root().Position)))
@@ -7250,7 +7296,6 @@
 		end
 		N.hard.note = ("lever asked (remote there: %s); terminal %s {%s}"):format(tostring(sent), terminal.Name, table.concat(fields, ", "):sub(1, 160))
 		log("HARD MODE: " .. N.hard.note)
-		pcall(writefile, "NinetyNineNights/hard_tries.txt", "0")
 		N.hoverFree = false
 		hardAfter = os.clock() + 30
 		return true
