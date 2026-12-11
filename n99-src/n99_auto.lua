@@ -984,6 +984,31 @@
 			return false
 		end
 		say("Scrapping", ("%d things for the grinder"):format(#pile))
+		-- Go to where the most lies together, not to the nearest piece: chests opened from
+		-- afar leave their scrap one piece here and one there, and batches were "1 of 1"
+		-- for minutes while 39 logs lay in heaps where the trees fell. Logs decide the spot
+		-- while wood is what is missing.
+		if Config.N99Teleport and #pile > 1 then
+			local wantLogs = woodShort > 0 and not N.scrapWanted
+			local best, bestCount = nil, 0
+			for index, item in ipairs(pile) do
+				if index > 150 then
+					break
+				end
+				local at, count = N.pivot(item), 0
+				for _, other in ipairs(pile) do
+					if (not wantLogs or other.Name == "Log") and N.gap(N.pivot(other), at) <= REACH - 14 then
+						count += 1
+					end
+				end
+				if count > bestCount then
+					best, bestCount = item, count
+				end
+			end
+			if best and bestCount > 1 and N.away(best) > 8 then
+				walkTo(best, 6, calm, 80)
+			end
+		end
 		local close = approach(pile, calm)
 		if not close then
 			return true
@@ -2905,8 +2930,8 @@
 	-- ── what the screen says. Every window, banner or pop-up of the game's own interface
 	-- that becomes visible is read and written to the log with its text, so nothing the game
 	-- tells the player goes unseen (a standing rule for every script: read the prompts, act
-	-- on what they say). N.gui.recent keeps the last of them for the planner. ──
-	N.gui = { recent = {}, seen = {} }
+	-- on what they say). N.prompts_.recent keeps the last of them for the planner. ──
+	N.prompts_ = { recent = {}, seen = {} }
 	do
 		local shown = {}
 		local function textsOf(frame)
@@ -2930,7 +2955,7 @@
 		end
 		-- The game's own pop-up messages ("not enough coins", "the Pelt Trader has arrived",
 		-- warnings) are made as "MessageToDestroy" labels: each is read as it appears.
-		N.gui.popups = {}
+		N.prompts_.popups = {}
 		do
 			local gui = localPlayer:FindFirstChild("PlayerGui")
 			if gui then
@@ -2950,10 +2975,10 @@
 					end
 					local line = table.concat(words, " | "):gsub("<[^>]+>", ""):sub(1, 160)
 					if line ~= "" then
-						local last = N.gui.popups[line]
-						N.gui.popups[line] = os.clock()
-						table.insert(N.gui.recent, 1, { name = "PopUp", texts = { line }, at = os.clock() })
-						N.gui.recent[13] = nil
+						local last = N.prompts_.popups[line]
+						N.prompts_.popups[line] = os.clock()
+						table.insert(N.prompts_.recent, 1, { name = "PopUp", texts = { line }, at = os.clock() })
+						N.prompts_.recent[13] = nil
 						if not last or os.clock() - last > 60 then
 							log(("POPUP: %s"):format(line))
 						end
@@ -2977,10 +3002,10 @@
 						local texts = textsOf(frame)
 						if #texts > 0 then
 							local key = frame.Name .. "|" .. texts[1]
-							if os.clock() - (N.gui.seen[key] or 0) > 120 then
-								N.gui.seen[key] = os.clock()
-								table.insert(N.gui.recent, 1, { name = frame.Name, texts = texts, at = os.clock() })
-								N.gui.recent[13] = nil
+							if os.clock() - (N.prompts_.seen[key] or 0) > 120 then
+								N.prompts_.seen[key] = os.clock()
+								table.insert(N.prompts_.recent, 1, { name = frame.Name, texts = texts, at = os.clock() })
+								N.prompts_.recent[13] = nil
 								log(("SCREEN %s: %s"):format(frame.Name, table.concat(texts, " | ")))
 							end
 						end
@@ -3658,7 +3683,7 @@
 						elseif os.clock() - (N.danger or 0) < 5 then
 							why = "the lifeguard pulled it out"
 							break
-						elseif N.pit.ended or (N.gui.popups["fight pits complete!"] or 0) > started_ then
+						elseif N.pit.ended or (N.prompts_.popups["fight pits complete!"] or 0) > started_ then
 							why = N.pit.ended and "the game said the arena ended" or "the screen said: fight pits complete!"
 							N.pit.ended = N.pit.ended or os.clock()
 							break
@@ -7393,7 +7418,7 @@
 				local result = { Success = okScrap and done or tostring(N.scrapWhy) }
 				task.wait(1.5)
 				local learned = false
-				for line, at in pairs(N.gui and N.gui.popups or {}) do
+				for line, at in pairs(N.prompts_ and N.prompts_.popups or {}) do
 					if os.clock() - at < 12 and line:find("recipe has been", 1, true) then
 						learned = true
 					end
@@ -8800,6 +8825,11 @@
 				return
 			end
 			if not home and chop(calmOrFire, false, math.clamp(math.ceil(woodShort / 2), 3, 14)) then
+				-- ...and what was just felled goes to the grinder in the same turn: left for
+				-- the next one, FIRE FIRST burned it (wood sat at 3 for six minutes while
+				-- trees fell every other turn).
+				N.refresh()
+				scrapNearby(8, woodShort, home)
 				return
 			end
 		end
