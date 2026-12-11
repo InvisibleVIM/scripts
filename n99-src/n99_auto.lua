@@ -7108,7 +7108,7 @@
 	-- it turned true the moment the basketball went through the hoop). Checked once a
 	-- minute; a badge newly held is logged and put in the history file. ──
 	do
-	local BADGES = { ["Free Throwing"] = 2845838727179258, ["Pathfinding"] = 1933467836100073, ["Usurpation"] = 387000908551525, ["Hoarding"] = 3192661534592164, ["Homemaking"] = 503686365012057, ["Carnivory"] = 2378691038276486, ["Self-Preservation"] = 334197250508484, ["Vegetarian"] = 416205278974903, ["Humiliation"] = 1578027557968563, ["Errands I"] = 1573608851271592 }
+	local BADGES = { ["Hard Mode"] = 1225049092080584, ["Free Throwing"] = 2845838727179258, ["Pathfinding"] = 1933467836100073, ["Usurpation"] = 387000908551525, ["Hoarding"] = 3192661534592164, ["Homemaking"] = 503686365012057, ["Carnivory"] = 2378691038276486, ["Self-Preservation"] = 334197250508484, ["Vegetarian"] = 416205278974903, ["Humiliation"] = 1578027557968563, ["Errands I"] = 1573608851271592 }
 	N.badges = N.badges or {}
 	N.loop("badges", 60, function()
 		if LOBBY or not N.alive_() then
@@ -7355,7 +7355,8 @@
 			N.rift.fells += math.max(0, trees - left)
 			N.rift.note = ("corrupted trees %d -> %d (%s); corruption %.1f%%, %s rifts"):format(trees, left, ok and tostring(did) or tostring(did), workspace:GetAttribute("CorruptionLevel") or -1, tostring(workspace:GetAttribute("NumberRifts")))
 			log("RIFT: " .. N.rift.note)
-			riftAfter = os.clock() + (left < trees and 1 or 45)
+			-- (a call that only travelled to the stand is not a failure: straight back)
+			riftAfter = os.clock() + (left < trees and 1 or ((ok and did) and 2 or 45))
 			return ok and did and true or false
 		end
 		return false
