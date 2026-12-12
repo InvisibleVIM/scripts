@@ -357,6 +357,7 @@
 		end
 		return true
 	end
+	N.say, N.safe = say, safe
 	---Why a calm errand should be dropped right now, or nil.
 	local function trouble()
 		N.refresh()
@@ -2796,7 +2797,10 @@
 			local key = tostring(localPlayer.UserId) .. "Opened"
 			local sent = 0
 			for _, item in ipairs(N.items()) do
-				if item:GetAttribute("LootTable") and not item:GetAttribute(key) and not item:GetAttribute("Locked") and (asked[item] or 0) < os.clock() then
+				-- (never a Christmas present: its candy canes are spawned by the game's own open
+				-- routine on this client, and the bare remote opens it without them. Three
+				-- presents, 18 canes, were lost that way on the update's first day.)
+				if item:GetAttribute("LootTable") and not item:GetAttribute(key) and not item:GetAttribute("Locked") and not item:HasTag("ChristmasPresent") and (asked[item] or 0) < os.clock() then
 					asked[item] = os.clock() + 60
 					N.send("RequestOpenItemChest", item)
 					sent += 1
@@ -9652,7 +9656,7 @@
 		-- Until the bench is at 3 the fire and the class hunt only get every second turn: two
 		-- short runs sat at Bench 1 with no wood or scrap for eight minutes while those two
 		-- handed the turn back and forth.
-		if N.hardModeJob() or N.riftJob() or N.mazeJob() or N.errandJob() then
+		if N.hardModeJob() or N.riftJob() or N.mazeJob() or N.errandJob() or (N.xmasJob and N.xmasJob()) then
 			return true
 		end
 		N.turn = (N.turn or 0) + 1

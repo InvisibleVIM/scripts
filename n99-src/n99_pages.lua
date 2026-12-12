@@ -317,6 +317,155 @@
 		end)
 	end
 	do
+		local page = makePage("Christmas", "Santa's missing reindeer: the event's missions, shop tools, presents and candy canes. Everything here looks at what is in the world right now, so it stays quiet when the event is not running.", "Play")
+		local X = N.xmas
+		local status = UI.infoLine(page, 92)
+		heading(page, "In Full Auto", "left", "What Full Auto does about the event by itself, between its normal jobs. It never leaves the camp for a reindeer while the camp is under attack or your health is low.")
+		toggle(page, "Do the Christmas event", "N99Xmas", "The master switch for everything in this column.")
+		toggle(page, "Christmas lights", "N99XLights", "Tangled Lights and the Reindeer Hedge Maze: takes the lights from the lit pine and hangs them tree by tree. Costs one Light Bundle each.")
+		toggle(page, "Mail Rescue", "N99XMail", "Sticker to the reindeer's tongue, to the stamp table, into the mailbox, three times. Needs nothing bought.")
+		toggle(page, "Stuck In Snow", "N99XSnow", "Vacuums the snow off the reindeer with a Snowblower, and empties the tank somewhere out of the way.")
+		toggle(page, "Injured Reindeer", "N99XInjured", "Builds a Sled, loads the reindeer and brings it to your campfire.")
+		toggle(page, "Chubby Reindeer", "N99XChubby", "Brings it a food crate on the Sled. Written from the game's code; none has appeared in a test run yet.")
+		toggle(page, "Ice Race", "N99XRace", "Three laps round the rink on Ice Skates. Written from the game's code; none has appeared in a test run yet.")
+		toggle(page, "Buy what a mission needs", "N99XBuy", "From Santa's Sack, with coins, only when a mission that is switched on needs it: Light Bundle, Sled, Snowblower, Ice Skates.")
+		UI.slider(page, "Coins kept back", "N99XCoinKeep", 0, 300, 5, function(value)
+			return ("%d coins"):format(value)
+		end, "Full Auto never buys from the sack if that would leave fewer coins than this.")
+		toggle(page, "Open presents, take candy canes", "N99XPresents", "Reward presents are opened the game's own way, which is the only way their candy canes appear.")
+		toggle(page, "Rescue at night too", "N99XNight", "Off: reindeer wait for daylight, like every other errand.")
+		toggle(page, "Empty the snowblower after", "N99XEmptyTank")
+		heading(page, "By hand", "right", "The same routines on a button, for a run you are playing yourself. These move your character about the map. Pressing a button while one is running stops it.")
+		UI.dropdown(page, "Mission", function()
+			local options = { "Nearest" }
+			for _, kind in ipairs(X.TYPES) do
+				options[#options + 1] = X.LABEL[kind]
+			end
+			return options
+		end, function()
+			return Config.N99XPick or "Nearest"
+		end, function(option)
+			Config.N99XPick = option
+		end)
+		UI.buttonPair(page, "Do that mission", function()
+			if N.inLobby then
+				return "Start a run first"
+			end
+			X.doNearest(Config.N99XPick)
+			return "Started"
+		end, "Do every mission", function()
+			if N.inLobby then
+				return "Start a run first"
+			end
+			X.doAll()
+			return "Started"
+		end)
+		UI.buttonPair(page, "Open every present", function()
+			if N.inLobby then
+				return "Start a run first"
+			end
+			X.openAll()
+			return "Started"
+		end, "Stop", function()
+			X.stop = true
+			return "Stopping"
+		end)
+		UI.buttonPair(page, "Go to Santa's Sack", function()
+			X.goTo("sack")
+			return "Going"
+		end, "Go to a reindeer", function()
+			X.goTo("mission")
+			return "Going"
+		end)
+		heading(page, "Santa's Sack", "right", "Bought with coins from wherever you stand.")
+		UI.buttonPair(page, "Light Bundle", function()
+			X.buyButton("Light Bundle")
+			return ("%d coins"):format(X.price("Light Bundle"))
+		end, "Sled", function()
+			X.buyButton("Sled")
+			return ("%d coins"):format(X.price("Sled"))
+		end)
+		UI.buttonPair(page, "Snowblower", function()
+			X.buyButton("Snowblower")
+			return ("%d coins"):format(X.price("Snowblower"))
+		end, "Ice Skates", function()
+			X.buyButton("Ice Skates")
+			return ("%d coins"):format(X.price("Ice Skates"))
+		end)
+		heading(page, "Legit help", "right", "For playing it yourself. None of these moves your character, and none needs Full Auto.")
+		toggle(page, "Pick up candy canes near me", "N99XLegitCanes", "Canes that burst out of a present are taken once you are close.")
+		UI.slider(page, "Candy cane reach", "N99XLegitCaneRange", 6, 30, 1, function(value)
+			return ("%d studs"):format(value)
+		end)
+		toggle(page, "Open presents I walk up to", "N99XLegitPresents")
+		toggle(page, "Hang lights as I walk past", "N99XLegitLights", "With a Light Bundle in your hand: takes the plug, and hangs on the next tree, when you are at the game's own prompt distance.")
+		toggle(page, "Mark reindeer, presents and the sack", "N99EspXmas", "On the ESP, at any distance. Each reindeer says what it needs.")
+		toggle(page, "Mark Christmas blueprints", "N99EspXmasPrints", "The furniture blueprints lying about the Christmas landmarks.")
+		heading(page, "Lobby", "left", "Runs only in the lobby.")
+		toggle(page, "Open the free lobby present", "N99XLobbyPresent", "Candy canes and diamonds, and now and then a free class.")
+		UI.dropdown(page, "Wish list", function()
+			local options = {}
+			local wishes = X.wishes()
+			for _, item in ipairs(X.shop()) do
+				if item.kind ~= "Class" then
+					options[#options + 1] = ("%s%s  (%d)"):format(wishes[item.name] and "ON  " or "", item.name, item.price)
+				end
+			end
+			if #options == 0 then
+				options[1] = "Open this in the lobby"
+			end
+			return options
+		end, function()
+			local count = 0
+			for _ in pairs(X.wishes()) do
+				count += 1
+			end
+			return count > 0 and ("%d things wanted"):format(count) or "Nothing"
+		end, function(option)
+			local name = option:gsub("^ON  ", ""):gsub("  %(%d+%)$", "")
+			if name ~= "Open this in the lobby" then
+				X.wish(name, not X.wishes()[name])
+			end
+		end, "Pick a thing to put it on the list, pick it again to take it off. In the lobby, anything on the list is bought with candy canes as soon as you can pay for it, cheapest first. Nothing is on it to start with, and classes are never bought for you.")
+		local wishLine = UI.infoLine(page, 40)
+		live(function()
+			local found = N.inLobby or X.active()
+			local wanted = {}
+			for name in pairs(X.wishes()) do
+				wanted[#wanted + 1] = name
+			end
+			table.sort(wanted)
+			wishLine.Text = #wanted > 0 and ("Wish list: " .. table.concat(wanted, ", ")) or "Wish list: empty"
+			if N.inLobby then
+				status.Text = X.active() and ("Christmas lobby  ·  Candy canes %d\nStart a run to see the reindeer."):format(tonumber(localPlayer:GetAttribute("CandyCanes")) or 0) or "No Christmas event in this lobby."
+				return
+			end
+			if not found then
+				status.Text = "No Christmas event in this run."
+				return
+			end
+			local open, done, byKind = 0, 0, {}
+			for _, mission in ipairs(X.missions(false)) do
+				if mission.done then
+					done += 1
+				else
+					open += 1
+					local label = X.LABEL[mission.kind] or mission.place.Name
+					byKind[label] = (byKind[label] or 0) + 1
+				end
+			end
+			local waiting = {}
+			for label, count in pairs(byKind) do
+				waiting[#waiting + 1] = count > 1 and ("%s x%d"):format(label, count) or label
+			end
+			table.sort(waiting)
+			local c = X.counts
+			status.Text = ("Reindeer free %d  ·  waiting %d%s\nCandy canes %d  ·  Coins %d  ·  Presents opened %d\nBought %d (%d coins)  ·  Failed tries %d\n%s"):format(
+				done, open, #waiting > 0 and ("  (" .. table.concat(waiting, ", ") .. ")") or "", tonumber(localPlayer:GetAttribute("CandyCanes")) or 0, tonumber(localPlayer:GetAttribute("Coins")) or 0,
+				c.presents, c.bought, c.spent, c.failed, X.status ~= "" and X.status or "")
+		end)
+	end
+	do
 		local page = makePage("Game ESP", "What is marked through walls and fog in 99 Nights.", "Play")
 		heading(page, "ESP", "left")
 		toggle(page, "Show marks", "N99Esp")

@@ -365,6 +365,9 @@
 				end
 			end
 		end
+		if N.espExtra then
+			pcall(N.espExtra, add, spot, mine)
+		end
 		return groups
 	end
 	N.loop("esp", 0.4, function()
@@ -377,8 +380,8 @@
 			table.sort(list, function(a, b)
 				return a.distance < b.distance
 			end)
-			local cap = (kind == "camp" or kind == "kid" or kind == "player" or kind == "top") and 99 or Config.N99EspPer
-			local range = (kind == "camp" or kind == "kid" or kind == "place" or kind == "player" or kind == "top") and math.huge or Config.N99EspRange
+			local cap = (kind == "camp" or kind == "kid" or kind == "player" or kind == "top" or kind == "xmas") and 99 or Config.N99EspPer
+			local range = (kind == "camp" or kind == "kid" or kind == "place" or kind == "player" or kind == "top" or kind == "xmas") and math.huge or Config.N99EspRange
 			for index = 1, math.min(cap, #list) do
 				local found = list[index]
 				if found.distance > range then

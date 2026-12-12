@@ -1,0 +1,1283 @@
+-- ── 99 Nights: the Christmas event (update 58, December 2026: Santa's missing reindeer).
+-- Everything here is found by what is in the world right now (tags, attributes, remotes),
+-- never by date or update number, so a week that adds a mission type shows up as "unknown"
+-- on the page instead of breaking anything, and with no event in the map every loop here
+-- returns at its first line.
+--
+-- Read from the game's own ChristmasModules and done by hand on 12 Dec 2026:
+--   Santa's Sack     RequestBuySantaSack(name) from anywhere; prices are attributes of
+--                    ReplicatedStorage.Shops.SantaSack (name without spaces, "...Sale" for the
+--                    Reindeer Wrangler at level 2). The Sled arrives as a "Sled Blueprint".
+--   Light missions   hold a Light Bundle, RequestGrabLightPlug(plug), then for each unlit
+--                    ChristmasLightTree RequestHangLights(tree, myLink, {}) where myLink is the
+--                    Configuration in ReplicatedStorage.LightChainState whose Holder is me.
+--                    LightsInOrder places want LightOrder 2, 3, ...; an EndsChain tree is last.
+--   Mail Rescue      sticker held at the reindeer's Head -> RequestLickMailSticker(place, sticker);
+--                    held in StampTableZone -> RequestStampTableSticker (it becomes a stamped
+--                    Envelope); held in MailZone -> RequestPostMailEnvelope. Three posts. Each
+--                    call is refused unless the character itself stands close by.
+--   Stuck In Snow    RequestVacuumSnow(pile, snowblower) until the place's piles are gone. The
+--                    tank holds 100; RequestCreateSnowPile(position, tool) then
+--                    RequestShootSnow(pile, tool) empties it.
+--   Injured Reindeer LoadReindeerOnSled(reindeer, sled) with the sled within 30 studs, then the
+--                    sled is driven to the CAMPFIRE (not to the sack).
+--   Presents         a rescue drops a ChristmasPresent (LootTable ChristmasChest2). Only the
+--                    game's own open routine spawns its candy canes, so it is always opened
+--                    through that, never by the bare remote.
+-- Not seen live yet (written from the modules alone): the Chubby Reindeer and the Ice Race.
+;(function()
+	local N = BeyRivals
+	local World, Act, Travel = N.world, N.act, N.travel
+	local log = N.log
+	local CollectionService = game:GetService("CollectionService")
+	local ReplicatedStorage = game:GetService("ReplicatedStorage")
+	local localPlayer = game:GetService("Players").LocalPlayer
+	local X = {
+		status = "", busy = false, stop = false, last = "",
+		counts = { rescued = 0, presents = 0, canes = 0, bought = 0, spent = 0, failed = 0 },
+		tried = {}, unknown = {}, retry = {}, finished = setmetatable({}, { __mode = "k" }),
+	}
+	N.xmas = X
+	X.TYPES = { "lights", "mail", "snow", "injured", "chubby", "race" }
+	X.LABEL = { lights = "Christmas lights", mail = "Mail Rescue", snow = "Stuck In Snow", injured = "Injured Reindeer", chubby = "Chubby Reindeer", race = "Ice Race" }
+	X.SWITCH = { lights = "N99XLights", mail = "N99XMail", snow = "N99XSnow", injured = "N99XInjured", chubby = "N99XChubby", race = "N99XRace" }
+	X.TOOL = { lights = "Light Bundle", snow = "Snowblower", injured = "Sled", chubby = "Sled", race = "Ice Skates" }
+
+	local function remote(name)
+		local folder = ReplicatedStorage:FindFirstChild("RemoteEvents")
+		return folder and folder:FindFirstChild(name)
+	end
+	local function landmarks()
+		local map = workspace:FindFirstChild("Map")
+		local folder = map and map:FindFirstChild("Landmarks")
+		return folder and folder:GetChildren() or {}
+	end
+	local function pivot(thing)
+		local ok, at = pcall(function()
+			return thing:IsA("BasePart") and thing.Position or thing:GetPivot().Position
+		end)
+		return ok and at or nil
+	end
+	local function me()
+		local part = N.root()
+		return part and part.Position
+	end
+	local function canes()
+		return tonumber(localPlayer:GetAttribute("CandyCanes")) or 0
+	end
+	local function coins()
+		return tonumber(localPlayer:GetAttribute("Coins")) or 0
+	end
+	local function carried(name)
+		local bag = localPlayer:FindFirstChild("Inventory")
+		return bag and bag:FindFirstChild(name)
+	end
+	local function say(detail)
+		X.status = detail
+		if Config.N99Auto and N.say then
+			N.say("Christmas", detail)
+		end
+	end
+
+	-- ── is the event here at all ──
+	local sackSeen, sackAt = nil, 0
+	---The Santa's Sack model of this run, or nil.
+	function X.sack()
+		if sackSeen and sackSeen.Parent then
+			return sackSeen
+		end
+		if os.clock() - sackAt < 5 then
+			return nil
+		end
+		sackAt = os.clock()
+		sackSeen = nil
+		for _, thing in ipairs(CollectionService:GetTagged("ScannerSantaSack")) do
+			if thing:IsDescendantOf(workspace) then
+				sackSeen = thing
+				break
+			end
+		end
+		return sackSeen
+	end
+	---True when this server has the Christmas event in it.
+	function X.active()
+		if N.inLobby then
+			return workspace:FindFirstChild("Christmas") ~= nil and remote("RequestPurchaseChristmasItem") ~= nil
+		end
+		return remote("RequestBuySantaSack") ~= nil and (X.sack() ~= nil or #X.missions(true) > 0)
+	end
+
+	-- ── missions ──
+	local function kindOf(place)
+		if place:HasTag("ReindeerMailRescue") then
+			return "mail"
+		end
+		if place:HasTag("ReindeerStuckInSnow") then
+			return "snow"
+		end
+		local kind
+		for _, thing in ipairs(place:GetDescendants()) do
+			local what = thing:GetAttribute("Interaction")
+			if what == "HelpInjuredReindeer" then
+				return "injured"
+			elseif what == "GiveReindeerFood" or what == "TakeReindeerFoodCrate" then
+				return "chubby"
+			elseif thing:HasTag("RefereeReindeer") then
+				return "race"
+			elseif thing:HasTag("ChristmasLightTree") or thing:HasTag("ChristmasLightPlug") then
+				kind = "lights"
+			end
+		end
+		if not kind and place:FindFirstChild("SnowPiles") then
+			kind = "snow"
+		end
+		return kind
+	end
+	local kinds = setmetatable({}, { __mode = "k" })
+	local listed, listedAt = {}, -9
+	---Every reindeer mission in the loaded map: { place, kind, at, done }.
+	function X.missions(openOnly)
+		if os.clock() - listedAt > 3 then
+			listedAt = os.clock()
+			listed = {}
+			for _, place in ipairs(landmarks()) do
+				if place:GetAttribute("MapIcon") == "Reindeer" or place.Name:find("Reindeer", 1, true) and place:FindFirstChild("Functional") then
+					local done = place:GetAttribute("Rescued") == true or X.finished[place] == true
+					local kind = kinds[place]
+					if kind == nil then
+						kind = kindOf(place) or false
+						-- (a rescued place has lost the parts that say what it was: not remembered,
+						-- and not worth a line in the log)
+						if kind or not done then
+							kinds[place] = kind
+						end
+						if not kind and not done and not X.unknown[place.Name] then
+							X.unknown[place.Name] = true
+							log(("XMAS: a reindeer landmark this script has no method for: %s"):format(place.Name))
+						end
+					end
+					if kind == "race" and place:GetAttribute("LapsComplete") then
+						done = true
+					end
+					listed[#listed + 1] = { place = place, kind = kind or "unknown", at = pivot(place), done = done }
+				end
+			end
+		end
+		if not openOnly then
+			return listed
+		end
+		local open = {}
+		for _, mission in ipairs(listed) do
+			if not mission.done then
+				open[#open + 1] = mission
+			end
+		end
+		return open
+	end
+
+	-- ── Santa's Sack ──
+	---What one of the sack's four things costs this player right now.
+	function X.price(name)
+		local shops = ReplicatedStorage:FindFirstChild("Shops")
+		local shop = shops and shops:FindFirstChild("SantaSack")
+		local key = name:gsub(" ", "")
+		local price = shop and shop:GetAttribute(key)
+		local class, level = localPlayer:GetAttribute("Class"), tonumber(localPlayer:GetAttribute("ClassLevel")) or 1
+		if shop and level >= 2 and (class == "Reindeer Wrangler" or class == "Santa's Helper") then
+			price = shop:GetAttribute(key .. "Sale") or price
+		end
+		return tonumber(price) or 25
+	end
+	local function mySled()
+		local structures = workspace:FindFirstChild("Structures")
+		local best, bestGap
+		for _, sled in ipairs(CollectionService:GetTagged("Sled")) do
+			if structures and sled:IsDescendantOf(structures) and sled:FindFirstChild("Cargo") then
+				local driver = sled:GetAttribute("Driver")
+				if not driver or driver == localPlayer.UserId then
+					local gap = me() and pivot(sled) and (pivot(sled) - me()).Magnitude or 0
+					if not best or gap < bestGap then
+						best, bestGap = sled, gap
+					end
+				end
+			end
+		end
+		return best
+	end
+	---True when the thing a mission needs is already owned.
+	function X.has(name)
+		if name == "Ice Skates" then
+			return localPlayer:GetAttribute("IceSkates") ~= nil and localPlayer:GetAttribute("IceSkates") ~= false
+		elseif name == "Sled" then
+			return mySled() ~= nil or carried("Sled Blueprint") ~= nil
+		end
+		return carried(name) ~= nil
+	end
+	---Buys one thing from the sack. Works from anywhere on the map.
+	function X.buy(name, why)
+		local event = remote("RequestBuySantaSack")
+		if not event then
+			return false, "no Santa's Sack in this run"
+		end
+		if X.has(name) then
+			return true, "already owned"
+		end
+		local price, purse = X.price(name), coins()
+		local keep = Config.N99Auto and (tonumber(Config.N99XCoinKeep) or 0) or 0
+		if purse - price < keep then
+			return false, ("%d coins, the %s is %d%s"):format(purse, name, price, keep > 0 and (" and %d are kept back"):format(keep) or "")
+		end
+		event:FireServer(name)
+		local started = os.clock()
+		while os.clock() - started < 3 and not X.has(name) do
+			task.wait(0.1)
+		end
+		if not X.has(name) then
+			return false, ("the sack did not hand over a %s"):format(name)
+		end
+		X.counts.bought += 1
+		X.counts.spent += math.max(0, purse - coins())
+		log(("XMAS: bought %s for %d coins (%s); %d coins left"):format(name, purse - coins(), why or "asked", coins()))
+		return true
+	end
+
+	-- ── moving about ──
+	local function stand(position, within)
+		N.land()
+		Travel.jump(position, within or 3)
+		task.wait(0.6)
+	end
+	---Something hostile is close enough to matter while standing on the ground.
+	local function pressed()
+		if X.stop or not N.alive_() then
+			return true
+		end
+		local mine = me()
+		for _, foe in ipairs(N.enemies(24)) do
+			if mine and foe.part and mine.Y - foe.part.Position.Y < 30 then
+				return true, foe.model.Name
+			end
+		end
+		return false
+	end
+	local function own(item)
+		if item:GetAttribute("Owner") == localPlayer.UserId then
+			return true
+		end
+		N.send("RequestStartDraggingItem", item)
+		local started = os.clock()
+		while os.clock() - started < 2 and item.Parent and item:GetAttribute("Owner") ~= localPlayer.UserId do
+			task.wait(0.05)
+		end
+		return item:GetAttribute("Owner") == localPlayer.UserId
+	end
+	---Holds a dragged item still at a spot for long enough that the server has it there.
+	local function holdAt(item, spot, beats)
+		if not own(item) then
+			return false
+		end
+		for _ = 1, beats or 7 do
+			if not (item.Parent and item.PrimaryPart) then
+				return false
+			end
+			item:PivotTo(CFrame.new(spot))
+			item.PrimaryPart.AssemblyLinearVelocity = Vector3.zero
+			task.wait(0.1)
+		end
+		return true
+	end
+	local function ground(position)
+		local hit = workspace:Raycast(position + Vector3.new(0, 40, 0), Vector3.new(0, -120, 0))
+		return hit and hit.Position or position
+	end
+
+	-- ── the missions themselves. Each returns true, or false and why. ──
+	local Do = {}
+	local function myLink()
+		local state = ReplicatedStorage:FindFirstChild("LightChainState")
+		for _, link in ipairs(state and state:GetChildren() or {}) do
+			if link:GetAttribute("Holder") == localPlayer.UserId then
+				return link
+			end
+		end
+	end
+	function Do.lights(place)
+		local plug, trees, source = nil, {}, nil
+		for _, thing in ipairs(place:GetDescendants()) do
+			if thing:HasTag("ChristmasLightPlug") and not plug then
+				plug = thing
+			elseif thing:HasTag("ChristmasLightTree") then
+				if thing:GetAttribute("Lit") then
+					source = source or thing
+				else
+					trees[#trees + 1] = thing
+				end
+			end
+		end
+		if #trees == 0 then
+			-- (the developers' own "Light Chain Test" has trees and no reindeer: once it is lit
+			-- there is nothing more to do there, and it must not be paid for again)
+			X.finished[place] = true
+			return true, "every tree is already lit"
+		end
+		local held = myLink()
+		if not plug and not held then
+			return false, "no plug to take the lights from"
+		end
+		if place:GetAttribute("LightsInOrder") then
+			table.sort(trees, function(a, b)
+				return (a:GetAttribute("LightOrder") or 99) < (b:GetAttribute("LightOrder") or 99)
+			end)
+		else
+			-- nearest next, the chain's last tree kept for the end
+			local from = pivot(plug or source or trees[1])
+			local chain, pool, final = {}, table.clone(trees), nil
+			for index = #pool, 1, -1 do
+				if pool[index]:GetAttribute("EndsChain") then
+					final = table.remove(pool, index)
+				end
+			end
+			while #pool > 0 do
+				local pick, gap
+				for index, tree in ipairs(pool) do
+					local d = (pivot(tree) - from).Magnitude
+					if not gap or d < gap then
+						pick, gap = index, d
+					end
+				end
+				from = pivot(pool[pick])
+				chain[#chain + 1] = table.remove(pool, pick)
+			end
+			chain[#chain + 1] = final
+			trees = chain
+		end
+		local ok, why = X.buy("Light Bundle", place.Name)
+		if not ok then
+			return false, why
+		end
+		local tool = carried("Light Bundle")
+		if not held then
+			stand(pivot(plug) + Vector3.new(0, 0, 3))
+			Act.equip(tool, true)
+			task.wait(0.3)
+			remote("RequestGrabLightPlug"):FireServer(plug)
+			local started = os.clock()
+			while os.clock() - started < 2.5 and not myLink() do
+				task.wait(0.1)
+			end
+			if not myLink() then
+				return false, "the plug did not give me the lights"
+			end
+		end
+		for index, tree in ipairs(trees) do
+			if pressed() then
+				return false, "something hostile came close"
+			end
+			say(("%s: tree %d of %d"):format(place.Name, index, #trees))
+			local lit = false
+			for _ = 1, 2 do
+				stand(pivot(tree) + Vector3.new(3, 0, 3))
+				local link = myLink()
+				if not link then
+					return false, ("the lights were dropped before tree %d"):format(index)
+				end
+				if tool and tool.Parent then
+					Act.equip(tool)
+				end
+				remote("RequestHangLights"):FireServer(tree, link, {})
+				local started = os.clock()
+				while os.clock() - started < 2 and not tree:GetAttribute("Lit") do
+					task.wait(0.1)
+				end
+				if tree:GetAttribute("Lit") then
+					lit = true
+					break
+				end
+			end
+			if not lit then
+				return false, ("tree %d would not take the lights"):format(index)
+			end
+		end
+		local started = os.clock()
+		while os.clock() - started < 5 and not place:GetAttribute("Rescued") do
+			task.wait(0.2)
+		end
+		X.finished[place] = true
+		if not place:GetAttribute("Rescued") then
+			log(("XMAS: %s is fully lit and reports no rescue (a place with no reindeer in it?)"):format(place.Name))
+		end
+		return true
+	end
+
+	function Do.mail(place)
+		local id = place:GetAttribute("MailRescueId")
+		local reindeer = place:FindFirstChild("Functional") and place.Functional:FindFirstChild("Reindeer")
+		local head = reindeer and reindeer:FindFirstChild("Head", true)
+		local table_, box = place:FindFirstChild("StampTableZone"), place:FindFirstChild("MailZone")
+		if not (id and head and table_ and box) then
+			return false, "the post office is not all there"
+		end
+		local body = pivot(reindeer)
+		local out = Vector3.new(head.Position.X - body.X, 0, head.Position.Z - body.Z)
+		out = out.Magnitude > 0.5 and out.Unit or Vector3.new(1, 0, 0)
+		local function find(wanted)
+			for _, item in ipairs(workspace.Items:GetChildren()) do
+				if item:GetAttribute("MailRescueId") == id and item.PrimaryPart and wanted(item) then
+					return item
+				end
+			end
+		end
+		local started, stalled = os.clock(), 0
+		while not place:GetAttribute("Rescued") and os.clock() - started < 150 do
+			local danger, who = pressed()
+			if danger then
+				return false, ("%s came close"):format(who or "something hostile")
+			end
+			local before = tonumber(place:GetAttribute("Delivered")) or 0
+			say(("%s: letter %d"):format(place.Name, before + 1))
+			local envelope = find(function(item)
+				return item.Name == "Envelope" and item:GetAttribute("Stamped") and not item:GetAttribute("Destroyed")
+			end)
+			if not envelope then
+				local sticker = find(function(item)
+					return item.Name ~= "Envelope" and item:GetAttribute("Licked")
+				end) or find(function(item)
+					return item.Name ~= "Envelope"
+				end)
+				if not sticker then
+					return false, "no stickers left"
+				end
+				if not sticker:GetAttribute("Licked") then
+					stand(pivot(sticker) + Vector3.new(0, 0, 3))
+					if not own(sticker) then
+						return false, "could not pick a sticker up"
+					end
+					stand(ground(head.Position + out * 7) + Vector3.new(0, 3, 0))
+					holdAt(sticker, head.Position)
+					pcall(function()
+						remote("RequestLickMailSticker"):InvokeServer(place, sticker)
+					end)
+				end
+				stand(table_.Position + Vector3.new(5, 0, 5))
+				if sticker.Parent then
+					holdAt(sticker, table_.Position)
+					pcall(function()
+						remote("RequestStampTableSticker"):InvokeServer(place, sticker)
+					end)
+					task.wait(0.5)
+				end
+				envelope = find(function(item)
+					return item.Name == "Envelope" and item:GetAttribute("Stamped") and not item:GetAttribute("Destroyed")
+				end)
+			end
+			if envelope then
+				stand(box.Position + Vector3.new(-5, 0, 5))
+				holdAt(envelope, box.Position)
+				pcall(function()
+					remote("RequestPostMailEnvelope"):InvokeServer(place, envelope)
+				end)
+				task.wait(0.4)
+				if envelope.Parent then
+					N.send("StopDraggingItem", envelope)
+				end
+			end
+			if (tonumber(place:GetAttribute("Delivered")) or 0) > before or place:GetAttribute("Rescued") then
+				stalled = 0
+			else
+				stalled += 1
+				if stalled >= 3 then
+					return false, ("three tries in a row posted nothing (%d delivered)"):format(before)
+				end
+			end
+		end
+		return place:GetAttribute("Rescued") == true, "ran out of time at the post office"
+	end
+
+	---Empties the snowblower's tank onto open ground well away from any reindeer.
+	local function emptyTank(tool, from)
+		if (tonumber(tool:GetAttribute("Snow")) or 0) <= 0 then
+			return true
+		end
+		local fire = N.firePosition()
+		local away = Vector3.new(from.X - fire.X, 0, from.Z - fire.Z)
+		away = away.Magnitude > 1 and away.Unit or Vector3.new(1, 0, 0)
+		-- sideways from the line to the camp, so the heap is neither on the mission nor on the way home
+		local spot = ground(from + Vector3.new(-away.Z, 0, away.X) * 70)
+		stand(spot + Vector3.new(0, 3, 0), 4)
+		Act.equip(tool)
+		local mine = me()
+		local function loose()
+			local best, gap
+			for _, pile in ipairs(CollectionService:GetTagged("SnowPile")) do
+				if pile:IsA("BasePart") and pile.Parent == workspace and pile.Size.Y < 24 then
+					local d = (pile.Position - mine).Magnitude
+					if d < 22 and (not gap or d < gap) then
+						best, gap = pile, d
+					end
+				end
+			end
+			return best
+		end
+		local pile = loose()
+		if not pile then
+			remote("RequestCreateSnowPile"):FireServer(ground(mine + Vector3.new(8, 0, 0)), tool)
+			local started = os.clock()
+			while os.clock() - started < 2 and not loose() do
+				task.wait(0.1)
+			end
+			pile = loose()
+		end
+		local started = os.clock()
+		while pile and pile.Parent and os.clock() - started < 14 and (tonumber(tool:GetAttribute("Snow")) or 0) > 0 do
+			if pile.Size.Y >= 24 then
+				pile = loose()
+				if not pile then
+					break
+				end
+			end
+			remote("RequestShootSnow"):FireServer(pile, tool)
+			task.wait(0.1)
+		end
+		return (tonumber(tool:GetAttribute("Snow")) or 0) <= 5
+	end
+	function Do.snow(place)
+		local folder = place:FindFirstChild("SnowPiles")
+		if not folder then
+			return false, "no snow piles here"
+		end
+		local ok, why = X.buy("Snowblower", place.Name)
+		if not ok then
+			return false, why
+		end
+		local tool = carried("Snowblower")
+		local started = os.clock()
+		while not place:GetAttribute("Rescued") and os.clock() - started < 120 do
+			if pressed() then
+				return false, "something hostile came close"
+			end
+			local pile = folder:FindFirstChildWhichIsA("BasePart")
+			if not pile then
+				break
+			end
+			if (tonumber(tool:GetAttribute("Snow")) or 0) >= 95 then
+				say(("%s: emptying the snowblower"):format(place.Name))
+				if not emptyTank(tool, pivot(place)) then
+					return false, "the snowblower would not empty"
+				end
+			end
+			say(("%s: %d piles left"):format(place.Name, #folder:GetChildren()))
+			stand(pile.Position + Vector3.new(9, 1, 3), 4)
+			Act.equip(tool)
+			local at, level, moved = os.clock(), tool:GetAttribute("Snow"), os.clock()
+			while pile.Parent and os.clock() - at < 14 and not place:GetAttribute("Rescued") do
+				remote("RequestVacuumSnow"):FireServer(pile, tool)
+				task.wait(0.1)
+				if tool:GetAttribute("Snow") ~= level then
+					level, moved = tool:GetAttribute("Snow"), os.clock()
+				elseif os.clock() - moved > 1.2 then
+					break
+				end
+			end
+			if pile.Parent and (tonumber(tool:GetAttribute("Snow")) or 0) < 95 and os.clock() - moved > 1.2 and not place:GetAttribute("Rescued") then
+				return false, "a pile would not come up"
+			end
+		end
+		local waited = os.clock()
+		while os.clock() - waited < 4 and not place:GetAttribute("Rescued") do
+			task.wait(0.2)
+		end
+		if place:GetAttribute("Rescued") and Config.N99XEmptyTank ~= false and (tonumber(tool:GetAttribute("Snow")) or 0) >= 60 then
+			emptyTank(tool, pivot(place))
+		end
+		return place:GetAttribute("Rescued") == true, "the piles are gone and the reindeer is still stuck"
+	end
+
+	local driving
+	local function leaveSled()
+		if driving then
+			N.native("SledClient", "RequestExitSled")
+			driving = nil
+			task.wait(0.3)
+		end
+	end
+	---A sled of mine standing within 30 studs of `near`, driven by me. Buys and builds one if
+	---there is none.
+	local function sledAt(near, why)
+		local sled = mySled()
+		if not sled then
+			local ok, problem = X.buy("Sled", why)
+			if not ok then
+				return nil, problem
+			end
+			local print_ = carried("Sled Blueprint")
+			if not print_ then
+				return nil, "no sled blueprint after buying one"
+			end
+			stand(ground(near + Vector3.new(9, 0, 6)) + Vector3.new(0, 3, 0))
+			Act.equip(print_, true)
+			task.wait(0.3)
+			local mine = me()
+			local spot = ground(mine + Vector3.new(4, 0, 0))
+			N.ask("RequestPlaceStructure", print_, { Valid = true, Position = spot, CFrame = CFrame.new(spot) }, CFrame.new(), print_:GetAttribute("PlaceAnywhere"))
+			local started = os.clock()
+			while os.clock() - started < 3 and not mySled() do
+				task.wait(0.1)
+			end
+			sled = mySled()
+			if not sled then
+				return nil, "the sled would not be set down"
+			end
+		end
+		if sled:GetAttribute("Driver") ~= localPlayer.UserId then
+			stand(pivot(sled) + Vector3.new(0, 2, 5))
+			local ok = N.native("SledClient", "RequestEnterSled", nil, sled)
+			local started = os.clock()
+			while os.clock() - started < 2.5 and sled:GetAttribute("Driver") ~= localPlayer.UserId do
+				task.wait(0.1)
+			end
+			if not ok or sled:GetAttribute("Driver") ~= localPlayer.UserId then
+				return nil, "could not take hold of the sled"
+			end
+		end
+		driving = sled
+		if (pivot(sled) - near).Magnitude > 22 then
+			stand(ground(near + Vector3.new(8, 0, 6)) + Vector3.new(0, 3, 0))
+			task.wait(1.2)
+		end
+		return sled
+	end
+	function Do.injured(place)
+		local deer
+		for _, thing in ipairs(place:GetDescendants()) do
+			if thing:GetAttribute("Interaction") == "HelpInjuredReindeer" then
+				deer = thing
+				break
+			end
+		end
+		local sled = mySled()
+		local loaded = sled and sled.Cargo:FindFirstChild("Reindeer") and sled.Cargo.Reindeer:GetAttribute("CargoVisible")
+		if not loaded then
+			if not deer or deer:GetAttribute("ReindeerGone") then
+				return false, "the reindeer is not here any more"
+			end
+			local problem
+			sled, problem = sledAt(pivot(deer), place.Name)
+			if not sled then
+				return false, problem
+			end
+			say(("%s: loading the reindeer"):format(place.Name))
+			remote("LoadReindeerOnSled"):FireServer(deer, sled)
+			local started = os.clock()
+			while os.clock() - started < 3 and not sled.Cargo.Reindeer:GetAttribute("CargoVisible") do
+				task.wait(0.1)
+			end
+			if not sled.Cargo.Reindeer:GetAttribute("CargoVisible") then
+				leaveSled()
+				return false, "the reindeer would not get on the sled"
+			end
+		else
+			local problem
+			sled, problem = sledAt(pivot(sled), place.Name)
+			if not sled then
+				return false, problem
+			end
+		end
+		say(("%s: taking the reindeer to the campfire"):format(place.Name))
+		stand(N.firePosition() + Vector3.new(12, 2, 0))
+		local started = os.clock()
+		while os.clock() - started < 8 and sled.Cargo.Reindeer:GetAttribute("CargoVisible") do
+			task.wait(0.2)
+		end
+		local delivered = not sled.Cargo.Reindeer:GetAttribute("CargoVisible")
+		leaveSled()
+		return delivered, "the campfire did not take the reindeer"
+	end
+	-- (from FatReindeerClient alone; no Chubby Reindeer has spawned in a run of mine yet)
+	function Do.chubby(place)
+		local crate, mouth
+		for _, thing in ipairs(place:GetDescendants()) do
+			local what = thing:GetAttribute("Interaction")
+			if what == "TakeReindeerFoodCrate" and thing:GetAttribute("CargoVisible") ~= false then
+				crate = crate or thing
+			elseif what == "GiveReindeerFood" then
+				mouth = mouth or thing
+			end
+		end
+		if not mouth then
+			return false, "no hungry reindeer found here"
+		end
+		local sled = mySled()
+		local carrying = sled and sled.Cargo:FindFirstChild("Reindeer Food") and sled.Cargo["Reindeer Food"]:GetAttribute("CargoVisible")
+		if not carrying then
+			if not crate then
+				-- the crate may stand at another landmark
+				for _, thing in ipairs(CollectionService:GetTagged("Interaction")) do
+					if thing:GetAttribute("Interaction") == "TakeReindeerFoodCrate" and thing:GetAttribute("CargoVisible") ~= false and thing:IsDescendantOf(workspace) then
+						crate = thing
+						break
+					end
+				end
+			end
+			if not crate then
+				return false, "no food crate anywhere in the loaded map"
+			end
+			local problem
+			sled, problem = sledAt(pivot(crate), place.Name)
+			if not sled then
+				return false, problem
+			end
+			say(("%s: loading the food crate"):format(place.Name))
+			remote("LoadFoodCrateOnSled"):FireServer(crate, sled)
+			local started = os.clock()
+			while os.clock() - started < 3 and not sled.Cargo["Reindeer Food"]:GetAttribute("CargoVisible") do
+				task.wait(0.1)
+			end
+			if not sled.Cargo["Reindeer Food"]:GetAttribute("CargoVisible") then
+				leaveSled()
+				return false, "the crate would not go on the sled"
+			end
+		end
+		local problem
+		sled, problem = sledAt(pivot(mouth), place.Name)
+		if not sled then
+			return false, problem
+		end
+		say(("%s: feeding the reindeer"):format(place.Name))
+		remote("GiveFoodToChubbyReindeer"):FireServer(mouth, sled)
+		local started = os.clock()
+		while os.clock() - started < 6 and not place:GetAttribute("Rescued") do
+			task.wait(0.2)
+		end
+		leaveSled()
+		return place:GetAttribute("Rescued") == true, "the food was offered and the reindeer is still waiting"
+	end
+	-- (from IceSkatingModule and ReindeerIceRaceClient alone; none has spawned for me yet)
+	function Do.race(place)
+		local rink, gates = nil, {}
+		for _, thing in ipairs(place:GetDescendants()) do
+			if thing.Name == "IceRaceGate" and thing:IsA("BasePart") then
+				gates[#gates + 1] = thing
+				rink = rink or thing.Parent.Parent
+			end
+		end
+		if not rink then
+			for _, thing in ipairs(place:GetDescendants()) do
+				if thing:HasTag("RefereeReindeer") then
+					rink = thing.Parent
+				end
+			end
+		end
+		if not rink then
+			return false, "no rink found"
+		end
+		local ok, why = X.buy("Ice Skates", place.Name)
+		if not ok then
+			return false, why
+		end
+		table.sort(gates, function(a, b)
+			return (a:GetAttribute("GateNumber") or 0) < (b:GetAttribute("GateNumber") or 0)
+		end)
+		local part = N.root()
+		for lap = 1, 3 do
+			say(("%s: lap %d of 3"):format(place.Name, lap))
+			for _, gate in ipairs(gates) do
+				if pressed() then
+					return false, "something hostile came close"
+				end
+				stand(gate.Position + Vector3.new(0, 2, 0), 2)
+				if firetouchinterest and part then
+					pcall(firetouchinterest, part, gate, 0)
+					pcall(firetouchinterest, part, gate, 1)
+				end
+				task.wait(0.15)
+			end
+		end
+		if gates[1] then
+			stand(gates[1].Position + Vector3.new(0, 2, 0), 2)
+			if firetouchinterest and part then
+				pcall(firetouchinterest, part, gates[1], 0)
+				pcall(firetouchinterest, part, gates[1], 1)
+			end
+			task.wait(0.5)
+		end
+		if rink:GetAttribute("LapsComplete") == nil and not place:GetAttribute("Rescued") then
+			local event = remote("ReindeerIceRaceComplete")
+			if event then
+				event:FireServer(rink)
+			end
+		end
+		local started = os.clock()
+		while os.clock() - started < 5 and not (place:GetAttribute("Rescued") or rink:GetAttribute("LapsComplete")) do
+			task.wait(0.2)
+		end
+		return place:GetAttribute("Rescued") == true or rink:GetAttribute("LapsComplete") ~= nil, "three laps skated and the referee is not satisfied"
+	end
+
+	---Runs one mission start to finish. Safe to call by hand or from Full Auto.
+	function X.run(mission)
+		if X.busy then
+			return false, "already on a mission"
+		end
+		local method = Do[mission.kind]
+		if not method then
+			return false, "no method for this one yet"
+		end
+		X.busy, X.stop = true, false
+		local wasFighting, wasFree = N.fighting, N.hoverFree
+		N.fighting, N.hoverFree = true, true
+		local started, purse = os.clock(), canes()
+		local ok, done, why = pcall(method, mission.place)
+		pcall(leaveSled)
+		N.fighting, N.hoverFree = wasFighting, wasFree
+		if Config.N99Auto then
+			N.land()
+		end
+		X.busy = false
+		listedAt = -9
+		local name = mission.place.Name
+		if not ok then
+			done, why = false, "error: " .. tostring(done)
+		end
+		if done then
+			X.counts.rescued += 1
+			X.retry[mission.place] = nil
+			X.last = ("%s done in %.0f s"):format(name, os.clock() - started)
+		else
+			X.counts.failed += 1
+			X.tried[mission.place] = (X.tried[mission.place] or 0) + 1
+			X.retry[mission.place] = os.clock() + 45 * X.tried[mission.place]
+			X.last = ("%s: %s"):format(name, tostring(why))
+		end
+		X.status = X.last
+		log(("XMAS: %s (%s) %s in %.0f s%s; coins %d, candy canes %d"):format(name, mission.kind, done and "rescued" or "not done", os.clock() - started, done and "" or (" - " .. tostring(why)), coins(), purse))
+		return done, why
+	end
+	---The open mission to do next: allowed by its switch, affordable, nearest first.
+	function X.next(manual)
+		local mine = me()
+		local best, gap, note
+		for _, mission in ipairs(X.missions(true)) do
+			local switch = X.SWITCH[mission.kind]
+			local tool = X.TOOL[mission.kind]
+			if not Do[mission.kind] then
+				note = note or ("%s: no method yet"):format(mission.place.Name)
+			elseif not manual and (Config[switch] == false or (X.tried[mission.place] or 0) >= 3 or (X.retry[mission.place] or 0) > os.clock()) then
+				note = note or ("%s: %s"):format(mission.place.Name, Config[switch] == false and "switched off" or "waiting to retry")
+			elseif tool and not X.has(tool) and (Config.N99XBuy == false and not manual or coins() - X.price(tool) < (manual and 0 or tonumber(Config.N99XCoinKeep) or 0)) then
+				note = ("%s: needs a %s (%d coins, have %d)"):format(mission.place.Name, tool, X.price(tool), coins())
+			else
+				local d = mine and mission.at and (mission.at - mine).Magnitude or 0
+				if not gap or d < gap then
+					best, gap = mission, d
+				end
+			end
+		end
+		return best, note
+	end
+
+	-- ── presents and candy canes ──
+	local function caneFolder()
+		local folder = workspace:FindFirstChild("Christmas")
+		return folder and folder:FindFirstChild("CandyCanes")
+	end
+	---Takes every candy cane the game has spawned within `range` (all of them when nil).
+	function X.takeCanes(range)
+		local folder, mine, taken = caneFolder(), me(), 0
+		for _, cane in ipairs(folder and folder:GetChildren() or {}) do
+			if cane.Name == "Candy Cane" and cane:GetAttribute("CandyCaneSource") and not cane:GetAttribute("Taken") then
+				local at = pivot(cane)
+				if not range or (mine and at and (at - mine).Magnitude <= range) then
+					if N.native("CandyCaneClient", "TakeClient", nil, cane) then
+						taken += 1
+					end
+				end
+			end
+		end
+		X.counts.canes += taken
+		return taken
+	end
+	---Unopened reward presents lying in the world.
+	function X.presents()
+		local found = {}
+		for _, present in ipairs(CollectionService:GetTagged("ChristmasPresent")) do
+			if present.Parent == workspace:FindFirstChild("Items") and present.PrimaryPart then
+				found[#found + 1] = present
+			end
+		end
+		return found
+	end
+	---Opens one present the way the game does (which is what spawns its candy canes).
+	function X.open(present)
+		local before = canes()
+		local ok = N.native("InteractionHandler", "Interactions", "ItemChest", present)
+		if not ok then
+			ok = N.native("ChristmasPresentClient", "OpenChest", nil, present)
+		end
+		if not ok then
+			return false
+		end
+		X.counts.presents += 1
+		task.wait(1.2)
+		X.takeCanes()
+		task.wait(1.5)
+		log(("XMAS: present opened, candy canes %d -> %d"):format(before, canes()))
+		return true
+	end
+	N.isPresent = function(item)
+		return item:HasTag("ChristmasPresent")
+	end
+
+	-- ── Full Auto's turn ──
+	local checkAfter = 0
+	---One Christmas job for the planner: a present to open, else a reindeer to rescue.
+	function X.job()
+		if N.inLobby or Config.N99Xmas == false or os.clock() < checkAfter or X.busy then
+			return false
+		end
+		if not X.active() then
+			checkAfter = os.clock() + 60
+			return false
+		end
+		if N.campAlarm or World.health < World.maxHealth * 0.7 then
+			return false
+		end
+		if Config.N99XPresents ~= false then
+			for _, present in ipairs(X.presents()) do
+				local at = pivot(present)
+				if at and (X.tried[present] or 0) < 2 and (not N.safe or N.safe(at)) then
+					X.tried[present] = (X.tried[present] or 0) + 1
+					say("opening a reward present")
+					N.fighting = true
+					stand(at + Vector3.new(4, 0, 0), 4)
+					X.open(present)
+					N.fighting = false
+					return true
+				end
+			end
+		end
+		if World.state ~= "Day" and Config.N99XNight ~= true then
+			return false
+		end
+		if World.state == "Day" and World.left < 25 then
+			return false
+		end
+		local mission, note = X.next(false)
+		if not mission then
+			X.status = note or (#X.missions(false) > 0 and "every reindeer found so far is free" or "no reindeer need help yet")
+			checkAfter = os.clock() + 12
+			return false
+		end
+		if N.safe and mission.at and not N.safe(mission.at) then
+			X.status = ("%s: something I cannot beat is too close"):format(mission.place.Name)
+			checkAfter = os.clock() + 15
+			return false
+		end
+		X.run(mission)
+		return true
+	end
+	N.xmasJob = X.job
+
+	-- ── buttons (the Christmas page), for a run played by hand ──
+	local function manual(label, body)
+		if X.busy then
+			X.stop = true
+			return
+		end
+		task.spawn(function()
+			local ok, problem = pcall(body)
+			if not ok then
+				X.busy = false
+				N.fighting, N.hoverFree = false, nil
+				X.status = label .. ": " .. tostring(problem)
+				log("XMAS button: " .. tostring(problem))
+			end
+		end)
+	end
+	function X.doNearest(kind)
+		manual("mission", function()
+			local pick
+			if kind and kind ~= "Nearest" then
+				local mine, gap = me(), nil
+				for _, mission in ipairs(X.missions(true)) do
+					if X.LABEL[mission.kind] == kind then
+						local d = mine and mission.at and (mission.at - mine).Magnitude or 0
+						if not gap or d < gap then
+							pick, gap = mission, d
+						end
+					end
+				end
+			else
+				pick = X.next(true)
+			end
+			if not pick then
+				X.status = "no open mission of that kind in the loaded map"
+				return
+			end
+			X.tried[pick.place] = 0
+			X.run(pick)
+		end)
+	end
+	function X.doAll()
+		manual("missions", function()
+			local done = 0
+			for _ = 1, 20 do
+				local pick, note = X.next(true)
+				if not pick or (X.tried[pick.place] or 0) >= 2 then
+					X.status = ("%d rescued%s"):format(done, note and ("; " .. note) or "")
+					return
+				end
+				if X.run(pick) then
+					done += 1
+				end
+				if X.stop then
+					return
+				end
+				X.openAll(true)
+			end
+		end)
+	end
+	function X.openAll(inline)
+		local function body()
+			local opened = 0
+			for _, present in ipairs(X.presents()) do
+				local at = pivot(present)
+				if at then
+					stand(at + Vector3.new(4, 0, 0), 4)
+					if X.open(present) then
+						opened += 1
+					end
+				end
+			end
+			X.status = ("%d presents opened, %d candy canes now"):format(opened, canes())
+		end
+		if inline then
+			body()
+		else
+			manual("presents", body)
+		end
+	end
+	function X.goTo(what)
+		manual("go", function()
+			local at
+			if what == "sack" then
+				at = X.sack() and pivot(X.sack())
+			else
+				local pick = X.next(true)
+				at = pick and pick.at
+			end
+			if at then
+				stand(ground(at + Vector3.new(8, 0, 8)) + Vector3.new(0, 3, 0), 4)
+			else
+				X.status = "nothing of that kind in the loaded map"
+			end
+		end)
+	end
+	function X.buyButton(name)
+		manual("buy", function()
+			local ok, why = X.buy(name, "button")
+			X.status = ok and (why or ("bought a %s"):format(name)) or tostring(why)
+		end)
+	end
+
+	-- ── standing help that looks like play (the Legit side): nothing here moves the character ──
+	N.loop("xmas-legit", 0.35, function()
+		if N.inLobby or X.busy then
+			return
+		end
+		local folder = caneFolder()
+		if not folder then
+			return
+		end
+		-- candy canes: Full Auto takes all of them at once; by hand only those at your feet
+		if Config.N99Auto and Config.N99Xmas ~= false then
+			if #folder:GetChildren() > 2 then
+				X.takeCanes()
+			end
+		elseif Config.N99XLegitCanes and #folder:GetChildren() > 2 then
+			X.takeCanes(tonumber(Config.N99XLegitCaneRange) or 14)
+		end
+		if Config.N99Auto then
+			return
+		end
+		local mine = me()
+		if not mine or not N.alive_() then
+			return
+		end
+		if Config.N99XLegitPresents then
+			for _, present in ipairs(X.presents()) do
+				local at = pivot(present)
+				if at and (at - mine).Magnitude <= 11 and (X.tried[present] or 0) < 2 then
+					X.tried[present] = (X.tried[present] or 0) + 1
+					N.native("InteractionHandler", "Interactions", "ItemChest", present)
+					X.counts.presents += 1
+					break
+				end
+			end
+		end
+		-- lights: with the bundle in hand, the plug and the next tree are taken as you walk up
+		-- to them, at the game's own prompt distance
+		if Config.N99XLegitLights and carried("Light Bundle") then
+			local ok, tool = N.native("InventoryHandler", "GetCurrentlyEquipped")
+			if ok and tool and tool.Name == "Light Bundle" then
+				local link = myLink()
+				if not link then
+					for _, plug in ipairs(CollectionService:GetTagged("ChristmasLightPlug")) do
+						local at = plug:IsDescendantOf(workspace) and pivot(plug)
+						if at and (at - mine).Magnitude <= 9 and (X.retry[plug] or 0) < os.clock() then
+							X.retry[plug] = os.clock() + 2
+							remote("RequestGrabLightPlug"):FireServer(plug)
+							break
+						end
+					end
+				else
+					for _, tree in ipairs(CollectionService:GetTagged("ChristmasLightTree")) do
+						local at = tree:IsDescendantOf(workspace) and not tree:GetAttribute("Lit") and pivot(tree)
+						if at and (at - mine).Magnitude <= 8 and (X.retry[tree] or 0) < os.clock() then
+							local place = tree.Parent
+							local next_ = true
+							if place:GetAttribute("LightsInOrder") then
+								local lit = 0
+								for _, other in ipairs(place:GetChildren()) do
+									if other:GetAttribute("LightOrder") and other:GetAttribute("Lit") then
+										lit += 1
+									end
+								end
+								next_ = tree:GetAttribute("LightOrder") == lit + 1
+							end
+							if next_ then
+								X.retry[tree] = os.clock() + 2
+								remote("RequestHangLights"):FireServer(tree, link, {})
+								break
+							end
+						end
+					end
+				end
+			end
+		end
+	end)
+
+	-- ── marks for the ESP ──
+	local SHADE = { mission = Color3.fromRGB(255, 96, 96), present = Color3.fromRGB(120, 230, 140), sack = Color3.fromRGB(255, 205, 90), print_ = Color3.fromRGB(150, 200, 255) }
+	N.espExtra = function(add, spot, mine)
+		if N.inLobby or Config.N99EspXmas == false or not X.active() then
+			return
+		end
+		for _, mission in ipairs(X.missions(false)) do
+			if mission.at and not mission.done then
+				local tool = X.TOOL[mission.kind]
+				local needs = tool and not X.has(tool) and (" (needs a %s)"):format(tool) or ""
+				add("xmas", spot("xmas:" .. mission.place.Name .. tostring(mission.at), mission.at + Vector3.new(0, 6, 0)), ("Reindeer: %s%s"):format(X.LABEL[mission.kind] or mission.place.Name, needs), SHADE.mission, N.gap(mission.at, mine.Position))
+			end
+		end
+		for _, present in ipairs(X.presents()) do
+			add("xmas", present.PrimaryPart, "Present (candy canes)", SHADE.present, N.gap(present.PrimaryPart.Position, mine.Position))
+		end
+		local sack = X.sack()
+		local at = sack and pivot(sack)
+		if at then
+			add("xmas", spot("xmas:sack", at + Vector3.new(0, 5, 0)), "Santa's Sack", SHADE.sack, N.gap(at, mine.Position))
+		end
+		if Config.N99EspXmasPrints then
+			for _, print_ in ipairs(CollectionService:GetTagged("ChristmasBlueprint")) do
+				local part = print_:IsDescendantOf(workspace) and (print_.PrimaryPart or print_:FindFirstChildWhichIsA("BasePart", true))
+				if part and not print_:IsDescendantOf(localPlayer) then
+					add("xmas", part, tostring(print_:GetAttribute("StructureName") or print_.Name) .. " blueprint", SHADE.print_, N.gap(part.Position, mine.Position))
+				end
+			end
+		end
+	end
+
+	-- ── the lobby: the free present, and the Christmas Shop wish list ──
+	---The Christmas Shop's stock, read from the game's own table: { name, price, kind, owned, open }.
+	function X.shop()
+		local stock = {}
+		local ok, data = pcall(function()
+			setthreadidentity(2)
+			return require(ReplicatedStorage.Databases.ChristmasShop)
+		end)
+		pcall(setthreadidentity, 8)
+		if not ok or type(data) ~= "table" then
+			return stock
+		end
+		local folder = workspace:FindFirstChild("Christmas")
+		local owned = localPlayer:FindFirstChild("ChristmasShop")
+		for index, item in pairs(data) do
+			if type(item) == "table" and item.Name and not item.Placeholder then
+				local release = folder and folder:GetAttribute("Release_" .. item.Name:gsub(" ", "_"))
+				local have = owned and owned:FindFirstChild(item.Name)
+				local count = have and (tonumber(have:GetAttribute("Quantity")) or 1) or 0
+				stock[#stock + 1] = {
+					index = tonumber(index) or 99, name = item.Name, price = tonumber(item.Price) or 0, kind = tostring(item.Type or "?"),
+					owned = count, limit = tonumber(item.Quantity) or 1,
+					open = not (item.ReleaseTime and workspace:GetServerTimeNow() < (tonumber(release) or tonumber(item.ReleaseTime) or 0)),
+				}
+			end
+		end
+		table.sort(stock, function(a, b)
+			return a.index < b.index
+		end)
+		return stock
+	end
+	---The wish list as a set of names (kept in the settings as one line of text).
+	function X.wishes()
+		local set = {}
+		for name in tostring(Config.N99XWishList or ""):gmatch("[^|]+") do
+			set[name] = true
+		end
+		return set
+	end
+	function X.wish(name, on)
+		local set = X.wishes()
+		set[name] = on and true or nil
+		local names = {}
+		for key in pairs(set) do
+			names[#names + 1] = key
+		end
+		table.sort(names)
+		Config.N99XWishList = table.concat(names, "|")
+	end
+	if N.inLobby then
+		N.loop("xmas-lobby", 4, function()
+			if not X.active() then
+				return
+			end
+			local folder = caneFolder()
+			if Config.N99XLobbyPresent ~= false and folder then
+				for _, present in ipairs(folder:GetChildren()) do
+					if present.Name == "ChristmasPresent" and (X.tried[present] or 0) < 1 then
+						X.tried[present] = 1
+						local before, gems = canes(), tonumber(localPlayer:GetAttribute("Diamonds")) or 0
+						local ok = N.native("ChristmasPresentClient", "OpenChest", nil, present)
+						task.wait(3)
+						pcall(function()
+							localPlayer.PlayerGui.Interface.LobbyPresentFrame.Visible = false
+						end)
+						X.counts.presents += ok and 1 or 0
+						log(("XMAS lobby: free present %s; candy canes %d -> %d, diamonds %d -> %d"):format(ok and "opened" or "could not be opened", before, canes(), gems, tonumber(localPlayer:GetAttribute("Diamonds")) or 0))
+						return
+					end
+				end
+			end
+			-- the wish list: only what the user has switched on by name, cheapest first
+			local wishes = X.wishes()
+			if next(wishes) == nil then
+				return
+			end
+			local stock = X.shop()
+			table.sort(stock, function(a, b)
+				return a.price < b.price
+			end)
+			for _, item in ipairs(stock) do
+				if wishes[item.name] and item.open and item.owned < item.limit and item.kind ~= "Class" and canes() >= item.price and (X.retry[item.name] or 0) < os.clock() then
+					X.retry[item.name] = os.clock() + 30
+					local before = canes()
+					remote("RequestPurchaseChristmasItem"):FireServer(item.name)
+					task.wait(2)
+					X.counts.bought += canes() < before and 1 or 0
+					log(("XMAS lobby: wish list bought %s for %d candy canes: %s (%d left)"):format(item.name, item.price, canes() < before and "done" or "refused", canes()))
+					return
+				end
+			end
+		end)
+	end
+end)()
