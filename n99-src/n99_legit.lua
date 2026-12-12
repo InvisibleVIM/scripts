@@ -107,6 +107,16 @@
 	end
 	---"better", "top" or nil (not worth a mark) for a tool or a piece of armour on the ground.
 	local function worth(item, kind)
+		-- USER (n99-273): "esp ammo for rifles and revolvers ... (only don't esp rifles and
+		-- revolvers if i already have one.)" A gun you already carry is never marked, top
+		-- tier or not; one you do not have is marked like any other find.
+		if item:GetAttribute("ToolName") == "Firearm" then
+			for _, tool in ipairs(N.inventory()) do
+				if tool.Name == item.Name then
+					return nil
+				end
+			end
+		end
 		if Config.N99EspTop ~= false and topTier(item) then
 			return "top"
 		end
