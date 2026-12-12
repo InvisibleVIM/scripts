@@ -987,13 +987,19 @@
 		-- well berries and carrots and anything edible." Anything ready to eat within arm's
 		-- reach, whenever hunger is not full (200). The one that fills the gap best goes
 		-- first, so a big meal is not spent on the last few points while a berry lies there.
-		if Config.N99AssistGraze and World.hunger < 199 then
+		-- USER (n99-271): "don't eat cooked meat unless i'm below 75% hunger. you can eat
+		-- berries and carrots as long as i'm below 95%". Things picked off the ground or a
+		-- plant are snacks; everything else (cooked meat, fish, meals) is a meal.
+		local SNACKS = { Berry = true, Carrot = true, Corn = true, Pumpkin = true, Apple = true, Strawberry = true, Chilli = true, Watermelon = true, Honeycomb = true }
+		local snackBelow = 200 * (tonumber(Config.N99GrazeSnackAt) or 95) / 100
+		local mealBelow = 200 * (tonumber(Config.N99GrazeMealAt) or 75) / 100
+		if Config.N99AssistGraze and World.hunger < math.max(snackBelow, mealBelow) then
 			local room = 200 - World.hunger
 			local pick, pickScore
 			for _, item in ipairs(N.items()) do
 				local fills = tonumber(item:GetAttribute("RestoreHunger"))
 				local owner = item:GetAttribute("Owner")
-				if fills and fills > 0 and not item:GetAttribute("Cookable") and (owner == nil or owner == localPlayer.UserId) and N.away(item) <= reach then
+				if fills and fills > 0 and not item:GetAttribute("Cookable") and World.hunger < (SNACKS[item.Name] and snackBelow or mealBelow) and (owner == nil or owner == localPlayer.UserId) and N.away(item) <= reach then
 					-- fits: the bigger the better; does not fit: the smaller the better
 					local score = fills <= room and fills or -fills
 					if not pickScore or score > pickScore then
