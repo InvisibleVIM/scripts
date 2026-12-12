@@ -15,7 +15,7 @@ if not shared then
 end
 loadstring("getfenv().LPH_NO_VIRTUALIZE = function(...) return ... end")()
 
-local BeyRivals = { connections = {}, toggleRefreshers = {}, segmentRefreshers = {}, VERSION = "em-119", alive = true }
+local BeyRivals = { connections = {}, toggleRefreshers = {}, segmentRefreshers = {}, VERSION = "em-120", alive = true }
 if shared.EpicMinigames then
 	pcall(shared.EpicMinigames.detach)
 end
@@ -2411,7 +2411,7 @@ for key, value in pairs(PotentUniversal.DEFAULTS) do
 	Config[key] = value
 end
 -- Epic Minigames settings.
-for key, value in pairs({ EmAuto = true, EmRace = true, EmSurvive = true, EmSpecial = true, EmJoin = true, EmRecord = true, EmDaily = true, EmPlaytime = true, EmFistReach = 10, EmArcheryLimit = 100, EmBalloonHits = 4, EmRobotAimStuds = 14, EmPaintSeconds = 10, EmTimestampSelf = false, EmObbyCoin = false, EmCrusher = false, EmItemEsp = true, EmHideBlocks = false, EmDrawMin = 95, EmDrawMax = 99.9, EmCubeDelay = 0.5, EmCubeMax = 75, EmTimestampMin = -0.2, EmTimestampMax = 0.2, EmJuggAim = true, EmHideLegit = false, EmGroupChest = true, EmEmoteSpam = false, EmEmoteKey = "None", EmEmoteGap = 0.3 }) do
+for key, value in pairs({ EmAuto = true, EmRace = true, EmSurvive = true, EmSpecial = true, EmJoin = true, EmRecord = true, EmDaily = true, EmPlaytime = true, EmFistReach = 10, EmArcheryLimit = 100, EmBalloonHits = 4, EmRobotAimStuds = 14, EmAimbot = true, EmAimFire = true, EmAimSpeed = 3500, EmAimPing = 80, EmPaintSeconds = 10, EmTimestampSelf = false, EmObbyCoin = false, EmCrusher = false, EmItemEsp = true, EmHideBlocks = false, EmDrawMin = 95, EmDrawMax = 99.9, EmCubeDelay = 0.5, EmCubeMax = 75, EmTimestampMin = -0.2, EmTimestampMax = 0.2, EmJuggAim = true, EmHideLegit = false, EmGroupChest = true, EmEmoteSpam = false, EmEmoteKey = "None", EmEmoteGap = 0.3 }) do
 	Config[key] = value
 end
 Config.AntiAfk = false
@@ -14634,6 +14634,367 @@ local create, statusLabel, panel, nextOrder, makePage, rowBase, rowLabel, headin
 		log(("Manic Mining: %d emeralds marked"):format(seen))
 	end
 
+	----------------------------------------------------------------------------------------------
+	-- Gun aim (em-120). USER: "for the last minigame [Flintlock Fight] and any others with
+	-- guns. make aimbots. make sure to account for my movement, other players movements, and
+	-- the bullets speed and drop."
+	-- Every gun in the game works the same way underneath (read from Flintlock, LaserGun,
+	-- FreezeRay, RocketLauncher, the Juggernaut blasters and the dodgeball): on a click it
+	-- sends the server where the mouse points (Mouse.Hit) and the shot leaves the gun towards
+	-- that point. So one aimer serves them all, with the real mouse and nothing else:
+	--   * who: the nearest enemy to where you are already pointing that is alive, in the
+	--     round, on your screen and not behind a wall (the other team; everyone in a free
+	--     for all; only the one "controller" player in one-against-all; monsters if there
+	--     are no players to shoot);
+	--   * where: not at them but where they will be when the shot arrives. Their speed, the
+	--     shot's speed and the delay before the server acts on your click give the meeting
+	--     point; the shot's fall over that time is added on top; your own movement is taken
+	--     as where your gun will be when the click is acted on;
+	--   * how: the pointer is moved until the line from your GUN (not your camera) to where
+	--     the game says the mouse points goes through that meeting point, and is checked and
+	--     corrected every frame. Then it clicks, if "Fire by itself" is on.
+	-- What a gun's shot does is MEASURED: each time you fire, the thing that leaves the gun is
+	-- followed for half a second and its speed and fall are kept per gun in
+	-- EpicMinigames/guns.json. Until a gun has been measured it uses the figure from its own
+	-- script where there is one, or is treated as hitting at once.
+	----------------------------------------------------------------------------------------------
+	do
+		local GUNS_FILE = "EpicMinigames/guns.json"
+		-- (speed in studs a second, `drop` the downward pull on the shot in studs a second squared)
+		local SEED = {
+			LaserGun = { speed = 300, drop = 0, from = "its script" },
+			DFL_Blaster = { speed = 305, drop = 0, from = "its script" },
+			Orinthian_Blaster = { speed = 305, drop = 0, from = "a guess from the DFL blaster" },
+			TL_333 = { speed = 305, drop = 0, from = "a guess from the DFL blaster" },
+			Lava_Launcher = { speed = 250, drop = 196, from = "its script" },
+			bal = { speed = 160, drop = 30, from = "its script" },
+			RocketLauncher = { speed = 60, drop = 0, from = "a guess (the classic rocket)" },
+			PaintballGun = { speed = 200, drop = 20, from = "a guess (the classic paintball gun)" },
+			Slingshot = { speed = 85, drop = 196, from = "a guess (the classic slingshot)" },
+			Superball = { speed = 200, drop = 196, from = "a guess (the classic superball)" },
+			Flintlock = { speed = 0, drop = 0, from = "not known: treated as hitting at once" },
+			FreezeRay = { speed = 0, drop = 0, from = "its script (a ray)" },
+			HarpoonGun = { speed = 0, drop = 0, from = "its script (a ray)" },
+		}
+		-- Minigames that already aim for themselves, or where the "gun" is not for shooting people.
+		local OWN = { Juggernaut = true, ["Robot Rampage"] = true, ["Accurate Archery"] = true, ["Balloon Platoon"] = true, ["Battleship Skirmish"] = true, ["Block Hunt"] = true, ["Blow Dryer Battle"] = true }
+		local NOT_GUNS = { Sword = true, dtsSword = true, Hammer = true, Punch = true, Cutlass = true, Axe = true, Pickaxe = true, Whip = true, Racket = true, BanHammer = true, Stone_Hammer = true, BloxyCola = true, Timebomb = true, Trowel = true, BlowDryer = true, RedBlock = true, BlueBlock = true, Bow = true, Bow_BP = true }
+		local learned = {}
+		pcall(function()
+			if isfile and isfile(GUNS_FILE) then
+				local read = httpService:JSONDecode(readfile(GUNS_FILE))
+				if type(read) == "table" then
+					learned = read
+				end
+			end
+		end)
+		local function profile(name)
+			local known = learned[name]
+			if type(known) == "table" and (known.shots or 0) >= 1 then
+				return known, ("measured over %d shots"):format(known.shots)
+			end
+			local seed = SEED[name]
+			if seed then
+				return seed, seed.from
+			end
+			return { speed = 0, drop = 0 }, "not known yet: treated as hitting at once"
+		end
+		local function isGun(tool)
+			if not tool or NOT_GUNS[tool.Name] then
+				return false
+			end
+			if SEED[tool.Name] or learned[tool.Name] then
+				return true
+			end
+			local name = tool.Name:lower()
+			for _, word in ipairs({ "gun", "blaster", "launcher", "rifle", "pistol", "ray", "laser", "cannon", "flintlock", "musket", "shooter", "slingshot" }) do
+				if name:find(word, 1, true) then
+					return true
+				end
+			end
+			return false
+		end
+		local gameMouse = localPlayer:GetMouse()
+		local stats = { round = nil, shots = 0, frames = 0, onTarget = 0, targets = 0, told = {} }
+		local target, targetLostAt, lastClick = nil, 0, 0
+		local speeds = setmetatable({}, { __mode = "k" })
+		-- ── measuring a gun: follow what leaves it ──
+		local watching, lastShotAt, lastShotTool, lastShotFrom, lastShotAlong = false, 0, nil, nil, nil
+		local function noteShot(tool, from, along)
+			lastShotAt, lastShotTool, lastShotFrom, lastShotAlong = os.clock(), tool, from, along
+		end
+		table.insert(BeyRivals.connections, workspace.DescendantAdded:Connect(function(thing)
+			if watching or not lastShotTool or os.clock() - lastShotAt > 0.6 or not thing:IsA("BasePart") then
+				return
+			end
+			local body = character()
+			if body and thing:IsDescendantOf(body) then
+				return
+			end
+			for _, player in ipairs(playersService:GetPlayers()) do
+				if player.Character and thing:IsDescendantOf(player.Character) then
+					return
+				end
+			end
+			local toolName, from, along = lastShotTool, lastShotFrom, lastShotAlong
+			watching = true
+			task.spawn(function()
+				runService.Heartbeat:Wait()
+				runService.Heartbeat:Wait()
+				local ok = pcall(function()
+					-- (it may already be well on its way by the time it is seen here)
+					local out = thing.Parent and (thing.Position - from) or nil
+					if not out or out.Magnitude > 90 or (out.Magnitude > 4 and out.Unit:Dot(along) < 0.85) then
+						return
+					end
+					local t0, p0 = os.clock(), thing.Position
+					task.wait(0.2)
+					if not thing.Parent then
+						return
+					end
+					local t1, p1 = os.clock(), thing.Position
+					task.wait(0.2)
+					local t2, p2 = os.clock(), thing.Parent and thing.Position or nil
+					local first = (p1 - p0) / (t1 - t0)
+					local speed = first.Magnitude
+					-- it has to be leaving the gun the way it was aimed, and fast
+					if speed < 25 or speed > 3000 or first.Unit:Dot(along) < 0.8 then
+						return
+					end
+					local drop = 0
+					if p2 then
+						local second = (p2 - p1) / (t2 - t1)
+						drop = math.clamp(-(second.Y - first.Y) / ((t2 - t0) / 2), 0, 400)
+						speed = (speed + second.Magnitude) / 2
+					end
+					local known = type(learned[toolName]) == "table" and learned[toolName] or { shots = 0, speed = speed, drop = drop }
+					local weight = 1 / math.min((known.shots or 0) + 1, 6)
+					known.speed = known.speed + (speed - known.speed) * weight
+					known.drop = known.drop + (drop - known.drop) * weight
+					known.shots = (known.shots or 0) + 1
+					learned[toolName] = known
+					pcall(function()
+						writefile(GUNS_FILE, httpService:JSONEncode(learned))
+					end)
+					if known.shots <= 3 or known.shots % 20 == 0 then
+						log(("Gun aim: measured the %s's shot: %.0f studs/s, falling at %.0f; kept as %.0f and %.0f over %d shots"):format(toolName, speed, drop, known.speed, known.drop, known.shots))
+					end
+				end)
+				watching = false
+			end)
+		end))
+		-- your own clicks count as shots to measure too
+		table.insert(BeyRivals.connections, userInputService.InputBegan:Connect(function(input, onMenu)
+			if onMenu or input.UserInputType ~= Enum.UserInputType.MouseButton1 or not EM.round then
+				return
+			end
+			local body = character()
+			local tool = body and body:FindFirstChildOfClass("Tool")
+			local handle = tool and tool:FindFirstChild("Handle")
+			if tool and isGun(tool) and handle and handle:IsA("BasePart") then
+				local aim = gameMouse.Hit.Position - handle.Position
+				if aim.Magnitude > 1 then
+					noteShot(tool.Name, handle.Position, aim.Unit)
+				end
+			end
+		end))
+		---Everyone (or everything) that is mine to shoot this round.
+		local function enemies(round)
+			local list = {}
+			local myTeam = tostring(mine("team", "nteam"))
+			local boss = tostring(val("controller", ""))
+			for _, player in ipairs(playersService:GetPlayers()) do
+				if player ~= localPlayer then
+					local inRound = player:FindFirstChild("inround")
+					local team = player:FindFirstChild("team")
+					local body = player.Character
+					local life = body and body:FindFirstChildOfClass("Humanoid")
+					local part = body and body:FindFirstChild("HumanoidRootPart")
+					if inRound and inRound.Value and life and life.Health > 0 and part then
+						local theirs = team and tostring(team.Value) or "nteam"
+						local foe
+						if boss ~= "" then
+							-- one against all: the one, or (when I am the one) all
+							foe = boss == localPlayer.Name or player.Name == boss
+						else
+							foe = myTeam == "nteam" or theirs == "nteam" or theirs ~= myTeam
+						end
+						if foe then
+							table.insert(list, { body = body, part = part, life = life, name = player.Name })
+						end
+					end
+				end
+			end
+			if #list == 0 and round.model then
+				-- no players to shoot: the round's own creatures
+				local mineBody = character()
+				for _, thing in ipairs(round.model:GetDescendants()) do
+					if thing:IsA("Humanoid") and thing.Health > 0 and thing.Parent and thing.Parent ~= mineBody and not playersService:GetPlayerFromCharacter(thing.Parent) then
+						local part = thing.Parent:FindFirstChild("HumanoidRootPart") or thing.Parent:FindFirstChild("Torso") or thing.Parent:FindFirstChildWhichIsA("BasePart")
+						if part then
+							table.insert(list, { body = thing.Parent, part = part, life = thing, name = thing.Parent.Name })
+						end
+					end
+				end
+			end
+			return list
+		end
+		---Where to point so that a shot from `muzzle` meets something at `at` moving at `velocity`.
+		local function meeting(muzzle, at, velocity, shot, delay)
+			local lead = delay
+			local speed = shot.speed or 0
+			if speed > 1 then
+				-- |at + velocity * (delay + t) - muzzle| = speed * t
+				local later = at + velocity * delay
+				local gap = later - muzzle
+				local a = velocity:Dot(velocity) - speed * speed
+				local b = 2 * gap:Dot(velocity)
+				local c = gap:Dot(gap)
+				local flight
+				if math.abs(a) < 1e-6 then
+					flight = b ~= 0 and -c / b or nil
+				else
+					local under = b * b - 4 * a * c
+					if under >= 0 then
+						local one, two = (-b - math.sqrt(under)) / (2 * a), (-b + math.sqrt(under)) / (2 * a)
+						if one > 0 and two > 0 then
+							flight = math.min(one, two)
+						else
+							flight = math.max(one, two)
+						end
+					end
+				end
+				if not flight or flight <= 0 or flight > 6 then
+					flight = math.min(gap.Magnitude / speed, 6)
+				end
+				local point = at + velocity * (delay + flight)
+				-- the shot falls this far on the way: aim that much higher
+				return point + Vector3.new(0, 0.5 * (shot.drop or 0) * flight * flight, 0), flight
+			end
+			return at + velocity * lead, 0
+		end
+		local function summary(round)
+			if stats.round and stats.frames > 30 then
+				log(("Gun aim in %s: on %d targets, pointer on the shot's line %d%% of the time it was aiming, %d shots fired by it"):format(stats.round, stats.targets, stats.onTarget / stats.frames * 100, stats.shots))
+			end
+			stats.round, stats.shots, stats.frames, stats.onTarget, stats.targets, stats.told = round and round.name or nil, 0, 0, 0, 0, {}
+		end
+		supervise("gun aim", function()
+			local previous = os.clock()
+			while EM.alive do
+				local now = os.clock()
+				local dt = math.clamp(now - previous, 1 / 240, 0.1)
+				previous = now
+				local round = EM.round
+				if (round and round.name or nil) ~= stats.round then
+					summary(round)
+				end
+				local body, part, human = character(), root(), humanoid()
+				local tool = body and body:FindFirstChildOfClass("Tool")
+				local camera = workspace.CurrentCamera
+				local busy = userInputService:IsMouseButtonPressed(Enum.UserInputType.MouseButton2) or userInputService:GetFocusedTextBox() ~= nil
+				if Config.EmAimbot and round and round.live() and not OWN[round.name] and part and human and human.Health > 0 and tool and isGun(tool) and camera and mousemoverel and (not isrbxactive or isrbxactive()) and not busy then
+					local shot, how = profile(tool.Name)
+					if not stats.told[tool.Name] then
+						stats.told[tool.Name] = true
+						log(("Gun aim: %s in %s: shot %s, falling at %.0f (%s)"):format(tool.Name, round.name, (shot.speed or 0) > 1 and ("%.0f studs/s"):format(shot.speed) or "lands at once", shot.drop or 0, how))
+					end
+					local handle = tool:FindFirstChild("Handle")
+					local delay = math.clamp((tonumber(Config.EmAimPing) or 80) / 1000, 0, 0.4)
+					local myVelocity = part.AssemblyLinearVelocity
+					local muzzleNow = handle and handle:IsA("BasePart") and handle.Position or (part.Position + Vector3.new(0, 1.5, 0))
+					-- where the gun will be when the server acts on the click
+					local muzzle = muzzleNow + Vector3.new(myVelocity.X, 0, myVelocity.Z) * delay
+					local view = camera.ViewportSize
+					local pointer = userInputService:GetMouseLocation()
+					local walls = RaycastParams.new()
+					walls.FilterType = Enum.RaycastFilterType.Exclude
+					local best, bestScore
+					for _, foe in ipairs(enemies(round)) do
+						local velocity = foe.part.AssemblyLinearVelocity
+						local kept = speeds[foe.part]
+						-- smoothed, and only a little of the up-and-down (a jump is not a path)
+						velocity = Vector3.new(velocity.X, velocity.Y * 0.25, velocity.Z)
+						kept = kept and kept:Lerp(velocity, math.clamp(dt * 12, 0, 1)) or velocity
+						speeds[foe.part] = kept
+						local point, flight = meeting(muzzle, foe.part.Position, kept, shot, delay)
+						local screen = camera:WorldToViewportPoint(point)
+						if screen.Z > 0 and screen.X > 6 and screen.Y > 6 and screen.X < view.X - 6 and screen.Y < view.Y - 6 then
+							walls.FilterDescendantsInstances = { body, foe.body }
+							local blocked = workspace:Raycast(muzzleNow, foe.part.Position - muzzleNow, walls)
+							if blocked and (blocked.Instance.Transparency >= 0.9 or not blocked.Instance.CanCollide) then
+								blocked = nil
+							end
+							if not blocked then
+								local away = (Vector2.new(screen.X, screen.Y) - pointer).Magnitude
+								local score = away + (foe.part.Position - muzzleNow).Magnitude * 0.6 - (foe.body == target and 160 or 0)
+								if not bestScore or score < bestScore then
+									best, bestScore = { foe = foe, point = point, screen = Vector2.new(screen.X, screen.Y), flight = flight }, score
+								end
+							end
+						end
+					end
+					if best then
+						if best.foe.body ~= target then
+							target = best.foe.body
+							stats.targets += 1
+						end
+						targetLostAt = now
+						local want = best.point - muzzle
+						local range = want.Magnitude
+						-- where the game says the mouse points, as a direction from the gun
+						local real = gameMouse.Hit.Position - muzzleNow
+						local offset, angle
+						if real.Magnitude > 0.5 then
+							local seen = camera:WorldToViewportPoint(muzzleNow + real.Unit * range)
+							angle = math.acos(math.clamp(real.Unit:Dot(want.Unit), -1, 1))
+							if seen.Z > 0 then
+								offset = best.screen - Vector2.new(seen.X, seen.Y)
+							end
+						end
+						if not offset then
+							offset = best.screen - pointer
+							angle = angle or math.huge
+						end
+						local locked = userInputService.MouseBehavior == Enum.MouseBehavior.LockCenter
+						local move = offset * (locked and 0.3 or 0.75)
+						local top = math.clamp(tonumber(Config.EmAimSpeed) or 3500, 300, 20000) * dt
+						if move.Magnitude > top then
+							move = move.Unit * top
+						end
+						if move.Magnitude > 0.4 then
+							mousemoverel(move.X, move.Y)
+						end
+						-- inside the target's own width, seen from here, the shot lands
+						local width = math.atan2(1.4, math.max(range, 1))
+						stats.frames += 1
+						if angle <= width then
+							stats.onTarget += 1
+							if Config.EmAimFire and mouse1click and now - lastClick > 0.14 then
+								lastClick = now
+								noteShot(tool.Name, muzzleNow, want.Unit)
+								stats.shots += 1
+								task.spawn(mouse1click)
+							end
+						end
+						round.aim = ("aiming at %s, %d studs, shot takes %.2fs"):format(best.foe.name, range, best.flight)
+					else
+						if target and now - targetLostAt > 0.5 then
+							target = nil
+						end
+						round.aim = nil
+					end
+				else
+					target = nil
+					if round then
+						round.aim = nil
+					end
+				end
+				runService.RenderStepped:Wait()
+			end
+		end)
+	end
+
 	---Which brain plays this minigame, or nil when it is left to you.
 	function EM.pick(name)
 		if not Config.EmAuto then
@@ -14768,7 +15129,7 @@ local create, statusLabel, panel, nextOrder, makePage, rowBase, rowLabel, headin
 			round = EM.round
 			if round then
 				EM.status = round.name
-				EM.detail = (round.label and (round.label .. ": " .. (round.detail or "")) or "left to you") .. (Move.yours() and " (you are steering)" or "")
+				EM.detail = (round.label and (round.label .. ": " .. (round.detail or "")) or (round.aim and ("gun aim: " .. round.aim) or "left to you")) .. (Move.yours() and " (you are steering)" or "")
 			elseif name ~= "" and val("roundon", false) then
 				EM.status = "Watching " .. name
 				EM.detail = tostring(val("notification", ""))
@@ -15256,6 +15617,14 @@ end)()
 		UI.slider(page, "Pivot Paintings time", "EmPaintSeconds", 0, 60, 1, function(v)
 			return v == 0 and "As fast as it goes" or (tostring(v) .. " s")
 		end, "Pivot Paintings: how long the handler takes to turn every tile upright. The clicks are spread evenly over it.")
+		toggle(page, "Gun aim", "EmAimbot", "In every minigame with a gun that has no handler of its own (Flintlock Fight, Laser Tag, Freeze Affray, Brickbattle, Rocket Rumble, Monster Melee and the rest): the pointer is put where the shot has to go to meet the nearest enemy on your screen, allowing for their movement, yours, the shot's speed and its fall. Hold the right mouse button to take the pointer back.")
+		toggle(page, "Fire by itself", "EmAimFire", "Clicks whenever the pointer is on the line. Off: it only aims and you pull the trigger.")
+		UI.slider(page, "Aim pointer speed", "EmAimSpeed", 500, 12000, 250, function(v)
+			return ("%d px a second"):format(v)
+		end, "How fast the pointer travels to a new target.")
+		UI.slider(page, "Aim delay allowance", "EmAimPing", 0, 300, 10, function(v)
+			return ("%d ms"):format(v)
+		end, "The time between your click and the server acting on it (your ping, roughly). Shots landing behind moving targets: raise it.")
 		UI.slider(page, "Robot Rampage pointer", "EmRobotAimStuds", 6, 40, 1, function(v)
 			return ("%d studs from you"):format(v)
 		end, "How far from your character the pointer is kept while it aims at a robot. The shot goes along the line from you through the pointer, so it does not need to be on the robot.")
