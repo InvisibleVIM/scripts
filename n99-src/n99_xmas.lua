@@ -38,10 +38,12 @@
 		tried = {}, unknown = {}, retry = {}, finished = setmetatable({}, { __mode = "k" }),
 	}
 	N.xmas = X
-	X.TYPES = { "lights", "mail", "snow", "injured", "chubby", "race" }
-	X.LABEL = { lights = "Christmas lights", mail = "Mail Rescue", snow = "Stuck In Snow", injured = "Injured Reindeer", chubby = "Chubby Reindeer", race = "Ice Race" }
-	X.SWITCH = { lights = "N99XLights", mail = "N99XMail", snow = "N99XSnow", injured = "N99XInjured", chubby = "N99XChubby", race = "N99XRace" }
-	X.TOOL = { lights = "Light Bundle", snow = "Snowblower", injured = "Sled", chubby = "Sled", race = "Ice Skates" }
+	X.TYPES = { "lights", "mail", "snow", "scales", "lava", "injured", "race", "chubby" }
+	X.LABEL = { lights = "Christmas lights", mail = "Mail Rescue", snow = "Stuck In Snow", scales = "Balance Scales", lava = "Lava Moat", injured = "Injured Reindeer", chubby = "Chubby Reindeer", race = "Ice Race" }
+	X.SWITCH = { lights = "N99XLights", mail = "N99XMail", snow = "N99XSnow", scales = "N99XScales", lava = "N99XLava", injured = "N99XInjured", chubby = "N99XChubby", race = "N99XRace" }
+	X.TOOL = { lights = "Light Bundle", snow = "Snowblower", scales = "Snowblower", lava = "Snowblower", injured = "Sled", chubby = "Sled", race = "Ice Skates" }
+	-- the game tags each mission's landmark with its own name
+	local BY_TAG = { ReindeerMailRescue = "mail", ReindeerStuckInSnow = "snow", ReindeerBalanceScales = "scales", ReindeerLavaMoat = "lava", ReindeerTangledLights = "lights", ReindeerHedgeMaze = "lights", ReindeerLightPattern = "lights" }
 
 	local function remote(name)
 		local folder = ReplicatedStorage:FindFirstChild("RemoteEvents")
@@ -109,11 +111,10 @@
 
 	-- ── missions ──
 	local function kindOf(place)
-		if place:HasTag("ReindeerMailRescue") then
-			return "mail"
-		end
-		if place:HasTag("ReindeerStuckInSnow") then
-			return "snow"
+		for _, tag in ipairs(CollectionService:GetTags(place)) do
+			if BY_TAG[tag] then
+				return BY_TAG[tag]
+			end
 		end
 		local kind
 		for _, thing in ipairs(place:GetDescendants()) do
@@ -128,9 +129,8 @@
 				kind = "lights"
 			end
 		end
-		if not kind and place:FindFirstChild("SnowPiles") then
-			kind = "snow"
-		end
+		-- (snow piles alone say nothing: the Balance Scales and the Lava Moat have them too,
+		-- and want the opposite done with them)
 		return kind
 	end
 	local kinds = setmetatable({}, { __mode = "k" })
@@ -286,9 +286,37 @@
 		end
 		return true
 	end
+	local function groundHit(position)
+		local params = RaycastParams.new()
+		params.FilterType = Enum.RaycastFilterType.Exclude
+		local map = workspace:FindFirstChild("Map")
+		params.FilterDescendantsInstances = { N.character(), workspace:FindFirstChild("Items"), workspace:FindFirstChild("Characters"), workspace:FindFirstChild("Structures"), map and map:FindFirstChild("Foliage") }
+		return workspace:Raycast(position + Vector3.new(0, 14, 0), Vector3.new(0, -80, 0), params)
+	end
 	local function ground(position)
-		local hit = workspace:Raycast(position + Vector3.new(0, 40, 0), Vector3.new(0, -120, 0))
+		local hit = groundHit(position)
 		return hit and hit.Position or position
+	end
+	local function burning(hit)
+		local part = hit.Instance
+		return part:HasTag("OnFirePart") or part:HasTag("SnowblowerTarget") or part.Material == Enum.Material.Neon or part.Material == Enum.Material.CrackedLava or part.Name == "Lava"
+	end
+	---Solid, cold ground to stand on within reach of a point: never lava, never thin air.
+	local function footing(near, wantSnow)
+		local fallback
+		for _, radius in ipairs({ 7, 10, 4, 13 }) do
+			for step = 0, 7 do
+				local angle = step * math.pi / 4
+				local hit = groundHit(near + Vector3.new(math.cos(angle) * radius, 0, math.sin(angle) * radius))
+				if hit and not burning(hit) and math.abs(hit.Position.Y - near.Y) < 12 then
+					if not wantSnow or hit.Material == Enum.Material.Snow or hit.Material == Enum.Material.Ice then
+						return hit.Position
+					end
+					fallback = fallback or hit.Position
+				end
+			end
+		end
+		return fallback
 	end
 
 	-- ── the missions themselves. Each returns true, or false and why. ──
@@ -315,8 +343,6 @@
 			end
 		end
 		if #trees == 0 then
-			-- (the developers' own "Light Chain Test" has trees and no reindeer: once it is lit
-			-- there is nothing more to do there, and it must not be paid for again)
 			X.finished[place] = true
 			return true, "every tree is already lit"
 		end
@@ -324,7 +350,14 @@
 		if not plug and not held then
 			return false, "no plug to take the lights from"
 		end
-		if place:GetAttribute("LightsInOrder") then
+		local numbered = place:GetAttribute("LightsInOrder") == true
+		for _, tree in ipairs(trees) do
+			numbered = numbered or tree:GetAttribute("LightOrder") ~= nil
+		end
+		-- (the Hedge Maze says LightsInOrder; the pattern-board place, "Light Chain Test" /
+		-- ReindeerLightPattern, does not say it and still pulls the whole chain back in when a
+		-- tree is taken out of turn. Wherever the trees are numbered, the numbers are followed.)
+		if numbered then
 			table.sort(trees, function(a, b)
 				return (a:GetAttribute("LightOrder") or 99) < (b:GetAttribute("LightOrder") or 99)
 			end)
@@ -398,13 +431,20 @@
 				return false, ("tree %d would not take the lights"):format(index)
 			end
 		end
+		-- the reindeer may have a walk ahead of it (the maze); a chain hung in the wrong order
+		-- is pulled back in instead, and the trees go dark again
 		local started = os.clock()
-		while os.clock() - started < 5 and not place:GetAttribute("Rescued") do
-			task.wait(0.2)
+		while os.clock() - started < 25 and not place:GetAttribute("Rescued") do
+			task.wait(0.25)
+			for _, tree in ipairs(trees) do
+				if not tree:GetAttribute("Lit") then
+					return false, "the chain was pulled back in: the trees want another order"
+				end
+			end
 		end
-		X.finished[place] = true
 		if not place:GetAttribute("Rescued") then
-			log(("XMAS: %s is fully lit and reports no rescue (a place with no reindeer in it?)"):format(place.Name))
+			X.finished[place] = true
+			log(("XMAS: %s is fully lit and still reports no rescue; left alone from here"):format(place.Name))
 		end
 		return true
 	end
@@ -502,7 +542,7 @@
 		local away = Vector3.new(from.X - fire.X, 0, from.Z - fire.Z)
 		away = away.Magnitude > 1 and away.Unit or Vector3.new(1, 0, 0)
 		-- sideways from the line to the camp, so the heap is neither on the mission nor on the way home
-		local spot = ground(from + Vector3.new(-away.Z, 0, away.X) * 70)
+		local spot = footing(from + Vector3.new(-away.Z, 0, away.X) * 70, true) or footing(from + Vector3.new(away.Z, 0, -away.X) * 70, true) or ground(from + away * 70)
 		stand(spot + Vector3.new(0, 3, 0), 4)
 		Act.equip(tool)
 		local mine = me()
@@ -520,12 +560,20 @@
 		end
 		local pile = loose()
 		if not pile then
-			remote("RequestCreateSnowPile"):FireServer(ground(mine + Vector3.new(8, 0, 0)), tool)
-			local started = os.clock()
-			while os.clock() - started < 2 and not loose() do
-				task.wait(0.1)
+			for _, offset in ipairs({ Vector3.new(8, 0, 0), Vector3.new(-8, 0, 0), Vector3.new(0, 0, 8), Vector3.new(0, 0, -8) }) do
+				local hit = groundHit(mine + offset)
+				if hit and not burning(hit) then
+					remote("RequestCreateSnowPile"):FireServer(hit.Position, tool)
+					local started = os.clock()
+					while os.clock() - started < 1.5 and not loose() do
+						task.wait(0.1)
+					end
+				end
+				pile = loose()
+				if pile then
+					break
+				end
 			end
-			pile = loose()
 		end
 		local started = os.clock()
 		while pile and pile.Parent and os.clock() - started < 14 and (tonumber(tool:GetAttribute("Snow")) or 0) > 0 do
@@ -566,7 +614,7 @@
 				end
 			end
 			say(("%s: %d piles left"):format(place.Name, #folder:GetChildren()))
-			stand(pile.Position + Vector3.new(9, 1, 3), 4)
+			stand((footing(pile.Position) or pile.Position + Vector3.new(9, 0, 3)) + Vector3.new(0, 3, 0), 4)
 			Act.equip(tool)
 			local at, level, moved = os.clock(), tool:GetAttribute("Snow"), os.clock()
 			while pile.Parent and os.clock() - at < 14 and not place:GetAttribute("Rescued") do
@@ -590,6 +638,232 @@
 			emptyTank(tool, pivot(place))
 		end
 		return place:GetAttribute("Rescued") == true, "the piles are gone and the reindeer is still stuck"
+	end
+
+	local function tank(tool)
+		return tonumber(tool:GetAttribute("Snow")) or 0
+	end
+	---Vacuums one pile for as long as `more()` says so. Returns how much the tank gained.
+	local function vacuum(pile, tool, more)
+		local before, level, moved = tank(tool), tank(tool), os.clock()
+		local started = os.clock()
+		while pile.Parent and os.clock() - started < 14 and more() do
+			remote("RequestVacuumSnow"):FireServer(pile, tool)
+			task.wait(0.1)
+			if tank(tool) ~= level then
+				level, moved = tank(tool), os.clock()
+			elseif os.clock() - moved > 1.2 then
+				break
+			end
+		end
+		return tank(tool) - before
+	end
+	-- Balance Scales (seen 12 Dec): the reindeer stands on one pan, held up in the air by the
+	-- snow heaped on the other (piles 3 + 8 + 3 against ReindeerWeight 8). Snow comes off the
+	-- pan until the two weigh the same within BalanceTolerance, and the reindeer walks off.
+	-- Taking all of it (what the Stuck In Snow method did here first) drops the pan the other
+	-- way and the game heaps the snow back.
+	function Do.scales(place)
+		local folder = place:FindFirstChild("SnowPiles")
+		local pan = place:FindFirstChild("Scales") and place.Scales:FindFirstChild("SnowPan")
+		if not (folder and pan) then
+			return false, "the scales are not all there"
+		end
+		local ok, why = X.buy("Snowblower", place.Name)
+		if not ok then
+			return false, why
+		end
+		local tool = carried("Snowblower")
+		local weight = tonumber(place:GetAttribute("ReindeerWeight")) or 8
+		local slack = (tonumber(place:GetAttribute("BalanceTolerance")) or 0.5) * 0.7
+		local function heaped()
+			local total, piles = 0, {}
+			for _, pile in ipairs(folder:GetChildren()) do
+				if pile:IsA("BasePart") then
+					total += pile.Size.Y
+					piles[#piles + 1] = pile
+				end
+			end
+			table.sort(piles, function(a, b)
+				return a.Size.Y < b.Size.Y
+			end)
+			return total, piles
+		end
+		local base = footing(pivot(pan), false) or ground(pivot(pan) + Vector3.new(12, 0, 0))
+		stand(base + Vector3.new(0, 3, 0), 4)
+		task.wait(1.5)
+		local started, level = os.clock(), nil
+		while not place:GetAttribute("Rescued") and os.clock() - started < 120 do
+			if pressed() then
+				return false, "something hostile came close"
+			end
+			local total, piles = heaped()
+			local over = total - weight
+			say(("%s: %.1f on the pan against %d"):format(place.Name, total, weight))
+			if math.abs(over) <= slack then
+				level = level or os.clock()
+				if os.clock() - level > 30 then
+					return false, "the pans are level and the reindeer has not moved"
+				end
+				task.wait(0.5)
+			elseif over > 0 then
+				level = nil
+				if tank(tool) >= 95 then
+					if not emptyTank(tool, pivot(place)) then
+						return false, "the snowblower would not empty"
+					end
+					stand(base + Vector3.new(0, 3, 0), 4)
+				end
+				Act.equip(tool)
+				-- the smallest pile that is not bigger than what has to come off, else the smallest
+				local pick = piles[1]
+				for _, pile in ipairs(piles) do
+					if pile.Size.Y <= over + slack then
+						pick = pile
+					end
+				end
+				if not pick then
+					return false, "no snow on the pan to take"
+				end
+				vacuum(pick, tool, function()
+					return (heaped()) - weight > slack * 0.5 and tank(tool) < 100
+				end)
+				task.wait(0.3)
+			else
+				level = nil
+				-- too light: some goes back on
+				if tank(tool) <= 0 then
+					return false, "the pan is too light and the snowblower is empty"
+				end
+				Act.equip(tool)
+				local pile = piles[#piles]
+				if pile then
+					remote("RequestShootSnow"):FireServer(pile, tool)
+				else
+					local top = pan:FindFirstChild("Surface") or pan:FindFirstChildWhichIsA("BasePart")
+					remote("RequestCreateSnowPile"):FireServer(top and top.Position or pivot(pan), tool)
+				end
+				task.wait(0.12)
+			end
+		end
+		return place:GetAttribute("Rescued") == true, "ran out of time at the scales"
+	end
+	-- Lava Moat (seen 12 Dec): the reindeer is on an island in a ring of lava whose surface is
+	-- tagged SnowblowerTarget; the landmark says SnowNeeded (150). Snow is taken from the piles
+	-- beside the moat (and from any other loose pile near by when those are not enough) and
+	-- blown onto the lava with RequestShootSnowTarget(surface, point, tool) until it sets.
+	function Do.lava(place)
+		local surface
+		for _, thing in ipairs(place:GetDescendants()) do
+			if thing:HasTag("SnowblowerTarget") and thing:IsA("BasePart") then
+				surface = thing
+				break
+			end
+		end
+		if not surface then
+			return false, "no lava to cool here"
+		end
+		local ok, why = X.buy("Snowblower", place.Name)
+		if not ok then
+			return false, why
+		end
+		local tool = carried("Snowblower")
+		local folder = place:FindFirstChild("SnowPiles")
+		local centre = surface.Position
+		local reach = math.max(surface.Size.X, surface.Size.Z) / 2
+		-- a place to stand just outside the moat, and the point on the lava in front of it
+		local rim, aim
+		for step = 0, 7 do
+			local angle = step * math.pi / 4
+			local out = Vector3.new(math.cos(angle), 0, math.sin(angle))
+			local hit = groundHit(centre + out * (reach + 7))
+			if hit and not burning(hit) and math.abs(hit.Position.Y - centre.Y) < 10 then
+				rim, aim = hit.Position, centre + out * (reach - 6)
+				break
+			end
+		end
+		if not rim then
+			return false, "nowhere safe to stand by the moat"
+		end
+		local function source()
+			local mine = pivot(place)
+			local best, gap
+			for _, pile in ipairs(folder and folder:GetChildren() or {}) do
+				if pile:IsA("BasePart") then
+					return pile
+				end
+			end
+			for _, pile in ipairs(CollectionService:GetTagged("SnowPile")) do
+				if pile:IsA("BasePart") and pile:IsDescendantOf(workspace) and pile.Size.Y >= 1 then
+					local owner = pile:FindFirstAncestorWhichIsA("Model")
+					local mission = false
+					while owner and owner.Parent do
+						if owner:GetAttribute("MapIcon") == "Reindeer" then
+							mission = true
+							break
+						end
+						owner = owner.Parent
+					end
+					local d = (pile.Position - mine).Magnitude
+					if not mission and d < 260 and (not gap or d < gap) then
+						best, gap = pile, d
+					end
+				end
+			end
+			return best
+		end
+		local started, dry = os.clock(), 0
+		while not place:GetAttribute("Rescued") and os.clock() - started < 180 do
+			if pressed() then
+				return false, "something hostile came close"
+			end
+			if tank(tool) >= 5 then
+				say(("%s: cooling the lava (%d in the tank)"):format(place.Name, tank(tool)))
+				stand(rim + Vector3.new(0, 3, 0), 3)
+				Act.equip(tool)
+				local at, level, moved = os.clock(), tank(tool), os.clock()
+				while tank(tool) > 0 and os.clock() - at < 12 and not place:GetAttribute("Rescued") do
+					remote("RequestShootSnowTarget"):FireServer(surface, aim, tool)
+					task.wait(0.1)
+					if tank(tool) ~= level then
+						level, moved = tank(tool), os.clock()
+					elseif os.clock() - moved > 1.5 then
+						break
+					end
+				end
+				if os.clock() - moved > 1.5 and tank(tool) > 0 then
+					dry += 1
+					if dry >= 2 then
+						return false, "the lava would not take the snow"
+					end
+				end
+			else
+				local pile = source()
+				if not pile then
+					return false, "no snow left anywhere near to cool the lava with"
+				end
+				say(("%s: fetching snow"):format(place.Name))
+				local spot = footing(pile.Position, false)
+				if not spot then
+					return false, "nowhere safe to stand by the snow"
+				end
+				stand(spot + Vector3.new(0, 3, 0), 3)
+				Act.equip(tool)
+				if vacuum(pile, tool, function()
+					return tank(tool) < 100
+				end) <= 0 then
+					dry += 1
+					if dry >= 3 then
+						return false, "the snow would not come up"
+					end
+				end
+			end
+		end
+		local waited = os.clock()
+		while os.clock() - waited < 6 and not place:GetAttribute("Rescued") do
+			task.wait(0.2)
+		end
+		return place:GetAttribute("Rescued") == true, "ran out of time at the moat"
 	end
 
 	local driving
@@ -842,6 +1116,10 @@
 			X.counts.rescued += 1
 			X.retry[mission.place] = nil
 			X.last = ("%s done in %.0f s"):format(name, os.clock() - started)
+		elseif tostring(why):find("came close", 1, true) then
+			-- chased off, not failed: Full Auto clears the place and comes straight back
+			X.retry[mission.place] = os.clock() + 6
+			X.last = ("%s: %s"):format(name, tostring(why))
 		else
 			X.counts.failed += 1
 			X.tried[mission.place] = (X.tried[mission.place] or 0) + 1
@@ -896,11 +1174,13 @@
 		X.counts.canes += taken
 		return taken
 	end
-	---Unopened reward presents lying in the world.
+	---Unopened reward presents lying in the world: the ones that hold candy canes
+	---(LootTable ChristmasChest...). The loot presents scattered about the Christmas
+	---landmarks (ChristmasPresent1) are ordinary chests to every other part of the script.
 	function X.presents()
 		local found = {}
 		for _, present in ipairs(CollectionService:GetTagged("ChristmasPresent")) do
-			if present.Parent == workspace:FindFirstChild("Items") and present.PrimaryPart then
+			if present.Parent == workspace:FindFirstChild("Items") and present.PrimaryPart and tostring(present:GetAttribute("LootTable")):find("^ChristmasChest") then
 				found[#found + 1] = present
 			end
 		end
@@ -922,9 +1202,6 @@
 		task.wait(1.5)
 		log(("XMAS: present opened, candy canes %d -> %d"):format(before, canes()))
 		return true
-	end
-	N.isPresent = function(item)
-		return item:HasTag("ChristmasPresent")
 	end
 
 	-- ── Full Auto's turn ──
@@ -971,6 +1248,17 @@
 			X.status = ("%s: something I cannot beat is too close"):format(mission.place.Name)
 			checkAfter = os.clock() + 15
 			return false
+		end
+		-- Every mission has ground work, and most reindeer have a wolf pack for neighbours
+		-- (an Alpha Wolf took 23 health at each of three visits to one of them): whatever
+		-- hostile thing lives at the place is dealt with before the work starts.
+		if Config.N99Fight ~= false and Config.N99XClear ~= false and N.fight and mission.at then
+			local near = N.enemies(60, mission.at)
+			if #near > 0 then
+				say(("%s: clearing %d hostile things first"):format(mission.place.Name, #near))
+				N.fight(near)
+				return true
+			end
 		end
 		X.run(mission)
 		return true

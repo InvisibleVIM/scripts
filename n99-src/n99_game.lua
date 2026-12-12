@@ -1249,7 +1249,7 @@
 			return false
 		end
 		local ok = native("InteractionHandler", "Interactions", "ItemChest", chest)
-		if not ok and chest:HasTag("ChristmasPresent") then
+		if not ok and chest:HasTag("ChristmasPresent") and tostring(chest:GetAttribute("LootTable")):find("^ChristmasChest") then
 			-- A present's candy canes come from the game's own open routine: never the bare remote.
 			if not native("ChristmasPresentClient", "OpenChest", nil, chest) then
 				return false

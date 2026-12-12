@@ -622,6 +622,7 @@
 		end
 		return result
 	end
+	N.fight = fight
 	-- ── the camp comes first: cultists at the fire are killed the moment they show up,
 	-- whatever else was going on and however far away it was ──
 	local function campRaiders(fromMe)
@@ -2797,10 +2798,11 @@
 			local key = tostring(localPlayer.UserId) .. "Opened"
 			local sent = 0
 			for _, item in ipairs(N.items()) do
-				-- (never a Christmas present: its candy canes are spawned by the game's own open
-				-- routine on this client, and the bare remote opens it without them. Three
-				-- presents, 18 canes, were lost that way on the update's first day.)
-				if item:GetAttribute("LootTable") and not item:GetAttribute(key) and not item:GetAttribute("Locked") and not item:HasTag("ChristmasPresent") and (asked[item] or 0) < os.clock() then
+				-- (never a reindeer's reward present, LootTable ChristmasChest2: its candy canes are
+				-- spawned by the game's own open routine on this client, and the bare remote opens
+				-- it without them. Three presents, 18 canes, were lost that way on the update's
+				-- first day. The plain loot presents, ChristmasPresent1, hold no canes.)
+				if item:GetAttribute("LootTable") and not item:GetAttribute(key) and not item:GetAttribute("Locked") and not (item:HasTag("ChristmasPresent") and tostring(item:GetAttribute("LootTable")):find("^ChristmasChest")) and (asked[item] or 0) < os.clock() then
 					asked[item] = os.clock() + 60
 					N.send("RequestOpenItemChest", item)
 					sent += 1
