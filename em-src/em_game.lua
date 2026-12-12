@@ -971,6 +971,7 @@
 		local lastTry, gapNext, reach = 0, 1.2, nil
 		local usedSpots = {}
 		local plan, planAt, savedCamera, toldSource = nil, 0, nil, false
+		local planFrom
 		local refused, blanks, strays = 0, 0, 0
 		-- em-102. USER: "Log places that the block is placeable and is a good spot for it to be
 		-- placed. it should be map specific ... it should then use the logged places and avoid
@@ -1103,77 +1104,69 @@
 			lastTry = os.clock()
 			gapNext = 0.35 + math.random() * 0.3
 			local camera = workspace.CurrentCamera
+			-- em-118. USER: "make block hiding for this minigame better. know where it's not
+			-- allowed to place blocks and where it is. and place them in some spots it is."
+			-- That round: 16 places tried, all 16 red, nothing placed (and 120 red places in the
+			-- book from earlier rounds). The game's own rule was finally read from its client
+			-- script (the `Block Hunt` module, the function that colours the preview). A place
+			-- is green only when ALL of these hold:
+			--   1. it is within 10 studs of your character (not "anywhere", as was believed);
+			--   2. it is less than 5 studs above the ground under your character;
+			--   3. the block would rest on a part of your map's `Main` (an upward face).
+			-- So every high place was forbidden, and so was anything further than 10 studs
+			-- away. Now only places that pass all three are considered, worked out afresh from
+			-- where you stand (and again when you have walked on), and ranked by how well a
+			-- block there is hidden: from 21 directions a hunter could look from, how many are
+			-- blocked by the map. Places under a roof, in a closed corner or inside a solid
+			-- thing come first. The camera is put just above the place (under whatever covers
+			-- it) so the pointer lands on it, and the game's own green is still waited for.
+			if plan and planFrom and (part.Position - planFrom).Magnitude > 3 then
+				plan = nil
+			end
 			if not plan then
-				round.detail = "looking over the map for places to hide blocks"
-				local frame, size = map:GetBoundingBox()
-				local only = RaycastParams.new()
-				only.FilterType = Enum.RaycastFilterType.Include
-				only.FilterDescendantsInstances = { map }
-				local feet = part.Position.Y - 3
-				local tops, corners = {}, {}
-				local count = 0
-				local STEPS = 6
-				for x = -size.X / 2, size.X / 2, STEPS do
-					for z = -size.Z / 2, size.Z / 2, STEPS do
-						local from = frame * Vector3.new(x, size.Y / 2 + 4, z)
-						local hit = workspace:Raycast(from, Vector3.new(0, -(size.Y + 12), 0), only)
-						if hit and hit.Instance.CanCollide and hit.Instance.Transparency < 0.9 and hit.Normal.Y > 0.6 then
-							local rise = hit.Position.Y - feet
-							if rise > 9 then
-								table.insert(tops, { at = hit.Position, rise = rise, how = ("on top of something %d studs up"):format(rise) })
-							elseif rise > -3 and rise < 4 then
-								local closed = 0
-								for step = 0, 7 do
-									local angle = step / 8 * math.pi * 2
-									if workspace:Raycast(hit.Position + Vector3.new(0, 1.5, 0), Vector3.new(math.cos(angle), 0, math.sin(angle)) * 5, only) then
-										closed += 1
-									end
-								end
-								if closed >= 4 then
-									table.insert(corners, { at = hit.Position, rise = rise, closed = closed, how = ("in a corner closed in on %d of 8 sides"):format(closed) })
-								end
-							end
-						end
-						count += 1
-						if count % 600 == 0 then
-							task.wait()
-						end
+				round.detail = "working out where blocks are allowed from here"
+				local main = map:FindFirstChild("Main") or map
+				local ground = main:FindFirstChild("Ground") or main
+				local onMain, onGround, onMap = RaycastParams.new(), RaycastParams.new(), RaycastParams.new()
+				for _, params in ipairs({ onMain, onGround, onMap }) do
+					params.FilterType = Enum.RaycastFilterType.Include
+				end
+				onMain.FilterDescendantsInstances = { main }
+				onGround.FilterDescendantsInstances = { ground }
+				onMap.FilterDescendantsInstances = { map }
+				local me = part.Position
+				local under = workspace:Raycast(me, Vector3.new(0, -32, 0), onGround)
+				local ceiling = (under and under.Position.Y or (me.Y - 3)) + 5
+				local REACH = 9.2
+				-- where a hunter's eyes could be, as directions out from the block
+				local looks = {}
+				for _, tier in ipairs({ { 8, 8 }, { 8, 35 }, { 4, 65 }, { 1, 90 } }) do
+					for step = 1, tier[1] do
+						local turn = step / tier[1] * math.pi * 2
+						local lift = math.rad(tier[2])
+						table.insert(looks, Vector3.new(math.cos(turn) * math.cos(lift), math.sin(lift), math.sin(turn) * math.cos(lift)))
 					end
 				end
-				table.sort(tops, function(a, b)
-					return a.rise > b.rise
-				end)
-				table.sort(corners, function(a, b)
-					if a.closed ~= b.closed then
-						return a.closed > b.closed
-					end
-					return (a.at - part.Position).Magnitude > (b.at - part.Position).Magnitude
-				end)
-				-- Of the highest places, the ones nobody can walk to come first.
-				local first, rest = {}, {}
-				local checked = 0
-				for _, entry in ipairs(tops) do
-					local far = true
-					for _, other in ipairs(first) do
-						if (other.at - entry.at).Magnitude < 14 then
-							far = false
+				---Is the block at `centre` hidden from an eye 28 studs out along `direction`?
+				local function blockedFrom(centre, direction)
+					local from = centre + direction * 28
+					for _ = 1, 3 do
+						local span = centre - from
+						if span.Magnitude < 1.2 then
+							return false
 						end
-					end
-					if checked < 10 and far and round.live() then
-						checked += 1
-						local path = pathService:CreatePath({ AgentRadius = 2, AgentHeight = 5, AgentCanJump = true })
-						local ok = pcall(path.ComputeAsync, path, part.Position, entry.at + Vector3.new(0, 3, 0))
-						if ok and path.Status ~= Enum.PathStatus.Success then
-							entry.how = entry.how .. ", with no way to walk to it"
-							table.insert(first, entry)
-						else
-							table.insert(rest, entry)
+						local hit = workspace:Raycast(from, span.Unit * (span.Magnitude - 1), onMap)
+						if not hit then
+							return false
 						end
-					else
-						table.insert(rest, entry)
+						-- (glass and unseen walls hide nothing: look on through them)
+						if hit.Instance.Transparency < 0.5 then
+							return true
+						end
+						from = hit.Position + span.Unit * 0.05
 					end
+					return false
 				end
-				-- The book's page for this map and side.
 				loadBook()
 				local mapName = tostring(val("mapname", ""))
 				local named = model:FindFirstChild("mapn")
@@ -1187,39 +1180,77 @@
 					book[pageKey] = page
 				end
 				page.good = type(page.good) == "table" and page.good or {}
+				-- (the old "bad" places were all high ones the rule forbids anyway: start clean)
+				if page.rule ~= 2 then
+					page.bad, page.rule = {}, 2
+				end
 				page.bad = type(page.bad) == "table" and page.bad or {}
-				for _, entry in ipairs(first) do
-					entry.unreachable = true
-				end
 				plan = {}
-				local fresh, skipped = 0, 0
-				for _, list in ipairs({ first, rest, corners }) do
-					for _, entry in ipairs(list) do
-						if near(page.bad, entry.at, 5) then
-							skipped += 1
-						elseif not near(page.good, entry.at, 8) then
-							entry.q = rate(entry)
-							fresh += 1
-							table.insert(plan, entry)
+				local columns, allowed, skipped, count = 0, 0, 0, 0
+				for x = -REACH, REACH, 1.25 do
+					for z = -REACH, REACH, 1.25 do
+						if x * x + z * z <= REACH * REACH then
+							columns += 1
+							local floor = me.Y - REACH
+							local y = math.min(ceiling - 0.3, me.Y + REACH)
+							-- every upward face under this point, from the top down: on things,
+							-- under things and inside solid things
+							for _ = 1, 4 do
+								if y - floor < 0.2 then
+									break
+								end
+								local hit = workspace:Raycast(Vector3.new(me.X + x, y, me.Z + z), Vector3.new(0, -(y - floor), 0), onMain)
+								if not hit then
+									break
+								end
+								local at = hit.Position
+								y = at.Y - 0.05
+								if hit.Normal.Y > 0.7 and (at - me).Magnitude <= REACH and at.Y < ceiling - 0.3 then
+									allowed += 1
+									if near(page.bad, at, 1.5) then
+										skipped += 1
+									else
+										local centre = at + Vector3.new(0, 0.76, 0)
+										local blocked = 0
+										for _, direction in ipairs(looks) do
+											if blockedFrom(centre, direction) then
+												blocked += 1
+											end
+										end
+										local share = blocked / #looks
+										local roof = workspace:Raycast(centre, Vector3.new(0, 9, 0), onMap)
+										local how
+										if share >= 0.99 then
+											how = "shut in on every side (inside or under something)"
+										elseif roof and share >= 0.6 then
+											how = ("under cover, hidden from %d%% of the ways to look"):format(share * 100)
+										elseif share >= 0.6 then
+											how = ("in a closed corner, hidden from %d%% of the ways to look"):format(share * 100)
+										else
+											how = ("in the open, hidden from %d%% of the ways to look"):format(share * 100)
+										end
+										local known = near(page.good, at, 2)
+										table.insert(plan, { at = at, how = how, hiddenShare = share, saved = known, q = share * 100 + (roof and 6 or 0) - (known and (known.found or 0) * 40 or 0) + math.random() })
+									end
+								end
+								count += 1
+								if count % 120 == 0 then
+									task.wait()
+								end
+							end
 						end
-					end
-				end
-				-- Known good places, if the map still has that surface there.
-				local known = 0
-				for _, saved in ipairs(page.good) do
-					local at = Vector3.new(saved.x, saved.y, saved.z)
-					local hit = workspace:Raycast(at + Vector3.new(0, 6, 0), Vector3.new(0, -12, 0), only)
-					if hit and math.abs(hit.Position.Y - at.Y) < 2.5 then
-						known += 1
-						-- (Level with a new place of the same worth, the known one goes first.)
-						table.insert(plan, { at = at, how = tostring(saved.how or "a place that worked before") .. " (worked before)", q = rate(saved) + 0.5, saved = saved, rise = saved.rise, closed = saved.closed, unreachable = saved.unreachable })
 					end
 				end
 				table.sort(plan, function(a, b)
 					return a.q > b.q
 				end)
-				planAt = 0
-				log(("Block Hunt: looked over my map (%s): %d high places (%d of the highest cannot be walked to), %d closed-in corners; the book has %d good and %d bad places here; %d new places to try, %d left out as known bad"):format(pageKey, #tops, #first, #corners, known, #page.bad, fresh, skipped))
+				planAt, planFrom = 0, me
+				local best = plan[1]
+				log(("Block Hunt: from where I stand %d places pass the game's rule (within 10 studs, under %.1f, on the map); %d known bad left out; best is %s, worst %d%% hidden"):format(allowed, ceiling, skipped, best and best.how or "none", plan[#plan] and plan[#plan].hiddenShare * 100 or 0))
+				if #plan == 0 then
+					round.detail = "no place here passes the game's rule: walk somewhere with ground around you"
+					gapNext = 1.5
+				end
 				return
 			end
 			if tool.Parent ~= body then
@@ -1279,7 +1310,8 @@
 				if not savedCamera then
 					savedCamera = { kind = camera.CameraType, frame = camera.CFrame }
 				end
-				local want = CFrame.lookAt(point + Vector3.new(0, 26, 0), point, Vector3.xAxis)
+				-- (just above the place, under whatever covers it, so the pointer lands on it)
+				local want = CFrame.lookAt(point + Vector3.new(0, 1.3, 0), point, Vector3.xAxis)
 				local deadline = os.clock() + seconds
 				while os.clock() < deadline and round.live() do
 					camera.CameraType = Enum.CameraType.Scriptable
@@ -1306,9 +1338,13 @@
 				local spot = plan[planAt]
 				local free = true
 				for _, used in ipairs(usedSpots) do
-					if (used - spot.at).Magnitude < 14 then
+					if (used - spot.at).Magnitude < 4 then
 						free = false
 					end
+				end
+				-- (you have stepped away since it was worked out: no longer in reach, so not tried)
+				if (spot.at - part.Position).Magnitude > 9.7 then
+					free = false
 				end
 				if free then
 					looked += 1
@@ -1319,7 +1355,7 @@
 					-- idea of what is under the pointer differs from mine in places (it looks
 					-- through some parts). Its preview shows where it thinks: more than 8 studs
 					-- from the aim, the place is not the one I meant and is left alone.
-					local elsewhere = temp and temp:IsA("BasePart") and (temp.Position - spot.at).Magnitude > 8
+					local elsewhere = temp and temp:IsA("BasePart") and (temp.Position - spot.at).Magnitude > 2.5
 					if elsewhere then
 						strays += 1
 						can = false
@@ -1358,7 +1394,7 @@
 							if record then
 								reused += 1
 							else
-								record = { x = landed.Position.X, y = spot.at.Y, z = landed.Position.Z, how = spot.how, rise = spot.rise, closed = spot.closed, unreachable = spot.unreachable or nil, uses = 0, found = 0 }
+								record = { x = landed.Position.X, y = spot.at.Y, z = landed.Position.Z, how = spot.how, hiddenShare = spot.hiddenShare, rise = spot.rise, closed = spot.closed, unreachable = spot.unreachable or nil, uses = 0, found = 0 }
 								table.insert(page.good, record)
 								newGood += 1
 							end
@@ -1384,8 +1420,10 @@
 			round.detail = ("%d blocks hidden; trying place %d of %d (%d refused by the game)"):format(hidden, planAt, #plan, refused)
 			if planAt >= #plan then
 				restoreCamera()
-				round.detail = ("%d blocks hidden; no more places to try, the rest is yours"):format(hidden)
-				gapNext = 3
+				round.detail = ("%d blocks hidden; nothing more is allowed from here: walk on and it looks again"):format(hidden)
+				-- (looked at again in a few seconds, and at once when you have moved)
+				gapNext = 4
+				plan = nil
 			end
 		end
 		while round.live() do
