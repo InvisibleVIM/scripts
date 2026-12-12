@@ -5460,6 +5460,53 @@
 		local model = round.model
 		local shots, hits, lastShot, called, calledAt = 0, 0, 0, nil, 0
 		local done = {}
+		-- em-112. USER: "only hit the amount of balloon i say in a random order. by default 4
+		-- ... say hit the first, then the 3rd then the 4th then the 7th. so skipping one or two
+		-- here and there. but in total hit 4". Which calls get a shot is drawn before the
+		-- round: that many of the round's calls, never more than two skipped in a row, the
+		-- first shot on one of the first three calls. A round is taken to have as many calls
+		-- as the last one had (seven until one has been counted); if it runs longer and shots
+		-- are still owed, the later calls are taken. Every other call is let go on purpose.
+		local wantShots = math.clamp(math.floor(tonumber(Config.EmBalloonHits) or 4), 1, 20)
+		local expected = math.max(EM.balloonCalls or 7, 3)
+		local plan, planned = {}, {}
+		if wantShots < expected then
+			for _ = 1, 200 do
+				local pool, picks = {}, {}
+				for index = 1, expected do
+					pool[index] = index
+				end
+				for _ = 1, wantShots do
+					picks[#picks + 1] = table.remove(pool, math.random(#pool))
+				end
+				table.sort(picks)
+				local fine = picks[1] <= 3
+				for index = 2, #picks do
+					fine = fine and picks[index] - picks[index - 1] <= 3
+				end
+				if fine then
+					planned = picks
+					break
+				end
+				planned = picks
+			end
+			for _, index in ipairs(planned) do
+				plan[index] = true
+			end
+			log(("Balloon Platoon: shooting %d of about %d calls: number %s"):format(wantShots, expected, table.concat(planned, ", ")))
+		else
+			log(("Balloon Platoon: shooting every call (%d wanted, about %d calls a round)"):format(wantShots, expected))
+		end
+		local callNumber, wasReady, skipped, shotThisCall = 0, false, 0, false
+		local function takeThisCall()
+			if wantShots >= expected then
+				return true
+			end
+			if hits >= wantShots then
+				return false
+			end
+			return plan[callNumber] or callNumber > expected
+		end
 		-- em-92. USER: "it should actually shoot at and hit it ... it doesn't do the popping
 		-- effect of the balloon." Sending the bow's two messages popped the balloon for the
 		-- server but skipped everything the bow's own script does on your screen: the draw,
@@ -5535,18 +5582,28 @@
 						end
 					end
 				end
-				if want ~= called then
+				local nowReady = ready.Value == true
+				if want ~= called or (nowReady and not wasReady and shotThisCall) then
 					called, calledAt = want, os.clock()
 					-- A new call: every balloon may be shot again (the game reuses them).
 					table.clear(done)
+					if want ~= "" then
+						callNumber += 1
+						shotThisCall = false
+						if not takeThisCall() then
+							skipped += 1
+							log(("Balloon Platoon: call %d (%s) let go on purpose"):format(callNumber, want))
+						end
+					end
 				end
+				wasReady = nowReady
 				for bloon, at in pairs(done) do
 					if not bloon.Parent or os.clock() - at > 2 then
 						done[bloon] = nil
 					end
 				end
 				-- A quarter of a second to "see" the colour, and the bow's own reload.
-				if want ~= "" and ready.Value and os.clock() - calledAt > 0.25 and os.clock() - lastShot > 0.85 and not Move.yours() then
+				if want ~= "" and ready.Value and takeThisCall() and not shotThisCall and os.clock() - calledAt > 0.25 and os.clock() - lastShot > 0.85 and not Move.yours() then
 					local params = RaycastParams.new()
 					params.FilterType = Enum.RaycastFilterType.Include
 					params.FilterDescendantsInstances = { room:FindFirstChild("map"), bloons }
@@ -5570,7 +5627,8 @@
 									remote:FireServer("hit", bloon, hit.Position)
 								end
 								hits += 1
-								log(("Balloon Platoon: %s called, shot %.2fs later from %d studs, %s"):format(want, os.clock() - calledAt, math.floor(direction.Magnitude), way))
+								shotThisCall = true
+								log(("Balloon Platoon: call %d, %s, shot %.2fs later from %d studs, %s (%d of %d)"):format(callNumber, want, os.clock() - calledAt, math.floor(direction.Magnitude), way, hits, wantShots))
 								break
 							end
 						end
@@ -5579,7 +5637,10 @@
 			end
 			task.wait(0.05)
 		end
-		log(("Balloon Platoon: %d shots at the called colour (%d with the bow's own shot, %d by message only)"):format(shots, real, plain))
+		if callNumber >= 3 then
+			EM.balloonCalls = callNumber
+		end
+		log(("Balloon Platoon: %d calls, %d shot and %d let go (%d wanted; %d with the bow's own shot, %d by message only)"):format(callNumber, shots, skipped, wantShots, real, plain))
 	end
 
 	-- Accurate Archery. USER: "shoot the targets. prioritize golden ones". model.targets holds
