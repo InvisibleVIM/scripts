@@ -584,6 +584,13 @@
 				-- Among essentials, whatever can be paid for soonest goes first; beds count now, the bench later.
 				if essential[name] then
 					missing -= 100000
+				elseif name == "Temporal Accelerometer" and short.gems + short.green == 0 then
+					-- A skipped night is 1:45 of every 4:45 back, for the rest of the run (and during
+					-- Christmas, a reindeer wave every 3 minutes instead of every 4:45). With the green
+					-- gem in hand it is saved for ahead of every 10-wood farm plot: on 12 Dec a run sat
+					-- at Day 164 with 4 green gems, 8 wood and no skipper because "cheapest first"
+					-- kept spending the wood.
+					missing -= 50000
 				end
 				if not bestMissing or missing < bestMissing then
 					best, bestCost, bestShort, bestMissing = name, cost, short, missing
@@ -1192,7 +1199,12 @@
 			if not corrupted then
 				return nil
 			end
-		elseif corrupted or not (tree.Name == "Small Tree" or tree.Name == "Fairy Small Tree" or tree.Name:find("Dead Tree", 1, true)) then
+		elseif corrupted or not (tree.Name == "Small Tree" or tree.Name == "Fairy Small Tree" or tree.Name:find("Dead Tree", 1, true)
+			-- (by what it is, not by what it is called: the Christmas snow map's 1,297 small trees
+			-- are "Snowy Small Tree", and a run stood at Day 173 with 8 wood and "Nothing to do"
+			-- because none of them was on the list above. Anything the game marks as a tree with
+			-- a small tree's health counts; the 1,750-health giants stay out.)
+			or (tree:GetAttribute("Resource") == "Tree" and (tonumber(tree:GetAttribute("Health")) or 9999) <= 120 and not tree.Name:find("Big", 1, true))) then
 			return nil
 		end
 		if tree:GetAttribute("Health") == nil or (tonumber(tree:GetAttribute("ToolTier")) or 0) > tier or skipped(tree) then

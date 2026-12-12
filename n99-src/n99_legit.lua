@@ -359,7 +359,7 @@
 		end
 		if Config.N99EspTrees and map and map:FindFirstChild("Foliage") then
 			for _, tree in ipairs(map.Foliage:GetChildren()) do
-				local trunk = tree.Name == "Small Tree" and tree:FindFirstChild("Trunk")
+				local trunk = (tree.Name == "Small Tree" or (tree:GetAttribute("Resource") == "Tree" and (tonumber(tree:GetAttribute("Health")) or 9999) <= 120)) and tree:FindFirstChild("Trunk")
 				if trunk then
 					add("tree", trunk, "Tree", Colors.TREE, N.gap(trunk.Position, mine.Position))
 				end
@@ -678,6 +678,9 @@
 					bits[#bits + 1] = ("Honey %d (+%d/min)"):format(honey, tonumber(workspace:GetAttribute("TotalHoneyPerMinute")) or 0)
 				end
 				bits[#bits + 1] = ("Coins %d"):format(tonumber(me:GetAttribute("Coins")) or 0)
+				if N.xmas and N.xmas.sack and N.xmas.sack() then
+					bits[#bits + 1] = ("Candy canes %d (%.0f/h)"):format(tonumber(me:GetAttribute("CandyCanes")) or 0, (N.xmas.rate()))
+				end
 				set(extraLabel, table.concat(bits, "  ·  "), MUTED)
 			end
 			set(nextLabel, N.goal ~= "" and N.goal or "Nothing left to craft", N.goal ~= "" and TEXT or MUTED)

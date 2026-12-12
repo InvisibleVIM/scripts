@@ -320,6 +320,8 @@
 		local page = makePage("Christmas", "Santa's missing reindeer: the event's missions, shop tools, presents and candy canes. Everything here looks at what is in the world right now, so it stays quiet when the event is not running.", "Play")
 		local X = N.xmas
 		local status = UI.infoLine(page, 92)
+		local earned = UI.infoLine(page, 74)
+		local roster = UI.infoLine(page, 150)
 		heading(page, "In Full Auto", "left", "What Full Auto does about the event by itself, between its normal jobs. It never leaves the camp for a reindeer while the camp is under attack or your health is low.")
 		toggle(page, "Do the Christmas event", "N99Xmas", "The master switch for everything in this column.")
 		toggle(page, "Christmas lights", "N99XLights", "Tangled Lights and the Reindeer Hedge Maze: takes the lights from the lit pine and hangs them tree by tree. Costs one Light Bundle each.")
@@ -440,11 +442,14 @@
 			table.sort(wanted)
 			wishLine.Text = #wanted > 0 and ("Wish list: " .. table.concat(wanted, ", ")) or "Wish list: empty"
 			if N.inLobby then
+				earned.Text = ("All runs: %d candy canes, %d reindeer, %.1f h in runs  ·  %d from lobby presents"):format(X.book.life.canes, X.book.life.rescued, X.book.life.seconds / 3600, X.book.life.lobbyCanes)
+				roster.Text = ""
 				status.Text = X.active() and ("Christmas lobby  ·  Candy canes %d\nStart a run to see the reindeer."):format(tonumber(localPlayer:GetAttribute("CandyCanes")) or 0) or "No Christmas event in this lobby."
 				return
 			end
 			if not found then
 				status.Text = "No Christmas event in this run."
+				earned.Text, roster.Text = "", ""
 				return
 			end
 			local open, done, byKind = 0, 0, {}
@@ -462,6 +467,31 @@
 				waiting[#waiting + 1] = count > 1 and ("%s x%d"):format(label, count) or label
 			end
 			table.sort(waiting)
+			do
+				local s, b = X.session, X.book
+				local whole, recent = X.rate()
+				local best = {}
+				for _, kind in ipairs(X.TYPES) do
+					local row = b.kinds[kind]
+					if row and row.ok + row.fail > 0 then
+						best[#best + 1] = ("%s %d/%d%s"):format(X.LABEL[kind], row.ok, row.ok + row.fail, row.ok > 0 and (" %.0fs"):format(row.seconds / row.ok) or "")
+					end
+				end
+				earned.Text = ("This run: %d candy canes in %d min  ·  %.0f an hour (last half hour %.0f)\nWaves %d calling %d reindeer  ·  rescued %d  ·  failed %d  ·  %d coins spent\nAll runs: %d candy canes, %d rescued, %.1f h\n%s"):format(
+					s.canes, s.seconds / 60, whole, recent, s.waves, s.called, s.rescued, s.failed, s.spent, b.life.canes, b.life.rescued, b.life.seconds / 3600, table.concat(best, "  ·  "))
+				local rows, mine = {}, N.root()
+				for _, mission in ipairs(X.missions(false)) do
+					if not mission.done then
+						local tool = X.TOOL[mission.kind]
+						local needs = tool and (X.has(tool) and (tool .. " (have)") or ("%s (%d coins)"):format(tool, X.price(tool))) or "nothing"
+						local tries = X.tried[mission.place] or 0
+						local wait = (X.retry[mission.place] or 0) - os.clock()
+						local state = Config[X.SWITCH[mission.kind] or ""] == false and "switched off" or tries >= 3 and "given up" or wait > 0 and ("retry in %ds"):format(wait) or tries > 0 and ("try %d"):format(tries + 1) or "waiting"
+						rows[#rows + 1] = ("%s  ·  %dm  ·  needs %s  ·  %s"):format(X.LABEL[mission.kind] or mission.place.Name, mine and mission.at and (mission.at - mine.Position).Magnitude or 0, needs, state)
+					end
+				end
+				roster.Text = #rows > 0 and table.concat(rows, "\n", 1, math.min(#rows, 8)) or "No reindeer waiting."
+			end
 			local c = X.counts
 			status.Text = ("Reindeer free %d  ·  waiting %d%s\nCandy canes %d  ·  Coins %d  ·  Presents opened %d\nBought %d (%d coins)  ·  Failed tries %d\n%s"):format(
 				done, open, #waiting > 0 and ("  (" .. table.concat(waiting, ", ") .. ")") or "", tonumber(localPlayer:GetAttribute("CandyCanes")) or 0, tonumber(localPlayer:GetAttribute("Coins")) or 0,

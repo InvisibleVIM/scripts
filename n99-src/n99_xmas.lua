@@ -49,6 +49,111 @@
 		local folder = ReplicatedStorage:FindFirstChild("RemoteEvents")
 		return folder and folder:FindFirstChild(name)
 	end
+
+	-- ── the books: what the event has paid, kept across runs in xmas_stats.json ──
+	local HttpService = game:GetService("HttpService")
+	local STATS = "NinetyNineNights/xmas_stats.json"
+	local book = { life = {}, kinds = {}, runs = {} }
+	pcall(function()
+		local saved = HttpService:JSONDecode(readfile(STATS))
+		if type(saved) == "table" and type(saved.life) == "table" then
+			book = saved
+		end
+	end)
+	book.kinds, book.runs = book.kinds or {}, book.runs or {}
+	for _, key in ipairs({ "canes", "rescued", "failed", "presents", "spent", "seconds", "lobbyCanes" }) do
+		book.life[key] = tonumber(book.life[key]) or 0
+	end
+	local session = { job = game.JobId, started = os.time(), canes = 0, rescued = 0, failed = 0, presents = 0, spent = 0, seconds = 0, waves = 0, called = 0 }
+	if not N.inLobby then
+		local last = book.runs[#book.runs]
+		if last and last.job == game.JobId then
+			-- the same run, after the script was loaded again
+			session = last
+			for key, value in pairs({ canes = 0, rescued = 0, failed = 0, presents = 0, spent = 0, seconds = 0, waves = 0, called = 0 }) do
+				session[key] = tonumber(session[key]) or value
+			end
+		else
+			book.runs[#book.runs + 1] = session
+			while #book.runs > 40 do
+				table.remove(book.runs, 1)
+			end
+		end
+	end
+	X.book, X.session = book, session
+	local gains = {}
+	local function tally(key, amount)
+		session[key] = (session[key] or 0) + amount
+		book.life[key] = (book.life[key] or 0) + amount
+	end
+	local function tallyKind(kind, ok, seconds)
+		local row = book.kinds[kind] or { ok = 0, fail = 0, seconds = 0 }
+		book.kinds[kind] = row
+		if ok then
+			row.ok += 1
+			row.seconds += seconds
+		else
+			row.fail += 1
+		end
+	end
+	do
+		local seen = tonumber(localPlayer:GetAttribute("CandyCanes"))
+		table.insert(N.connections, localPlayer:GetAttributeChangedSignal("CandyCanes"):Connect(function()
+			local now = tonumber(localPlayer:GetAttribute("CandyCanes"))
+			if now and seen and now > seen then
+				if N.inLobby then
+					book.life.lobbyCanes += now - seen
+				else
+					tally("canes", now - seen)
+					gains[#gains + 1] = { at = os.clock(), amount = now - seen }
+				end
+			end
+			seen = now or seen
+		end))
+		local ticks = 0
+		N.loop("xmas-book", 5, function()
+			if not N.inLobby and X.sack and X.sack() then
+				tally("seconds", 5)
+				session.day = tonumber(workspace:GetAttribute("RealDayCounter")) or session.day
+			end
+			ticks += 1
+			if ticks % 12 == 0 then
+				pcall(writefile, STATS, HttpService:JSONEncode(book))
+			end
+		end)
+		-- each "N reindeer need help" notice is one wave: counted, with how many it called
+		local gui = localPlayer:FindFirstChild("PlayerGui")
+		if gui and not N.inLobby then
+			table.insert(N.connections, gui.DescendantAdded:Connect(function(thing)
+				if thing:IsA("TextLabel") or thing:IsA("TextButton") then
+					task.defer(function()
+						local text = thing.Text:lower()
+						if text:find("need help around the map", 1, true) or text:find("needs help around the map", 1, true) then
+							if os.clock() - (X.waveAt or -99) > 20 then
+								X.waveAt = os.clock()
+								session.waves += 1
+								session.called += tonumber(text:match("(%d+) reindeer")) or 1
+							end
+						end
+					end)
+				end
+			end))
+		end
+	end
+	---Candy canes an hour: over this whole run, and over the last half hour.
+	function X.rate()
+		local whole = session.seconds > 60 and session.canes / (session.seconds / 3600) or 0
+		local recent, since = 0, os.clock() - 1800
+		for index = #gains, 1, -1 do
+			if gains[index].at < since then
+				table.remove(gains, index)
+			else
+				recent += gains[index].amount
+			end
+		end
+		local window = math.min(1800, session.seconds)
+		return whole, window > 300 and recent / (window / 3600) or whole
+	end
 	local function landmarks()
 		local map = workspace:FindFirstChild("Map")
 		local folder = map and map:FindFirstChild("Landmarks")
@@ -110,10 +215,18 @@
 	end
 
 	-- ── missions ──
+	-- (a place far from the character is only a shell: its tag is there, its parts are not.
+	-- The two kinds with no tag of their own are known by name until their parts stream in.)
+	local BY_NAME = { { "Injured", "injured" }, { "Ice Race", "race" }, { "Chubby", "chubby" }, { "Hungry", "chubby" }, { "Fat Reindeer", "chubby" } }
 	local function kindOf(place)
 		for _, tag in ipairs(CollectionService:GetTags(place)) do
 			if BY_TAG[tag] then
 				return BY_TAG[tag]
+			end
+		end
+		for _, pair in ipairs(BY_NAME) do
+			if place.Name:find(pair[1], 1, true) then
+				return pair[2]
 			end
 		end
 		local kind
@@ -237,6 +350,7 @@
 		end
 		X.counts.bought += 1
 		X.counts.spent += math.max(0, purse - coins())
+		tally("spent", math.max(0, purse - coins()))
 		log(("XMAS: bought %s for %d coins (%s); %d coins left"):format(name, purse - coins(), why or "asked", coins()))
 		return true
 	end
@@ -467,7 +581,7 @@
 				end
 			end
 		end
-		local started, stalled = os.clock(), 0
+		local started, stalled, note = os.clock(), 0, ""
 		while not place:GetAttribute("Rescued") and os.clock() - started < 150 do
 			local danger, who = pressed()
 			if danger then
@@ -497,6 +611,7 @@
 					pcall(function()
 						remote("RequestLickMailSticker"):InvokeServer(place, sticker)
 					end)
+					note = ("lick %s (me %d studs from the head)"):format(sticker:GetAttribute("Licked") and "ok" or "refused", me() and (me() - head.Position).Magnitude or -1)
 				end
 				stand(table_.Position + Vector3.new(5, 0, 5))
 				if sticker.Parent then
@@ -526,7 +641,7 @@
 			else
 				stalled += 1
 				if stalled >= 3 then
-					return false, ("three tries in a row posted nothing (%d delivered)"):format(before)
+					return false, ("three tries in a row posted nothing (%d delivered; %s; envelope %s)"):format(before, note, envelope and "made" or "never made")
 				end
 			end
 		end
@@ -676,18 +791,29 @@
 		local tool = carried("Snowblower")
 		local weight = tonumber(place:GetAttribute("ReindeerWeight")) or 8
 		local slack = (tonumber(place:GetAttribute("BalanceTolerance")) or 0.5) * 0.7
+		local span = (tonumber(place.Scales:GetAttribute("PanRadius")) or 7) + 2
+		-- Only what lies ON the pan weighs anything. The folder also holds the spare heaps on
+		-- the ground beside the scales (the place may start too LIGHT, 3+1+1 against 8, and
+		-- those are what goes on): counting one of them read "8.0, level" twice while the
+		-- reindeer sat in the air.
 		local function heaped()
-			local total, piles = 0, {}
+			local total, piles, spare = 0, {}, {}
+			local centre = pivot(pan)
 			for _, pile in ipairs(folder:GetChildren()) do
 				if pile:IsA("BasePart") then
-					total += pile.Size.Y
-					piles[#piles + 1] = pile
+					local flat = Vector3.new(pile.Position.X - centre.X, 0, pile.Position.Z - centre.Z).Magnitude
+					if flat <= span then
+						total += pile.Size.Y
+						piles[#piles + 1] = pile
+					else
+						spare[#spare + 1] = pile
+					end
 				end
 			end
 			table.sort(piles, function(a, b)
 				return a.Size.Y < b.Size.Y
 			end)
-			return total, piles
+			return total, piles, spare
 		end
 		local base = footing(pivot(pan), false) or ground(pivot(pan) + Vector3.new(12, 0, 0))
 		stand(base + Vector3.new(0, 3, 0), 4)
@@ -697,7 +823,7 @@
 			if pressed() then
 				return false, "something hostile came close"
 			end
-			local total, piles = heaped()
+			local total, piles, spare = heaped()
 			local over = total - weight
 			say(("%s: %.1f on the pan against %d"):format(place.Name, total, weight))
 			if math.abs(over) <= slack then
@@ -731,9 +857,30 @@
 				task.wait(0.3)
 			else
 				level = nil
-				-- too light: some goes back on
+				-- too light: some goes (back) on, out of the tank, and the tank is filled from
+				-- the spare heaps beside the scales or any loose snow near by
 				if tank(tool) <= 0 then
-					return false, "the pan is too light and the snowblower is empty"
+					local from = spare[1]
+					if not from then
+						for _, pile in ipairs(CollectionService:GetTagged("SnowPile")) do
+							if pile:IsA("BasePart") and pile.Parent == workspace and (pile.Position - pivot(place)).Magnitude < 200 then
+								from = pile
+								break
+							end
+						end
+					end
+					if not from then
+						return false, "the pan is too light and there is no snow near to add"
+					end
+					stand((footing(from.Position) or from.Position + Vector3.new(8, 0, 0)) + Vector3.new(0, 3, 0), 4)
+					Act.equip(tool)
+					vacuum(from, tool, function()
+						return tank(tool) < math.min(100, -over * 10 + 10)
+					end)
+					stand(base + Vector3.new(0, 3, 0), 4)
+					if tank(tool) <= 0 then
+						return false, "the pan is too light and the spare snow would not come up"
+					end
 				end
 				Act.equip(tool)
 				local pile = piles[#piles]
@@ -832,6 +979,14 @@
 					end
 				end
 				if os.clock() - moved > 1.5 and tank(tool) > 0 then
+					-- (set already, and the reindeer is on its way across at ReindeerWalkSpeed?)
+					local waited = os.clock()
+					while os.clock() - waited < 12 and not place:GetAttribute("Rescued") do
+						task.wait(0.25)
+					end
+					if place:GetAttribute("Rescued") then
+						break
+					end
 					dry += 1
 					if dry >= 2 then
 						return false, "the lava would not take the snow"
@@ -1087,16 +1242,47 @@
 		return place:GetAttribute("Rescued") == true or rink:GetAttribute("LapsComplete") ~= nil, "three laps skated and the referee is not satisfied"
 	end
 
+	---Goes over a place and waits until its parts have streamed in.
+	local function approach(place)
+		local at, mine = pivot(place), me()
+		if not (at and mine) then
+			return
+		end
+		if (at - mine).Magnitude > 110 or #place:GetDescendants() < 40 then
+			N.hover(at + Vector3.new(0, 45, 0))
+			local started, last = os.clock(), -1
+			while os.clock() - started < 5 do
+				task.wait(0.4)
+				local count = #place:GetDescendants()
+				if count == last and count >= 40 then
+					break
+				end
+				last = count
+			end
+		end
+	end
 	---Runs one mission start to finish. Safe to call by hand or from Full Auto.
 	function X.run(mission)
 		if X.busy then
 			return false, "already on a mission"
 		end
+		X.busy, X.stop = true, false
+		pcall(approach, mission.place)
+		if not Do[mission.kind] then
+			local kind = kindOf(mission.place)
+			if kind then
+				kinds[mission.place], mission.kind = kind, kind
+			end
+		end
 		local method = Do[mission.kind]
 		if not method then
+			X.busy = false
+			if Config.N99Auto then
+				N.land()
+			end
+			X.tried[mission.place] = (X.tried[mission.place] or 0) + 1
 			return false, "no method for this one yet"
 		end
-		X.busy, X.stop = true, false
 		local wasFighting, wasFree = N.fighting, N.hoverFree
 		N.fighting, N.hoverFree = true, true
 		local started, purse = os.clock(), canes()
@@ -1111,6 +1297,10 @@
 		local name = mission.place.Name
 		if not ok then
 			done, why = false, "error: " .. tostring(done)
+		end
+		if ok and not (not done and tostring(why):find("came close", 1, true)) then
+			tallyKind(mission.kind, done == true, os.clock() - started)
+			tally(done and "rescued" or "failed", 1)
 		end
 		if done then
 			X.counts.rescued += 1
@@ -1137,7 +1327,7 @@
 		for _, mission in ipairs(X.missions(true)) do
 			local switch = X.SWITCH[mission.kind]
 			local tool = X.TOOL[mission.kind]
-			if not Do[mission.kind] then
+			if not Do[mission.kind] and (X.tried[mission.place] or 0) >= 1 then
 				note = note or ("%s: no method yet"):format(mission.place.Name)
 			elseif not manual and (Config[switch] == false or (X.tried[mission.place] or 0) >= 3 or (X.retry[mission.place] or 0) > os.clock()) then
 				note = note or ("%s: %s"):format(mission.place.Name, Config[switch] == false and "switched off" or "waiting to retry")
@@ -1197,6 +1387,7 @@
 			return false
 		end
 		X.counts.presents += 1
+		tally("presents", 1)
 		task.wait(1.2)
 		X.takeCanes()
 		task.wait(1.5)
