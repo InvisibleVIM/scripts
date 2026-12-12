@@ -15,7 +15,7 @@ if not shared then
 end
 loadstring("getfenv().LPH_NO_VIRTUALIZE = function(...) return ... end")()
 
-local BeyRivals = { connections = {}, toggleRefreshers = {}, segmentRefreshers = {}, VERSION = "n99-289", alive = true }
+local BeyRivals = { connections = {}, toggleRefreshers = {}, segmentRefreshers = {}, VERSION = "n99-291", alive = true }
 if shared.NinetyNineNights then
 	pcall(shared.NinetyNineNights.detach)
 end
@@ -18969,6 +18969,7 @@ end)()
 				else
 					tally("canes", now - seen)
 					gains[#gains + 1] = { at = os.clock(), amount = now - seen }
+
 				end
 			end
 			seen = now or seen
@@ -19222,6 +19223,13 @@ end)()
 		if X.stop or not N.alive_() then
 			return true
 		end
+		-- Hurt by something that is not on the enemy list (a jungle map's Mail Rescue took
+		-- 25 four times in ten seconds with "nothing" near, and the run was lost because the
+		-- mission kept walking back in): any real loss of health ends the visit.
+		local hum = N.humanoid()
+		if hum and X.healthAt and (hum.Health < X.healthAt - 18 or hum.Health < hum.MaxHealth * 0.5) then
+			return true, "took damage: something unseen"
+		end
 		local mine = me()
 		for _, foe in ipairs(N.enemies(24)) do
 			if mine and foe.part and mine.Y - foe.part.Position.Y < 30 then
@@ -19384,8 +19392,9 @@ end)()
 		-- 41-stud step): each tree is approached from the side the chain comes from.
 		local from = pivot(source or plug or trees[1])
 		for index, tree in ipairs(trees) do
-			if pressed() then
-				return false, "something hostile came close"
+			local danger, who = pressed()
+			if danger then
+				return false, (who and who:find("took damage", 1, true)) and who or "something hostile came close"
 			end
 			say(("%s: tree %d of %d"):format(place.Name, index, #trees))
 			local lit = false
@@ -19455,7 +19464,7 @@ end)()
 		while not place:GetAttribute("Rescued") and os.clock() - started < 150 do
 			local danger, who = pressed()
 			if danger then
-				return false, ("%s came close"):format(who or "something hostile")
+				return false, (who and who:find("took damage", 1, true)) and who or ("%s came close"):format(who or "something hostile")
 			end
 			local before = tonumber(place:GetAttribute("Delivered")) or 0
 			say(("%s: letter %d"):format(place.Name, before + 1))
@@ -19589,8 +19598,9 @@ end)()
 		local tool = carried("Snowblower")
 		local started = os.clock()
 		while not place:GetAttribute("Rescued") and os.clock() - started < 120 do
-			if pressed() then
-				return false, "something hostile came close"
+			local danger, who = pressed()
+			if danger then
+				return false, (who and who:find("took damage", 1, true)) and who or "something hostile came close"
 			end
 			local pile = folder:FindFirstChildWhichIsA("BasePart")
 			if not pile then
@@ -19694,8 +19704,9 @@ end)()
 		task.wait(1.5)
 		local started, level = os.clock(), nil
 		while not place:GetAttribute("Rescued") and os.clock() - started < 120 do
-			if pressed() then
-				return false, "something hostile came close"
+			local danger, who = pressed()
+			if danger then
+				return false, (who and who:find("took damage", 1, true)) and who or "something hostile came close"
 			end
 			local total, piles, spare = heaped()
 			local over = total - weight
@@ -19836,8 +19847,9 @@ end)()
 		end
 		local started, dry = os.clock(), 0
 		while not place:GetAttribute("Rescued") and os.clock() - started < 180 do
-			if pressed() then
-				return false, "something hostile came close"
+			local danger, who = pressed()
+			if danger then
+				return false, (who and who:find("took damage", 1, true)) and who or "something hostile came close"
 			end
 			if tank(tool) >= 5 then
 				say(("%s: cooling the lava (%d in the tank)"):format(place.Name, tank(tool)))
@@ -20115,8 +20127,9 @@ end)()
 		for lap = 1, 3 do
 			say(("%s: lap %d of 3"):format(place.Name, lap))
 			for _, gate in ipairs(gates) do
-				if pressed() then
-					return false, "something hostile came close"
+				local danger, who = pressed()
+				if danger then
+					return false, (who and who:find("took damage", 1, true)) and who or "something hostile came close"
 				end
 				stand(gate.Position + Vector3.new(0, 2, 0), 2)
 				if firetouchinterest and part then
@@ -20191,7 +20204,10 @@ end)()
 		local wasFighting, wasFree = N.fighting, N.hoverFree
 		N.fighting, N.hoverFree = true, true
 		local started, purse = os.clock(), canes()
+		local hum = N.humanoid()
+		X.healthAt = hum and hum.Health or nil
 		local ok, done, why = pcall(method, mission.place)
+		X.healthAt = nil
 		pcall(leaveSled)
 		N.fighting, N.hoverFree = wasFighting, wasFree
 		if Config.N99Auto then
@@ -20211,6 +20227,20 @@ end)()
 			X.counts.rescued += 1
 			X.retry[mission.place] = nil
 			X.last = ("%s done in %.0f s"):format(name, os.clock() - started)
+		elseif tostring(why):find("took damage", 1, true) or (hum and hum.Health < (hum.MaxHealth or 100) * 0.5) then
+			-- twice hurt at the same place and it is left alone for the rest of the run
+			X.hurt = X.hurt or {}
+			X.hurt[mission.place] = (X.hurt[mission.place] or 0) + 1
+			X.retry[mission.place] = os.clock() + 90
+			if X.hurt[mission.place] >= 2 then
+				X.tried[mission.place] = 3
+				log(("XMAS: %s hurt me twice; left alone from here"):format(name))
+			end
+			if Config.N99Auto then
+				N.hover(N.firePosition() + Vector3.new(0, 60, 0))
+				task.wait(0.5)
+			end
+			X.last = ("%s: %s"):format(name, tostring(why))
 		elseif tostring(why):find("came close", 1, true) then
 			-- chased off, not failed: Full Auto clears the place and comes straight back
 			X.retry[mission.place] = os.clock() + 6
@@ -20374,21 +20404,59 @@ end)()
 	function X.wrangler()
 		local folder = localPlayer:FindFirstChild("ClassProgress")
 		local entry = folder and folder:FindFirstChild("Reindeer Wrangler")
-		if not entry or entry:GetAttribute("Equipped") == false then
+		if N.inLobby then
+			if not entry or entry:GetAttribute("Equipped") == false then
+				return nil
+			end
+			-- the lobby has the game's own count: the book is set by it
+			local level = tonumber(entry:GetAttribute("Level")) or 1
+			local opened = tonumber(entry:GetAttribute("OpenGift")) or 0
+			book.wrangler = { level = level, opened = opened }
+			return level, opened, WRANGLER_NEEDS[level], entry:GetAttribute("CanLevelUp") == true
+		end
+		-- (a run does not carry ClassProgress at all: read there, the folder was empty. The
+		-- presents opened with the class on are counted here instead.)
+		if localPlayer:GetAttribute("Class") ~= "Reindeer Wrangler" then
 			return nil
 		end
-		local level = tonumber(entry:GetAttribute("Level")) or 1
-		local opened = tonumber(entry:GetAttribute("OpenGift")) or 0
-		return level, opened, WRANGLER_NEEDS[level], entry:GetAttribute("CanLevelUp") == true
+		local level = tonumber(localPlayer:GetAttribute("ClassLevel")) or 1
+		local mine = book.wrangler
+		if type(mine) ~= "table" or mine.level ~= level then
+			mine = { level = level, opened = 0 }
+			book.wrangler = mine
+		end
+		return level, mine.opened, WRANGLER_NEEDS[level], false
 	end
 	if not N.inLobby then
+		-- Every Christmas present counts for the class, the loot ones too (level 1 was claimed
+		-- at OpenGift 27 after only seven reward presents): each one that was seen shut and is
+		-- then gone or open is one more.
+		local shut = {}
+		N.loop("xmas-gifts", 3, function()
+			if not X.wrangler() then
+				return
+			end
+			local key, now = tostring(localPlayer.UserId) .. "Opened", {}
+			for _, present in ipairs(CollectionService:GetTagged("ChristmasPresent")) do
+				if present.Parent == workspace:FindFirstChild("Items") and not present:GetAttribute(key) then
+					now[present] = true
+				end
+			end
+			for present in pairs(shut) do
+				if not now[present] and type(book.wrangler) == "table" then
+					book.wrangler.opened += 1
+				end
+			end
+			shut = now
+		end)
 		local leaving = false
 		N.loop("xmas-class", 10, function()
 			if leaving or not Config.N99Auto or not Config.N99AutoStart or Config.N99XClassRush == false or not N.leaveRun then
 				return
 			end
 			local level, opened, need, ready = X.wrangler()
-			if not level or level >= 3 or not (ready or (need and opened >= need)) then
+			-- (two over, in case one of mine did not count on the server)
+			if not level or level >= 3 or not (ready or (need and opened >= need + 2)) then
 				return
 			end
 			if X.busy or #X.presents() > 0 or N.campAlarm then
@@ -20665,6 +20733,11 @@ end)()
 		N.loop("xmas-lobby", 4, function()
 			if not X.active() then
 				return
+			end
+			-- (reads the class's real count into the book, and writes it down for the run)
+			if X.wrangler and X.wrangler() and not X.synced then
+				X.synced = true
+				pcall(writefile, STATS, HttpService:JSONEncode(book))
 			end
 			local folder = caneFolder()
 			if Config.N99XLobbyPresent ~= false and folder then
