@@ -122,22 +122,13 @@
 			end
 		end)
 		-- each "N reindeer need help" notice is one wave: counted, with how many it called
-		local gui = localPlayer:FindFirstChild("PlayerGui")
-		if gui and not N.inLobby then
-			table.insert(N.connections, gui.DescendantAdded:Connect(function(thing)
-				if thing:IsA("TextLabel") or thing:IsA("TextButton") then
-					task.defer(function()
-						local text = thing.Text:lower()
-						if text:find("need help around the map", 1, true) or text:find("needs help around the map", 1, true) then
-							if os.clock() - (X.waveAt or -99) > 20 then
-								X.waveAt = os.clock()
-								session.waves += 1
-								session.called += tonumber(text:match("(%d+) reindeer")) or 1
-							end
-						end
-					end)
-				end
-			end))
+		N.onPopup = function(line)
+			local text = tostring(line):lower()
+			if text:find("help around the map", 1, true) and os.clock() - (X.waveAt or -99) > 20 then
+				X.waveAt = os.clock()
+				session.waves += 1
+				session.called += tonumber(text:match("(%d+) reindeer")) or 1
+			end
 		end
 	end
 	---Candy canes an hour: over this whole run, and over the last half hour.
@@ -416,9 +407,9 @@
 		return part:HasTag("OnFirePart") or part:HasTag("SnowblowerTarget") or part.Material == Enum.Material.Neon or part.Material == Enum.Material.CrackedLava or part.Name == "Lava"
 	end
 	---Solid, cold ground to stand on within reach of a point: never lava, never thin air.
-	local function footing(near, wantSnow)
+	local function footing(near, wantSnow, radii)
 		local fallback
-		for _, radius in ipairs({ 7, 10, 4, 13 }) do
+		for _, radius in ipairs(radii or { 7, 10, 4, 13 }) do
 			for step = 0, 7 do
 				local angle = step * math.pi / 4
 				local hit = groundHit(near + Vector3.new(math.cos(angle) * radius, 0, math.sin(angle) * radius))
@@ -504,26 +495,39 @@
 		end
 		local tool = carried("Light Bundle")
 		if not held then
-			stand(pivot(plug) + Vector3.new(0, 0, 3))
-			Act.equip(tool, true)
-			task.wait(0.3)
-			remote("RequestGrabLightPlug"):FireServer(plug)
-			local started = os.clock()
-			while os.clock() - started < 2.5 and not myLink() do
-				task.wait(0.1)
+			-- (right under it: the plug hangs five studs up and some places answer only inside
+			-- PlugPromptDistance 6; three studs to the side was one stud too far there)
+			for try = 1, 2 do
+				stand((footing(pivot(plug), false, { 1.5, 3 }) or ground(pivot(plug))) + Vector3.new(0, 3, 0), 1.5)
+				Act.equip(tool, true)
+				task.wait(0.3)
+				remote("RequestGrabLightPlug"):FireServer(plug)
+				local started = os.clock()
+				while os.clock() - started < 2.5 and not myLink() do
+					task.wait(0.1)
+				end
+				if myLink() or pressed() then
+					break
+				end
 			end
 			if not myLink() then
-				return false, "the plug did not give me the lights"
+				return false, ("the plug did not give me the lights (%d studs from it, bundle %s)"):format(me() and (me() - pivot(plug)).Magnitude or -1, carried("Light Bundle") and "carried" or "gone")
 			end
 		end
+		-- The game's own client drops the lights the moment the holder is further from the
+		-- last tree than the chain's MaxRange (40 on some maps, and the pattern place has a
+		-- 41-stud step): each tree is approached from the side the chain comes from.
+		local from = pivot(source or plug or trees[1])
 		for index, tree in ipairs(trees) do
 			if pressed() then
 				return false, "something hostile came close"
 			end
 			say(("%s: tree %d of %d"):format(place.Name, index, #trees))
 			local lit = false
+			local back = Vector3.new(from.X - pivot(tree).X, 0, from.Z - pivot(tree).Z)
+			back = back.Magnitude > 1 and back.Unit or Vector3.new(1, 0, 0)
 			for _ = 1, 2 do
-				stand(pivot(tree) + Vector3.new(3, 0, 3))
+				stand(pivot(tree) + back * 4, 2)
 				local link = myLink()
 				if not link then
 					return false, ("the lights were dropped before tree %d"):format(index)
@@ -544,6 +548,7 @@
 			if not lit then
 				return false, ("tree %d would not take the lights"):format(index)
 			end
+			from = pivot(tree)
 		end
 		-- the reindeer may have a walk ahead of it (the maze); a chain hung in the wrong order
 		-- is pulled back in instead, and the trees go dark again
@@ -613,7 +618,7 @@
 					end)
 					note = ("lick %s (me %d studs from the head)"):format(sticker:GetAttribute("Licked") and "ok" or "refused", me() and (me() - head.Position).Magnitude or -1)
 				end
-				stand(table_.Position + Vector3.new(5, 0, 5))
+				stand((footing(table_.Position, false, { 5, 7, 3 }) or table_.Position + Vector3.new(5, 0, 5)) + Vector3.new(0, 3, 0))
 				if sticker.Parent then
 					holdAt(sticker, table_.Position)
 					pcall(function()
@@ -626,11 +631,15 @@
 				end)
 			end
 			if envelope then
-				stand(box.Position + Vector3.new(-5, 0, 5))
+				-- (the post office is turned a different way on every map: a fixed offset from
+				-- the mailbox put me inside a wall on one, and three letters were refused)
+				stand((footing(box.Position, false, { 5, 7, 3 }) or box.Position + Vector3.new(-5, 0, 5)) + Vector3.new(0, 3, 0))
 				holdAt(envelope, box.Position)
+				local posted
 				pcall(function()
-					remote("RequestPostMailEnvelope"):InvokeServer(place, envelope)
+					posted = remote("RequestPostMailEnvelope"):InvokeServer(place, envelope)
 				end)
+				note = ("%s; post %s (me %d studs from the box)"):format(note, type(posted) == "table" and "ok" or "refused", me() and (me() - box.Position).Magnitude or -1)
 				task.wait(0.4)
 				if envelope.Parent then
 					N.send("StopDraggingItem", envelope)
@@ -893,7 +902,8 @@
 				task.wait(0.12)
 			end
 		end
-		return place:GetAttribute("Rescued") == true, "ran out of time at the scales"
+		local total, piles, spare = heaped()
+		return place:GetAttribute("Rescued") == true, ("ran out of time at the scales (%.1f on the pan in %d piles, %d spare, tank %d)"):format(total, #piles, #spare, tank(tool))
 	end
 	-- Lava Moat (seen 12 Dec): the reindeer is on an island in a ring of lava whose surface is
 	-- tagged SnowblowerTarget; the landmark says SnowNeeded (150). Snow is taken from the piles
@@ -1025,6 +1035,9 @@
 	local function leaveSled()
 		if driving then
 			N.native("SledClient", "RequestExitSled")
+			if driving.Parent and driving:GetAttribute("Driver") == localPlayer.UserId then
+				N.send("RequestExitSled", driving)
+			end
 			driving = nil
 			task.wait(0.3)
 		end
@@ -1057,15 +1070,30 @@
 				return nil, "the sled would not be set down"
 			end
 		end
-		if sled:GetAttribute("Driver") ~= localPlayer.UserId then
-			stand(pivot(sled) + Vector3.new(0, 2, 5))
-			local ok = N.native("SledClient", "RequestEnterSled", nil, sled)
-			local started = os.clock()
-			while os.clock() - started < 2.5 and sled:GetAttribute("Driver") ~= localPlayer.UserId do
-				task.wait(0.1)
+		if driving ~= sled or sled:GetAttribute("Driver") ~= localPlayer.UserId then
+			local ok
+			for try = 1, 2 do
+				-- (the game's sled module remembers "already driving" by itself: after the script
+				-- is loaded again, or a drive that ended any way but its own exit, it answers a
+				-- new push with nothing. Six pushes in a row were refused until it was told to
+				-- let go first.)
+				N.native("SledClient", "RequestExitSled")
+				if sled:GetAttribute("Driver") == localPlayer.UserId then
+					N.send("RequestExitSled", sled)
+				end
+				task.wait(0.4)
+				stand((footing(pivot(sled), false, { 5, 7, 3 }) or pivot(sled) + Vector3.new(0, 0, 5)) + Vector3.new(0, 3, 0))
+				ok = N.native("SledClient", "RequestEnterSled", nil, sled)
+				local started = os.clock()
+				while os.clock() - started < 2.5 and sled:GetAttribute("Driver") ~= localPlayer.UserId do
+					task.wait(0.1)
+				end
+				if sled:GetAttribute("Driver") == localPlayer.UserId then
+					break
+				end
 			end
-			if not ok or sled:GetAttribute("Driver") ~= localPlayer.UserId then
-				return nil, "could not take hold of the sled"
+			if sled:GetAttribute("Driver") ~= localPlayer.UserId then
+				return nil, ("could not take hold of the sled (module answered %s, driver %s, %d studs from it)"):format(tostring(ok), tostring(sled:GetAttribute("Driver")), me() and (me() - pivot(sled)).Magnitude or -1)
 			end
 		end
 		driving = sled
@@ -1095,10 +1123,16 @@
 				return false, problem
 			end
 			say(("%s: loading the reindeer"):format(place.Name))
-			remote("LoadReindeerOnSled"):FireServer(deer, sled)
+			-- (the server wants the SLED within 30 studs, and the sled trails the character by
+			-- a moment after a jump: asked too early, "the reindeer would not get on")
 			local started = os.clock()
-			while os.clock() - started < 3 and not sled.Cargo.Reindeer:GetAttribute("CargoVisible") do
-				task.wait(0.1)
+			while os.clock() - started < 6 and not sled.Cargo.Reindeer:GetAttribute("CargoVisible") do
+				if (pivot(sled) - pivot(deer)).Magnitude <= 26 then
+					remote("LoadReindeerOnSled"):FireServer(deer, sled)
+					task.wait(0.6)
+				else
+					task.wait(0.15)
+				end
 			end
 			if not sled.Cargo.Reindeer:GetAttribute("CargoVisible") then
 				leaveSled()
@@ -1335,6 +1369,11 @@
 				note = ("%s: needs a %s (%d coins, have %d)"):format(mission.place.Name, tool, X.price(tool), coins())
 			else
 				local d = mine and mission.at and (mission.at - mine).Magnitude or 0
+				-- "Free first": a reindeer that needs nothing bought goes before one that does,
+				-- so the first days' few coins are not what decides how many get rescued
+				if Config.N99XOrder ~= "Nearest" and tool and not X.has(tool) then
+					d += 100000 + X.price(tool) * 1000
+				end
 				if not gap or d < gap then
 					best, gap = mission, d
 				end

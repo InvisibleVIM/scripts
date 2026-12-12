@@ -3114,6 +3114,9 @@
 						N.prompts_.recent[13] = nil
 						if not last or os.clock() - last > 60 then
 							log(("POPUP: %s"):format(line))
+							if N.onPopup then
+								pcall(N.onPopup, line)
+							end
 						end
 					end
 				end))

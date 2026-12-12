@@ -332,6 +332,7 @@
 		toggle(page, "Injured Reindeer", "N99XInjured", "Builds a Sled, loads the reindeer and brings it to your campfire.")
 		toggle(page, "Chubby Reindeer", "N99XChubby", "Brings it a food crate on the Sled. Written from the game's code; none has appeared in a test run yet.")
 		toggle(page, "Ice Race", "N99XRace", "Three laps round the rink on Ice Skates.")
+		UI.segmented(page, "Order", "N99XOrder", { "Free first", "Nearest" }, "Free first: reindeer that need nothing bought are rescued before the ones that need a tool, cheapest tool first. Nearest: simply the closest one.")
 		toggle(page, "Buy what a mission needs", "N99XBuy", "From Santa's Sack, with coins, only when a mission that is switched on needs it: Light Bundle, Sled, Snowblower, Ice Skates.")
 		UI.slider(page, "Coins kept back", "N99XCoinKeep", 0, 300, 5, function(value)
 			return ("%d coins"):format(value)
