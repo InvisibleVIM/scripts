@@ -15,7 +15,7 @@ if not shared then
 end
 loadstring("getfenv().LPH_NO_VIRTUALIZE = function(...) return ... end")()
 
-local BeyRivals = { connections = {}, toggleRefreshers = {}, segmentRefreshers = {}, VERSION = "em-114", alive = true }
+local BeyRivals = { connections = {}, toggleRefreshers = {}, segmentRefreshers = {}, VERSION = "em-115", alive = true }
 if shared.EpicMinigames then
 	pcall(shared.EpicMinigames.detach)
 end
@@ -9344,6 +9344,7 @@ local create, statusLabel, panel, nextOrder, makePage, rowBase, rowLabel, headin
 			end
 		end
 		local lastSeen, movers, moverCount, scannedAt = {}, {}, 0, 0
+		local extraStatic, moversFolder, spinners, fixedThings = {}, nil, 0, 0
 		local function refilter()
 			local include, dirty = {}, {}
 			for item in pairs(movers) do
@@ -9367,9 +9368,69 @@ local create, statusLabel, panel, nextOrder, makePage, rowBase, rowLabel, headin
 					end
 				end
 			end
+			for _, body in ipairs(extraStatic) do
+				table.insert(include, body)
+			end
 			only.FilterDescendantsInstances = include
 		end
+		-- em-115. USER: "fix the handler for the last minigame". That round: out after 29 s,
+		-- "0 moving parts tracked of 1890". The obstacles are not in `Map` at all. The game's
+		-- ShipLocalScript clones `Movers` (a folder beside Map) three seconds in, and its death
+		-- ray is tested against Map AND every Movers child's `Model`. The handler only ever
+		-- looked at Map, so it flew straight through where the spinners are. Now every Movers
+		-- child's Model is an obstacle; a Spinner / BigSpinner is flown against where it will
+		-- be, from the game's own rule (it turns about its Center's own Z axis at 0.4 x Speed
+		-- degrees a second, a BigSpinner at 0.08 x Speed, times the bonus-round speed, while
+		-- within 300 studs of the camera), and anything else there is a fixed obstacle whose
+		-- parts are also watched for movement like the rest of the course.
+		local function adoptMovers()
+			local folder = model:FindFirstChild("Movers")
+			if not folder or folder == moversFolder then
+				return
+			end
+			moversFolder = folder
+			extraStatic = {}
+			for item, mover in pairs(movers) do
+				if mover.known then
+					movers[item] = nil
+					moverCount -= 1
+				end
+			end
+			spinners, fixedThings = 0, 0
+			local values = workspace:FindFirstChild("WorkspaceVals")
+			local bonusOn = values and values:FindFirstChild("isbonus")
+			local bonusSpeed = model:FindFirstChild("bonusspeed")
+			local bonus = (bonusOn and bonusOn.Value and bonusSpeed) and bonusSpeed.Value / 10 or 1
+			for _, child in ipairs(folder:GetChildren()) do
+				local body = child:FindFirstChild("Model")
+				local centre = child:FindFirstChild("Center")
+				local rate = child:FindFirstChild("Speed")
+				local factor = child.Name == "Spinner" and 0.4 or child.Name == "BigSpinner" and 0.08 or nil
+				if body and factor and centre and centre:IsA("BasePart") and rate then
+					spinners += 1
+					local turn = math.rad(factor * rate.Value * bonus)
+					for _, item in ipairs(body:GetDescendants()) do
+						if item:IsA("BasePart") then
+							local half = item.Size / 2
+							movers[item] = { hx = half.X, hy = half.Y, hz = half.Z, radius = half.Magnitude, pred = {}, known = true, kind = "turn", axis = centre.CFrame.ZVector, centre = centre.Position, rate = turn }
+							moverCount += 1
+						end
+					end
+				elseif body then
+					fixedThings += 1
+					table.insert(extraStatic, body)
+					for _, item in ipairs(body:GetDescendants()) do
+						if item:IsA("BasePart") then
+							table.insert(courseParts, item)
+						end
+					end
+				end
+			end
+			refilter()
+			log(("Missile Command: obstacles beside the course found: %d spinners (flown against where they will be), %d fixed"):format(spinners, fixedThings))
+		end
 		local function scan()
+			adoptMovers()
 			local changed = false
 			for _, item in ipairs(courseParts) do
 				if item.Parent and not movers[item] then
@@ -9540,7 +9601,10 @@ local create, statusLabel, panel, nextOrder, makePage, rowBase, rowLabel, headin
 				for item, mover in pairs(movers) do
 					if item.Parent then
 						local frame = item.CFrame
-						if not mover.now then
+						if mover.known then
+							-- (a spinner: how it turns is known; only where it is now is read)
+							mover.now, mover.nowAt = frame, now
+						elseif not mover.now then
 							mover.now, mover.nowAt = frame, now
 						elseif now - mover.nowAt >= 0.07 then
 							local span = now - mover.nowAt
@@ -9667,7 +9731,21 @@ local create, statusLabel, panel, nextOrder, makePage, rowBase, rowLabel, headin
 				letGo()
 				if sinking and not finished then
 					finished = true
-					log(("Missile Command: rocket gone %.0f studs from the goal"):format(goal and goal.Parent and position and (goal.Position - position).Magnitude or -1))
+					local what = "nothing seen ahead"
+					if position and look then
+						local all = RaycastParams.new()
+						all.FilterType = Enum.RaycastFilterType.Include
+						all.FilterDescendantsInstances = { map, moversFolder }
+						local ahead = workspace:Raycast(position - look * 10, look * 40, all)
+						if ahead then
+							local top = ahead.Instance
+							while top.Parent and top.Parent ~= map and top.Parent ~= moversFolder do
+								top = top.Parent
+							end
+							what = ("%s (%s) was in front"):format(top.Name, top.Parent == moversFolder and "an obstacle beside the course" or "the course")
+						end
+					end
+					log(("Missile Command: rocket gone %.0f studs from the goal after %d steering decisions (%d with no clear way); %s"):format(goal and goal.Parent and position and (goal.Position - position).Magnitude or -1, plans, noWay, what))
 				end
 				if not sinking and now - scannedAt > 0.35 then
 					-- (Before the start is the time to learn which parts of the course move.)
@@ -9679,7 +9757,7 @@ local create, statusLabel, panel, nextOrder, makePage, rowBase, rowLabel, headin
 			task.wait(0.08)
 		end
 		letGo()
-		log(("Missile Command: %d steering decisions, %d with no clear way; nearest to the goal %.0f studs; keys sent %s; goal part %s; %d moving parts tracked of %d"):format(plans, noWay, nearest == math.huge and -1 or nearest, method == 1 and "the first way" or "as real key presses", goal and "found" or "NOT found", moverCount, #courseParts))
+		log(("Missile Command: %d steering decisions, %d with no clear way; nearest to the goal %.0f studs; keys sent %s; goal part %s; %d moving parts tracked of %d; %d spinners and %d fixed obstacles beside the course"):format(plans, noWay, nearest == math.huge and -1 or nearest, method == 1 and "the first way" or "as real key presses", goal and "found" or "NOT found", moverCount, #courseParts, spinners, fixedThings))
 	end
 
 	-- Bowling Bustle. USER: "make a handler for this that avoids the bowling ball." One
