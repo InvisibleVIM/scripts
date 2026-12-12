@@ -168,6 +168,30 @@
 		return "any"
 	end
 	N.espWorth = worth
+	local CollectionService = game:GetService("CollectionService")
+	---A locked, still shut door within 70 studs (a Jail Cellar's door is 44 from its kid): the name of what drops its key, or true.
+	local function lockedDoorNear(position)
+		for level = 1, 6 do
+			for _, door in ipairs(CollectionService:GetTagged("LockedDoor" .. level)) do
+				if door:IsDescendantOf(workspace) and door:GetAttribute("DoorOpen") ~= true then
+					local ok, at = pcall(function()
+						return door:GetPivot().Position
+					end)
+					if ok and (at - position).Magnitude < 70 then
+						local place = door.Parent
+						for _, zone in ipairs(place and place:GetChildren() or {}) do
+							if zone:GetAttribute("DropsKey") then
+								local what = tostring(zone:GetAttribute("SpawnTable") or ""):gsub("Spawn$", ""):lower()
+								return what ~= "" and (what .. "s") or true
+							end
+						end
+						return true
+					end
+				end
+			end
+		end
+		return nil
+	end
 	---Everything worth marking, nearest first within each kind.
 	local function survey()
 		local mine = N.root()
@@ -239,7 +263,19 @@
 						-- sack with CanBeBagged; one still held (a cage, its guards alive) has no
 						-- such mark. And it needs a sack with room in it.
 						local state
-						if model:GetAttribute("CanBeBagged") or model:GetAttribute("Interaction") == "CanBeBagged" then
+						-- USER (n99-270): "it says koala kid is collectable. that's not true. the wall
+						-- is blocking him." He was in a Jail Cellar: the kid itself is marked
+						-- CanBeBagged, but the cellar's door (tags Door + LockedDoor1, DoorOpen=false)
+						-- is shut until a key is used on it, and the key is dropped by the animals
+						-- the cellar's own spawn zone (DropsKey=true) puts around it.
+						local lockedIn = lockedDoorNear(anchor.Position)
+						if lockedIn then
+							local key
+							for _, tool in ipairs(N.inventory()) do
+								key = key or (tool.Name:find("Key", 1, true) and tool.Name)
+							end
+							state = key and ("locked in, you carry a %s"):format(key) or ("locked in, needs the key%s"):format(lockedIn ~= true and (" the %s there drop"):format(lockedIn) or "")
+						elseif model:GetAttribute("CanBeBagged") or model:GetAttribute("Interaction") == "CanBeBagged" then
 							local sack = false
 							for _, tool in ipairs(N.inventory()) do
 								sack = sack or tool:GetAttribute("ToolName") == "Item Bag"
@@ -944,6 +980,33 @@
 					N.log("assist: opened " .. item.Name)
 				elseif kind == "coin" and Config.N99ReachCoins and N.away(item) <= reach then
 					Act.coins(item)
+				end
+			end
+		end
+		-- USER (n99-270): "in legit have it eat berries near me if i'm not at max hunger ...
+		-- well berries and carrots and anything edible." Anything ready to eat within arm's
+		-- reach, whenever hunger is not full (200). The one that fills the gap best goes
+		-- first, so a big meal is not spent on the last few points while a berry lies there.
+		if Config.N99AssistGraze and World.hunger < 199 then
+			local room = 200 - World.hunger
+			local pick, pickScore
+			for _, item in ipairs(N.items()) do
+				local fills = tonumber(item:GetAttribute("RestoreHunger"))
+				local owner = item:GetAttribute("Owner")
+				if fills and fills > 0 and not item:GetAttribute("Cookable") and (owner == nil or owner == localPlayer.UserId) and N.away(item) <= reach then
+					-- fits: the bigger the better; does not fit: the smaller the better
+					local score = fills <= room and fills or -fills
+					if not pickScore or score > pickScore then
+						pick, pickScore = item, score
+					end
+				end
+			end
+			if pick then
+				local before = World.hunger
+				if Act.eat(pick) then
+					N.grazed = (N.grazed or 0) + 1
+					N.log(("assist: ate %s (hunger was %d)"):format(pick.Name, before))
+					N.refresh()
 				end
 			end
 		end
