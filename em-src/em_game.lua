@@ -3346,6 +3346,13 @@
 		local params = RaycastParams.new()
 		params.FilterType = Enum.RaycastFilterType.Include
 		params.FilterDescendantsInstances = { enemies, canHit }
+		local floorParams = RaycastParams.new()
+		floorParams.FilterType = Enum.RaycastFilterType.Exclude
+		floorParams.FilterDescendantsInstances = { localPlayer.Character, enemies }
+		local gameMouse = localPlayer:GetMouse()
+		local locked, trim = false, 0
+		local pushOut, selfBlocked = 0, 0
+		local aimFrames, aimError, onLine, movingFrames, movingOnLine = 0, 0, 0, 0, 0
 		while round.live() do
 			local now = os.clock()
 			local dt = math.min(now - previous, 0.1)
@@ -3358,7 +3365,10 @@
 				local from = Vector3.new(part.Position.X, level, part.Position.Z)
 				local view = camera.ViewportSize
 				-- The nearest robot a shot would reach, on the screen or just off it.
-				local best, bestAway, bestPoint
+				local best, bestAway, bestPoint, bestAt
+				-- the floor under you: the pointer is put on it
+				local under = workspace:Raycast(part.Position, Vector3.new(0, -30, 0), floorParams)
+				local floorY = under and under.Position.Y or (part.Position.Y - 3)
 				for _, robot in ipairs(enemies:GetChildren()) do
 					local body = robot:FindFirstChild("HumanoidRootPart") or robot:FindFirstChildWhichIsA("BasePart")
 					local life = robot:FindFirstChildOfClass("Humanoid")
@@ -3374,6 +3384,7 @@
 							local hit = workspace:Raycast(from, at - from, params)
 							if not hit or hit.Instance:IsDescendantOf(robot) or (hit.Position - from).Magnitude > away - 2 then
 								best, bestAway, bestPoint = robot, score, Vector2.new(point.X, point.Y)
+								bestAt = at
 							end
 						end
 					end
@@ -3389,6 +3400,7 @@
 				end
 				if best ~= target then
 					target = best
+					locked, trim = false, 0
 					if best then
 						switches += 1
 						seenAt = now
@@ -3399,23 +3411,91 @@
 						lostAt = now
 					end
 				end
-				if target and bestPoint then
-					local mouse = userInputService:GetMouseLocation()
-					local offset = bestPoint - mouse
-					local miss = offset.Magnitude
-					if now - seenAt >= reaction then
-						-- Most of the way there each frame, quicker when far, with a top speed.
-						local share = math.clamp(dt * 16, 0.05, 0.55)
-						local move = offset * share
-						local top = 2600 * dt
-						if move.Magnitude > top then
-							move = move.Unit * top
+				if target and bestAt then
+					-- em-114. USER: "it should still fire at the right spot even if i'm moving and my
+					-- cursor should stay near my character still not be directly on the robots."
+					-- The gun fires from you along the line to where the mouse points, so only the
+					-- DIRECTION of the pointer from your character matters, not how far out it is.
+					-- The pointer is kept on the ground a short way from your feet (a slider, 14
+					-- studs by default) on the line to the robot. Each frame it is placed for where
+					-- you will be a frame from now (your own speed), followed exactly once it is on
+					-- the line (the smooth travel is only for changing target), and then checked:
+					-- where the game says the mouse really points is compared with the line to the
+					-- robot, and any angle left over is trimmed out.
+					local velocity = part.AssemblyLinearVelocity
+					local ahead = from + Vector3.new(velocity.X, 0, velocity.Z) * math.clamp(dt, 0.008, 0.05)
+					local line = bestAt - ahead
+					local dist = line.Magnitude
+					if dist > 0.5 then
+						local direction = line / dist
+						local out = math.clamp((tonumber(Config.EmRobotAimStuds) or 14) + pushOut, 6, 48)
+						-- (never past the robot itself)
+						out = math.min(out, math.max(dist - 2, 4))
+						local turned = CFrame.Angles(0, trim, 0):VectorToWorldSpace(direction)
+						local ground = Vector3.new(ahead.X + turned.X * out, floorY, ahead.Z + turned.Z * out)
+						local point = camera:WorldToViewportPoint(ground)
+						local mouse = userInputService:GetMouseLocation()
+						local offset = Vector2.new(math.clamp(point.X, 4, view.X - 4), math.clamp(point.Y, 4, view.Y - 4)) - mouse
+						local miss = offset.Magnitude
+						if now - seenAt >= reaction and point.Z > 0 then
+							local move
+							if locked then
+								-- on the line: stay on it exactly, however you and the camera move
+								move = offset
+								local top = 9000 * dt
+								if move.Magnitude > top then
+									move = move.Unit * top
+								end
+							else
+								-- a new target: most of the way there each frame, with a top speed
+								move = offset * math.clamp(dt * 22, 0.08, 0.7)
+								local top = 3200 * dt
+								if move.Magnitude > top then
+									move = move.Unit * top
+								end
+								if miss < 8 then
+									locked = true
+								end
+							end
+							if miss > 0.75 then
+								mousemoverel(move.X, move.Y)
+							end
 						end
-						if miss > 1.5 then
-							mousemoverel(move.X, move.Y)
+						-- Where the game says the pointer is, against the line to the robot.
+						-- (aiming away from the camera, the line from the camera to a spot close behind
+						-- you goes through your own body, and then the game's mouse is "on you" and the
+						-- shot goes nowhere useful: the pointer is moved further out until it is clear)
+						local over = gameMouse.Target
+						if locked and over and localPlayer.Character and over:IsDescendantOf(localPlayer.Character) then
+							pushOut = math.min(pushOut + 2, 30)
+							selfBlocked += 1
+						elseif pushOut > 0 and locked then
+							pushOut = math.max(pushOut - dt * 2, 0)
+						end
+						local hit = gameMouse.Hit.Position
+						local real = Vector3.new(hit.X - from.X, 0, hit.Z - from.Z)
+						if locked and real.Magnitude > 2 then
+							local want = Vector3.new(bestAt.X - from.X, 0, bestAt.Z - from.Z)
+							local angle = math.atan2(real.X * want.Z - real.Z * want.X, real.X * want.X + real.Z * want.Z)
+							-- how wide the robot is, seen from here: inside that the shot lands
+							local width = math.atan2(1.6, math.max(want.Magnitude, 1))
+							aimFrames += 1
+							aimError += math.abs(angle)
+							if math.abs(angle) <= width then
+								onLine += 1
+							end
+							if human.MoveDirection.Magnitude > 0.1 then
+								movingFrames += 1
+								if math.abs(angle) <= width then
+									movingOnLine += 1
+								end
+							end
+							if miss < 3 and math.abs(angle) > 0.012 then
+								trim = math.clamp(trim - angle * 0.35, -0.5, 0.5)
+							end
 						end
 					end
-					round.detail = ("firing; aiming at the nearest robot, %d studs away (%d down)"):format(bestAway, kills)
+					round.detail = ("firing; pointer kept by you on the line to the nearest robot, %d studs away (%d down)"):format(bestAway, kills)
 				else
 					round.detail = ("firing; no robot in sight on screen (%d down)"):format(kills)
 				end
@@ -3435,7 +3515,7 @@
 			task.wait()
 		end
 		release()
-		log(("Robot Rampage: %d robots went down while aimed at, %d targets taken, trigger held %.0f s"):format(kills, switches, heldTime))
+		log(("Robot Rampage: %d robots went down while aimed at, %d targets taken, trigger held %.0f s; pointer on the robot's line %d%% of the aimed time (%d%% while you were moving, %d%% of the time), off by %.1f degrees on average; pointer pushed out %d times because your own character was under it"):format(kills, switches, heldTime, aimFrames > 0 and onLine / aimFrames * 100 or 0, movingFrames > 0 and movingOnLine / movingFrames * 100 or 0, aimFrames > 0 and movingFrames / aimFrames * 100 or 0, aimFrames > 0 and math.deg(aimError / aimFrames) or 0, selfBlocked))
 	end
 
 	-- Lava Forecast. USER: "make a handler for this that moves me to safe spots. aka spots
