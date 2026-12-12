@@ -85,6 +85,89 @@
 	}
 	N.counts = {}
 	N.kidsHome, N.kidsSeen = {}, {}
+	-- USER (n99-268): "it should esp stuff that's better with more regard. so since i have a
+	-- old flashlight already it should only esp flashlights better than it. for the top tier
+	-- stuff it should always esp it."
+	-- The best of each line is always marked, from any distance; anything else is marked
+	-- only when it beats what is carried or worn.
+	local TOP_WORDS = { Strong = true, Giant = true, Infernal = true, Obsidiron = true, Alien = true, Laser = true, Vampire = true, Tactical = true, Admin = true }
+	local TOP_NAMES = {
+		Chainsaw = true, Morningstar = true, Raygun = true, Katana = true, Trident = true, Kunai = true, Scythe = true,
+		["Ice Sword"] = true, ["Ice Axe"] = true, ["Poison Spear"] = true, ["Poison Claws"] = true, ["Riot Shield"] = true,
+		["Thorn Body"] = true, ["Poison Armour"] = true, ["Wildfire Potion"] = true, ["Bouncing Blade"] = true, Blowpipe = true,
+		["Flamethrower"] = true, ["Crossbow"] = true, ["Ice Bow"] = true,
+	}
+	local WORD_RANK = { Old = 1, Good = 2, Strong = 3, Giant = 4, Infernal = 5 }
+	local function topTier(item)
+		local name = item.Name
+		if TOP_NAMES[name] or TOP_WORDS[name:match("^(%a+)") or ""] then
+			return true
+		end
+		return (tonumber(item:GetAttribute("ToolTier")) or 0) >= 4 or (tonumber(item:GetAttribute("WeaponDamage")) or 0) >= 40 or (tonumber(item:GetAttribute("Armour")) or 0) >= 0.4
+	end
+	---"better", "top" or nil (not worth a mark) for a tool or a piece of armour on the ground.
+	local function worth(item, kind)
+		if Config.N99EspTop ~= false and topTier(item) then
+			return "top"
+		end
+		if Config.N99EspBetter == false then
+			return "any"
+		end
+		if kind == "tool" then
+			local made = item:GetAttribute("ToolName")
+			-- things that are used up or thrown are not "better" or "worse" than anything
+			if made == nil or made == "Consumable" or made == "ThrownWeapon" or made == "ThrownBall" then
+				return "any"
+			end
+			-- ranked lines the game marks only by a tier or by the first word of the name
+			-- (rods, flutes, flashlights, sacks): better means a higher rank than the one carried
+			local function rank(tool)
+				return tonumber(tool:GetAttribute("ToolTier")) or tonumber(tool:GetAttribute("Capacity")) or WORD_RANK[tool.Name:match("^(%a+)") or ""]
+			end
+			local mine, same = nil, false
+			for _, tool in ipairs(N.inventory()) do
+				if tool:GetAttribute("ToolName") == made then
+					same = same or tool.Name == item.Name
+					local value = rank(tool)
+					if value and (not mine or value > mine) then
+						mine = value
+					end
+				end
+			end
+			if same then
+				return nil
+			end
+			local theirs = rank(item)
+			if mine and theirs and (tonumber(item:GetAttribute("WeaponDamage")) or 0) == 0 then
+				return theirs > mine and "better" or nil
+			end
+		end
+		-- everything else: Full Auto's own "is this an upgrade" (damage, cutting, armour worth)
+		if N.upgrade then
+			local ok, better = pcall(N.upgrade, item, kind)
+			if ok then
+				if not better then
+					return nil
+				end
+				-- "better than yours" only when there is one of yours to beat
+				local have = false
+				if kind == "armour" then
+					local slot = item:GetAttribute("ArmourSlot") or item.Name:match("(%a+)$")
+					local worn = localPlayer:FindFirstChild("Armour")
+					for _, piece in ipairs(worn and worn:GetChildren() or {}) do
+						have = have or (piece:GetAttribute("ArmourSlot") or piece.Name:match("(%a+)$")) == slot
+					end
+				else
+					for _, tool in ipairs(N.inventory()) do
+						have = have or tool:GetAttribute("ToolName") == item:GetAttribute("ToolName")
+					end
+				end
+				return have and "better" or "any"
+			end
+		end
+		return "any"
+	end
+	N.espWorth = worth
 	---Everything worth marking, nearest first within each kind.
 	local function survey()
 		local mine = N.root()
@@ -107,6 +190,10 @@
 			if category and not (kind == "chest" and N.chestOpen(item)) and not (kind == "kid" and N.trinketHome(item)) then
 				counts[kind] = (counts[kind] or 0) + 1
 				local anchor = anchorOf(item)
+				local rating = (kind == "tool" or kind == "armour") and Config[category[1]] and worth(item, kind)
+				if rating == nil and (kind == "tool" or kind == "armour") then
+					anchor = nil
+				end
 				if anchor and Config[category[1]] then
 					local text = item.Name
 					local owner = item.Name:match("^(.- Kid)'s ")
@@ -119,7 +206,14 @@
 					elseif kind == "food" and item:GetAttribute("RestoreHunger") then
 						text = ("%s +%s"):format(item.Name, tostring(item:GetAttribute("RestoreHunger")))
 					end
-					add(kind, anchor, text, category[2], N.gap(anchor.Position, mine.Position), kind == "kid")
+					if rating == "top" then
+						add("top", anchor, text .. " (top tier)", Colors.TOP, N.gap(anchor.Position, mine.Position), true)
+					else
+						if rating == "better" then
+							text ..= " (better than yours)"
+						end
+						add(kind, anchor, text, category[2], N.gap(anchor.Position, mine.Position), kind == "kid")
+					end
 				end
 			end
 		end
@@ -141,7 +235,26 @@
 						N.kidsHome[id] = true
 					elseif Config.N99EspKids then
 						N.kidsSeen[id] = true
-						add("kid", anchor, title .. " (lost, here)", Colors.KID, distance, true)
+						-- Can it be picked up right now? The game marks a kid that can go in the
+						-- sack with CanBeBagged; one still held (a cage, its guards alive) has no
+						-- such mark. And it needs a sack with room in it.
+						local state
+						if model:GetAttribute("CanBeBagged") or model:GetAttribute("Interaction") == "CanBeBagged" then
+							local sack = false
+							for _, tool in ipairs(N.inventory()) do
+								sack = sack or tool:GetAttribute("ToolName") == "Item Bag"
+							end
+							if not sack then
+								state = "collectable, but you have no sack"
+							elseif N.bagRoom and N.bagRoom() <= 0 then
+								state = "collectable, but your sack is full"
+							else
+								state = "collectable"
+							end
+						else
+							state = "not collectable yet"
+						end
+						add("kid", anchor, ("%s (lost, %s)"):format(title, state), Colors.KID, distance, true)
 					end
 				elseif N.isHostile(model) then
 					if Config.N99EspEnemies then
@@ -154,6 +267,18 @@
 					end
 				elseif Config.N99EspNpcs then
 					add("npc", anchor, name, Colors.NPC, distance)
+				end
+			end
+		end
+		if Config.N99EspPlayers ~= false then
+			for _, player in ipairs(game:GetService("Players"):GetPlayers()) do
+				local character = player ~= localPlayer and player.Character
+				local anchor = character and (character:FindFirstChild("HumanoidRootPart") or character.PrimaryPart)
+				local hum = character and character:FindFirstChildOfClass("Humanoid")
+				if anchor and hum then
+					local name = player.DisplayName ~= player.Name and ("%s (@%s)"):format(player.DisplayName, player.Name) or player.Name
+					local state = hum.Health <= 0 and "down" or ("%d hp"):format(hum.Health)
+					add("player", anchor, ("%s %s"):format(name, state), Colors.PLAYER, N.gap(anchor.Position, mine.Position), Config.N99EspGlow)
 				end
 			end
 		end
@@ -206,8 +331,8 @@
 			table.sort(list, function(a, b)
 				return a.distance < b.distance
 			end)
-			local cap = (kind == "camp" or kind == "kid") and 99 or Config.N99EspPer
-			local range = (kind == "camp" or kind == "kid" or kind == "place") and math.huge or Config.N99EspRange
+			local cap = (kind == "camp" or kind == "kid" or kind == "player" or kind == "top") and 99 or Config.N99EspPer
+			local range = (kind == "camp" or kind == "kid" or kind == "place" or kind == "player" or kind == "top") and math.huge or Config.N99EspRange
 			for index = 1, math.min(cap, #list) do
 				local found = list[index]
 				if found.distance > range then

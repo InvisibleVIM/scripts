@@ -17,6 +17,7 @@
 		KID = Color3.fromHex("FF9F43"), ENEMY = Color3.fromHex("E5484D"), ANIMAL = Color3.fromHex("C8E6C9"),
 		NPC = Color3.fromHex("46C47E"), PLACE = Color3.fromHex("E9EEF0"), CAMP = Color3.fromHex("FF7A1A"),
 		TREE = Color3.fromHex("5FA052"), COIN = Color3.fromHex("FFE066"),
+		PLAYER = Color3.fromHex("FF6AD5"), TOP = Color3.fromHex("FFF3A6"),
 	}
 	local LABEL_FONT = Font.new("rbxasset://fonts/families/TitilliumWeb.json", Enum.FontWeight.SemiBold)
 	local guiParent = (gethui and gethui()) or game:GetService("CoreGui")

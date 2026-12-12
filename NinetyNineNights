@@ -15,7 +15,7 @@ if not shared then
 end
 loadstring("getfenv().LPH_NO_VIRTUALIZE = function(...) return ... end")()
 
-local BeyRivals = { connections = {}, toggleRefreshers = {}, segmentRefreshers = {}, VERSION = "n99-267", alive = true }
+local BeyRivals = { connections = {}, toggleRefreshers = {}, segmentRefreshers = {}, VERSION = "n99-269", alive = true }
 if shared.NinetyNineNights then
 	pcall(shared.NinetyNineNights.detach)
 end
@@ -2411,7 +2411,7 @@ for key, value in pairs(PotentUniversal.DEFAULTS) do
 	Config[key] = value
 end
 -- 99 Nights settings.
-for key, value in pairs({ N99Auto = false, N99AutoStart = true, N99CampAtNight = false, N99Fight = true, N99Hunt = true, N99Upgrades = true, N99Fish = true, N99Trader = true, N99FightRange = 18, N99RetreatHp = 40, N99FuelMinutes = 5, N99LevelFire = true, N99Food = true, N99EatAt = 110, N99Chests = true, N99Kids = true, N99Stronghold = true, N99AntiIdle = true, N99King = true, N99Jungle = true, N99Meteor = true, N99Bees = true, N99LobbyClaims = true, N99Tame = true, N99DefendCamp = true, N99Shops = true, N99Recover = true, N99HudScale = 100, N99HudX = -1, N99HudY = -1, N99HudAlpha = 8, N99HudFolded = false, N99Anvil = true, N99Tidy = true, N99BigGame = true, N99Corpses = true, N99ClassRush = true, N99Caves = true, N99CaveLoot = true, N99FrogCave = true, N99Stew = true, N99AnvilHunt = true, N99AlienRaid = true, N99Ice = true, N99Guns = true, N99MotherTree = true, N99TreeFarm = true, N99FarmTrees = 80, N99Diamonds = true, N99Loot = true, N99Scrap = true, N99CraftMap = true, N99CraftBench = true, N99CraftBeds = true, N99WoodStock = 60, N99Diet = "Any", N99Homemaking = false, N99KingAfterDay = 0, N99HardMode = false, N99Hardcore = false, N99Biome = "Random", N99MiniBiome = "Random", N99ScrapStock = 400, N99CraftMachines = true, N99CraftFarm = true, N99FarmPlots = 3, N99FarmBumped = false, N99Sprint = true, N99Teleport = true, N99Esp = true, N99EspFuel = false, N99EspScrap = false, N99EspFood = true, N99EspChests = true, N99EspTools = true, N99EspArmour = true, N99EspAmmo = false, N99EspHeal = true, N99EspGems = true, N99EspCoins = false, N99EspKids = true, N99EspEnemies = true, N99EspAnimals = false, N99EspNpcs = true, N99EspPlaces = false, N99EspCamp = true, N99EspTrees = false, N99EspGlow = true, N99EspDistance = true, N99EspRange = 350, N99EspPer = 10, N99Panel = true, N99Alerts = true, N99Guide = "Off", N99AutoSprint = false, N99ReachChests = false, N99ReachCoins = true, N99AssistEat = false, N99AssistFeed = false, N99AssistCook = false, N99AssistFight = false, N99AssistChop = false, N99LegitFish = false, N99DailyRoll = true, N99Maze = true, N99MazePrize = "Auto", N99Bell = true, N99ToyCage = false, N99Rifts = true, N99BKillAura = false, N99BAuraRange = 30, N99BAuraTargets = 3, N99BAuraWeapon = "Held", N99BAuraAnimals = false, N99BTreeAura = false, N99BTreeRange = 25, N99BEscape = false, N99BEscapeRange = 60, N99BReach = 50, N99BChests = false, N99BCoins = false, N99BEat = false, N99BBurn = false, N99BBurnAlways = false, N99BCook = false, N99BGrind = false, N99BFish = false, N99BBringWhat = "Fuel", N99BBringMax = 25 }) do
+for key, value in pairs({ N99Auto = false, N99AutoStart = true, N99CampAtNight = false, N99Fight = true, N99Hunt = true, N99Upgrades = true, N99Fish = true, N99Trader = true, N99FightRange = 18, N99RetreatHp = 40, N99FuelMinutes = 5, N99LevelFire = true, N99Food = true, N99EatAt = 110, N99Chests = true, N99Kids = true, N99Stronghold = true, N99AntiIdle = true, N99King = true, N99Jungle = true, N99Meteor = true, N99Bees = true, N99LobbyClaims = true, N99Tame = true, N99DefendCamp = true, N99Shops = true, N99Recover = true, N99HudScale = 100, N99HudX = -1, N99HudY = -1, N99HudAlpha = 8, N99HudFolded = false, N99Anvil = true, N99Tidy = true, N99BigGame = true, N99Corpses = true, N99ClassRush = true, N99Caves = true, N99CaveLoot = true, N99FrogCave = true, N99Stew = true, N99AnvilHunt = true, N99AlienRaid = true, N99Ice = true, N99Guns = true, N99MotherTree = true, N99TreeFarm = true, N99FarmTrees = 80, N99Diamonds = true, N99Loot = true, N99Scrap = true, N99CraftMap = true, N99CraftBench = true, N99CraftBeds = true, N99WoodStock = 60, N99Diet = "Any", N99Homemaking = false, N99KingAfterDay = 0, N99HardMode = false, N99Hardcore = false, N99Biome = "Random", N99MiniBiome = "Random", N99ScrapStock = 400, N99CraftMachines = true, N99CraftFarm = true, N99FarmPlots = 3, N99FarmBumped = false, N99Sprint = true, N99Teleport = true, N99Esp = true, N99EspFuel = false, N99EspScrap = false, N99EspFood = true, N99EspChests = true, N99EspTools = true, N99EspArmour = true, N99EspAmmo = false, N99EspHeal = true, N99EspGems = true, N99EspCoins = false, N99EspKids = true, N99EspEnemies = true, N99EspAnimals = false, N99EspNpcs = true, N99EspPlaces = false, N99EspCamp = true, N99EspTrees = false, N99EspGlow = true, N99EspDistance = true, N99EspRange = 350, N99EspPer = 10, N99Panel = true, N99Alerts = true, N99Guide = "Off", N99AutoSprint = false, N99ReachChests = false, N99ReachCoins = true, N99AssistEat = false, N99AssistFeed = false, N99AssistCook = false, N99AssistFight = false, N99AssistChop = false, N99LegitFish = false, N99EspPlayers = true, N99EspBetter = true, N99EspTop = true, N99DailyRoll = true, N99Maze = true, N99MazePrize = "Auto", N99Bell = true, N99ToyCage = false, N99Rifts = true, N99BKillAura = false, N99BAuraRange = 30, N99BAuraTargets = 3, N99BAuraWeapon = "Held", N99BAuraAnimals = false, N99BTreeAura = false, N99BTreeRange = 25, N99BEscape = false, N99BEscapeRange = 60, N99BReach = 50, N99BChests = false, N99BCoins = false, N99BEat = false, N99BBurn = false, N99BBurnAlways = false, N99BCook = false, N99BGrind = false, N99BFish = false, N99BBringWhat = "Fuel", N99BBringMax = 25 }) do
 	Config[key] = value
 end
 Config.AntiAfk = false
@@ -5420,6 +5420,7 @@ local create, statusLabel, panel, nextOrder, makePage, rowBase, rowLabel, headin
 		KID = Color3.fromHex("FF9F43"), ENEMY = Color3.fromHex("E5484D"), ANIMAL = Color3.fromHex("C8E6C9"),
 		NPC = Color3.fromHex("46C47E"), PLACE = Color3.fromHex("E9EEF0"), CAMP = Color3.fromHex("FF7A1A"),
 		TREE = Color3.fromHex("5FA052"), COIN = Color3.fromHex("FFE066"),
+		PLAYER = Color3.fromHex("FF6AD5"), TOP = Color3.fromHex("FFF3A6"),
 	}
 	local LABEL_FONT = Font.new("rbxasset://fonts/families/TitilliumWeb.json", Enum.FontWeight.SemiBold)
 	local guiParent = (gethui and gethui()) or game:GetService("CoreGui")
@@ -7311,6 +7312,89 @@ end)()
 	}
 	N.counts = {}
 	N.kidsHome, N.kidsSeen = {}, {}
+	-- USER (n99-268): "it should esp stuff that's better with more regard. so since i have a
+	-- old flashlight already it should only esp flashlights better than it. for the top tier
+	-- stuff it should always esp it."
+	-- The best of each line is always marked, from any distance; anything else is marked
+	-- only when it beats what is carried or worn.
+	local TOP_WORDS = { Strong = true, Giant = true, Infernal = true, Obsidiron = true, Alien = true, Laser = true, Vampire = true, Tactical = true, Admin = true }
+	local TOP_NAMES = {
+		Chainsaw = true, Morningstar = true, Raygun = true, Katana = true, Trident = true, Kunai = true, Scythe = true,
+		["Ice Sword"] = true, ["Ice Axe"] = true, ["Poison Spear"] = true, ["Poison Claws"] = true, ["Riot Shield"] = true,
+		["Thorn Body"] = true, ["Poison Armour"] = true, ["Wildfire Potion"] = true, ["Bouncing Blade"] = true, Blowpipe = true,
+		["Flamethrower"] = true, ["Crossbow"] = true, ["Ice Bow"] = true,
+	}
+	local WORD_RANK = { Old = 1, Good = 2, Strong = 3, Giant = 4, Infernal = 5 }
+	local function topTier(item)
+		local name = item.Name
+		if TOP_NAMES[name] or TOP_WORDS[name:match("^(%a+)") or ""] then
+			return true
+		end
+		return (tonumber(item:GetAttribute("ToolTier")) or 0) >= 4 or (tonumber(item:GetAttribute("WeaponDamage")) or 0) >= 40 or (tonumber(item:GetAttribute("Armour")) or 0) >= 0.4
+	end
+	---"better", "top" or nil (not worth a mark) for a tool or a piece of armour on the ground.
+	local function worth(item, kind)
+		if Config.N99EspTop ~= false and topTier(item) then
+			return "top"
+		end
+		if Config.N99EspBetter == false then
+			return "any"
+		end
+		if kind == "tool" then
+			local made = item:GetAttribute("ToolName")
+			-- things that are used up or thrown are not "better" or "worse" than anything
+			if made == nil or made == "Consumable" or made == "ThrownWeapon" or made == "ThrownBall" then
+				return "any"
+			end
+			-- ranked lines the game marks only by a tier or by the first word of the name
+			-- (rods, flutes, flashlights, sacks): better means a higher rank than the one carried
+			local function rank(tool)
+				return tonumber(tool:GetAttribute("ToolTier")) or tonumber(tool:GetAttribute("Capacity")) or WORD_RANK[tool.Name:match("^(%a+)") or ""]
+			end
+			local mine, same = nil, false
+			for _, tool in ipairs(N.inventory()) do
+				if tool:GetAttribute("ToolName") == made then
+					same = same or tool.Name == item.Name
+					local value = rank(tool)
+					if value and (not mine or value > mine) then
+						mine = value
+					end
+				end
+			end
+			if same then
+				return nil
+			end
+			local theirs = rank(item)
+			if mine and theirs and (tonumber(item:GetAttribute("WeaponDamage")) or 0) == 0 then
+				return theirs > mine and "better" or nil
+			end
+		end
+		-- everything else: Full Auto's own "is this an upgrade" (damage, cutting, armour worth)
+		if N.upgrade then
+			local ok, better = pcall(N.upgrade, item, kind)
+			if ok then
+				if not better then
+					return nil
+				end
+				-- "better than yours" only when there is one of yours to beat
+				local have = false
+				if kind == "armour" then
+					local slot = item:GetAttribute("ArmourSlot") or item.Name:match("(%a+)$")
+					local worn = localPlayer:FindFirstChild("Armour")
+					for _, piece in ipairs(worn and worn:GetChildren() or {}) do
+						have = have or (piece:GetAttribute("ArmourSlot") or piece.Name:match("(%a+)$")) == slot
+					end
+				else
+					for _, tool in ipairs(N.inventory()) do
+						have = have or tool:GetAttribute("ToolName") == item:GetAttribute("ToolName")
+					end
+				end
+				return have and "better" or "any"
+			end
+		end
+		return "any"
+	end
+	N.espWorth = worth
 	---Everything worth marking, nearest first within each kind.
 	local function survey()
 		local mine = N.root()
@@ -7333,6 +7417,10 @@ end)()
 			if category and not (kind == "chest" and N.chestOpen(item)) and not (kind == "kid" and N.trinketHome(item)) then
 				counts[kind] = (counts[kind] or 0) + 1
 				local anchor = anchorOf(item)
+				local rating = (kind == "tool" or kind == "armour") and Config[category[1]] and worth(item, kind)
+				if rating == nil and (kind == "tool" or kind == "armour") then
+					anchor = nil
+				end
 				if anchor and Config[category[1]] then
 					local text = item.Name
 					local owner = item.Name:match("^(.- Kid)'s ")
@@ -7345,7 +7433,14 @@ end)()
 					elseif kind == "food" and item:GetAttribute("RestoreHunger") then
 						text = ("%s +%s"):format(item.Name, tostring(item:GetAttribute("RestoreHunger")))
 					end
-					add(kind, anchor, text, category[2], N.gap(anchor.Position, mine.Position), kind == "kid")
+					if rating == "top" then
+						add("top", anchor, text .. " (top tier)", Colors.TOP, N.gap(anchor.Position, mine.Position), true)
+					else
+						if rating == "better" then
+							text ..= " (better than yours)"
+						end
+						add(kind, anchor, text, category[2], N.gap(anchor.Position, mine.Position), kind == "kid")
+					end
 				end
 			end
 		end
@@ -7367,7 +7462,26 @@ end)()
 						N.kidsHome[id] = true
 					elseif Config.N99EspKids then
 						N.kidsSeen[id] = true
-						add("kid", anchor, title .. " (lost, here)", Colors.KID, distance, true)
+						-- Can it be picked up right now? The game marks a kid that can go in the
+						-- sack with CanBeBagged; one still held (a cage, its guards alive) has no
+						-- such mark. And it needs a sack with room in it.
+						local state
+						if model:GetAttribute("CanBeBagged") or model:GetAttribute("Interaction") == "CanBeBagged" then
+							local sack = false
+							for _, tool in ipairs(N.inventory()) do
+								sack = sack or tool:GetAttribute("ToolName") == "Item Bag"
+							end
+							if not sack then
+								state = "collectable, but you have no sack"
+							elseif N.bagRoom and N.bagRoom() <= 0 then
+								state = "collectable, but your sack is full"
+							else
+								state = "collectable"
+							end
+						else
+							state = "not collectable yet"
+						end
+						add("kid", anchor, ("%s (lost, %s)"):format(title, state), Colors.KID, distance, true)
 					end
 				elseif N.isHostile(model) then
 					if Config.N99EspEnemies then
@@ -7380,6 +7494,18 @@ end)()
 					end
 				elseif Config.N99EspNpcs then
 					add("npc", anchor, name, Colors.NPC, distance)
+				end
+			end
+		end
+		if Config.N99EspPlayers ~= false then
+			for _, player in ipairs(game:GetService("Players"):GetPlayers()) do
+				local character = player ~= localPlayer and player.Character
+				local anchor = character and (character:FindFirstChild("HumanoidRootPart") or character.PrimaryPart)
+				local hum = character and character:FindFirstChildOfClass("Humanoid")
+				if anchor and hum then
+					local name = player.DisplayName ~= player.Name and ("%s (@%s)"):format(player.DisplayName, player.Name) or player.Name
+					local state = hum.Health <= 0 and "down" or ("%d hp"):format(hum.Health)
+					add("player", anchor, ("%s %s"):format(name, state), Colors.PLAYER, N.gap(anchor.Position, mine.Position), Config.N99EspGlow)
 				end
 			end
 		end
@@ -7432,8 +7558,8 @@ end)()
 			table.sort(list, function(a, b)
 				return a.distance < b.distance
 			end)
-			local cap = (kind == "camp" or kind == "kid") and 99 or Config.N99EspPer
-			local range = (kind == "camp" or kind == "kid" or kind == "place") and math.huge or Config.N99EspRange
+			local cap = (kind == "camp" or kind == "kid" or kind == "player" or kind == "top") and 99 or Config.N99EspPer
+			local range = (kind == "camp" or kind == "kid" or kind == "place" or kind == "player" or kind == "top") and math.huge or Config.N99EspRange
 			for index = 1, math.min(cap, #list) do
 				local found = list[index]
 				if found.distance > range then
@@ -18925,11 +19051,14 @@ end)()
 		toggle(page, "Outline enemies", "N99EspGlow")
 		toggle(page, "Animals", "N99EspAnimals", "Rabbits and other harmless ones.")
 		toggle(page, "Traders and other characters", "N99EspNpcs")
-		toggle(page, "Missing kids", "N99EspKids")
+		toggle(page, "Missing kids", "N99EspKids", "Each one says whether it can be picked up right now: collectable, not collectable yet, or collectable but you have no sack or no room in it.")
+		toggle(page, "Other players", "N99EspPlayers", "Everyone else in the run, with their health, at any distance.")
 		heading(page, "Things", "right")
 		toggle(page, "Chests not opened yet", "N99EspChests")
 		toggle(page, "Tools and weapons", "N99EspTools")
 		toggle(page, "Armour", "N99EspArmour")
+		toggle(page, "Only better than mine", "N99EspBetter", "Tools, weapons and armour are marked only when they beat what you carry or wear: with an Old Flashlight, only a better flashlight is marked. Things you use up or throw are always marked.")
+		toggle(page, "Always mark top tier", "N99EspTop", "The best of each line (Strong, Giant, Infernal, Chainsaw, Morningstar, Raygun and the like) is marked in its own colour at any distance, whether or not you have one.")
 		toggle(page, "Bandages and medkits", "N99EspHeal")
 		toggle(page, "Food", "N99EspFood", "With how much hunger it restores.")
 		toggle(page, "Fuel", "N99EspFuel", "With how much it adds to the fire.")
