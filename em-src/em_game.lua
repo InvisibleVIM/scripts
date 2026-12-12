@@ -3061,13 +3061,16 @@
 		-- runs with the spin to put the meeting off and tries again.
 		local timing, onTimes, offTimes = {}, {}, {}
 		local timedCross, blindCross, noWindow = 0, 0, 0
+		local quickCross = 0
 		local function middleOf(list)
 			if #list < 3 then
 				return nil
 			end
 			local sorted = table.clone(list)
 			table.sort(sorted)
-			return sorted[math.ceil(#sorted / 2)], sorted[1], sorted[#sorted]
+			-- the usual length, and a cautious short one: the lower quarter, never under 0.6 of the usual
+			local usual = sorted[math.ceil(#sorted / 2)]
+			return usual, math.max(sorted[math.max(math.ceil(#sorted / 4), 1)], usual * 0.6), sorted[#sorted]
 		end
 		---The spells (seconds from now) in which this door's laser should be off, for the next 12 s.
 		local function offSpells(laser, now)
@@ -3125,7 +3128,9 @@
 						if not record then
 							timing[laser] = { on = on, at = now, fresh = true }
 						elseif record.on ~= on then
-							if not record.fresh then
+							-- (em-113: a spell shorter than 0.35 s is the laser's fade or a flicker, not a
+							-- real on or off; one of those as "the shortest off spell" emptied every window)
+							if not record.fresh and now - record.at >= 0.35 then
 								local list = record.on and onTimes or offTimes
 								table.insert(list, now - record.at)
 								if #list > 24 then
@@ -3240,11 +3245,32 @@
 						end
 						state = ("%s: door reaches me in an off spell, %.1fs to spare"):format(pick.name, pickRoom)
 					else
-						-- No way to meet it while it is off: put the meeting off as long as possible.
+						-- em-113. USER: "last minigame handler is way worse than it was before." That
+						-- round (out after 46 s): for 15 of the 18 too-fast seconds no timed moment was
+						-- found, so it only ran with the spin - and a door that gains on you at a
+						-- couple of studs a second takes seconds to pass over you, longer than any off
+						-- spell, so it is certain to be lit while on you. The rule that won before
+						-- em-111 is back for exactly this case: the door catching up is off right now
+						-- and close, so turn and run back through it at once (a quarter of a second).
 						noWindow += 1
-						crossingNow = gapStuds < 3 and crossingNow or false
-						want = direction * math.max((turn > 0 and aheadGap or -behindGap) - margin, 0)
-						state = "no safe moment for the door behind yet: running with the spin"
+						local record = timing[chasing.laser]
+						local offFor = middleOf(offTimes)
+						local crossIn = gapStuds / (need + pace) + 4 / (need + pace) + 0.1
+						-- (when the blink is timed: only if it has enough of its off spell left)
+						local stays = not (record and offFor) or (offFor - (now - record.at)) > crossIn
+						if not chasing.on and stays and gapStuds < math.max(14, (need + pace) * 0.5) then
+							want = -direction * (chasingGap + 10 / radius)
+							state = "dropping back through a door that is off right now"
+							if gapStuds < 3 and not crossingNow then
+								crossingNow = true
+								crossings += 1
+								quickCross += 1
+							end
+						else
+							crossingNow = gapStuds < 3 and crossingNow or false
+							want = direction * math.max((turn > 0 and aheadGap or -behindGap) - margin, 0)
+							state = "no safe moment for the door behind yet: running with the spin"
+						end
 					end
 				else
 					-- Never aim past a door.
@@ -3271,6 +3297,11 @@
 			task.wait(0.05)
 		end
 		Move.stop()
+		do
+			local onFor, onLow = middleOf(onTimes)
+			local offFor, offLow = middleOf(offTimes)
+			log(("Mechanical Mayhem: %d doors dropped back through while off with no timed moment; blink samples on %d (usual %.1f, cautious %.1f), off %d (usual %.1f, cautious %.1f)"):format(quickCross, #onTimes, onFor or 0, onLow or 0, #offTimes, offFor or 0, offLow or 0))
+		end
 		log(("Mechanical Mayhem: lasers came on %d times; the nearest a lit one got was %.1f studs; let %d doors pass over me (%d timed, %d before the timing was known); spinner was too fast to follow for %.0f s, of which %.0f s with no safe moment in reach; last turn rate %.2f rad/s; lasers stay on about %.1f s and off about %.1f s"):format(onSeen, nearestOn == math.huge and -1 or nearestOn, crossings, timedCross, blindCross, tooFast * 0.05, noWindow * 0.05, turn, middleOf(onTimes) or -1, middleOf(offTimes) or -1))
 	end
 
