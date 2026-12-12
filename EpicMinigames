@@ -15,7 +15,7 @@ if not shared then
 end
 loadstring("getfenv().LPH_NO_VIRTUALIZE = function(...) return ... end")()
 
-local BeyRivals = { connections = {}, toggleRefreshers = {}, segmentRefreshers = {}, VERSION = "em-118", alive = true }
+local BeyRivals = { connections = {}, toggleRefreshers = {}, segmentRefreshers = {}, VERSION = "em-119", alive = true }
 if shared.EpicMinigames then
 	pcall(shared.EpicMinigames.detach)
 end
@@ -9894,6 +9894,7 @@ local create, statusLabel, panel, nextOrder, makePage, rowBase, rowLabel, headin
 		local lastVx, lastAt, bend = nil, os.clock(), 0
 		local dodges, balls, closest, side = 0, 0, math.huge, nil
 		local wasRolling, thisClosest = false, math.huge
+		local holdUntilFar, loose, toldDeath, lastState = false, 0, false, "waiting"
 		log(("Bowling Bustle: standing area x %.0f to %.0f, back at z %.0f"):format(lowX, highX, backZ))
 		while round.live() do
 			local part, human = root(), humanoid()
@@ -9944,9 +9945,47 @@ local create, statusLabel, panel, nextOrder, makePage, rowBase, rowLabel, headin
 						end
 					else
 						lastVx, bend = nil, 0
+						-- em-119. USER: "just died in that last minigame. even though it has a
+						-- handler". That round's log: 2 balls, 3 steps aside, nearest ball 10.3 studs
+						-- - and out after 35 s. Everything above only watches a ball that is coming.
+						-- You stand 3.5 studs from the back wall, so the ball always hits that wall
+						-- beside you and comes back off it; the moment it stopped "coming" the
+						-- handler walked you back to the middle, across the line the ball was
+						-- rolling back along, and how near it got then was never even measured.
+						-- Now a ball that is not coming is still a ball: while it is within 30
+						-- studs you stay on the side you stepped to, and if it is within 13 studs
+						-- or rolling at you, you move straight away from it.
+						local flatGap = (flat(at) - flat(me)).Magnitude
+						thisClosest = math.min(thisClosest, flatGap)
+						local toMe = flat(me) - flat(at)
+						local closing = flatGap > 0.1 and Vector3.new(velocity.X, 0, velocity.Z):Dot(toMe.Unit) or 0
+						-- where it will be in the next second, against where I am
+						local soon = math.huge
+						for step = 1, 5 do
+							local ahead = flat(at) + Vector3.new(velocity.X, 0, velocity.Z) * (step * 0.2)
+							soon = math.min(soon, (ahead - flat(me)).Magnitude)
+						end
+						if math.abs(at.Y - me.Y) < 14 and (flatGap < 13 or (soon < 10 and closing > 4)) then
+							local away = me.X >= at.X and 1 or -1
+							-- (into the wall is no way out: the other side, round the ball's far side)
+							if (away > 0 and me.X > highX - 1.5) or (away < 0 and me.X < lowX + 1.5) then
+								away = -away
+							end
+							goalX = math.clamp(me.X + away * 9, lowX, highX)
+							loose += 1
+							state = ("loose ball %.0f studs away: keeping clear of it"):format(flatGap)
+							holdUntilFar = true
+						elseif holdUntilFar and flatGap < 30 and math.abs(at.Y - me.Y) < 14 then
+							goalX = me.X
+							state = ("staying put until the ball has gone (%.0f studs away)"):format(flatGap)
+						else
+							holdUntilFar = false
+						end
 					end
 				end
+				lastState = state
 				if wasRolling and not rolling then
+					holdUntilFar = true
 					balls += 1
 					closest = math.min(closest, thisClosest)
 					thisClosest, side = math.huge, nil
@@ -9959,11 +9998,20 @@ local create, statusLabel, panel, nextOrder, makePage, rowBase, rowLabel, headin
 					Move.stop()
 				end
 				round.detail = ("%s; %d balls so far, %d steps aside"):format(state, balls, dodges)
+			elseif part and human and human.Health <= 0 and not toldDeath then
+				-- Gone down: what the ball was doing, for the log.
+				toldDeath = true
+				local last = model:FindFirstChild("Ball")
+				if last and last:IsA("BasePart") then
+					log(("Bowling Bustle: down. Ball %.1f studs from me (flat), moving at %.0f studs/s (%.0f of it along the lane); just before, I was: %s"):format((flat(last.Position) - flat(part.Position)).Magnitude, last.AssemblyLinearVelocity.Magnitude, last.AssemblyLinearVelocity.Z, lastState))
+				else
+					log("Bowling Bustle: down with no ball in the map; just before, I was: " .. lastState)
+				end
 			end
 			task.wait(0.03)
 		end
 		Move.stop()
-		log(("Bowling Bustle: %d balls bowled, stepped aside %d times; the nearest the ball's middle came was %.1f studs (it reaches about 5.5)"):format(balls, dodges, closest == math.huge and -1 or closest))
+		log(("Bowling Bustle: %d balls bowled, stepped aside %d times; the nearest the ball's middle came was %.1f studs, coming or loose (it reaches about 5.5); kept clear of a loose ball %d times"):format(balls, dodges, math.min(closest, thisClosest) == math.huge and -1 or math.min(closest, thisClosest), loose))
 	end
 
 	-- Lane Jumping (racing). USER: "make a handler for this. get to the other end of the map
