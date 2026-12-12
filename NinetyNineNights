@@ -15,7 +15,7 @@ if not shared then
 end
 loadstring("getfenv().LPH_NO_VIRTUALIZE = function(...) return ... end")()
 
-local BeyRivals = { connections = {}, toggleRefreshers = {}, segmentRefreshers = {}, VERSION = "n99-287", alive = true }
+local BeyRivals = { connections = {}, toggleRefreshers = {}, segmentRefreshers = {}, VERSION = "n99-288", alive = true }
 if shared.NinetyNineNights then
 	pcall(shared.NinetyNineNights.detach)
 end
@@ -19108,7 +19108,9 @@ end)()
 			listedAt = os.clock()
 			listed = {}
 			for _, place in ipairs(landmarks()) do
-				if place:GetAttribute("MapIcon") == "Reindeer" or place.Name:find("Reindeer", 1, true) and place:FindFirstChild("Functional") then
+				-- (only what the game itself puts a reindeer on the map for: "Reindeer Food Shelter"
+				-- has the word in its name and is just where the Chubby Reindeer's crate stands)
+				if place:GetAttribute("MapIcon") == "Reindeer" then
 					local done = place:GetAttribute("Rescued") == true or X.finished[place] == true
 					local kind = kinds[place]
 					if kind == nil then
@@ -20010,9 +20012,15 @@ end)()
 		end
 		say(("%s: taking the reindeer to the campfire"):format(place.Name))
 		stand(N.firePosition() + Vector3.new(12, 2, 0))
-		local started = os.clock()
-		while os.clock() - started < 8 and sled.Cargo.Reindeer:GetAttribute("CargoVisible") do
+		local started, nudged = os.clock(), false
+		while os.clock() - started < 14 and sled.Cargo.Reindeer:GetAttribute("CargoVisible") do
 			task.wait(0.2)
+			-- (once, the sled had not caught up and the fire "did not take" it: a second,
+			-- closer stop brings it in)
+			if not nudged and os.clock() - started > 5 then
+				nudged = true
+				stand(N.firePosition() + Vector3.new(-9, 2, 4))
+			end
 		end
 		local delivered = not sled.Cargo.Reindeer:GetAttribute("CargoVisible")
 		leaveSled()
@@ -20995,7 +21003,7 @@ end)()
 		toggle(page, "Balance Scales", "N99XScales", "Takes snow off the heavy pan with the Snowblower until it weighs the same as the reindeer.")
 		toggle(page, "Lava Moat", "N99XLava", "Vacuums up the snow piles near by and blows it onto the lava until the reindeer can cross.")
 		toggle(page, "Injured Reindeer", "N99XInjured", "Builds a Sled, loads the reindeer and brings it to your campfire.")
-		toggle(page, "Chubby Reindeer", "N99XChubby", "Brings it a food crate on the Sled. Written from the game's code; none has appeared in a test run yet.")
+		toggle(page, "Chubby Reindeer", "N99XChubby", "Loads a crate from the Reindeer Food Shelter onto the Sled and brings it to the hungry reindeer.")
 		toggle(page, "Ice Race", "N99XRace", "Three laps round the rink on Ice Skates.")
 		UI.segmented(page, "Order", "N99XOrder", { "Free first", "Nearest" }, "Free first: reindeer that need nothing bought are rescued before the ones that need a tool, cheapest tool first. Nearest: simply the closest one.")
 		toggle(page, "Buy what a mission needs", "N99XBuy", "From Santa's Sack, with coins, only when a mission that is switched on needs it: Light Bundle, Sled, Snowblower, Ice Skates.")

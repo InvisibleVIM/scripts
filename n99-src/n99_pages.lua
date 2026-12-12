@@ -330,7 +330,7 @@
 		toggle(page, "Balance Scales", "N99XScales", "Takes snow off the heavy pan with the Snowblower until it weighs the same as the reindeer.")
 		toggle(page, "Lava Moat", "N99XLava", "Vacuums up the snow piles near by and blows it onto the lava until the reindeer can cross.")
 		toggle(page, "Injured Reindeer", "N99XInjured", "Builds a Sled, loads the reindeer and brings it to your campfire.")
-		toggle(page, "Chubby Reindeer", "N99XChubby", "Brings it a food crate on the Sled. Written from the game's code; none has appeared in a test run yet.")
+		toggle(page, "Chubby Reindeer", "N99XChubby", "Loads a crate from the Reindeer Food Shelter onto the Sled and brings it to the hungry reindeer.")
 		toggle(page, "Ice Race", "N99XRace", "Three laps round the rink on Ice Skates.")
 		UI.segmented(page, "Order", "N99XOrder", { "Free first", "Nearest" }, "Free first: reindeer that need nothing bought are rescued before the ones that need a tool, cheapest tool first. Nearest: simply the closest one.")
 		toggle(page, "Buy what a mission needs", "N99XBuy", "From Santa's Sack, with coins, only when a mission that is switched on needs it: Light Bundle, Sled, Snowblower, Ice Skates.")

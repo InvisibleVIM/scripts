@@ -245,7 +245,9 @@
 			listedAt = os.clock()
 			listed = {}
 			for _, place in ipairs(landmarks()) do
-				if place:GetAttribute("MapIcon") == "Reindeer" or place.Name:find("Reindeer", 1, true) and place:FindFirstChild("Functional") then
+				-- (only what the game itself puts a reindeer on the map for: "Reindeer Food Shelter"
+				-- has the word in its name and is just where the Chubby Reindeer's crate stands)
+				if place:GetAttribute("MapIcon") == "Reindeer" then
 					local done = place:GetAttribute("Rescued") == true or X.finished[place] == true
 					local kind = kinds[place]
 					if kind == nil then
@@ -1147,9 +1149,15 @@
 		end
 		say(("%s: taking the reindeer to the campfire"):format(place.Name))
 		stand(N.firePosition() + Vector3.new(12, 2, 0))
-		local started = os.clock()
-		while os.clock() - started < 8 and sled.Cargo.Reindeer:GetAttribute("CargoVisible") do
+		local started, nudged = os.clock(), false
+		while os.clock() - started < 14 and sled.Cargo.Reindeer:GetAttribute("CargoVisible") do
 			task.wait(0.2)
+			-- (once, the sled had not caught up and the fire "did not take" it: a second,
+			-- closer stop brings it in)
+			if not nudged and os.clock() - started > 5 then
+				nudged = true
+				stand(N.firePosition() + Vector3.new(-9, 2, 4))
+			end
 		end
 		local delivered = not sled.Cargo.Reindeer:GetAttribute("CargoVisible")
 		leaveSled()
