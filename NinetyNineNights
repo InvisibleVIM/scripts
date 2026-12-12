@@ -15,7 +15,7 @@ if not shared then
 end
 loadstring("getfenv().LPH_NO_VIRTUALIZE = function(...) return ... end")()
 
-local BeyRivals = { connections = {}, toggleRefreshers = {}, segmentRefreshers = {}, VERSION = "n99-273", alive = true }
+local BeyRivals = { connections = {}, toggleRefreshers = {}, segmentRefreshers = {}, VERSION = "n99-274", alive = true }
 if shared.NinetyNineNights then
 	pcall(shared.NinetyNineNights.detach)
 end
@@ -2411,7 +2411,7 @@ for key, value in pairs(PotentUniversal.DEFAULTS) do
 	Config[key] = value
 end
 -- 99 Nights settings.
-for key, value in pairs({ N99Auto = false, N99AutoStart = true, N99CampAtNight = false, N99Fight = true, N99Hunt = true, N99Upgrades = true, N99Fish = true, N99Trader = true, N99FightRange = 18, N99RetreatHp = 40, N99FuelMinutes = 5, N99LevelFire = true, N99Food = true, N99EatAt = 110, N99Chests = true, N99Kids = true, N99Stronghold = true, N99AntiIdle = true, N99King = true, N99Jungle = true, N99Meteor = true, N99Bees = true, N99LobbyClaims = true, N99Tame = true, N99DefendCamp = true, N99Shops = true, N99Recover = true, N99HudScale = 100, N99HudX = -1, N99HudY = -1, N99HudAlpha = 8, N99HudFolded = false, N99Anvil = true, N99Tidy = true, N99BigGame = true, N99Corpses = true, N99ClassRush = true, N99Caves = true, N99CaveLoot = true, N99FrogCave = true, N99Stew = true, N99AnvilHunt = true, N99AlienRaid = true, N99Ice = true, N99Guns = true, N99MotherTree = true, N99TreeFarm = true, N99FarmTrees = 80, N99Diamonds = true, N99Loot = true, N99Scrap = true, N99CraftMap = true, N99CraftBench = true, N99CraftBeds = true, N99WoodStock = 60, N99Diet = "Any", N99Homemaking = false, N99KingAfterDay = 0, N99HardMode = false, N99Hardcore = false, N99Biome = "Random", N99MiniBiome = "Random", N99ScrapStock = 400, N99CraftMachines = true, N99CraftFarm = true, N99FarmPlots = 3, N99FarmBumped = false, N99Sprint = true, N99Teleport = true, N99Esp = true, N99EspFuel = false, N99EspScrap = false, N99EspFood = true, N99EspChests = true, N99EspTools = true, N99EspArmour = true, N99EspAmmo = false, N99EspHeal = true, N99EspGems = true, N99EspCoins = false, N99EspKids = true, N99EspEnemies = true, N99EspAnimals = false, N99EspNpcs = true, N99EspPlaces = false, N99EspCamp = true, N99EspTrees = false, N99EspGlow = true, N99EspDistance = true, N99EspRange = 350, N99EspPer = 10, N99Panel = true, N99Alerts = true, N99Guide = "Off", N99AutoSprint = false, N99ReachChests = false, N99ReachCoins = true, N99AssistEat = false, N99AssistFeed = false, N99AssistCook = false, N99AssistFight = false, N99AssistChop = false, N99LegitFish = false, N99AssistGraze = false, N99GrazeSnackAt = 95, N99GrazeMealAt = 75, N99EspPlayers = true, N99EspBetter = true, N99EspTop = true, N99DailyRoll = true, N99Maze = true, N99MazePrize = "Auto", N99Bell = true, N99ToyCage = false, N99Rifts = true, N99BKillAura = false, N99BAuraRange = 30, N99BAuraTargets = 3, N99BAuraWeapon = "Held", N99BAuraAnimals = false, N99BTreeAura = false, N99BTreeRange = 25, N99BEscape = false, N99BEscapeRange = 60, N99BReach = 50, N99BChests = false, N99BCoins = false, N99BEat = false, N99BBurn = false, N99BBurnAlways = false, N99BCook = false, N99BGrind = false, N99BFish = false, N99BBringWhat = "Fuel", N99BBringMax = 25 }) do
+for key, value in pairs({ N99Auto = false, N99AutoStart = true, N99CampAtNight = false, N99Fight = true, N99Hunt = true, N99Upgrades = true, N99Fish = true, N99Trader = true, N99FightRange = 18, N99RetreatHp = 40, N99FuelMinutes = 5, N99LevelFire = true, N99Food = true, N99EatAt = 110, N99Chests = true, N99Kids = true, N99Stronghold = true, N99AntiIdle = true, N99King = true, N99Jungle = true, N99Meteor = true, N99Bees = true, N99LobbyClaims = true, N99Tame = true, N99DefendCamp = true, N99Shops = true, N99Recover = true, N99HudScale = 100, N99HudX = -1, N99HudY = -1, N99HudAlpha = 8, N99HudFolded = false, N99Anvil = true, N99Tidy = true, N99BigGame = true, N99Corpses = true, N99ClassRush = true, N99Caves = true, N99CaveLoot = true, N99FrogCave = true, N99Stew = true, N99AnvilHunt = true, N99AlienRaid = true, N99Ice = true, N99Guns = true, N99MotherTree = true, N99TreeFarm = true, N99FarmTrees = 80, N99Diamonds = true, N99Loot = true, N99Scrap = true, N99CraftMap = true, N99CraftBench = true, N99CraftBeds = true, N99WoodStock = 60, N99Diet = "Any", N99Homemaking = false, N99KingAfterDay = 0, N99HardMode = false, N99Hardcore = false, N99Biome = "Random", N99MiniBiome = "Random", N99ScrapStock = 400, N99CraftMachines = true, N99CraftFarm = true, N99FarmPlots = 3, N99FarmBumped = false, N99Sprint = true, N99Teleport = true, N99Esp = true, N99EspFuel = false, N99EspScrap = false, N99EspFood = true, N99EspChests = true, N99EspTools = true, N99EspArmour = true, N99EspAmmo = false, N99EspHeal = true, N99EspGems = true, N99EspCoins = false, N99EspKids = true, N99EspEnemies = true, N99EspAnimals = false, N99EspNpcs = true, N99EspPlaces = false, N99EspCamp = true, N99EspTrees = false, N99EspGlow = true, N99EspDistance = true, N99EspRange = 350, N99EspPer = 10, N99Panel = true, N99Alerts = true, N99Guide = "Off", N99AutoSprint = false, N99ReachChests = false, N99ReachCoins = true, N99AssistEat = false, N99AssistFeed = false, N99AssistCook = false, N99AssistFight = false, N99AssistChop = false, N99LegitFish = false, N99AssistGraze = false, N99GrazeSnackAt = 95, N99GrazeMealAt = 75, N99EspPlayers = true, N99EspBetter = true, N99EspTop = true, N99DailyRoll = true, N99Maze = true, N99MazePrize = "Auto", N99Bell = true, N99ToyCage = false, N99Rifts = true, N99BKillAura = false, N99BAuraOnSwing = true, N99BAuraRange = 30, N99BAuraTargets = 3, N99BAuraWeapon = "Held", N99BAuraAnimals = false, N99BTreeAura = false, N99BTreeRange = 25, N99BEscape = false, N99BEscapeRange = 60, N99BReach = 50, N99BChests = false, N99BCoins = false, N99BEat = false, N99BBurn = false, N99BBurnAlways = false, N99BCook = false, N99BGrind = false, N99BFish = false, N99BBringWhat = "Fuel", N99BBringMax = 25 }) do
 	Config[key] = value
 end
 Config.AntiAfk = false
@@ -18298,6 +18298,32 @@ end)()
 
 	-- ── kill aura and tree aura ──
 	local lastHit, lastChop = 0, 0
+	-- USER (n99-274): "kill aura should only work when i actually swing myself. not if i'm
+	-- just holding the weapon out". A swing is your own left click (or the button held
+	-- down) that the game itself received, not a click on a menu.
+	local UserInputService = game:GetService("UserInputService")
+	local lastSwing, swingHeld = 0, false
+	table.insert(N.connections, UserInputService.InputBegan:Connect(function(input, onMenu)
+		if not onMenu and (input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch or input.KeyCode == Enum.KeyCode.ButtonR2) then
+			lastSwing = os.clock()
+			swingHeld = true
+		end
+	end))
+	table.insert(N.connections, UserInputService.InputEnded:Connect(function(input)
+		if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch or input.KeyCode == Enum.KeyCode.ButtonR2 then
+			swingHeld = false
+		end
+	end))
+	local function swinging()
+		if Config.N99BAuraOnSwing == false then
+			return true
+		end
+		if os.clock() - lastSwing < 0.45 then
+			return true
+		end
+		-- held down: keeps swinging for as long as that same press lasts
+		return swingHeld
+	end
 	local function weaponFor(what)
 		local tool = held()
 		local damage = tool and N.hitDamage(tool, what) or 0
@@ -18334,7 +18360,7 @@ end)()
 		if not manual() then
 			return
 		end
-		if Config.N99BKillAura then
+		if Config.N99BKillAura and swinging() then
 			local range = tonumber(Config.N99BAuraRange) or 30
 			local targets = {}
 			for _, foe in ipairs(N.enemies(range)) do
@@ -19015,6 +19041,7 @@ end)()
 		local page = makePage("Blatant", "Full Auto's own tricks, one switch each, for when you play by hand. None of this looks like a person playing. Everything here stands aside while Full Auto is on.", "Play")
 		heading(page, "Fighting", "left", "Swings land from where you stand, through walls and without facing the target.")
 		toggle(page, "Kill aura", "N99BKillAura", "Hits every hostile thing inside the range at your weapon's own speed. Traders, kids and pets are never touched, and the night's unkillable monsters are left alone.")
+		toggle(page, "Only when I swing", "N99BAuraOnSwing", "The aura hits only while you are swinging yourself: on your own click, and for as long as you hold the button down. Off: it hits whenever something is in range.")
 		UI.slider(page, "Kill aura range", "N99BAuraRange", 8, 60, 1, function(value)
 			return ("%d studs"):format(value)
 		end)

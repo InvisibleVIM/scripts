@@ -38,6 +38,32 @@
 
 	-- ── kill aura and tree aura ──
 	local lastHit, lastChop = 0, 0
+	-- USER (n99-274): "kill aura should only work when i actually swing myself. not if i'm
+	-- just holding the weapon out". A swing is your own left click (or the button held
+	-- down) that the game itself received, not a click on a menu.
+	local UserInputService = game:GetService("UserInputService")
+	local lastSwing, swingHeld = 0, false
+	table.insert(N.connections, UserInputService.InputBegan:Connect(function(input, onMenu)
+		if not onMenu and (input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch or input.KeyCode == Enum.KeyCode.ButtonR2) then
+			lastSwing = os.clock()
+			swingHeld = true
+		end
+	end))
+	table.insert(N.connections, UserInputService.InputEnded:Connect(function(input)
+		if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch or input.KeyCode == Enum.KeyCode.ButtonR2 then
+			swingHeld = false
+		end
+	end))
+	local function swinging()
+		if Config.N99BAuraOnSwing == false then
+			return true
+		end
+		if os.clock() - lastSwing < 0.45 then
+			return true
+		end
+		-- held down: keeps swinging for as long as that same press lasts
+		return swingHeld
+	end
 	local function weaponFor(what)
 		local tool = held()
 		local damage = tool and N.hitDamage(tool, what) or 0
@@ -74,7 +100,7 @@
 		if not manual() then
 			return
 		end
-		if Config.N99BKillAura then
+		if Config.N99BKillAura and swinging() then
 			local range = tonumber(Config.N99BAuraRange) or 30
 			local targets = {}
 			for _, foe in ipairs(N.enemies(range)) do

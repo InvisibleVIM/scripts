@@ -209,6 +209,7 @@
 		local page = makePage("Blatant", "Full Auto's own tricks, one switch each, for when you play by hand. None of this looks like a person playing. Everything here stands aside while Full Auto is on.", "Play")
 		heading(page, "Fighting", "left", "Swings land from where you stand, through walls and without facing the target.")
 		toggle(page, "Kill aura", "N99BKillAura", "Hits every hostile thing inside the range at your weapon's own speed. Traders, kids and pets are never touched, and the night's unkillable monsters are left alone.")
+		toggle(page, "Only when I swing", "N99BAuraOnSwing", "The aura hits only while you are swinging yourself: on your own click, and for as long as you hold the button down. Off: it hits whenever something is in range.")
 		UI.slider(page, "Kill aura range", "N99BAuraRange", 8, 60, 1, function(value)
 			return ("%d studs"):format(value)
 		end)
