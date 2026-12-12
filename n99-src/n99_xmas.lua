@@ -1503,6 +1503,42 @@
 	end
 	N.xmasJob = X.job
 
+	-- ── the Reindeer Wrangler (bought 12 Dec at the user's word): level 3 is one more candy
+	-- cane a present. Its levels want presents opened (25, then 50) and can only be claimed
+	-- in the lobby, so once the count is there Full Auto leaves the run, the lobby loop
+	-- claims the level, and a new run starts. ──
+	local WRANGLER_NEEDS = { 25, 50 }
+	function X.wrangler()
+		local folder = localPlayer:FindFirstChild("ClassProgress")
+		local entry = folder and folder:FindFirstChild("Reindeer Wrangler")
+		if not entry or entry:GetAttribute("Equipped") == false then
+			return nil
+		end
+		local level = tonumber(entry:GetAttribute("Level")) or 1
+		local opened = tonumber(entry:GetAttribute("OpenGift")) or 0
+		return level, opened, WRANGLER_NEEDS[level], entry:GetAttribute("CanLevelUp") == true
+	end
+	if not N.inLobby then
+		local leaving = false
+		N.loop("xmas-class", 10, function()
+			if leaving or not Config.N99Auto or not Config.N99AutoStart or Config.N99XClassRush == false or not N.leaveRun then
+				return
+			end
+			local level, opened, need, ready = X.wrangler()
+			if not level or level >= 3 or not (ready or (need and opened >= need)) then
+				return
+			end
+			if X.busy or #X.presents() > 0 or N.campAlarm then
+				return
+			end
+			leaving = true
+			pcall(writefile, STATS, HttpService:JSONEncode(book))
+			log(("XMAS: Reindeer Wrangler level %d has its %d presents (%d opened): leaving for the lobby to claim level %d"):format(level, need or 0, opened, level + 1))
+			task.wait(2)
+			N.leaveRun()
+		end)
+	end
+
 	-- ── buttons (the Christmas page), for a run played by hand ──
 	local function manual(label, body)
 		if X.busy then

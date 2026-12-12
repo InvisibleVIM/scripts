@@ -339,6 +339,7 @@
 		end, "Full Auto never buys from the sack if that would leave fewer coins than this.")
 		toggle(page, "Open presents, take candy canes", "N99XPresents", "Reward presents are opened the game's own way, which is the only way their candy canes appear.")
 		toggle(page, "Clear the place first", "N99XClear", "Kills the wolves and cultists standing around a reindeer before starting on it. Needs fighting switched on.")
+		toggle(page, "Level the Reindeer Wrangler", "N99XClassRush", "With that class equipped and below level 3: when enough presents have been opened for its next level (25, then 50), Full Auto leaves the run, claims the level in the lobby and starts again. Level 3 is one more candy cane from every present.")
 		toggle(page, "Rescue at night too", "N99XNight", "Off: reindeer wait for daylight, like every other errand.")
 		toggle(page, "Empty the snowblower after", "N99XEmptyTank")
 		heading(page, "By hand", "right", "The same routines on a button, for a run you are playing yourself. These move your character about the map. Pressing a button while one is running stops it.")
