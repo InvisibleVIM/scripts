@@ -1484,6 +1484,8 @@ function PotentUniversal.install(host)
 		local wasAuto = human.AutoRotate
 		local turned, phase, began, fellAt, missed = 0, "out", os.clock(), nil, false
 		local jumped = false
+		-- (hop mode starts in mid-air, maybe still rising: its own jump shows as a fresh kick upwards)
+		local riseBefore, stateBefore = part.AssemblyLinearVelocity.Y, human:GetState()
 		local last = os.clock()
 		local step = FLICK_STEP .. tostring(human:GetDebugId())
 		human.AutoRotate = false
@@ -1509,7 +1511,15 @@ function PotentUniversal.install(host)
 			local state = human:GetState()
 			if phase == "out" then
 				turned = math.min(Config.UFlickTurn, turned + FLICK_RATE * dt)
-				if state == Enum.HumanoidStateType.Jumping or part.AssemblyLinearVelocity.Y > human.JumpPower * 0.8 then
+				local riseNow = part.AssemblyLinearVelocity.Y
+				local kicked
+				if hop then
+					kicked = riseNow - riseBefore > human.JumpPower * 0.3 or (state == Enum.HumanoidStateType.Jumping and stateBefore ~= Enum.HumanoidStateType.Jumping)
+				else
+					kicked = state == Enum.HumanoidStateType.Jumping or riseNow > human.JumpPower * 0.8
+				end
+				riseBefore, stateBefore = riseNow, state
+				if kicked then
 					phase, jumped = "back", true
 				elseif state == Enum.HumanoidStateType.Freefall and not hop then
 					fellAt = fellAt or now
@@ -1587,9 +1597,14 @@ function PotentUniversal.install(host)
 		if state ~= Enum.HumanoidStateType.Freefall and state ~= Enum.HumanoidStateType.Jumping and state ~= Enum.HumanoidStateType.Climbing then
 			return
 		end
-		-- (not in the first part of a jump's rise: that would be taken for the flick's own jump)
-		if part.AssemblyLinearVelocity.Y > human.JumpPower * 0.4 then
-			return
+		-- universal-7. USER: "it should be done earlier? when my feet are at the top of the
+		-- color basically?" It waited for the rise to slow first and fired anywhere below the
+		-- waist. Now it fires the frame your feet come level with the TOP of the coloured
+		-- part (on the way up or coming down onto it), looking one frame ahead.
+		local rise = part.AssemblyLinearVelocity.Y
+		local feet = part.Position.Y - (human.HipHeight + part.Size.Y / 2) + rise * (1 / 60)
+		if human.RigType == Enum.HumanoidRigType.R6 then
+			feet = part.Position.Y - 3 + rise * (1 / 60)
 		end
 		local want = flickColour()
 		if not want then
@@ -1604,7 +1619,9 @@ function PotentUniversal.install(host)
 				local nearest = piece.CFrame:PointToWorldSpace(Vector3.new(math.clamp(inside.X, -half.X, half.X), math.clamp(inside.Y, -half.Y, half.Y), math.clamp(inside.Z, -half.Z, half.Z)))
 				local gap = Vector3.new(nearest.X - part.Position.X, 0, nearest.Z - part.Position.Z).Magnitude
 				-- beside me (not under my feet), within reach, and no higher than my waist
-				if gap > 0.55 and gap < 2.3 and nearest.Y < part.Position.Y + 0.5 and (not foundGap or gap < foundGap) then
+				local frame, size = piece.CFrame, piece.Size
+				local top = piece.Position.Y + (math.abs(frame.RightVector.Y) * size.X + math.abs(frame.UpVector.Y) * size.Y + math.abs(frame.LookVector.Y) * size.Z) / 2
+				if gap > 0.55 and gap < 1.9 and feet > top - 0.3 and feet < top + 0.9 and (not foundGap or gap < foundGap) then
 					found, foundGap = piece, gap
 				end
 			end
