@@ -10305,6 +10305,13 @@
 			local list = {}
 			local myTeam = tostring(mine("team", "nteam"))
 			local boss = tostring(val("controller", ""))
+			-- em-150. USER, after Laser Tag: "it's not aimbotting everyone? it aimbots some people
+			-- but not others?" Laser Tag is everyone for themselves, but the game still gives
+			-- every player a `team` of red or blue (left over or just for colours), and anyone
+			-- with the same word as you was taken for a team-mate and never aimed at. The team
+			-- only counts when the round itself says it is a team game.
+			local flag = round.model and round.model:FindFirstChild("isteamgame")
+			local teams = (flag ~= nil and flag.Value == true) or val("teamGame", false) == true
 			for _, player in ipairs(playersService:GetPlayers()) do
 				if player ~= localPlayer then
 					local inRound = player:FindFirstChild("inround")
@@ -10319,7 +10326,7 @@
 							-- one against all: the one, or (when I am the one) all
 							foe = boss == localPlayer.Name or player.Name == boss
 						else
-							foe = myTeam == "nteam" or theirs == "nteam" or theirs ~= myTeam
+							foe = not teams or myTeam == "nteam" or theirs == "nteam" or theirs ~= myTeam
 						end
 						if foe then
 							table.insert(list, { body = body, part = part, life = life, name = player.Name })
