@@ -7056,6 +7056,100 @@
 	EM.handlers["Backstreet Brawl"] = function(round)
 		meleeReach(round, "Punch")
 	end
+	-- Hide Hunt, seeking (em-148). USER: "if i'm a seeker in hide hunt esp all players. in the
+	-- gamemode people can turn into items around the map so make sure they're still esped as
+	-- items too." / "add the highlight effect around them." From the game's own module
+	-- (em-src/rec_HideHunt_gameplay.lua): the seekers are the names in <minigame>.Seekers; a
+	-- hider who clicks an item gets a copy of it as `Prop` inside their character and their
+	-- own body turned see-through. So while you are a seeker every hider still in the round
+	-- gets a Highlight (seen through walls) round their body, or round their `Prop` when they
+	-- are an item, with a name and distance tag saying which. Nothing is shown when you hide.
+	EM.handlers["Hide Hunt"] = function(round)
+		local model = round.model
+		local marks = {}
+		local seenProps, most = 0, 0
+		-- (a Highlight is drawn from a plain folder beside the menus, not from inside a ScreenGui)
+		local holder = Instance.new("Folder")
+		holder.Name = "PotentEpicHideHunt"
+		holder.Parent = (gethui and gethui()) or game:GetService("CoreGui")
+		local BODY, ITEM = Color3.fromRGB(255, 80, 80), Color3.fromRGB(255, 200, 40)
+		local function clear(player)
+			local mark = marks[player]
+			if mark then
+				mark.glow:Destroy()
+				mark.tag:Destroy()
+				marks[player] = nil
+			end
+		end
+		while round.live() do
+			local seekers = model:FindFirstChild("Seekers")
+			local seeking, isSeeker = false, {}
+			for _, entry in ipairs(seekers and seekers:GetChildren() or {}) do
+				if entry:IsA("ValueBase") then
+					isSeeker[tostring(entry.Value)] = true
+				end
+			end
+			seeking = isSeeker[localPlayer.Name] == true
+			local part = root()
+			local wanted, shown, items = {}, 0, 0
+			if seeking and Config.EmHideHuntEsp and EM.gui and part then
+				for _, player in ipairs(playersService:GetPlayers()) do
+					local body = player.Character
+					local inRound = player:FindFirstChild("inround")
+					local human = body and body:FindFirstChildOfClass("Humanoid")
+					local base = body and body:FindFirstChild("HumanoidRootPart")
+					if player ~= localPlayer and not isSeeker[player.Name] and inRound and inRound.Value and human and human.Health > 0 and base then
+						local prop = body:FindFirstChild("Prop")
+						local target = prop or body
+						local mark = marks[player]
+						if not mark then
+							local glow = Instance.new("Highlight")
+							glow.DepthMode, glow.FillTransparency, glow.OutlineTransparency = Enum.HighlightDepthMode.AlwaysOnTop, 0.55, 0
+							glow.Parent = holder
+							local tag = Instance.new("BillboardGui")
+							tag.AlwaysOnTop, tag.Size, tag.StudsOffsetWorldSpace = true, UDim2.fromOffset(220, 20), Vector3.new(0, 4, 0)
+							local text = Instance.new("TextLabel")
+							text.BackgroundTransparency, text.Size, text.TextStrokeTransparency = 1, UDim2.fromScale(1, 1), 0.2
+							text.Font, text.TextSize = Enum.Font.GothamBold, 13
+							text.Parent = tag
+							tag.Parent = EM.gui
+							mark = { glow = glow, tag = tag, text = text }
+							marks[player] = mark
+						end
+						if mark.target ~= target then
+							mark.target = target
+							mark.glow.Adornee = target
+							if prop then
+								seenProps += 1
+							end
+						end
+						local colour = prop and ITEM or BODY
+						mark.glow.FillColor, mark.glow.OutlineColor, mark.text.TextColor3 = colour, colour, colour
+						mark.tag.Adornee = base
+						mark.text.Text = ("%s%s  %d studs"):format(player.DisplayName, prop and " (as an item)" or "", (base.Position - part.Position).Magnitude)
+						wanted[player] = true
+						shown += 1
+						items += prop and 1 or 0
+					end
+				end
+			end
+			for player in pairs(marks) do
+				if not wanted[player] then
+					clear(player)
+				end
+			end
+			most = math.max(most, shown)
+			round.detail = seeking and (Config.EmHideHuntEsp and ("seeking: %d hiders marked, %d of them as items"):format(shown, items) or "seeking: marking hiders is off") or "hiding: left to you"
+			task.wait(0.15)
+		end
+		for player in pairs(marks) do
+			clear(player)
+		end
+		holder:Destroy()
+		if most > 0 then
+			log(("Hide Hunt: as seeker, up to %d hiders marked at once; a hider was seen turned into an item %d times"):format(most, seenProps))
+		end
+	end
 	-- Collection Contention (em-143). USER, after a round of it: "increase my collection range
 	-- for that last minigame by 2.5" / "make it a slider set to 2.5 by defauly". The game's own
 	-- client code (em-src/rec_CollectionContention_client.lua) picks a toy up when your

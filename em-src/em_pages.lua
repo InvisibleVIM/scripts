@@ -109,6 +109,7 @@
 		toggle(page, "Mark quest items", "EmItemEsp")
 		toggle(page, "Hide my blocks where nobody can go", "EmHideBlocks", "Block Hunt: your character stays where it is and your own camera flies over your map (nobody else sees that). Each block is placed with a real click on the highest, least reachable place the game shows green for, then closed-in corners. Keep the Roblox window in front and leave the mouse alone while it hides.")
 		toggle(page, "Spread my blocks around the map", "EmHideSpread", "Block Hunt: the game only lets a block down within 10 studs of you, so you are walked to three well hidden places far apart, near the edges and corners of your map, and one block is hidden at each. Off: all of them go down around where you stand.")
+		toggle(page, "Show hiders when I seek", "EmHideHuntEsp", "Hide Hunt: while you are a seeker every hider gets a highlight you can see through walls, red as themselves and gold when they have turned into an item, with their name and distance.")
 		hint(page, "A quest item hidden in a minigame, such as the Pest Hammer for the Odd Old Man, is shown through walls in gold with its name and distance.")
 		toggle(page, "Juggernaut: spread shots over its body", "EmJuggAim", "Juggernaut: while you hold the right mouse button the gun aim wanders between the juggernaut's body parts. Off: it stays on the middle of it.")
 		toggle(page, "Claim the community chest", "EmGroupChest", "The hourly chest in the lobby: claimed the moment its timer runs out. You are never moved to it.")
