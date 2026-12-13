@@ -15,7 +15,7 @@ if not shared then
 end
 loadstring("getfenv().LPH_NO_VIRTUALIZE = function(...) return ... end")()
 
-local BeyRivals = { connections = {}, toggleRefreshers = {}, segmentRefreshers = {}, VERSION = "ss-7", alive = true }
+local BeyRivals = { connections = {}, toggleRefreshers = {}, segmentRefreshers = {}, VERSION = "ss-8", alive = true }
 if shared.ScarySushi then
 	pcall(shared.ScarySushi.detach)
 end
@@ -5492,6 +5492,7 @@ Tune.PRELOAD_CUTSCENE_UNTIL = 14
 -- because its touch flag was never set. With real touches the rush works as before, so it stays on; the timing is
 -- the server's (about 47-49 s after the chase starts), and the portal is re-touched twice a second until it counts.
 local PORTAL_RUSH = true
+local EARLY_ESCAPE = true -- Try the escape before any order (see tryEarlyEscape); it switches itself off if it fails.
 Tune.RUSH_CAP = 150
 Tune.ENDING_CAP = 240
 Tune.ELEVATOR_CAP = 150
@@ -8559,6 +8560,98 @@ local function openCutsceneDoor(course)
 	end
 end
 
+--- ss-8. PROBE, asked once per install: if the server credits the escape on "elevator touched, then portal" alone,
+--- does it need the chase to have started at all? Tried once at the very start of a run, before any order; the
+--- answer is kept in PotentScarySushiProbe.json so it is never tried again if it does not work. The game's own
+--- portal listener (the local end-of-game scene, which would anchor the character) is switched off for the try.
+local PROBE_FILE = "PotentScarySushiProbe.json"
+local function readProbe()
+	local ok, data = pcall(function()
+		return httpService:JSONDecode(readfile(PROBE_FILE))
+	end)
+	return ok and type(data) == "table" and data or {}
+end
+local function writeProbe(data)
+	pcall(function()
+		writefile(PROBE_FILE, httpService:JSONEncode(data))
+	end)
+end
+---@return boolean credited
+local function tryEarlyEscape()
+	local probe = readProbe()
+	if probe.early == "no" or not (getconnections and chapter and chapter.key == "Chapter1") then
+		return false
+	end
+	local chase = workspace:FindFirstChild("Chase")
+	local elevatorTouch = chase and chase:FindFirstChild("ElevatorTouch")
+	local elevatorRoom = workspace:FindFirstChild("ElevatorRoom")
+	local elevator = elevatorRoom and elevatorRoom:FindFirstChild("Elevator")
+	local insideTouch = elevator and elevator:FindFirstChild("InElevatorTouch")
+	local portalRoom = workspace:FindFirstChild("SecondFloor") and workspace.SecondFloor:FindFirstChild("PortalRoom")
+	local portalTouch = portalRoom and portalRoom:FindFirstChild("PortalTouch")
+	if not (elevatorTouch and insideTouch and portalTouch) then
+		return false
+	end
+	local muted = {}
+	for _, part in ipairs({ portalTouch, elevatorTouch, insideTouch }) do
+		local ok, list = pcall(getconnections, part.Touched)
+		for _, connection in ipairs(ok and list or {}) do
+			pcall(function()
+				local handler = connection.Function
+				local owner = type(handler) == "function" and getfenv(handler).script
+				if typeof(owner) == "Instance" then
+					connection:Disable()
+					table.insert(muted, connection)
+				end
+			end)
+		end
+	end
+	local startedAt = os.clock()
+	local back = getRoot() and getRoot().CFrame
+	local livesBefore = localPlayer:FindFirstChild("killed") and localPlayer.killed.Value
+	local credited, rounds = false, 0
+	setHover(true)
+	while os.clock() - startedAt < (probe.early == "yes" and 12 or 7) and not ScarySushi.detached do
+		rounds += 1
+		touchPart(elevatorTouch)
+		touchPart(insideTouch)
+		touchPart(portalTouch)
+		task.wait(0.15)
+		touchPart(portalTouch)
+		if hasEscaped() then
+			credited = true
+			break
+		end
+		local human = localPlayer.Character and localPlayer.Character:FindFirstChildOfClass("Humanoid")
+		if not human or human.Health <= 0 then
+			break
+		end
+	end
+	for _, connection in ipairs(muted) do
+		pcall(function()
+			connection:Enable()
+		end)
+	end
+	local human = localPlayer.Character and localPlayer.Character:FindFirstChildOfClass("Humanoid")
+	local died = not human or human.Health <= 0
+	if credited then
+		probe.early, probe.yes = "yes", (probe.yes or 0) + 1
+		log(string.format("EARLY ESCAPE credited %.1fs into the run, before any order (%d rounds).", os.clock() - startedAt, rounds))
+	else
+		-- One miss after it has worked is not the end of it; a miss on the first try, or a death, is.
+		probe.misses = (probe.misses or 0) + 1
+		if probe.early ~= "yes" or died or probe.misses >= 3 then
+			probe.early = "no"
+		end
+		logWarn(string.format("Early escape not credited in %.1fs (%d rounds%s); %s.", os.clock() - startedAt, rounds, died and ", and the character died" or "", probe.early == "no" and "not trying it again" or "will try again next run"))
+		if back and getRoot() then
+			teleportTo(back)
+		end
+	end
+	writeProbe(probe)
+	return credited
+end
+
 ---Start the farm for the current chapter.
 function ScarySushi.startFarm()
 	if ScarySushi.running or not chapter then
@@ -8691,6 +8784,19 @@ function ScarySushi.startFarm()
 							break
 						end
 						runSkipHandlers(1)
+						-- ss-8. USER: "my whole screen is pitch black? fix that." The intro's scene is what takes the
+						-- black "waiting for players" screen down, a few seconds in; skipped before that, it stayed
+						-- up for the whole run (ss-5 to ss-7). It is taken down here.
+						pcall(function()
+							local loading = localPlayer.PlayerGui:FindFirstChild("Loading")
+							if loading then
+								local active = loading:FindFirstChild("Active")
+								if active and active:IsA("BoolValue") then
+									active.Value = false
+								end
+								loading.Enabled = false
+							end
+						end)
 					end
 				end)
 			end
@@ -8825,6 +8931,16 @@ function ScarySushi.startFarm()
 	end)
 
 	setHover(true)
+	if EARLY_ESCAPE then
+		local ok, credited = pcall(tryEarlyEscape)
+		if not ok then
+			logWarn("Early escape probe error: " .. tostring(credited))
+		elseif credited then
+			task.wait(Tune.ESCAPE_GRACE)
+			ScarySushi.stopFarm()
+			return requeue()
+		end
+	end
 	task.spawn(runChef)
 	log("Auto chef running.")
 end
