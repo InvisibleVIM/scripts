@@ -15,7 +15,7 @@ if not shared then
 end
 loadstring("getfenv().LPH_NO_VIRTUALIZE = function(...) return ... end")()
 
-local BeyRivals = { connections = {}, toggleRefreshers = {}, segmentRefreshers = {}, VERSION = "em-130", alive = true }
+local BeyRivals = { connections = {}, toggleRefreshers = {}, segmentRefreshers = {}, VERSION = "em-131", alive = true }
 if shared.EpicMinigames then
 	pcall(shared.EpicMinigames.detach)
 end
@@ -2411,7 +2411,7 @@ for key, value in pairs(PotentUniversal.DEFAULTS) do
 	Config[key] = value
 end
 -- Epic Minigames settings.
-for key, value in pairs({ EmAuto = true, EmRace = true, EmSurvive = true, EmSpecial = true, EmJoin = true, EmRecord = true, EmDaily = true, EmPlaytime = true, EmFistReach = 10, EmArcheryLimit = 100, EmBalloonHits = 4, EmRobotAimStuds = 14, EmAimbot = true, EmAimFire = true, EmAimSpeed = 3500, EmAimPing = 80, EmAimFov = 600, EmAimExact = true, EmPaintSeconds = 10, EmTimestampSelf = false, EmObbyCoin = false, EmCrusher = false, EmItemEsp = true, EmHideBlocks = false, EmDrawMin = 95, EmDrawMax = 99.9, EmCubeDelay = 0.5, EmCubeMax = 75, EmTimestampMin = -0.2, EmTimestampMax = 0.2, EmJuggAim = true, EmHideLegit = false, EmGroupChest = true, EmEmoteSpam = false, EmEmoteKey = "None", EmEmoteGap = 0.3 }) do
+for key, value in pairs({ EmAuto = true, EmRace = true, EmSurvive = true, EmSpecial = true, EmJoin = true, EmRecord = true, EmDaily = true, EmPlaytime = true, EmFistReach = 10, EmArcheryLimit = 100, EmBalloonHits = 4, EmRobotAimStuds = 14, EmAimbot = true, EmAimFire = false, EmAimSpeed = 3500, EmAimPing = 80, EmAimFov = 600, EmAimExact = true, EmPaintSeconds = 10, EmTimestampSelf = false, EmObbyCoin = false, EmCrusher = false, EmItemEsp = true, EmHideBlocks = false, EmDrawMin = 95, EmDrawMax = 99.9, EmCubeDelay = 0.5, EmCubeMax = 75, EmTimestampMin = -0.2, EmTimestampMax = 0.2, EmJuggAim = true, EmHideLegit = false, EmGroupChest = true, EmEmoteSpam = false, EmEmoteKey = "None", EmEmoteGap = 0.3 }) do
 	Config[key] = value
 end
 Config.AntiAfk = false
@@ -8970,13 +8970,26 @@ local create, statusLabel, panel, nextOrder, makePage, rowBase, rowLabel, headin
 		local locked, trim = false, 0
 		local pushOut, selfBlocked = 0, 0
 		local aimFrames, aimError, onLine, movingFrames, movingOnLine = 0, 0, 0, 0, 0
+		-- em-131. USER: "make this better. make sure it shoots at the right spot even if i'm
+		-- moving account for all movement and bullet speet". The round's log: pointer on the
+		-- robot's line 17% of the time, 42 degrees off on average. Dragging the real pointer
+		-- round your character could not keep up with you and the camera both moving. The gun
+		-- reads `Mouse.Hit`, so now the game is told the mouse points AT the robot: where the
+		-- robot will be when the server acts on the shot (its own speed times the delay
+		-- allowance; the shot itself lands at once, so there is no flight time to add). A line
+		-- from wherever you are to that point goes through the robot, so your own movement
+		-- cannot throw it off. The pointer is not moved at all. Dragging the pointer is kept
+		-- only for an executor that cannot do this.
+		local direct = EM.hookMouseHit and EM.hookMouseHit() or false
+		local robotSpeed = setmetatable({}, { __mode = "k" })
+		local directFrames = 0
 		while round.live() do
 			local now = os.clock()
 			local dt = math.min(now - previous, 0.1)
 			previous = now
 			local part, human = root(), humanoid()
 			local camera = workspace.CurrentCamera
-			local front = not isrbxactive or isrbxactive()
+			local front = direct or not isrbxactive or isrbxactive()
 			if part and human and human.Health > 0 and camera and front then
 				local level = height and height:IsA("BasePart") and height.Position.Y or part.Position.Y
 				local from = Vector3.new(part.Position.X, level, part.Position.Z)
@@ -9028,7 +9041,28 @@ local create, statusLabel, panel, nextOrder, makePage, rowBase, rowLabel, headin
 						lostAt = now
 					end
 				end
-				if target and bestAt then
+				if target and bestAt and direct then
+					local body = target:FindFirstChild("HumanoidRootPart") or target:FindFirstChildWhichIsA("BasePart")
+					local velocity = body and body.AssemblyLinearVelocity or Vector3.zero
+					velocity = Vector3.new(velocity.X, 0, velocity.Z)
+					local kept = robotSpeed[target]
+					kept = kept and kept:Lerp(velocity, math.clamp(dt * 12, 0, 1)) or velocity
+					robotSpeed[target] = kept
+					local delay = math.clamp((tonumber(Config.EmAimPing) or 80) / 1000, 0, 0.4)
+					local lead = bestAt + kept * delay
+					EM.shipAim = Vector3.new(lead.X, level, lead.Z)
+					directFrames += 1
+					aimFrames += 1
+					onLine += 1
+					if human.MoveDirection.Magnitude > 0.1 then
+						movingFrames += 1
+						movingOnLine += 1
+					end
+					round.detail = ("firing at the nearest robot, %d studs away, led by %.1f studs (%d down)"):format(bestAway, (kept * delay).Magnitude, kills)
+				elseif direct then
+					EM.shipAim = nil
+					round.detail = ("firing; no robot in sight on screen (%d down)"):format(kills)
+				elseif target and bestAt then
 					-- em-114. USER: "it should still fire at the right spot even if i'm moving and my
 					-- cursor should stay near my character still not be directly on the robots."
 					-- The gun fires from you along the line to where the mouse points, so only the
@@ -9127,11 +9161,16 @@ local create, statusLabel, panel, nextOrder, makePage, rowBase, rowLabel, headin
 			else
 				release()
 				target = nil
+				EM.shipAim = nil
 				round.detail = front and "waiting" or "click the Roblox window: the mouse is only moved while it is in front"
 			end
 			task.wait()
 		end
 		release()
+		EM.shipAim = nil
+		if direct then
+			log(("Robot Rampage: shots sent straight at the led robot for %d frames (pointer not moved)"):format(directFrames))
+		end
 		log(("Robot Rampage: %d robots went down while aimed at, %d targets taken, trigger held %.0f s; pointer on the robot's line %d%% of the aimed time (%d%% while you were moving, %d%% of the time), off by %.1f degrees on average; pointer pushed out %d times because your own character was under it"):format(kills, switches, heldTime, aimFrames > 0 and onLine / aimFrames * 100 or 0, movingFrames > 0 and movingOnLine / movingFrames * 100 or 0, aimFrames > 0 and movingFrames / aimFrames * 100 or 0, aimFrames > 0 and math.deg(aimError / aimFrames) or 0, selfBlocked))
 	end
 
@@ -15168,6 +15207,36 @@ local create, statusLabel, panel, nextOrder, makePage, rowBase, rowLabel, headin
 			end
 			stats.round, stats.shots, stats.frames, stats.onTarget, stats.targets, stats.told = round and round.name or nil, 0, 0, 0, 0, {}
 		end
+		-- em-131. USER (Juggernaut): "have it be mostly body and head. if both are covered by
+		-- a wall but arm or legs aren't aim for those." Every part of the target is checked
+		-- for a clear line from the gun: body and head first, arms and legs only when those
+		-- are behind something. Used for every gun round, not only that one.
+		local CORE = { UpperTorso = true, LowerTorso = true, Torso = true, Head = true }
+		local function clear(from, piece, walls)
+			local hit = workspace:Raycast(from, piece.Position - from, walls)
+			return not hit or hit.Instance.Transparency >= 0.9 or not hit.Instance.CanCollide
+		end
+		---The target's body-and-head parts a shot can reach, and (asked for) its limbs.
+		local function openParts(foe, from, walls, withLimbs)
+			local core, limbs, any = {}, {}, false
+			for _, piece in ipairs(foe.body:GetChildren()) do
+				if piece:IsA("BasePart") and piece.Name ~= "HumanoidRootPart" and piece.Transparency < 1 then
+					if CORE[piece.Name] then
+						any = true
+						if clear(from, piece, walls) then
+							table.insert(core, piece)
+						end
+					elseif withLimbs and clear(from, piece, walls) then
+						table.insert(limbs, piece)
+					end
+				end
+			end
+			if not any and clear(from, foe.part, walls) then
+				-- (not built like a person: its middle will do)
+				table.insert(core, foe.part)
+			end
+			return core, limbs
+		end
 		supervise("gun aim", function()
 			local previous = os.clock()
 			while EM.alive do
@@ -15229,16 +15298,17 @@ local create, statusLabel, panel, nextOrder, makePage, rowBase, rowLabel, headin
 						-- (the one already locked on may leave the screen: the view follows it)
 						if screen.Z > 0 or locked then
 							walls.FilterDescendantsInstances = { body, foe.body }
-							local blocked = workspace:Raycast(muzzleNow, foe.part.Position - muzzleNow, walls)
-							if blocked and (blocked.Instance.Transparency >= 0.9 or not blocked.Instance.CanCollide) then
-								blocked = nil
+							local juggernaut = round.name == "Juggernaut"
+							local core, limbs = openParts(foe, muzzleNow, walls, juggernaut)
+							if #core == 0 and not juggernaut then
+								core, limbs = openParts(foe, muzzleNow, walls, true)
 							end
-							if not blocked then
+							if #core > 0 or #limbs > 0 then
 								local away = (Vector2.new(screen.X, screen.Y) - pointer).Magnitude
 								if locked or (screen.Z > 0 and away <= circle) then
 									local score = locked and -1 or away
 									if not bestScore or score < bestScore then
-										best, bestScore = { foe = foe, point = point, flight = flight }, score
+										best, bestScore = { foe = foe, point = point, flight = flight, core = core, limbs = limbs }, score
 									end
 								end
 							end
@@ -15251,23 +15321,34 @@ local create, statusLabel, panel, nextOrder, makePage, rowBase, rowLabel, headin
 							wanderPart = nil
 						end
 						targetLostAt = now
-						-- Juggernaut: a new part of its body every second or so, slid to, never jumped.
+						-- Which part of it: the middle when that is open, else the head, else a limb.
+						-- Juggernaut: mostly body and head, a new one every second or so, slid to and
+						-- never jumped; a part that goes behind a wall is left at once.
+						local function among(list, piece)
+							return piece ~= nil and table.find(list, piece) ~= nil
+						end
+						local pool = #best.core > 0 and best.core or best.limbs
 						if round.name == "Juggernaut" and Config.EmJuggAim ~= false then
-							if not wanderPart or wanderPart.Parent ~= best.foe.body or now >= wanderNext then
-								local parts = {}
-								for _, piece in ipairs(best.foe.body:GetChildren()) do
-									if piece:IsA("BasePart") and piece.Name ~= "HumanoidRootPart" and piece.Transparency < 1 then
-										table.insert(parts, piece)
-									end
+							local stillOpen = among(best.core, wanderPart) or among(best.limbs, wanderPart)
+							if not stillOpen or now >= wanderNext then
+								if #best.core > 0 and #best.limbs > 0 and math.random() < 0.12 then
+									pool = best.limbs
 								end
-								wanderPart = #parts > 0 and parts[math.random(#parts)] or best.foe.part
+								wanderPart = pool[math.random(#pool)]
 								wanderNext = now + 0.7 + math.random() * 0.9
 							end
-							wanderOffset = wanderOffset:Lerp(wanderPart.Position - best.foe.part.Position, math.clamp(dt * 7, 0, 1))
-							best.point += wanderOffset
 						else
-							wanderOffset = Vector3.zero
+							local middle
+							for _, piece in ipairs(best.core) do
+								if piece.Name ~= "Head" then
+									middle = middle or piece
+								end
+							end
+							wanderPart = middle and best.foe.part or pool[1]
 						end
+						local goal = wanderPart == best.foe.part and Vector3.zero or (wanderPart.Position - best.foe.part.Position)
+						wanderOffset = wanderOffset:Lerp(goal, math.clamp(dt * (round.name == "Juggernaut" and 7 or 14), 0, 1))
+						best.point += wanderOffset
 						local want = best.point - muzzle
 						local range = want.Magnitude
 						if exact then
@@ -15321,7 +15402,7 @@ local create, statusLabel, panel, nextOrder, makePage, rowBase, rowLabel, headin
 								task.spawn(mouse1click)
 							end
 						end
-						round.aim = ("locked on %s, %d studs, shot takes %.2fs"):format(best.foe.name, range, best.flight)
+						round.aim = ("locked on %s (%s), %d studs, shot takes %.2fs"):format(best.foe.name, wanderPart and wanderPart.Name or "middle", range, best.flight)
 					else
 						EM.gunAim = nil
 						if target and now - targetLostAt > 0.35 then
