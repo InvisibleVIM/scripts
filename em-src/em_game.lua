@@ -10853,7 +10853,8 @@ end)()
 	local EM = BeyRivals
 	local httpService = game:GetService("HttpService")
 	local FILE = "EpicMinigames/cosmetics.json"
-	local ROUNDS = { ["Hide Hunt"] = true, ["Outbreak"] = true, ["Undead Aboard"] = true }
+	-- (USER, of Undead Aboard: "not this." The zombie one is Outbreak.)
+	local ROUNDS = { ["Hide Hunt"] = true, ["Outbreak"] = true }
 	local SLOTS = {
 		{ value = "petselected", second = false },
 		{ value = "petselected2", second = true },
