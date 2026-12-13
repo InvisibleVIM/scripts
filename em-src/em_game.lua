@@ -11381,6 +11381,90 @@ end)()
 	end)
 end)()
 
+-- ── Baubles (em-149) ─────────────────────────────────────────────────────────────────
+-- USER: "esp the bubbles around the map. make it a toggle to esp them." / "they're in the
+-- lobby and in minigames". Watched live: they are the Christmas baubles. Each one is a model
+-- named `_ItemSmall` in workspace.Stuff holding an unseen `Ro` part and the bauble itself
+-- (`blueBauble`, 2 across); in a minigame they come up at the `Ro` spots of the map's `eggos`.
+-- Every bauble there gets a Highlight you can see through walls and a tag with its colour
+-- and distance, in the lobby and in rounds alike. Only shown, never fetched.
+;(function()
+	local EM = BeyRivals
+	local guiParent = (gethui and gethui()) or game:GetService("CoreGui")
+	for _, old in ipairs(guiParent:GetChildren()) do
+		if old.Name == "PotentEpicBaubles" then
+			old:Destroy()
+		end
+	end
+	local folder = Instance.new("Folder")
+	folder.Name = "PotentEpicBaubles"
+	folder.Parent = guiParent
+	local marks = {}
+	EM.baubles = { shown = 0, seen = 0 }
+	local told = {}
+	task.spawn(function()
+		while EM.alive do
+			local wanted = {}
+			pcall(function()
+				local stuff = workspace:FindFirstChild("Stuff")
+				local body = localPlayer.Character
+				local base = body and body:FindFirstChild("HumanoidRootPart")
+				if not (Config.EmBaubleEsp and stuff) then
+					return
+				end
+				for _, item in ipairs(stuff:GetChildren()) do
+					if item:IsA("Model") and item.Name:sub(1, 5) == "_Item" then
+						for _, part in ipairs(item:GetChildren()) do
+							if part:IsA("BasePart") and part.Name:lower():find("bauble", 1, true) then
+								local mark = marks[part]
+								if not mark then
+									local glow = Instance.new("Highlight")
+									glow.Adornee, glow.DepthMode, glow.FillTransparency, glow.OutlineTransparency = part, Enum.HighlightDepthMode.AlwaysOnTop, 0.35, 0
+									glow.FillColor, glow.OutlineColor = part.Color, Color3.new(1, 1, 1)
+									glow.Parent = folder
+									local tag = Instance.new("BillboardGui")
+									tag.Adornee, tag.AlwaysOnTop, tag.Size, tag.StudsOffsetWorldSpace = part, true, UDim2.fromOffset(220, 40), Vector3.new(0, 3, 0)
+									local text = Instance.new("TextLabel")
+									text.BackgroundTransparency, text.Size, text.TextStrokeTransparency = 1, UDim2.fromScale(1, 1), 0.1
+									text.FontFace = Font.new("rbxasset://fonts/families/TitilliumWeb.json", Enum.FontWeight.Bold)
+									text.TextSize, text.TextColor3 = 16, Color3.fromHex("F2B33D")
+									text.Parent = tag
+									tag.Parent = folder
+									mark = { glow = glow, tag = tag, text = text }
+									marks[part] = mark
+									EM.baubles.seen += 1
+									if not told[part.Name] then
+										told[part.Name] = true
+										pcall(function()
+											appendfile("EpicMinigames/log.txt", os.date("%H:%M:%S ") .. ("Baubles: a %s came up at %d, %d, %d; marked"):format(part.Name, part.Position.X, part.Position.Y, part.Position.Z) .. "\n")
+										end)
+									end
+								end
+								local name = part.Name:gsub("[Bb]auble", ""):lower()
+								mark.text.Text = ("%s bauble  %dm\n▼"):format(name ~= "" and name or "a", base and (base.Position - part.Position).Magnitude / 3.5 or 0)
+								wanted[part] = true
+							end
+						end
+					end
+				end
+			end)
+			local shown = 0
+			for part, mark in pairs(marks) do
+				if not wanted[part] or not part.Parent then
+					mark.glow:Destroy()
+					mark.tag:Destroy()
+					marks[part] = nil
+				else
+					shown += 1
+				end
+			end
+			EM.baubles.shown = shown
+			task.wait(0.3)
+		end
+		folder:Destroy()
+	end)
+end)()
+
 -- ── Pets and aura off while hiding (em-137) ────────────────────────────────────────────
 -- USER: "two minigames. the zombie one and the hide hunt one. for both of those. remove my pets
 -- and aura effects. bring them back as soon as the minigame is over." A pet trailing behind and
