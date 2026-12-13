@@ -5419,15 +5419,17 @@
 						local run = flat(record.vel)
 						if run.Magnitude > 0.5 then
 							-- Seconds until this one crosses the hook's line, and its height then.
-							local eta = flat(hook.Position - fish.Position):Dot(run.Unit) / run.Magnitude
+							-- (Measured to the fish's `HookPart`: that, not its middle, is what the hook must touch.)
 							local point = fish:FindFirstChild("HookPart")
+							local from = point and point:IsA("BasePart") and point.Position or fish.Position
+							local eta = flat(hook.Position - from):Dot(run.Unit) / run.Magnitude
 							local height = (point and point:IsA("BasePart") and point.Position.Y or fish.Position.Y) + record.vel.Y * math.clamp(eta, 0, 1.5)
 							if fish.Name:find("^Shark") then
 								-- (A shark is 6 studs long: it is at the line for a while.)
 								if eta > -0.6 and eta < 4 then
 									table.insert(sharks, { eta = eta, height = height, span = 3.5 / run.Magnitude + 0.25 })
 								end
-							elseif eta > 0.12 and eta < 4 then
+							elseif eta > -0.35 and eta < 4 then
 								table.insert(fishList, { fish = fish, eta = eta, height = height, gold = fish.Name:find("Gold") ~= nil })
 							end
 						end
@@ -5485,17 +5487,63 @@
 					return one.eta < two.eta
 				end)
 				local wantY = hook.Position.Y
-				-- First one the hook can reach before it crosses; failing that, the old pick.
-				for pass = 1, 2 do
+				-- em-127. USER: "it goes up too early. it's going to grab a fish and then goes up
+				-- before it actually grabs it? also it'll be going for a normal fish and when a
+				-- gold one spawn even if it's able to get both it goes for the gold only? get both
+				-- if possible. it also went up too early twice when it was about to get a gold
+				-- fish" (30 hooked, 29 landed that round). Two causes:
+				--  * A fish stopped counting 0.12 s BEFORE it reached the line, so the hook (54
+				--    studs/s) set off for the next one just as this one arrived. Now the fish
+				--    being lined up is held until it is on the hook or a third of a second past.
+				--  * Gold always came first. Now a plain fish that crosses sooner is taken first
+				--    whenever there is time to land it (up to the top and back down, at the
+				--    hook's measured speed) before the gold one crosses.
+				local function reachable(entry)
+					return math.abs(entry.height - hook.Position.Y) <= hookSpeed * 0.8 * entry.eta + 1
+				end
+				local held
+				if lastTarget and lastTarget.Parent then
 					for _, entry in ipairs(fishList) do
-						local reachable = math.abs(entry.height - hook.Position.Y) <= hookSpeed * 0.8 * entry.eta + 1
-						if (pass == 2 or reachable) and not sharkBeside(entry.height, entry.eta) then
-							best, bestEta, wantY = entry.fish, entry.eta, entry.height
+						if entry.fish == lastTarget then
+							held = entry
 							break
 						end
 					end
-					if best then
-						break
+				end
+				if held and held.eta < 0.6 and not sharkBeside(held.height, math.max(held.eta, 0)) then
+					best, bestEta, wantY = held.fish, held.eta, held.height
+				else
+					local gold, plain
+					for _, entry in ipairs(fishList) do
+						if entry.eta > 0.12 and reachable(entry) and not sharkBeside(entry.height, entry.eta) then
+							if entry.gold then
+								gold = gold or entry
+							elseif not plain or entry.eta < plain.eta then
+								plain = entry
+							end
+						end
+					end
+					local pick = gold or plain
+					if gold and plain and plain.eta < gold.eta then
+						local base = spot:FindFirstChild("StringBase")
+						local top = base and base.Position.Y - 1 or math.max(plain.height, gold.height) + 8
+						local pace = math.max(hookSpeed * 0.6, 8)
+						local cycle = (top - plain.height) / pace + (top - gold.height) / pace + 0.45
+						if plain.eta + cycle < gold.eta then
+							pick = plain
+						end
+					end
+					if not pick then
+						-- Nothing reachable in time: the old pick, gold first then soonest.
+						for _, entry in ipairs(fishList) do
+							if entry.eta > 0.12 and not sharkBeside(entry.height, entry.eta) then
+								pick = entry
+								break
+							end
+						end
+					end
+					if pick then
+						best, bestEta, wantY = pick.fish, pick.eta, pick.height
 					end
 				end
 				local dodging = false
