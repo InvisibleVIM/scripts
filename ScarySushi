@@ -15,7 +15,7 @@ if not shared then
 end
 loadstring("getfenv().LPH_NO_VIRTUALIZE = function(...) return ... end")()
 
-local BeyRivals = { connections = {}, toggleRefreshers = {}, segmentRefreshers = {}, VERSION = "ss-6", alive = true }
+local BeyRivals = { connections = {}, toggleRefreshers = {}, segmentRefreshers = {}, VERSION = "ss-7", alive = true }
 if shared.ScarySushi then
 	pcall(shared.ScarySushi.detach)
 end
@@ -6451,6 +6451,23 @@ local function isTaskFinished(taskData)
 			return true
 		end
 
+		-- ss-7. A load that did not take used to be noticed only at the 10 s cap (4 times in 3 runs on 13 Dec, each
+		-- up to 10 s of an idle machine). Watched live: a good load shows the board's isActive within 0.4 s of the
+		-- insert and holds it for 7.2 s. So: never seen active, not ready, memory unchanged, 2 s gone = it did not
+		-- take; load it again now.
+		if not taskData.activeSeen and isMachineBusy(taskData.machine) then
+			taskData.activeSeen = true
+		end
+		if not taskData.activeSeen and not taskData.readySeen and not taskData.held and elapsed > 2
+			and memory.Value == taskData.memoryBefore and memory.Value ~= cookedNameOf(taskData.itemName) then
+			logWarn(string.format("%s did not start on %s (not active %.1fs after loading); reloading it.", taskData.machine, taskData.itemName, elapsed))
+			if taskData.item then
+				taskData.item.state = "pending"
+			end
+			activeTasks[taskData.key or taskData.machine] = nil
+			return false
+		end
+
 		if elapsed > (MACHINE_CAPS[taskData.machine] or 10) then
 			-- Still showing what it held before: the load never took, and taking now would hand over the old item
 			-- (which the plate then refuses). Load it again instead.
@@ -7874,7 +7891,7 @@ local function watchEscape(chaseStart)
 				escapedAt = os.clock()
 				log(string.format("Server credited escape %.1fs after chase start (total escapes %s).", escapedAt - chaseStart, tostring(escapes)))
 			end
-			task.wait(0.5)
+			task.wait(0.25)
 		end
 	end)
 
@@ -7936,15 +7953,35 @@ local function runEndingChapter1()
 	end)
 
 	if PORTAL_RUSH then
-		log("Rushing the portal.")
+		-- ss-7. What the server actually waits for was found by trying it live (13 Dec, run c21b85b7): not a
+		-- time, but a real touch of the chase's ElevatorTouch; a portal touch about two seconds after that is
+		-- credited. The old rush only ever touched the elevator when the game's own 46 s scene "activated" it,
+		-- hence the 49 s. Touching elevator, elevator inside, portal in a loop from the first moment: credited 7.0 s
+		-- after the chase started instead of 49.
+		log("Rushing: elevator touch, then the portal, on repeat.")
+		local rounds = 0
 		waitUntil(function()
 			if escapedAt() or ScarySushi.detached then
 				return true
 			end
 			freeRoot()
+			rounds += 1
+			touchPart(elevatorTouch)
+			touchPart(insideTouch)
+			if escapedAt() then
+				return true
+			end
+			touchPart(portalTouch)
+			task.wait(0.15)
+			if escapedAt() then
+				return true
+			end
 			touchPart(portalTouch)
 			return false
-		end, Tune.RUSH_CAP, 0.5)
+		end, Tune.RUSH_CAP, 0.2)
+		if escapedAt() then
+			log(string.format("Rush took %d rounds.", rounds))
+		end
 	end
 
 	if ScarySushi.detached then
