@@ -96,6 +96,7 @@
 		hint(page, "The game marks you AFK after a minute without input and stops putting you in minigames. This puts you back in.")
 		toggle(page, "The Crusher: go through the gaps", "EmCrusher")
 		hint(page, "Finds a safe way to the gap on each floor, keeping clear of spears, water, lava and anything else that kills on touch, and drops through. Every round is worked out afresh from what is there. It does not understand moving platforms. Off: you play The Crusher yourself.")
+		toggle(page, "Pets and aura off while hiding", "EmHideCosmetics", "Hide Hunt, Outbreak and Undead Aboard: your pets and aura effects are taken off when the round starts and put back the moment it ends.")
 		toggle(page, "Mark quest items", "EmItemEsp")
 		toggle(page, "Hide my blocks where nobody can go", "EmHideBlocks", "Block Hunt: your character stays where it is and your own camera flies over your map (nobody else sees that). Each block is placed with a real click on the highest, least reachable place the game shows green for, then closed-in corners. Keep the Roblox window in front and leave the mouse alone while it hides.")
 		hint(page, "A quest item hidden in a minigame, such as the Pest Hammer for the Odd Old Man, is shown through walls in gold with its name and distance.")

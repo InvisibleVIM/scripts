@@ -15,7 +15,7 @@ if not shared then
 end
 loadstring("getfenv().LPH_NO_VIRTUALIZE = function(...) return ... end")()
 
-local BeyRivals = { connections = {}, toggleRefreshers = {}, segmentRefreshers = {}, VERSION = "em-136", alive = true }
+local BeyRivals = { connections = {}, toggleRefreshers = {}, segmentRefreshers = {}, VERSION = "em-138", alive = true }
 if shared.EpicMinigames then
 	pcall(shared.EpicMinigames.detach)
 end
@@ -2411,7 +2411,7 @@ for key, value in pairs(PotentUniversal.DEFAULTS) do
 	Config[key] = value
 end
 -- Epic Minigames settings.
-for key, value in pairs({ EmAuto = true, EmRace = true, EmSurvive = true, EmSpecial = true, EmJoin = true, EmRecord = true, EmDaily = true, EmPlaytime = true, EmFistReach = 10, EmArcheryLimit = 100, EmBalloonHits = 4, EmRobotAimStuds = 14, EmAimbot = true, EmAimFire = false, EmAimSpeed = 3500, EmAimPing = 80, EmAimFov = 600, EmAimExact = true, EmPaintSeconds = 10, EmTimestampSelf = false, EmObbyCoin = false, EmCrusher = false, EmItemEsp = true, EmHideBlocks = false, EmDrawMin = 95, EmDrawMax = 99.9, EmCubeDelay = 0.5, EmCubeMax = 75, EmTimestampMin = -0.2, EmTimestampMax = 0.2, EmJuggAim = true, EmHideLegit = false, EmGroupChest = true, EmEmoteSpam = false, EmEmoteKey = "None", EmEmoteGap = 0.3 }) do
+for key, value in pairs({ EmAuto = true, EmHideCosmetics = true, EmRace = true, EmSurvive = true, EmSpecial = true, EmJoin = true, EmRecord = true, EmDaily = true, EmPlaytime = true, EmFistReach = 10, EmArcheryLimit = 100, EmBalloonHits = 4, EmRobotAimStuds = 14, EmAimbot = true, EmAimFire = false, EmAimSpeed = 3500, EmAimPing = 80, EmAimFov = 600, EmAimExact = true, EmPaintSeconds = 10, EmTimestampSelf = false, EmObbyCoin = false, EmCrusher = false, EmItemEsp = true, EmHideBlocks = false, EmDrawMin = 95, EmDrawMax = 99.9, EmCubeDelay = 0.5, EmCubeMax = 75, EmTimestampMin = -0.2, EmTimestampMax = 0.2, EmJuggAim = true, EmHideLegit = false, EmGroupChest = true, EmEmoteSpam = false, EmEmoteKey = "None", EmEmoteGap = 0.3 }) do
 	Config[key] = value
 end
 Config.AntiAfk = false
@@ -15027,7 +15027,8 @@ local create, statusLabel, panel, nextOrder, makePage, rowBase, rowLabel, headin
 	-- script where there is one, or is treated as hitting at once.
 	----------------------------------------------------------------------------------------------
 	do
-		local GUNS_FILE = "EpicMinigames/guns.json"
+		-- (guns2: the first file's falling speeds were averages of a bad measurement; see the measuring below.)
+		local GUNS_FILE = "EpicMinigames/guns2.json"
 		-- (speed in studs a second, `drop` the downward pull on the shot in studs a second squared)
 		local SEED = {
 			LaserGun = { speed = 300, drop = 0, from = "its script" },
@@ -15041,7 +15042,8 @@ local create, statusLabel, panel, nextOrder, makePage, rowBase, rowLabel, headin
 			Slingshot = { speed = 85, drop = 196, from = "a guess (the classic slingshot)" },
 			Superball = { speed = 200, drop = 196, from = "a guess (the classic superball)" },
 			Flintlock = { speed = 0, drop = 0, from = "not known: treated as hitting at once" },
-			FreezeRay = { speed = 0, drop = 0, from = "its script (a ray)" },
+			-- (Not a ray after all: the tool holds a SnowballLauncher, and 10 measured shots gave 55 studs/s.)
+			FreezeRay = { speed = 55, drop = 0, from = "measured 13 Dec: a snowball, 55 studs/s" },
 			HarpoonGun = { speed = 0, drop = 0, from = "its script (a ray)" },
 		}
 		-- Minigames that already aim for themselves, or where the "gun" is not for shooting people.
@@ -15060,7 +15062,7 @@ local create, statusLabel, panel, nextOrder, makePage, rowBase, rowLabel, headin
 		end)
 		local function profile(name)
 			local known = learned[name]
-			if type(known) == "table" and (known.shots or 0) >= 1 then
+			if type(known) == "table" and (known.shots or 0) >= 2 then
 				return known, ("measured over %d shots"):format(known.shots)
 			end
 			local seed = SEED[name]
@@ -15123,31 +15125,67 @@ local create, statusLabel, panel, nextOrder, makePage, rowBase, rowLabel, headin
 					if not out or out.Magnitude > 90 or (out.Magnitude > 4 and out.Unit:Dot(along) < 0.85) then
 						return
 					end
-					local t0, p0 = os.clock(), thing.Position
+					-- em-138. USER: "the aimbot also sucks... just a bit ago it was bugging". That round's log: the
+					-- freeze ray's shot was "measured" as falling at 45, 48 and then 0 studs/s2 and the aim went by
+					-- the average, far too high. The fall was worked out from three positions 0.2 s apart, and a
+					-- shot's position arrives from the server in steps, so the answer was mostly noise. It is read
+					-- from the shot's own velocity now (which is sent as it is), over a longer stretch, and what is
+					-- kept is the MIDDLE value of the last shots, not a running average one bad reading can drag.
+					local t0, p0, v0 = os.clock(), thing.Position, thing.AssemblyLinearVelocity
 					task.wait(0.2)
 					if not thing.Parent then
 						return
 					end
 					local t1, p1 = os.clock(), thing.Position
-					task.wait(0.2)
-					local t2, p2 = os.clock(), thing.Parent and thing.Position or nil
+					task.wait(0.25)
+					local t2 = os.clock()
+					local p2 = thing.Parent and thing.Position or nil
+					local v2 = thing.Parent and thing.AssemblyLinearVelocity or nil
 					local first = (p1 - p0) / (t1 - t0)
 					local speed = first.Magnitude
 					-- it has to be leaving the gun the way it was aimed, and fast
 					if speed < 25 or speed > 3000 or first.Unit:Dot(along) < 0.8 then
 						return
 					end
-					local drop = 0
-					if p2 then
+					if v0.Magnitude > 20 and math.abs(v0.Magnitude - speed) < speed * 0.5 then
+						speed = v0.Magnitude
+					end
+					local drop
+					if v2 and v0.Magnitude > 20 and v2.Magnitude > 5 then
+						drop = math.clamp(-(v2.Y - v0.Y) / (t2 - t0), 0, 400)
+					elseif p2 then
 						local second = (p2 - p1) / (t2 - t1)
 						drop = math.clamp(-(second.Y - first.Y) / ((t2 - t0) / 2), 0, 400)
-						speed = (speed + second.Magnitude) / 2
 					end
-					local known = type(learned[toolName]) == "table" and learned[toolName] or { shots = 0, speed = speed, drop = drop }
-					local weight = 1 / math.min((known.shots or 0) + 1, 6)
-					known.speed = known.speed + (speed - known.speed) * weight
-					known.drop = known.drop + (drop - known.drop) * weight
+					-- (a shot that is held up against gravity says so itself)
+					for _, child in ipairs(thing:GetChildren()) do
+						if child:IsA("BodyForce") and thing:IsA("BasePart") then
+							drop = math.clamp(workspace.Gravity - child.Force.Y / math.max(thing.AssemblyMass, 0.001), 0, 400)
+						end
+					end
+					local known = type(learned[toolName]) == "table" and learned[toolName] or { shots = 0 }
+					known.speeds, known.drops = known.speeds or {}, known.drops or {}
+					table.insert(known.speeds, speed)
+					if drop then
+						table.insert(known.drops, drop)
+					end
+					for _, list in ipairs({ known.speeds, known.drops }) do
+						while #list > 9 do
+							table.remove(list, 1)
+						end
+					end
+					local function middle(list, fallback)
+						if #list == 0 then
+							return fallback
+						end
+						local sorted = table.clone(list)
+						table.sort(sorted)
+						return sorted[math.ceil(#sorted / 2)]
+					end
+					known.speed = middle(known.speeds, speed)
+					known.drop = middle(known.drops, 0)
 					known.shots = (known.shots or 0) + 1
+					drop = drop or 0
 					learned[toolName] = known
 					pcall(function()
 						writefile(GUNS_FILE, httpService:JSONEncode(learned))
@@ -15337,10 +15375,32 @@ local create, statusLabel, panel, nextOrder, makePage, rowBase, rowLabel, headin
 						local velocity = foe.part.AssemblyLinearVelocity
 						local kept = speeds[foe.part]
 						-- smoothed, and only a little of the up-and-down (a jump is not a path)
-						velocity = Vector3.new(velocity.X, velocity.Y * 0.25, velocity.Z)
+						-- em-138. USER: "people jump often". A quarter of the up-and-down speed was carried along as
+						-- if it lasted; for a jumper that is wrong both ways. The lead is worked out on the level
+						-- now, and somebody in the air is then put where the jump's arc has them when the shot
+						-- arrives (their own speed up, gravity down, never below the floor under them).
+						local rise = velocity.Y
+						velocity = Vector3.new(velocity.X, 0, velocity.Z)
 						kept = kept and kept:Lerp(velocity, math.clamp(dt * 12, 0, 1)) or velocity
 						speeds[foe.part] = kept
 						local point, flight = meeting(muzzle, foe.part.Position, kept, shot, delay)
+						do
+							local life = foe.life
+							local state = life and life:IsA("Humanoid") and life:GetState()
+							if state == Enum.HumanoidStateType.Freefall or state == Enum.HumanoidStateType.Jumping then
+								local ahead = flight + delay
+								local change = rise * ahead - 0.5 * workspace.Gravity * ahead * ahead
+								if change < 0 then
+									local floorCheck = RaycastParams.new()
+									floorCheck.FilterType = Enum.RaycastFilterType.Exclude
+									floorCheck.FilterDescendantsInstances = { foe.body }
+									local under = workspace:Raycast(foe.part.Position, Vector3.new(0, -60, 0), floorCheck)
+									local room = under and math.max(under.Distance - 3, 0) or 0
+									change = math.max(change, -room)
+								end
+								point += Vector3.new(0, change, 0)
+							end
+						end
 						local screen = camera:WorldToViewportPoint(point)
 						local locked = foe.body == target
 						-- (the one already locked on may leave the screen: the view follows it)
@@ -15380,24 +15440,26 @@ local create, statusLabel, panel, nextOrder, makePage, rowBase, rowLabel, headin
 						local function among(list, piece)
 							return piece ~= nil and table.find(list, piece) ~= nil
 						end
-						local pool = #best.core > 0 and best.core or best.limbs
-						if round.name == "Juggernaut" and Config.EmJuggAim ~= false then
-							local stillOpen = among(best.core, wanderPart) or among(best.limbs, wanderPart)
-							if not stillOpen or now >= wanderNext then
-								if #best.core > 0 and #best.limbs > 0 and math.random() < 0.12 then
-									pool = best.limbs
-								end
-								wanderPart = pool[math.random(#pool)]
+						-- em-138. USER: "aim for the torso too. head shots are next to impossible to land". The torso
+						-- is the target whenever any of it is open, in every round (the juggernaut included: its
+						-- spot now moves between the parts of its torso only); the head only when the torso is
+						-- behind something, arms and legs only when the head is too.
+						local torso, head = {}, nil
+						for _, piece in ipairs(best.core) do
+							if piece.Name == "Head" then
+								head = piece
+							else
+								table.insert(torso, piece)
+							end
+						end
+						local pool = #torso > 0 and torso or (head and { head }) or best.limbs
+						if round.name == "Juggernaut" and Config.EmJuggAim ~= false and #torso > 1 then
+							if not among(torso, wanderPart) or now >= wanderNext then
+								wanderPart = torso[math.random(#torso)]
 								wanderNext = now + 0.7 + math.random() * 0.9
 							end
 						else
-							local middle
-							for _, piece in ipairs(best.core) do
-								if piece.Name ~= "Head" then
-									middle = middle or piece
-								end
-							end
-							wanderPart = middle and best.foe.part or pool[1]
+							wanderPart = #torso > 0 and best.foe.part or pool[1]
 						end
 						local goal = wanderPart == best.foe.part and Vector3.zero or (wanderPart.Position - best.foe.part.Position)
 						wanderOffset = wanderOffset:Lerp(goal, math.clamp(dt * (round.name == "Juggernaut" and 7 or 14), 0, 1))
@@ -16181,6 +16243,155 @@ end)()
 	end)
 end)()
 
+-- ── Pets and aura off while hiding (em-137) ────────────────────────────────────────────
+-- USER: "two minigames. the zombie one and the hide hunt one. for both of those. remove my pets
+-- and aura effects. bring them back as soon as the minigame is over." A pet trailing behind and
+-- a glowing aura give a hiding place away. They are taken off the way the shop's own Equip
+-- button does it (workspace.REs.shopInteract with the item's name and which slot: tried live,
+-- it works in the middle of a round and a second press puts the item back), for both pet slots
+-- and both effect slots, and put back the moment the round is over. What was taken off is kept
+-- in EpicMinigames/cosmetics.json until it is back on, so a reload or a crash in between still
+-- restores it. Only things already owned and equipped are ever sent: nothing is bought.
+;(function()
+	local EM = BeyRivals
+	local httpService = game:GetService("HttpService")
+	local FILE = "EpicMinigames/cosmetics.json"
+	local ROUNDS = { ["Hide Hunt"] = true, ["Outbreak"] = true, ["Undead Aboard"] = true }
+	local SLOTS = {
+		{ value = "petselected", second = false },
+		{ value = "petselected2", second = true },
+		{ value = "effectselected", second = false },
+		{ value = "effectselected2", second = true },
+	}
+	local function note(text)
+		pcall(function()
+			appendfile("EpicMinigames/log.txt", os.date("%H:%M:%S ") .. text .. "\n")
+		end)
+	end
+	local function misc(name)
+		local folder = localPlayer:FindFirstChild("Misc")
+		return folder and folder:FindFirstChild(name)
+	end
+	local function remote()
+		local folder = workspace:FindFirstChild("REs")
+		return folder and folder:FindFirstChild("shopInteract")
+	end
+	local function owned(name)
+		local ok, amount = pcall(function()
+			return require(game:GetService("ReplicatedStorage").Inventory).getamount(localPlayer, name)
+		end)
+		return ok and (tonumber(amount) or 0) > 0
+	end
+	local function readSaved()
+		local ok, data = pcall(function()
+			return httpService:JSONDecode(readfile(FILE))
+		end)
+		return ok and type(data) == "table" and data or nil
+	end
+	---One press of the shop's Equip button for this item and slot, then wait for the slot to change.
+	local function press(name, second, slot, want)
+		local event = remote()
+		if not event or not owned(name) then
+			return false
+		end
+		event:FireServer(name, second)
+		local started = os.clock()
+		while os.clock() - started < 2.5 do
+			if slot.Value == want then
+				return true
+			end
+			task.wait(0.1)
+		end
+		return slot.Value == want
+	end
+	local busy = false
+	local function takeOff()
+		-- (One at a time: a put-back starting half way through a take-off left an aura off in my own test.)
+		while busy do
+			task.wait(0.05)
+		end
+		busy = true
+		local saved = readSaved() or {}
+		local count = 0
+		for _, entry in ipairs(SLOTS) do
+			local slot = misc(entry.value)
+			local name = slot and slot.Value
+			if slot and type(name) == "string" and name ~= "" and name ~= "none" then
+				saved[entry.value] = name
+				pcall(writefile, FILE, httpService:JSONEncode(saved))
+				if press(name, entry.second, slot, "none") then
+					count += 1
+				end
+			end
+		end
+		busy = false
+		return count
+	end
+	local function putBack()
+		while busy do
+			task.wait(0.05)
+		end
+		local saved = readSaved()
+		if not saved then
+			return 0
+		end
+		busy = true
+		local count, left = 0, {}
+		for _, entry in ipairs(SLOTS) do
+			local name = saved[entry.value]
+			local slot = misc(entry.value)
+			if name and slot then
+				-- (Something else was put on in the meantime: leave that alone.)
+				if slot.Value == "none" or slot.Value == "" then
+					if press(name, entry.second, slot, name) then
+						count += 1
+					else
+						left[entry.value] = name
+					end
+				end
+			end
+		end
+		if next(left) then
+			pcall(writefile, FILE, httpService:JSONEncode(left))
+		else
+			pcall(function()
+				if delfile then
+					delfile(FILE)
+				else
+					writefile(FILE, "{}")
+				end
+			end)
+		end
+		busy = false
+		return count, next(left) ~= nil
+	end
+	EM.cosmetics = { off = false, takeOff = takeOff, putBack = putBack }
+	task.spawn(function()
+		task.wait(2)
+		while EM.alive do
+			pcall(function()
+				local round = EM.round
+				local hiding = Config.EmHideCosmetics ~= false and round ~= nil and ROUNDS[round.name] == true and round.live ~= nil and round.live()
+				if hiding and not EM.cosmetics.off then
+					EM.cosmetics.off = true
+					local count = takeOff()
+					note(("%s: %d pets and effects taken off for the round"):format(round.name, count))
+				elseif not hiding then
+					local saved = readSaved()
+					if EM.cosmetics.off or (saved and next(saved)) then
+						local count, missing = putBack()
+						EM.cosmetics.off = false
+						if count > 0 or missing then
+							note(("pets and effects put back: %d%s"):format(count, missing and " (some did not take; trying again)" or ""))
+						end
+					end
+				end
+			end)
+			task.wait(0.25)
+		end
+	end)
+end)()
+
 -- Epic Minigames pages.
 ;(function()
 	local EM = BeyRivals
@@ -16279,6 +16490,7 @@ end)()
 		hint(page, "The game marks you AFK after a minute without input and stops putting you in minigames. This puts you back in.")
 		toggle(page, "The Crusher: go through the gaps", "EmCrusher")
 		hint(page, "Finds a safe way to the gap on each floor, keeping clear of spears, water, lava and anything else that kills on touch, and drops through. Every round is worked out afresh from what is there. It does not understand moving platforms. Off: you play The Crusher yourself.")
+		toggle(page, "Pets and aura off while hiding", "EmHideCosmetics", "Hide Hunt, Outbreak and Undead Aboard: your pets and aura effects are taken off when the round starts and put back the moment it ends.")
 		toggle(page, "Mark quest items", "EmItemEsp")
 		toggle(page, "Hide my blocks where nobody can go", "EmHideBlocks", "Block Hunt: your character stays where it is and your own camera flies over your map (nobody else sees that). Each block is placed with a real click on the highest, least reachable place the game shows green for, then closed-in corners. Keep the Roblox window in front and leave the mouse alone while it hides.")
 		hint(page, "A quest item hidden in a minigame, such as the Pest Hammer for the Odd Old Man, is shown through walls in gold with its name and distance.")
