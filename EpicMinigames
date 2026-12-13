@@ -15,7 +15,7 @@ if not shared then
 end
 loadstring("getfenv().LPH_NO_VIRTUALIZE = function(...) return ... end")()
 
-local BeyRivals = { connections = {}, toggleRefreshers = {}, segmentRefreshers = {}, VERSION = "em-123", alive = true }
+local BeyRivals = { connections = {}, toggleRefreshers = {}, segmentRefreshers = {}, VERSION = "em-124", alive = true }
 if shared.EpicMinigames then
 	pcall(shared.EpicMinigames.detach)
 end
@@ -8223,14 +8223,29 @@ local create, statusLabel, panel, nextOrder, makePage, rowBase, rowLabel, headin
 				local forward, right = flat(camera.CFrame.LookVector), flat(camera.CFrame.RightVector)
 				local ahead = heading and forward.Magnitude > 0.01 and heading:Dot(forward.Unit) or 0
 				local side = heading and right.Magnitude > 0.01 and heading:Dot(right.Unit) or 0
-				key(Enum.KeyCode.W, ahead > 0.38)
-				key(Enum.KeyCode.S, ahead < -0.38)
-				key(Enum.KeyCode.D, side > 0.38)
-				key(Enum.KeyCode.A, side < -0.38)
+				-- em-124. USER: "handler should collect better. collect two rows at the same time."
+				-- A lane IS two rows (the line runs between them), but with the keys there were
+				-- only eight directions to go in, so the mower wandered off the line and took
+				-- one row. Each key is now held for the share of the time its part of the
+				-- direction asks for (a slight lean is a key tapped a tenth of the time), which
+				-- holds the line between the rows.
+				local phase = (os.clock() * 9) % 1
+				local function share(amount)
+					return amount > 0.06 and amount >= phase * 0.9
+				end
+				key(Enum.KeyCode.W, share(ahead))
+				key(Enum.KeyCode.S, share(-ahead))
+				key(Enum.KeyCode.D, share(side))
+				key(Enum.KeyCode.A, share(-side))
 			end
 			-- Is the mower going the way it is told?
 			local now = os.clock()
-			if heading and way == 1 then
+			local held = root() and root().Anchored
+			if held or now - began < 5 then
+				-- (still on the start pad: of course it has not moved. This check used to run
+				-- during the countdown and switch to the keys two seconds into every round.)
+				askedAt = nil
+			elseif heading and way == 1 then
 				if not askedAt or askedDir:Dot(heading) < 0.7 then
 					askedAt, askedDir, askedFrom = now, heading, from
 				elseif now - askedAt > 1.5 then
@@ -8296,6 +8311,11 @@ local create, statusLabel, panel, nextOrder, makePage, rowBase, rowLabel, headin
 					end
 					if not ahead then
 						lanesDone += 1
+						-- (anything of this lane left behind me means a row was missed)
+						if lane.count > 2 then
+							round.rowsMissed = (round.rowsMissed or 0) + 1
+							round.tuftsMissed = (round.tuftsMissed or 0) + lane.count
+						end
 						current = nil
 					end
 				elseif current and not lane then
@@ -8368,6 +8388,7 @@ local create, statusLabel, panel, nextOrder, makePage, rowBase, rowLabel, headin
 				remaining += 1
 			end
 		end
+		log(("Mower Mania: %d passes left tufts behind (%d tufts): a pass is two rows, 0 means both rows came up every time"):format(round.rowsMissed or 0, round.tuftsMissed or 0))
 		log(("Mower Mania: %d of %d tufts mown by the team while it ran, %d lanes finished by me, stuck %d times, steering %s"):format(startCount - remaining, startCount, lanesDone, stuckCount, way == 1 and "by direction" or "by keys"))
 	end
 
