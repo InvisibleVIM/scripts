@@ -6857,6 +6857,79 @@
 	EM.handlers["Backstreet Brawl"] = function(round)
 		meleeReach(round, "Punch")
 	end
+	-- Collection Contention (em-143). USER, after a round of it: "increase my collection range
+	-- for that last minigame by 2.5" / "make it a slider set to 2.5 by defauly". The game's own
+	-- client code (em-src/rec_CollectionContention_client.lua) picks a toy up when your
+	-- HumanoidRootPart touches a part named "Drop" in <minigame>.Drops and then tells the
+	-- server itself. So each "Drop" is made bigger on this side by Config.EmCollectReach studs
+	-- in every direction (it is drawn by a mesh, so it looks the same and it cannot be bumped
+	-- into): the touch, and the game's own message, then happen that much sooner. Nothing is
+	-- sent from here and you are not moved. Bombs and the like have other names and are left
+	-- alone. Whether the server accepts a toy taken from that far is told by the toy count.
+	EM.handlers["Collection Contention"] = function(round)
+		local drops = round.model:WaitForChild("Drops", 8)
+		if not drops then
+			round.detail = "could not find the toys"
+			while round.live() do
+				task.wait(0.5)
+			end
+			return
+		end
+		local original = setmetatable({}, { __mode = "k" })
+		local touched, far, seen = 0, 0, setmetatable({}, { __mode = "k" })
+		local connection, watched
+		while round.live() do
+			local reach = math.clamp(tonumber(Config.EmCollectReach) or 0, 0, 12)
+			local root = root()
+			if root and watched ~= root then
+				if connection then
+					connection:Disconnect()
+				end
+				watched = root
+				connection = root.Touched:Connect(function(other)
+					if other.Name == "Drop" and other.Parent == drops and not seen[other] then
+						seen[other] = true
+						touched += 1
+						local plain = original[other] or other.Size
+						local offset = other.CFrame:PointToObjectSpace(root.Position)
+						local half = (plain + root.Size) / 2
+						if math.abs(offset.X) > half.X + 0.3 or math.abs(offset.Z) > half.Z + 0.3 or math.abs(offset.Y) > half.Y + 0.3 then
+							far += 1
+						end
+					end
+				end)
+			end
+			local grown = 0
+			for _, drop in ipairs(drops:GetChildren()) do
+				if drop:IsA("BasePart") then
+					if drop.Name == "Drop" and reach > 0 then
+						if not original[drop] then
+							original[drop] = drop.Size
+						end
+						local want = original[drop] + Vector3.new(reach, reach, reach) * 2
+						if (drop.Size - want).Magnitude > 0.05 then
+							drop.Size = want
+						end
+						grown += 1
+					elseif original[drop] then
+						drop.Size = original[drop]
+						original[drop] = nil
+					end
+				end
+			end
+			round.detail = reach > 0 and ("%d toys reach %.1f studs further (%d taken, %d of them from beyond a plain touch)"):format(grown, reach, touched, far) or "reach is off"
+			task.wait(0.1)
+		end
+		if connection then
+			connection:Disconnect()
+		end
+		for drop, size in pairs(original) do
+			if drop.Parent then
+				drop.Size = size
+			end
+		end
+		log(("Collection Contention: reach +%.1f studs, %d toys touched, %d of them from beyond a plain touch"):format(tonumber(Config.EmCollectReach) or 0, touched, far))
+	end
 	-- Whack-a-Block (em-141). USER, right after a round of it: "add range increase for the last
 	-- minigame too. but make it less? make it a separate increase and set it to 5 by default".
 	-- The blocks (`bcube`, `rcube`, the gold `bgcube` / `rgcube`, each with a `mined` script) are
