@@ -15,7 +15,7 @@ if not shared then
 end
 loadstring("getfenv().LPH_NO_VIRTUALIZE = function(...) return ... end")()
 
-local BeyRivals = { connections = {}, toggleRefreshers = {}, segmentRefreshers = {}, VERSION = "em-146", alive = true }
+local BeyRivals = { connections = {}, toggleRefreshers = {}, segmentRefreshers = {}, VERSION = "em-147", alive = true }
 if shared.EpicMinigames then
 	pcall(shared.EpicMinigames.detach)
 end
@@ -10351,11 +10351,14 @@ local create, statusLabel, panel, nextOrder, makePage, rowBase, rowLabel, headin
 		end
 		local middle = (lowX + highX) / 2
 		local SAFE, CLEAR = 8.5, 11
+		local endPart = walls and walls:FindFirstChild("End")
+		local endZ = endPart and endPart:IsA("BasePart") and endPart.Position.Z or (frontZ - 2)
+		local turned = 0
 		local lastVx, lastAt, bend = nil, os.clock(), 0
 		local dodges, balls, closest, side = 0, 0, math.huge, nil
 		local wasRolling, thisClosest = false, math.huge
 		local holdUntilFar, loose, toldDeath, lastState = false, 0, false, "waiting"
-		log(("Bowling Bustle: standing area x %.0f to %.0f, back at z %.0f"):format(lowX, highX, backZ))
+		log(("Bowling Bustle: standing area x %.0f to %.0f, back at z %.0f; steering ends at z %.0f (%s)"):format(lowX, highX, backZ, endZ, endPart and "the End part" or "guessed"))
 		while round.live() do
 			local part, human = root(), humanoid()
 			local now = os.clock()
@@ -10376,29 +10379,61 @@ local create, statusLabel, panel, nextOrder, makePage, rowBase, rowLabel, headin
 					if rolling then
 						if lastVx and now - lastAt > 0.04 then
 							local measured = (velocity.X - lastVx) / (now - lastAt)
-							bend = bend * 0.6 + math.clamp(measured, -45, 45) * 0.4
+							bend = bend * 0.6 + math.clamp(measured, -90, 90) * 0.4
 						end
 						if not lastVx or now - lastAt > 0.04 then
 							lastVx, lastAt = velocity.X, now
 						end
 						-- Where it crosses my depth: bending until the end of the lane, straight after.
-						local toEnd = math.max(((frontZ - 2) - at.Z) * along, 0) / speed
+						local toEnd = math.max((endZ - at.Z) * along, 0) / speed
 						local total = math.max(gap, 0) / speed
 						toEnd = math.min(toEnd, total)
 						local crossing = at.X + velocity.X * toEnd + 0.5 * bend * toEnd * toEnd + (velocity.X + bend * toEnd) * (total - toEnd)
 						local off = me.X - crossing
 						thisClosest = math.min(thisClosest, (flat(at) - flat(me)).Magnitude)
-						if math.abs(off) < SAFE then
-							-- Step clear: the side I am already on, unless the wall is in the way.
-							if not side then
-								side = off >= 0 and 1 or -1
-								if crossing + side * CLEAR > highX or crossing + side * CLEAR < lowX then
-									side = -side
+						-- em-147. USER: "just died in bowling again". The last two deaths read the
+						-- same in the log: "ball crossing 1-2 studs from me in 0.1s: stepping".
+						-- The game's own bowler script (em-src/rec_BowlingBustle_controls.lua) shows
+						-- why: the bowler pushes the ball sideways on EVERY frame until it passes
+						-- PlayerWalls.End, and only after that does it run straight. The old way
+						-- stepped aside as soon as the ball was aimed at you, picked a side once and
+						-- kept to it: the bowler simply steered after you, and the ball carried that
+						-- sideways speed on, faster than you walk. Now:
+						--  * while the bowler can still steer (more than a quarter second from the
+						--    End part) you hold the middle of the back, with room on both sides;
+						--  * from then on the ball's line is fixed, and you walk to whichever side
+						--    gets you 7.5 studs off that line soonest with the wall not in the way,
+						--    worked out afresh on every look, so it can turn back if the line moved.
+						-- From the End part the ball takes about 0.75 s to reach the back, which is
+						-- 12 studs of walking; the furthest ever needed is 7.5.
+						if toEnd > 0.25 then
+							side = nil
+							goalX = middle
+							state = ("ball on the lane, aimed %.0f studs from me, %.1fs from where it can no longer be steered: holding the middle"):format(math.abs(off), toEnd - 0.25)
+						elseif math.abs(off) < SAFE then
+							local function need(way)
+								local target = math.clamp(crossing + way * CLEAR, lowX, highX)
+								if math.abs(target - crossing) < 7.5 then
+									return nil
 								end
+								return math.max(0, 7.5 - way * off)
+							end
+							local plus, minus = need(1), need(-1)
+							local pick = (plus and minus) and (plus <= minus and 1 or -1) or plus and 1 or minus and -1 or (off >= 0 and 1 or -1)
+							if side and side ~= pick then
+								local mine, other = side == 1 and plus or minus, pick == 1 and plus or minus
+								if mine and other and mine - other < 2 then
+									pick = side
+								else
+									turned += 1
+								end
+							end
+							if not side then
 								dodges += 1
 							end
+							side = pick
 							goalX = math.clamp(crossing + side * CLEAR, lowX, highX)
-							state = ("ball crossing %.0f studs from me in %.1fs: stepping %s"):format(math.abs(off), total, side > 0 and "one way" or "the other")
+							state = ("ball crossing %.1f studs from me in %.2fs (%.2fs of steering left, sideways %.0f studs/s): walking %s, %.1f studs to be clear"):format(math.abs(off), total, toEnd, velocity.X, side > 0 and "+x" or "-x", (side == 1 and plus or minus) or -1)
 						else
 							goalX = me.X
 							state = ("ball will pass %.0f studs to the side"):format(math.abs(off))
