@@ -6431,8 +6431,12 @@
 		while round.live() do
 			local reach = tonumber(Config.EmFistReach) or 0
 			local model, part = character(), root()
-			local weapon = model and model:FindFirstChild(toolName)
+			-- (no name given: whatever tool is in the hand, e.g. King of the Hill's gear hammers)
+			local weapon = model and (toolName and model:FindFirstChild(toolName) or not toolName and model:FindFirstChildOfClass("Tool"))
 			local handle = weapon and weapon:FindFirstChild("Handle")
+			if weapon and not toolName then
+				round.reachTool = weapon.Name
+			end
 			if reach > 0 and handle and part and firetouchinterest then
 				local myTeam = mine("team", "")
 				for _, player in ipairs(playersService:GetPlayers()) do
@@ -6462,10 +6466,15 @@
 			end
 			task.wait(0.1)
 		end
-		log(("%s: reach %d studs with the %s, %d touches sent, %d times someone beyond arm's length lost health"):format(round.name or "Melee", tonumber(Config.EmFistReach) or 0, toolName, touches, landed))
+		log(("%s: reach %d studs with the %s, %d touches sent, %d times someone beyond arm's length lost health"):format(round.name or "Melee", tonumber(Config.EmFistReach) or 0, toolName or round.reachTool or "tool in hand", touches, landed))
 	end
 	EM.handlers["Backstreet Brawl"] = function(round)
 		meleeReach(round, "Punch")
+	end
+	-- USER 2026-12-13: "does range work for this minigame?" (King of the Hill: it did not,
+	-- the round was "left to you"). Same reach as the fist, for whichever gear is held.
+	EM.handlers["King of the Hill"] = function(round)
+		meleeReach(round, nil)
 	end
 	EM.handlers["Castle Clash"] = function(round)
 		meleeReach(round, "Sword")
