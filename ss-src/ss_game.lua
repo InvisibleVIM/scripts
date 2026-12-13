@@ -38,7 +38,7 @@ local DUAL_PLATE = true -- Build up to two orders at once on both plates.
 --- only reports after the ~24s animation. Reporting right away starts the course early.
 local CUTSCENE_SKIP = true
 Tune.CUTSCENE_SKIP_TRIES = { 0.5, 1.5, 3 } -- Seconds into the cutscene to replay the skip signal.
-Tune.CUTSCENE_REPORT_DELAY = 0.5
+Tune.CUTSCENE_REPORT_DELAY = 0.15 -- (was 0.5; a report the server did not act on is sent again, see reportCutsceneDone)
 Tune.LAST_COURSE = 4
 Tune.ORDERS_PER_COURSE = 4 -- Both chapters end a course on its 4th completed order.
 Tune.COURSE_START_GRACE = 2.5 -- A course change wipes cuts in progress; no pre-loads until this long after its cutscene.
@@ -60,6 +60,7 @@ local SLUDGE_LOCKED_RETRY = 5
 -- Machines that remember their last cooked item (CookedFood) hand it out again for free, any number of times.
 -- Copies go on the station's placeboards as a small cache before the machine is switched to another item.
 local STASH = true
+local STASH_KEEP = true -- Taking a stashed item off a placeboard leaves a copy in the Backpack (see takeFree).
 
 --- Placeboard dupe: firing a board's pickup prompt twice in quick succession hands over the item and drops a
 --- second copy into the Backpack. Spare copies wait there (equipping one makes it held server-side, unequipping
@@ -151,6 +152,8 @@ local sludgeLeverAt = nil
 local sludgeTakenAt = nil
 local sludgeCupUntracked
 local grabDupe
+local doublePickup
+local unmuteGameCutscenes
 local uiInstance = nil
 
 ---Print a tagged line and append it to a log file that survives teleports.
@@ -789,13 +792,13 @@ end
 ---@param folder Instance?
 ---@param keywords table
 ---@return ProximityPrompt?
-local function findPromptByKeywords(folder, keywords)
+local function findPromptByKeywords(folder, keywords, anyState)
 	if not folder then
 		return nil
 	end
 
 	for _, descendant in ipairs(folder:GetDescendants()) do
-		if not descendant:IsA("ProximityPrompt") or not descendant.Enabled then
+		if not descendant:IsA("ProximityPrompt") or not (descendant.Enabled or anyState) then
 			continue
 		end
 
@@ -1281,12 +1284,46 @@ local function takeFree(order, item, source)
 		end
 	else
 		local spot = getPlaceboards()[source]
+		local entry = stash[source]
 		stash[source] = nil
-		got = spot ~= nil and firePromptUntil(enablePrompt(spot.PickupPrompt), isHolding, 3, Tune.BOARD_PATIENCE)
-		if got then
-			log("Used stashed " .. item.name .. " from placeboard " .. tostring(source) .. ".")
-		else
-			log("Stashed " .. item.name .. " was gone from placeboard " .. tostring(source) .. " (wiped).")
+		-- ss-11. Using a stashed item used to use it up, and the same thing was then cut again from scratch two
+		-- orders later (run 59866d04: Cucumber off the board for order 10, order 11 wanted Cucumber and took
+		-- 18 s). The board's double pickup (the same trick the sludge copies come from) leaves one in the hand
+		-- and drops a second in the Backpack, which is then kept as a cached copy. Not on a course's last order
+		-- (everything is emptied at the course change anyway) and only while the Backpack has room.
+		local keep = STASH_KEEP and entry ~= nil and not entry.dupeSeed and spot ~= nil and bagRoom() > 0
+			and courseDeliveries < Tune.ORDERS_PER_COURSE - 1
+		if keep then
+			local backpack = localPlayer:FindFirstChildOfClass("Backpack")
+			local before = {}
+			for _, tool in ipairs(backpack and backpack:GetChildren() or {}) do
+				before[tool] = true
+			end
+			got = doublePickup(spot)
+			local copy
+			if got then
+				waitUntil(function()
+					for _, tool in ipairs(backpack and backpack:GetChildren() or {}) do
+						if tool:IsA("Tool") and not before[tool] then
+							copy = tool
+							return true
+						end
+					end
+					return false
+				end, 0.5, 0.05)
+				if copy then
+					table.insert(bag, { tool = copy, cooked = entry.cooked, item = entry.item, machine = entry.machine, at = os.clock() })
+				end
+				log("Used stashed " .. item.name .. " from placeboard " .. tostring(source) .. (copy and " and kept a copy in the Backpack." or " (no copy came of it)."))
+			end
+		end
+		if not got then
+			got = spot ~= nil and firePromptUntil(enablePrompt(spot.PickupPrompt), isHolding, 3, Tune.BOARD_PATIENCE)
+			if got then
+				log("Used stashed " .. item.name .. " from placeboard " .. tostring(source) .. ".")
+			else
+				log("Stashed " .. item.name .. " was gone from placeboard " .. tostring(source) .. " (wiped).")
+			end
 		end
 	end
 
@@ -1459,7 +1496,7 @@ local dupeRetryAt = 0
 ---Fire a placeboard's pickup prompt twice back to back; the second lands a copy in the Backpack.
 ---@param board BasePart
 ---@return boolean
-local function doublePickup(board)
+doublePickup = function(board)
 	local prompt = enablePrompt(board:FindFirstChild("PickupPrompt"))
 	local cframe = prompt and promptCFrame(prompt)
 	if not cframe then
@@ -2379,8 +2416,11 @@ local function step()
 		-- for the ~4 s between the course starting and that order: start the likeliest item then. Right guess:
 		-- the order is out ~4.5 s sooner. Wrong: ~3.5 s later, but that item is then cached for the rest of the
 		-- course. In course 4 it costs nothing either way (the first order waits on the sludge, 17 s).
+		-- ss-11: timed off the server's CourseStart itself (measured: 1.6 s after the cutscene event, first order
+		-- 4.3 s after that) instead of a flat 2.5 s after the cutscene, so the cut starts about a second sooner.
+		local startedAt = courseStartedAt[currentCourse]
 		local guessing = #list == 0 and currentCourse >= 2 and courseDeliveries == 0 and chapter.key == "Chapter1"
-			and sinceCutscene >= Tune.COURSE_START_GRACE and sinceCutscene < Tune.COURSE_START_GRACE + 3
+			and startedAt ~= nil and os.clock() - startedAt >= 0.25 and os.clock() - startedAt < 3.5
 		inWindow = inWindow or guessing
 		-- (Nothing cut during course 1 survives into course 2, and course 1 itself only orders rice and nori:
 		-- seen in the log as fish bagged in course 1 and the first fish order still taking a full cut.)
@@ -2390,7 +2430,7 @@ local function step()
 
 		-- A course just finished: its change-over wipes any cut in progress, so hold off until the next one starts.
 		if courseDoneAt and chapter.key ~= "Survival" then
-			if cutsceneAt < courseDoneAt or os.clock() < cutsceneAt + Tune.COURSE_START_GRACE then
+			if cutsceneAt < courseDoneAt or (os.clock() < cutsceneAt + Tune.COURSE_START_GRACE and not guessing) then
 				inWindow = false
 			else
 				courseDoneAt = nil
@@ -2403,6 +2443,12 @@ local function step()
 				local memory = getMemory(machine)
 				if not memory or isCached(candidate) or pendingCook[machine] or activeTasks[machine] or isMachineBusy(machine) then
 					continue
+				end
+				-- Course 3's first order is a fish AND a vegetable, two cuts: a wrong fish guess pushed both back
+				-- (run 59866d04: guessed Tuna, order 9 took 23 s). Only a vegetable is worth guessing there: it is
+				-- right one time in three and vegetables are what the rest of the course keeps asking for.
+				if guessing and currentCourse == 3 and (chapter.courseFloor[candidate] or 0) ~= 3 then
+					break
 				end
 
 				-- Only fill empty cache slots; evicting to pre-load just churns items that orders then miss.
@@ -2848,6 +2894,16 @@ local function findSourceChapter1(itemName)
 			return prompt
 		end
 	end
+	-- (Right at the start of course 3 the garden's prompts are still switched off on this side; the grab is
+	-- tried anyway, firePromptUntil switches the prompt on before it fires.)
+	if currentCourse >= 3 then
+		for _, folderName in ipairs({ "Garden", "ZenGarden" }) do
+			local prompt = findPromptByKeywords(workspace:FindFirstChild(folderName), { "grab", itemName:lower() }, true)
+			if prompt then
+				return enablePrompt(prompt)
+			end
+		end
+	end
 	return nil
 end
 
@@ -3149,7 +3205,7 @@ local function muteGameCutscenes()
 		log("Cutscenes 2-4 will not be shown (" .. #mutedCutscenes .. " of the game's listeners switched off).")
 	end
 end
-local function unmuteGameCutscenes()
+unmuteGameCutscenes = function()
 	for _, connection in ipairs(mutedCutscenes) do
 		pcall(function()
 			connection:Enable()
@@ -3359,6 +3415,17 @@ function ScarySushi.startFarm()
 				local guarded = guardCutsceneReport(course)
 				remote:FireServer(course)
 				log(string.format("Reported cutscene %d as finished%s.", course, guarded and "" or " (no duplicate guard)"))
+				-- ss-11 safety net. The game's own report is no longer coming for courses 2-4 (its cutscene is not
+				-- run), so if the server does not start the course, say it again. Only while the course has not
+				-- started: a second report after that would re-run the course setup.
+				for attempt = 1, 3 do
+					task.wait(2.5)
+					if courseStartedAt[course] or not ScarySushi.running or endingStarted then
+						break
+					end
+					logWarn(string.format("Course %d has not started %.1fs after the report; reporting again.", course, 2.5 * attempt))
+					remote:FireServer(course)
+				end
 			end
 		end)
 	end
