@@ -4246,6 +4246,7 @@
 		local tracks = {}
 		local target
 		local jumps, passes, underfoot, closest = 0, 0, 0, math.huge
+		local lastPlan, tight, toldDown = "no disc had been coming", 0, false
 		local function survey(part)
 			local starting = model:FindFirstChild("starting")
 			local starts = starting and (starting:FindFirstChild("starts") or starting:FindFirstChild("nstarts"))
@@ -4290,10 +4291,6 @@
 			local part, human = root(), humanoid()
 			local now = os.clock()
 			if part and human and human.Health > 0 then
-				if not cells then
-					cells = survey(part)
-					log(("Avalanche: %d places to stand found on the ledge"):format(#cells))
-				end
 				local here = flat(part.Position)
 				local airborne = human.FloorMaterial == Enum.Material.Air
 				-- Every disc on its way: where it is, which way and how fast, how wide.
@@ -4309,7 +4306,12 @@
 							tracks[child] = track
 						elseif now - track.t > 0.06 then
 							local measured = (position - track.pos) / (now - track.t)
+							local before = track.vel.Magnitude
 							track.vel = track.vel * 0.4 + measured * 0.6
+							-- (how fast it is gaining speed down the slope, and how fast it sinks or climbs)
+							track.gain = (track.gain or 0) * 0.6 + math.clamp((track.vel.Magnitude - before) / (now - track.t), -60, 120) * 0.4
+							track.dropRate = (child.Position.Y - (track.y or child.Position.Y)) / (now - track.t)
+							track.y = child.Position.Y
 							track.pos, track.t = position, now
 						end
 						local speed = track.vel.Magnitude
@@ -4326,7 +4328,9 @@
 							local heading = track.vel.Unit
 							local along = to:Dot(heading)
 							if along > -radius - 2 then
-								table.insert(balls, { pos = position, heading = heading, speed = speed, radius = radius, level = child.Position.Y })
+								local frame, size = child.CFrame, child.Size
+								local halfTall = (math.abs(frame.RightVector.Y) * size.X + math.abs(frame.UpVector.Y) * size.Y + math.abs(frame.LookVector.Y) * size.Z) / 2
+								table.insert(balls, { pos = position, heading = heading, speed = speed, radius = radius, level = child.Position.Y, gain = track.gain or 0, dropRate = track.dropRate or 0, halfTall = halfTall, track = track })
 							end
 						end
 					end
@@ -4359,64 +4363,81 @@
 					end
 					return best
 				end
-				if #balls > 0 and #cells > 0 then
-					local pace = math.max(human.WalkSpeed, 8)
-					local choices = table.clone(cells)
-					table.insert(choices, part.Position)
-					local bestCell, bestScore, bestClear
-					for _, cell in ipairs(choices) do
-						local point = flat(cell)
-						local away = (point - here).Magnitude
-						local clear = clearance(point, 3)
-						-- Getting there has to be possible before the disc does.
-						local soonest = clearance(here:Lerp(point, 0.5), away / pace * 0.6)
-						local score = math.min(clear, 14) * 10 - away * 0.9
-						if clear < 0 then
-							score -= 500 + -clear * 40
-						end
-						if soonest < 0 and away > 3 then
-							score -= 150
-						end
-						if target and (point - flat(target)).Magnitude < 2 then
-							score += 12
-						end
-						if not bestScore or score > bestScore then
-							bestCell, bestScore, bestClear = cell, score, clear
-						end
+				-- em-152. USER, after going out with 2 jumps made and both discs cleared: "jump over
+				-- the avalanche things." / "there's no need to move at all. you can just jump over
+				-- them." The walking is gone: it kept you stepping about a ledge that is not level
+				-- (so you were often off the ground just when a jump was due) and into the paths of
+				-- other discs. You now stay where you are and only jump. For each disc that will pass
+				-- under you: when its middle gets to you (its speed AND how fast it is speeding up),
+				-- how high its top will be against your feet then, and so how long your jump is
+				-- above it. The jump goes off so that its highest point is when the middle is under
+				-- you. If you go down, the log says where the nearest disc was and what the plan was.
+				if #balls > 0 then
+					local gravity = workspace.Gravity
+					local launch = human.UseJumpPower and human.JumpPower or math.sqrt(2 * gravity * human.JumpHeight)
+					local rise = launch / gravity
+					local apex = launch * launch / (2 * gravity)
+					local feet = part.Position.Y - (human.HipHeight + part.Size.Y / 2)
+					if human.RigType == Enum.HumanoidRigType.R6 then
+						feet = part.Position.Y - 3
 					end
-					if bestCell then
-						target = bestCell
-						local away = (flat(target) - here).Magnitude
-						if away > 1.3 then
-							Move.to(Vector3.new(target.X, part.Position.Y, target.Z))
-						else
-							Move.stop()
-						end
-						round.detail = ("%d discs coming; %s; %d jumps"):format(#balls, bestClear > 0 and ("standing %d studs clear of their paths"):format(math.min(bestClear, 99)) or "cannot get clear: jumping them", jumps)
-					end
-					-- The jump: for any disc that is going to pass under me, be at the top as its middle arrives.
-					local rise = human.UseJumpPower and human.JumpPower / workspace.Gravity or math.sqrt(2 * human.JumpHeight / workspace.Gravity)
+					local soonest, plan
 					for _, ball in ipairs(balls) do
 						local to = here - ball.pos
 						local along = to:Dot(ball.heading)
 						local side = (to - ball.heading * along).Magnitude
 						if side < ball.radius + 1.5 and along > 0 then
+							-- along = speed * t + gain * t^2 / 2
 							local arrives = along / ball.speed
-							if arrives <= rise + 0.03 and arrives > rise - 0.12 and not airborne and not Move.yours() then
-								Move.leap(human)
-								jumps += 1
-								break
+							if ball.gain > 1 then
+								arrives = (-ball.speed + math.sqrt(ball.speed * ball.speed + 2 * ball.gain * along)) / ball.gain
+							end
+							if not soonest or arrives < soonest then
+								local top = ball.level + ball.dropRate * arrives + ball.halfTall
+								local need = math.max(top - feet, 0) + 0.4
+								local chord = math.sqrt(math.max(ball.radius * ball.radius - side * side, 0)) + 1.2
+								local speedThen = ball.speed + math.max(ball.gain, 0) * arrives
+								local under = 2 * chord / math.max(speedThen, 1)
+								local above = apex > need and 2 * math.sqrt(2 * (apex - need) / gravity) or 0
+								soonest = arrives
+								plan = { arrives = arrives, need = need, under = under, above = above, speed = speedThen, side = side, ball = ball }
 							end
 						end
 					end
+					if plan then
+						lastPlan = ("disc %.2fs away at %.0f studs/s, %.1f studs off its middle line; its top %.1f studs above my feet (a jump reaches %.1f); under me for %.2fs, I am above it for %.2fs"):format(plan.arrives, plan.speed, plan.side, plan.need - 0.4, apex, plan.under, plan.above)
+						if plan.arrives <= rise + 0.035 and plan.arrives > rise - 0.14 and not airborne and not plan.ball.track.jumped then
+							plan.ball.track.jumped = true
+							Move.leap(human)
+							jumps += 1
+							if plan.above < plan.under then
+								tight += 1
+							end
+						end
+						round.detail = ("jumping only: next disc in %.1fs; %d jumps, %d passed"):format(plan.arrives, jumps, passes)
+					else
+						round.detail = ("jumping only: %d discs about, none coming under you; %d jumps"):format(#balls, jumps)
+					end
 				else
-					round.detail = #cells == 0 and "no ledge found to stand on; left to you" or ("no disc on its way (%d passed)"):format(passes)
+					round.detail = ("no disc on its way (%d passed, %d jumps)"):format(passes, jumps)
 				end
+			end
+			if part and human and human.Health <= 0 and not toldDown then
+				toldDown = true
+				local nearest, gap
+				for _, child in ipairs(model:GetChildren()) do
+					if child.Name == "snowball" and child:IsA("BasePart") then
+						local away = (flat(child.Position) - flat(part.Position)).Magnitude
+						if not gap or away < gap then
+							nearest, gap = child, away
+						end
+					end
+				end
+				log(("Avalanche: down. Nearest disc %s; the last plan was: %s"):format(nearest and ("%.1f studs from me (flat), its middle %.1f studs %s mine, size %s"):format(gap, math.abs(nearest.Position.Y - part.Position.Y), nearest.Position.Y > part.Position.Y and "above" or "below", tostring(nearest.Size)) or "none in the map", lastPlan))
 			end
 			task.wait(0.03)
 		end
-		Move.stop()
-		log(("Avalanche: %d discs passed, %d went under me, nearest %.1f studs from its middle (it is 10 wide each way); %d jumps"):format(passes, underfoot, closest == math.huge and -1 or closest, jumps))
+		log(("Avalanche: %d discs passed, %d went under me, nearest %.1f studs from its middle (it is 10 wide each way); %d jumps, %d of them with the disc under me for longer than the jump stays above it; jumping only, no walking"):format(passes, underfoot, closest == math.huge and -1 or closest, jumps, tight))
 	end
 
 	-- Missile Command (racing). USER: "make a handler for this minigame too. it should control
