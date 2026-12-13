@@ -80,13 +80,15 @@ Tune.PRELOAD_CUTSCENE_FROM = 11
 Tune.PRELOAD_CUTSCENE_UNTIL = 14
 
 -- Chapter 1 ending: sit on the portal from chase start; the server credits it ~49s in.
--- ss-5 (13 Dec 2026). USER: "get the timing right for when to teleport to the portal. if you teleport to it early
--- it kills you and you don't get the win." The log agrees: 41 wins in a row with the rush (credited 2-3 s after
--- the elevator activates), then on 13 Dec two runs in a row where the portal gave nothing at activation, the
--- character died ("Fall") a few seconds after the elevator left without it, and the win only came on the second
--- life by riding the elevator (credited 218 s after chase start instead of 49). The server no longer counts the
--- portal before the elevator has gone up, so the rush is off: ride the elevator, portal on arrival.
-local PORTAL_RUSH = false
+-- 13 Dec 2026. USER: "get the timing right for when to teleport to the portal. if you teleport to it early it
+-- kills you and you don't get the win." What the log and a live recording showed: 41 wins in a row with the rush
+-- (credited 2-3 s after the elevator activates), then two runs where the portal gave nothing, the character died
+-- 74 s after activation and the win only came on the second life via the elevator (218 s instead of 49). Cause:
+-- `firetouchinterest` had stopped working (see touchPart). Parked inside the portal there was no new contact for
+-- the server to count once it was willing to, and the elevator script's own "you missed the elevator" kill fired
+-- because its touch flag was never set. With real touches the rush works as before, so it stays on; the timing is
+-- the server's (about 47-49 s after the chase starts), and the portal is re-touched twice a second until it counts.
+local PORTAL_RUSH = true
 Tune.RUSH_CAP = 150
 Tune.ENDING_CAP = 240
 Tune.ELEVATOR_CAP = 150
@@ -283,8 +285,24 @@ local function touchPart(part)
 		return
 	end
 
+	-- ss-6 (13 Dec 2026). `firetouchinterest` does nothing on Potassium v2.7.2 (measured: 0 Touched on a fresh part
+	-- and on the game's ElevatorTouch), which is what broke the portal rush that day: the character sat inside the
+	-- portal from chase start, so there was one real contact, long before the server would count it, and never
+	-- another. A touch is now made for real every time: if the character is already inside the part it is moved
+	-- clear of it first, then put in, so each call is a fresh contact. The game's own local listeners (the
+	-- elevator script's "did you reach the elevator" flag) are told directly as well.
+	local reach = math.max(part.Size.X, part.Size.Y, part.Size.Z) / 2 + 3
+	if (root.Position - part.Position).Magnitude < reach then
+		local clear = part.CFrame + Vector3.new(0, reach + 14, 0)
+		teleportTo(clear)
+		task.wait(0.07)
+	end
 	teleportTo(part.CFrame)
+	task.wait(0.07)
 	pcall(firetouchinterest, root, part, 0)
+	if firesignal then
+		pcall(firesignal, part.Touched, root)
+	end
 	task.wait()
 	pcall(firetouchinterest, root, part, 1)
 end
@@ -2502,7 +2520,12 @@ local function runEndingChapter1()
 		task.delay(0.5, function()
 			local root = getRoot()
 			if root then
+				-- (The elevator script resets its "reached the elevator" flag when it activates and kills the
+				-- character when the doors close without it; the flag is a local Touched listener.)
 				pcall(firetouchinterest, root, elevatorTouch, 0)
+				if firesignal then
+					pcall(firesignal, elevatorTouch.Touched, root)
+				end
 				task.wait()
 				pcall(firetouchinterest, root, elevatorTouch, 1)
 			end
