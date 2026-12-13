@@ -117,6 +117,16 @@
 				tally("seconds", 5)
 				session.day = tonumber(workspace:GetAttribute("RealDayCounter")) or session.day
 			end
+			-- where the night skipper's gems come from: each rise in the camp's count is written
+			-- down with what Full Auto was doing (one gem is one skipped night, about 3 canes)
+			if not N.inLobby then
+				local gems = N.world and tonumber(N.world.gems)
+				if gems and X.gemsSeen and gems > X.gemsSeen then
+					session.gems = (session.gems or 0) + gems - X.gemsSeen
+					log(("GEMS: +%d (now %d) during %s %s"):format(gems - X.gemsSeen, gems, tostring(N.task), tostring(N.detail):sub(1, 60)))
+				end
+				X.gemsSeen = gems or X.gemsSeen
+			end
 			ticks += 1
 			if ticks % 12 == 0 then
 				pcall(writefile, STATS, HttpService:JSONEncode(book))
