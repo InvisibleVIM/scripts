@@ -15,7 +15,7 @@ if not shared then
 end
 loadstring("getfenv().LPH_NO_VIRTUALIZE = function(...) return ... end")()
 
-local BeyRivals = { connections = {}, toggleRefreshers = {}, segmentRefreshers = {}, VERSION = "em-131", alive = true }
+local BeyRivals = { connections = {}, toggleRefreshers = {}, segmentRefreshers = {}, VERSION = "em-132", alive = true }
 if shared.EpicMinigames then
 	pcall(shared.EpicMinigames.detach)
 end
@@ -15972,6 +15972,155 @@ end)()
 				end
 			end)
 			task.wait(0.25)
+		end
+		folder:Destroy()
+	end)
+end)()
+
+-- ── Lobby quest marks (em-132) ─────────────────────────────────────────────────────────
+-- USER: "esp for letter of the day. and how do i do candy cane craze?" Both are lobby quests of
+-- the 2026 Christmas event, and what they want is all on this side to read:
+--  * Letter of the Day (quest xmas2026_daily): each day's things sit at the unseen markers in
+--    Lobby.QuestStuff.Objects.letterLocs.Day<step>.l<n>; the quest's own checklist (in
+--    Misc.quests) says which are still to be found. Those markers are shown, the found ones not.
+--  * Candy Cane Craze (xmas2026_a, step 1): the igloo's ice block (it only melts while a gear
+--    with a lit flame is in your hand: hold its "Melt" prompt 3 s), then the candy cane piles
+--    behind it, then back to the Crazed Elf.
+-- Shown only in the lobby (never during a round), with "Mark quest items" on.
+;(function()
+	local EM = BeyRivals
+	local httpService = game:GetService("HttpService")
+	local guiParent = (gethui and gethui()) or game:GetService("CoreGui")
+	for _, old in ipairs(guiParent:GetChildren()) do
+		if old.Name == "PotentEpicQuestMarks" then
+			old:Destroy()
+		end
+	end
+	local folder = Instance.new("Folder")
+	folder.Name = "PotentEpicQuestMarks"
+	folder.Parent = guiParent
+	local GREEN, GOLD, ICE = Color3.fromRGB(60, 255, 120), Color3.fromHex("F2B33D"), Color3.fromRGB(120, 220, 255)
+	local marks = {}
+	EM.questMarks = { shown = 0, note = "" }
+	local function show(part, text, colour, big)
+		local entry = marks[part]
+		if not entry then
+			local board = Instance.new("BillboardGui")
+			board.Adornee, board.AlwaysOnTop, board.Size = part, true, UDim2.fromOffset(300, big and 74 or 54)
+			board.StudsOffsetWorldSpace = Vector3.new(0, 3, 0)
+			local label = Instance.new("TextLabel")
+			label.BackgroundTransparency, label.Size = 1, UDim2.new(1, 0, 0.5, 0)
+			label.FontFace = Font.new("rbxasset://fonts/families/TitilliumWeb.json", Enum.FontWeight.Bold)
+			label.TextSize, label.TextStrokeTransparency = big and 22 or 16, 0.1
+			label.Parent = board
+			local arrow = Instance.new("TextLabel")
+			arrow.BackgroundTransparency, arrow.Size, arrow.Position = 1, UDim2.new(1, 0, 0.5, 0), UDim2.new(0, 0, 0.5, 0)
+			arrow.FontFace, arrow.Text, arrow.TextSize, arrow.TextStrokeTransparency = label.FontFace, "▼", big and 34 or 24, 0
+			arrow.Parent = board
+			board.Parent = folder
+			local dot = Instance.new("SphereHandleAdornment")
+			dot.Adornee, dot.AlwaysOnTop, dot.ZIndex, dot.Radius, dot.Transparency = part, true, 4, big and 1.6 or 1, 0.35
+			dot.Parent = folder
+			entry = { board = board, label = label, arrow = arrow, dot = dot }
+			marks[part] = entry
+		end
+		entry.wanted = true
+		entry.label.TextColor3, entry.arrow.TextColor3, entry.dot.Color3 = colour, colour, colour
+		local camera = workspace.CurrentCamera
+		entry.label.Text = ("%s  %dm"):format(text, camera and (camera.CFrame.Position - part.Position).Magnitude / 3.5 or 0)
+	end
+	local function questState()
+		local value
+		pcall(function()
+			value = httpService:JSONDecode(localPlayer.Misc.quests.Value)
+		end)
+		return type(value) == "table" and value or {}
+	end
+	task.spawn(function()
+		while EM.alive do
+			for _, entry in pairs(marks) do
+				entry.wanted = false
+			end
+			pcall(function()
+				local round = EM.round
+				local inRound = round and round.live and round.live()
+				local body = localPlayer.Character
+				local rootPart = body and body:FindFirstChild("HumanoidRootPart")
+				local lobby = workspace:FindFirstChild("Lobby")
+				local stuffRoot = lobby and lobby:FindFirstChild("QuestStuff")
+				if not (Config.EmItemEsp and rootPart and stuffRoot) or inRound then
+					return
+				end
+				local state = questState()
+				local shown, notes = 0, {}
+				-- Letter of the Day.
+				local daily = state.xmas2026_daily
+				local locs = stuffRoot:FindFirstChild("Objects") and stuffRoot.Objects:FindFirstChild("letterLocs")
+				if type(daily) == "table" and locs and (tonumber(daily[2]) or -1) >= 0 then
+					local dayFolder = locs:FindFirstChild("Day" .. tostring(daily[1]))
+					local list = {}
+					pcall(function()
+						list = httpService:JSONDecode(daily[3])
+					end)
+					for _, spot in ipairs(dayFolder and dayFolder:GetChildren() or {}) do
+						local index = tonumber(spot.Name:match("^l(%d+)$"))
+						local item = index and type(list) == "table" and list[index]
+						local done = type(item) == "table" and item.Completed == true
+						if spot:IsA("BasePart") and index and not done and (rootPart.Position - spot.Position).Magnitude < 900 then
+							local words = type(item) == "table" and tostring(item.Text or ""):gsub("^Find the ", ""):gsub("^Find ", "") or ("letter item " .. index)
+							show(spot, words, GREEN, true)
+							shown += 1
+						end
+					end
+					if shown > 0 then
+						table.insert(notes, ("Letter of the Day: %d to find"):format(shown))
+					end
+				end
+				-- Candy Cane Craze.
+				local craze = state.xmas2026_a
+				local sets = stuffRoot:FindFirstChild("Sets")
+				if type(craze) == "table" and craze[1] == 1 and craze[2] == 0 and sets then
+					local ice = sets:FindFirstChild("IglooIceBlock")
+					local piles = sets:FindFirstChild("CandyCanePiles")
+					local left = 0
+					if ice and ice:IsA("BasePart") and ice.Transparency < 1 then
+						local held = body:FindFirstChildWhichIsA("Tool")
+						local lit = false
+						for _, piece in ipairs(held and held:GetDescendants() or {}) do
+							lit = lit or (piece:IsA("Fire") and piece.Enabled)
+						end
+						show(ice, lit and "MELT: hold E 3s" or "MELT: hold a lit fire gear", ICE, true)
+						shown += 1
+					elseif piles then
+						for _, pile in ipairs(piles:GetChildren()) do
+							local promptPart = pile:IsA("Model") and pile:FindFirstChild("promptPart")
+							local prompt = promptPart and promptPart:FindFirstChildOfClass("ProximityPrompt")
+							if prompt and prompt.Enabled then
+								show(promptPart, "take", GOLD, false)
+								left += 1
+								shown += 1
+							end
+						end
+					end
+					table.insert(notes, ice and ice.Parent and "Candy Cane Craze: melt the igloo's ice" or ("Candy Cane Craze: %d piles left"):format(left))
+				elseif type(craze) == "table" and craze[1] == 1 and craze[2] == -1 then
+					local elf = stuffRoot:FindFirstChild("NPCs") and stuffRoot.NPCs:FindFirstChild("Crazed Elf")
+					local head = elf and elf:FindFirstChild("Head")
+					if head then
+						show(head, "hand in", GOLD, true)
+						shown += 1
+					end
+				end
+				EM.questMarks.shown, EM.questMarks.note = shown, table.concat(notes, "; ")
+			end)
+			for part, entry in pairs(marks) do
+				if not entry.wanted or not part.Parent then
+					entry.board:Destroy()
+					entry.dot:Destroy()
+					marks[part] = nil
+				end
+			end
+			task.wait(0.3)
 		end
 		folder:Destroy()
 	end)
