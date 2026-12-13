@@ -5095,6 +5095,27 @@
 		log(("Expedition Sprint (%s): %d speed pads marked; your walk speed went up %d times"):format(map ~= "" and map or "map not named", #pads, used))
 	end
 
+	---One hook for every aimer that tells the game where "the mouse points" (`Mouse.Hit`):
+	---the gun aim, Battleship Skirmish and Fishing Frenzy. Answers only the game's own scripts.
+	function EM.hookMouseHit()
+		if getgenv().EmMouseHitHook2 or not (hookmetamethod and newcclosure and checkcaller) then
+			return getgenv().EmMouseHitHook2 == true
+		end
+		getgenv().EmMouseHitHook2 = true
+		local old
+		old = hookmetamethod(game, "__index", newcclosure(function(self, key)
+			if key == "Hit" and not checkcaller() then
+				local hub = shared.EpicMinigames
+				local aim = hub and (hub.gunAim or hub.shipAim)
+				if aim and typeof(self) == "Instance" and self.ClassName == "PlayerMouse" then
+					return CFrame.new(aim)
+				end
+			end
+			return old(self, key)
+		end))
+		return true
+	end
+
 	-- Juggernaut. USER: "esp and aimbot the juggernaut in that gamemode. if i'm the jugg esp
 	-- the players. make the aimbot hit every bodypart at random. with smooth aiming so it's
 	-- not clipping shots from the head to the leg instantly. i should just have to hold down
@@ -5145,9 +5166,7 @@
 			end
 			return entry
 		end
-		local BOLT = 305
-		local aimPart, aimOffset, nextPick = nil, Vector3.zero, 0
-		local aimedTime, picks, lastFrame = 0, 0, os.clock()
+		local lastFrame = os.clock()
 		local wasJugg
 		while round.live() do
 			local now = os.clock()
@@ -5183,52 +5202,12 @@
 				wanted[body] = true
 				local away = part and (torso.Position - part.Position).Magnitude or 0
 				mark(body, torso, RED, 9).text.Text = ("JUGGERNAUT  %d studs  hp %d"):format(away, life.Health)
-				-- The aim, while the left button is held.
-				local holding = userInputService:IsMouseButtonPressed(Enum.UserInputType.MouseButton1)
-				local front = not isrbxactive or isrbxactive()
-				local camera = workspace.CurrentCamera
-				if Config.EmJuggAim ~= false and holding and front and mousemoverel and camera and part and not userInputService:GetFocusedTextBox() then
-					-- A new part of its body every second or so.
-					if not aimPart or aimPart.Parent ~= body or now >= nextPick then
-						local parts = {}
-						for _, piece in ipairs(body:GetChildren()) do
-							if piece:IsA("BasePart") and piece.Name ~= "HumanoidRootPart" and piece.Transparency < 1 then
-								table.insert(parts, piece)
-							end
-						end
-						if #parts > 0 then
-							aimPart = parts[math.random(#parts)]
-							picks += 1
-						else
-							aimPart = torso
-						end
-						nextPick = now + 0.7 + math.random() * 0.9
-					end
-					-- The spot slides across the body to the new part; it never jumps.
-					local goal = aimPart.Position - torso.Position
-					aimOffset = aimOffset:Lerp(goal, math.clamp(dt * 7, 0, 1))
-					local flight = away / BOLT
-					local spot = torso.Position + aimOffset + torso.AssemblyLinearVelocity * flight
-					local point, inFront = camera:WorldToViewportPoint(spot)
-					if point.Z > 0 then
-						local offset = Vector2.new(point.X, point.Y) - userInputService:GetMouseLocation()
-						local move = offset * math.clamp(dt * 14, 0.05, 0.5)
-						local top = 2200 * dt
-						if move.Magnitude > top then
-							move = move.Unit * top
-						end
-						if offset.Magnitude > 1.5 then
-							mousemoverel(move.X, move.Y)
-						end
-						aimedTime += dt
-						round.detail = ("aiming at the juggernaut's %s, %d studs away, hp %d"):format(aimPart.Name, away, life.Health)
-					else
-						round.detail = "the juggernaut is behind the camera: turn towards the red glow"
-					end
-				else
-					aimPart = nil
-					round.detail = ("juggernaut %d studs away, hp %d; hold the left button and the aim is done for you"):format(away, life.Health)
-				end
+				-- em-129. USER: "make it so that it's like standard aimbots. if i'm holding
+				-- rightclick it aimbots and if not it doesn't make the aimbot for the juggernaut
+				-- minigame better as well." The aiming here (hold LEFT, pointer dragged along)
+				-- is gone: the gun aim below does this round too now, on the right button,
+				-- with the bolt's speed led for and the shot itself put on the juggernaut.
+				round.detail = round.aim or ("juggernaut %d studs away, hp %d; hold the right button to aim"):format(away, life.Health)
 			else
 				round.detail = "no juggernaut to be seen yet"
 			end
@@ -5242,7 +5221,6 @@
 			task.wait()
 		end
 		holder:Destroy()
-		log(("Juggernaut: aimed for you for %.0f s of held fire, over %d body parts"):format(aimedTime, picks))
 	end
 
 	-- Fishing Frenzy. USER: "fishing frenzy follows mouse". Your spot (`Spots.Spot<n>`) has a
@@ -5303,19 +5281,8 @@
 		-- guesswork, the real pointer stays free, and it works with the window in the
 		-- background. Moving the real pointer remains the fallback.
 		local direct = hookmetamethod ~= nil and newcclosure ~= nil and checkcaller ~= nil
-		if direct and not getgenv().EmMouseHitHook then
-			getgenv().EmMouseHitHook = true
-			local old
-			old = hookmetamethod(game, "__index", newcclosure(function(self, key)
-				if key == "Hit" and not checkcaller() then
-					local hub = shared.EpicMinigames
-					local aim = hub and hub.shipAim
-					if aim and typeof(self) == "Instance" and self.ClassName == "PlayerMouse" then
-						return CFrame.new(aim)
-					end
-				end
-				return old(self, key)
-			end))
+		if direct then
+			direct = EM.hookMouseHit()
 		end
 		local directTicks = 0
 		local sharkReach, sharkSpan = 0, 0
@@ -7999,19 +7966,8 @@
 				mark.disc.Color = mark == chosen and Color3.fromRGB(255, 220, 60) or Color3.fromRGB(255, 60, 60)
 			end
 			EM.shipAim = chosen and chosen.aim or nil
-			if chosen and not getgenv().EmMouseHitHook and hookmetamethod and newcclosure and checkcaller then
-				getgenv().EmMouseHitHook = true
-				local old
-				old = hookmetamethod(game, "__index", newcclosure(function(self, key)
-					if key == "Hit" and not checkcaller() then
-						local hub = shared.EpicMinigames
-						local aim = hub and hub.shipAim
-						if aim and typeof(self) == "Instance" and self.ClassName == "PlayerMouse" then
-							return CFrame.new(aim)
-						end
-					end
-					return old(self, key)
-				end))
+			if chosen then
+				EM.hookMouseHit()
 			end
 			round.detail = afloat > 0 and (chosen and "click: fires at the yellow mark" or "click the red marks") or "no enemy ship afloat"
 			runService.RenderStepped:Wait()
@@ -9601,7 +9557,7 @@
 			HarpoonGun = { speed = 0, drop = 0, from = "its script (a ray)" },
 		}
 		-- Minigames that already aim for themselves, or where the "gun" is not for shooting people.
-		local OWN = { Juggernaut = true, ["Robot Rampage"] = true, ["Accurate Archery"] = true, ["Balloon Platoon"] = true, ["Battleship Skirmish"] = true, ["Block Hunt"] = true, ["Blow Dryer Battle"] = true }
+		local OWN = { ["Robot Rampage"] = true, ["Accurate Archery"] = true, ["Balloon Platoon"] = true, ["Battleship Skirmish"] = true, ["Block Hunt"] = true, ["Blow Dryer Battle"] = true }
 		local NOT_GUNS = { Sword = true, dtsSword = true, Hammer = true, Punch = true, Cutlass = true, Axe = true, Pickaxe = true, Whip = true, Racket = true, BanHammer = true, Stone_Hammer = true, BloxyCola = true, Timebomb = true, Trowel = true, BlowDryer = true, RedBlock = true, BlueBlock = true, Bow = true, Bow_BP = true }
 		local learned = {}
 		pcall(function()
@@ -9641,6 +9597,12 @@
 		local gameMouse = localPlayer:GetMouse()
 		local stats = { round = nil, shots = 0, frames = 0, onTarget = 0, targets = 0, told = {} }
 		local target, targetLostAt, lastClick = nil, 0, 0
+		-- (Juggernaut: the spot wanders over its body, as asked for that round.)
+		local wanderPart, wanderOffset, wanderNext = nil, Vector3.zero, 0
+		local sensitivity = 1
+		pcall(function()
+			sensitivity = UserSettings():GetService("UserGameSettings").MouseSensitivity
+		end)
 		local speeds = setmetatable({}, { __mode = "k" })
 		-- ── measuring a gun: follow what leaves it ──
 		local watching, lastShotAt, lastShotTool, lastShotFrom, lastShotAlong = false, 0, nil, nil, nil
@@ -9799,7 +9761,7 @@
 		end
 		local function summary(round)
 			if stats.round and stats.frames > 30 then
-				log(("Gun aim in %s: on %d targets, pointer on the shot's line %d%% of the time it was aiming, %d shots fired by it"):format(stats.round, stats.targets, stats.onTarget / stats.frames * 100, stats.shots))
+				log(("Gun aim in %s: on %d targets, shot on the target's line %d%% of the time the right button was held, %d shots fired by it"):format(stats.round, stats.targets, stats.onTarget / stats.frames * 100, stats.shots))
 			end
 			stats.round, stats.shots, stats.frames, stats.onTarget, stats.targets, stats.told = round and round.name or nil, 0, 0, 0, 0, {}
 		end
@@ -9816,8 +9778,21 @@
 				local body, part, human = character(), root(), humanoid()
 				local tool = body and body:FindFirstChildOfClass("Tool")
 				local camera = workspace.CurrentCamera
-				local busy = userInputService:IsMouseButtonPressed(Enum.UserInputType.MouseButton2) or userInputService:GetFocusedTextBox() ~= nil
-				if Config.EmAimbot and round and round.live() and not OWN[round.name] and part and human and human.Health > 0 and tool and isGun(tool) and camera and mousemoverel and (not isrbxactive or isrbxactive()) and not busy then
+				-- em-129. USER: "make the aimbot way better. make it so that it's like standard
+				-- aimbots. if i'm holding rightclick it aimbots and if not it doesn't". It used to
+				-- aim all the time and the right button switched it OFF. Now:
+				--  * nothing happens until the right button is held;
+				--  * on the press it locks onto the enemy nearest the pointer (inside the aim
+				--    circle) and stays on that one until you let go, it dies or goes behind a wall;
+				--  * holding the right button turns the camera in Roblox, so the VIEW is turned
+				--    (by the angle that is off, not by pixels: that overshot) until the pointer
+				--    sits on the meeting point;
+				--  * and the game is told the mouse points exactly at the meeting point
+				--    (`Mouse.Hit`, which every gun here reads), so the shot goes there even while
+				--    the view is still catching up.
+				local holding = userInputService:IsMouseButtonPressed(Enum.UserInputType.MouseButton2) and userInputService:GetFocusedTextBox() == nil
+				local exact = Config.EmAimExact ~= false and EM.hookMouseHit()
+				if Config.EmAimbot and holding and round and round.live() and not OWN[round.name] and part and human and human.Health > 0 and tool and isGun(tool) and camera and (mousemoverel or exact) and (not isrbxactive or isrbxactive()) then
 					local shot, how = profile(tool.Name)
 					if not stats.told[tool.Name] then
 						stats.told[tool.Name] = true
@@ -9831,6 +9806,10 @@
 					local muzzle = muzzleNow + Vector3.new(myVelocity.X, 0, myVelocity.Z) * delay
 					local view = camera.ViewportSize
 					local pointer = userInputService:GetMouseLocation()
+					local circle = tonumber(Config.EmAimFov) or 600
+					if circle >= 2000 then
+						circle = math.huge
+					end
 					local walls = RaycastParams.new()
 					walls.FilterType = Enum.RaycastFilterType.Exclude
 					local best, bestScore
@@ -9843,7 +9822,9 @@
 						speeds[foe.part] = kept
 						local point, flight = meeting(muzzle, foe.part.Position, kept, shot, delay)
 						local screen = camera:WorldToViewportPoint(point)
-						if screen.Z > 0 and screen.X > 6 and screen.Y > 6 and screen.X < view.X - 6 and screen.Y < view.Y - 6 then
+						local locked = foe.body == target
+						-- (the one already locked on may leave the screen: the view follows it)
+						if screen.Z > 0 or locked then
 							walls.FilterDescendantsInstances = { body, foe.body }
 							local blocked = workspace:Raycast(muzzleNow, foe.part.Position - muzzleNow, walls)
 							if blocked and (blocked.Instance.Transparency >= 0.9 or not blocked.Instance.CanCollide) then
@@ -9851,9 +9832,11 @@
 							end
 							if not blocked then
 								local away = (Vector2.new(screen.X, screen.Y) - pointer).Magnitude
-								local score = away + (foe.part.Position - muzzleNow).Magnitude * 0.6 - (foe.body == target and 160 or 0)
-								if not bestScore or score < bestScore then
-									best, bestScore = { foe = foe, point = point, screen = Vector2.new(screen.X, screen.Y), flight = flight }, score
+								if locked or (screen.Z > 0 and away <= circle) then
+									local score = locked and -1 or away
+									if not bestScore or score < bestScore then
+										best, bestScore = { foe = foe, point = point, flight = flight }, score
+									end
 								end
 							end
 						end
@@ -9862,37 +9845,71 @@
 						if best.foe.body ~= target then
 							target = best.foe.body
 							stats.targets += 1
+							wanderPart = nil
 						end
 						targetLostAt = now
+						-- Juggernaut: a new part of its body every second or so, slid to, never jumped.
+						if round.name == "Juggernaut" and Config.EmJuggAim ~= false then
+							if not wanderPart or wanderPart.Parent ~= best.foe.body or now >= wanderNext then
+								local parts = {}
+								for _, piece in ipairs(best.foe.body:GetChildren()) do
+									if piece:IsA("BasePart") and piece.Name ~= "HumanoidRootPart" and piece.Transparency < 1 then
+										table.insert(parts, piece)
+									end
+								end
+								wanderPart = #parts > 0 and parts[math.random(#parts)] or best.foe.part
+								wanderNext = now + 0.7 + math.random() * 0.9
+							end
+							wanderOffset = wanderOffset:Lerp(wanderPart.Position - best.foe.part.Position, math.clamp(dt * 7, 0, 1))
+							best.point += wanderOffset
+						else
+							wanderOffset = Vector3.zero
+						end
 						local want = best.point - muzzle
 						local range = want.Magnitude
-						-- where the game says the mouse points, as a direction from the gun
-						local real = gameMouse.Hit.Position - muzzleNow
-						local offset, angle
-						if real.Magnitude > 0.5 then
-							local seen = camera:WorldToViewportPoint(muzzleNow + real.Unit * range)
-							angle = math.acos(math.clamp(real.Unit:Dot(want.Unit), -1, 1))
-							if seen.Z > 0 then
-								offset = best.screen - Vector2.new(seen.X, seen.Y)
+						if exact then
+							EM.gunAim = best.point
+						else
+							EM.gunAim = nil
+						end
+						-- Turning the view: the angle between where the pointer looks and where
+						-- the meeting point is, seen from the camera, as mouse travel.
+						local origin = camera.CFrame.Position
+						local ray = camera:ViewportPointToRay(pointer.X, pointer.Y)
+						local toPoint = (best.point - origin).Unit
+						local frame = camera.CFrame
+						local function angles(direction)
+							local localDir = frame:VectorToObjectSpace(direction)
+							return math.atan2(localDir.X, -localDir.Z), math.atan2(localDir.Y, math.sqrt(localDir.X ^ 2 + localDir.Z ^ 2))
+						end
+						local yawNow, pitchNow = angles(ray.Direction)
+						local yawWant, pitchWant = angles(toPoint)
+						local yawOff, pitchOff = yawWant - yawNow, pitchWant - pitchNow
+						local viewAngle = math.acos(math.clamp(ray.Direction.Unit:Dot(toPoint), -1, 1))
+						if mousemoverel and viewAngle > 0.002 then
+							local move
+							if userInputService.MouseBehavior == Enum.MouseBehavior.Default then
+								-- (pointer free: it is the pointer that travels, in pixels)
+								local screen = camera:WorldToViewportPoint(best.point)
+								move = screen.Z > 0 and (Vector2.new(screen.X, screen.Y) - pointer) * 0.75 or Vector2.new(yawOff > 0 and 200 or -200, 0)
+							else
+								-- (view turning: Roblox turns half a degree per pixel of mouse travel,
+								-- times the sensitivity setting, and a little less up and down)
+								local perPixel = math.rad(0.5) * math.max(sensitivity, 0.05)
+								move = Vector2.new(yawOff / perPixel, -pitchOff / (perPixel * 0.77)) * 0.6
 							end
-						end
-						if not offset then
-							offset = best.screen - pointer
-							angle = angle or math.huge
-						end
-						local locked = userInputService.MouseBehavior == Enum.MouseBehavior.LockCenter
-						local move = offset * (locked and 0.3 or 0.75)
-						local top = math.clamp(tonumber(Config.EmAimSpeed) or 3500, 300, 20000) * dt
-						if move.Magnitude > top then
-							move = move.Unit * top
-						end
-						if move.Magnitude > 0.4 then
-							mousemoverel(move.X, move.Y)
+							local top = math.clamp(tonumber(Config.EmAimSpeed) or 3500, 300, 20000) * dt
+							if move.Magnitude > top then
+								move = move.Unit * top
+							end
+							if move.Magnitude > 0.3 then
+								mousemoverel(move.X, move.Y)
+							end
 						end
 						-- inside the target's own width, seen from here, the shot lands
 						local width = math.atan2(1.4, math.max(range, 1))
 						stats.frames += 1
-						if angle <= width then
+						if exact or viewAngle <= width then
 							stats.onTarget += 1
 							if Config.EmAimFire and mouse1click and now - lastClick > 0.14 then
 								lastClick = now
@@ -9901,15 +9918,17 @@
 								task.spawn(mouse1click)
 							end
 						end
-						round.aim = ("aiming at %s, %d studs, shot takes %.2fs"):format(best.foe.name, range, best.flight)
+						round.aim = ("locked on %s, %d studs, shot takes %.2fs"):format(best.foe.name, range, best.flight)
 					else
-						if target and now - targetLostAt > 0.5 then
+						EM.gunAim = nil
+						if target and now - targetLostAt > 0.35 then
 							target = nil
 						end
-						round.aim = nil
+						round.aim = "right button held: nobody in the aim circle"
 					end
 				else
 					target = nil
+					EM.gunAim = nil
 					if round then
 						round.aim = nil
 					end
