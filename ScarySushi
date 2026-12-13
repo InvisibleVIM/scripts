@@ -15,7 +15,7 @@ if not shared then
 end
 loadstring("getfenv().LPH_NO_VIRTUALIZE = function(...) return ... end")()
 
-local BeyRivals = { connections = {}, toggleRefreshers = {}, segmentRefreshers = {}, VERSION = "ss-4", alive = true }
+local BeyRivals = { connections = {}, toggleRefreshers = {}, segmentRefreshers = {}, VERSION = "ss-5", alive = true }
 if shared.ScarySushi then
 	pcall(shared.ScarySushi.detach)
 end
@@ -5483,7 +5483,13 @@ Tune.PRELOAD_CUTSCENE_FROM = 11
 Tune.PRELOAD_CUTSCENE_UNTIL = 14
 
 -- Chapter 1 ending: sit on the portal from chase start; the server credits it ~49s in.
-local PORTAL_RUSH = true
+-- ss-5 (13 Dec 2026). USER: "get the timing right for when to teleport to the portal. if you teleport to it early
+-- it kills you and you don't get the win." The log agrees: 41 wins in a row with the rush (credited 2-3 s after
+-- the elevator activates), then on 13 Dec two runs in a row where the portal gave nothing at activation, the
+-- character died ("Fall") a few seconds after the elevator left without it, and the win only came on the second
+-- life by riding the elevator (credited 218 s after chase start instead of 49). The server no longer counts the
+-- portal before the elevator has gone up, so the rush is off: ride the elevator, portal on arrival.
+local PORTAL_RUSH = false
 Tune.RUSH_CAP = 150
 Tune.ENDING_CAP = 240
 Tune.ELEVATOR_CAP = 150
@@ -7923,7 +7929,7 @@ local function runEndingChapter1()
 	end
 
 	if not escapedAt() then
-		log(string.format("Not credited after %.1fs, riding the elevator.", os.clock() - chaseStart))
+		log(string.format("%s, riding the elevator.", PORTAL_RUSH and string.format("Not credited after %.1fs", os.clock() - chaseStart) or "Portal rush is off"))
 		freeRoot()
 		waitUntil(function()
 			if escapedAt() then
@@ -7933,10 +7939,12 @@ local function runEndingChapter1()
 			touchPart(insideTouch)
 			return screen.Text == "GOING UP" or screen.Text == "WELCOME"
 		end, Tune.ELEVATOR_CAP, 0.5)
+		log(string.format("Elevator leaving %.1fs after chase start (screen %s).", os.clock() - chaseStart, tostring(screen.Text)))
 
 		waitUntil(function()
 			return escapedAt() ~= nil or screen.Text == "WELCOME"
 		end, Tune.PORTAL_CAP)
+		log(string.format("Elevator arrived %.1fs after chase start, going to the portal.", os.clock() - chaseStart))
 
 		setHover(false)
 		waitUntil(function()
@@ -8368,6 +8376,7 @@ function ScarySushi.stopFarm()
 		end)
 	end
 	table.clear(farmConnections)
+	pcall(unmuteGameCutscenes)
 	setHover(false)
 end
 
@@ -8424,6 +8433,72 @@ local function guardCutsceneReport(course)
 	return true
 end
 
+--- ss-5. USER: "also skip all cutscenes immediately when autos are on." The farm already told the server each
+--- cutscene was over the moment it began, so the course itself started at once; but the game's own cutscene
+--- (camera taken away for ~25 s: leaderboard, then the scene) still played on screen for courses 2-4, because its
+--- skip handler only exists after the leaderboard part. Everything in those handlers is local show (camera,
+--- subtitles, music, a door sliding open), so while the farm runs they are simply not run: the game's
+--- PlayCutscene2-4 listeners are switched off, and the one thing they leave behind that matters when you play on
+--- by hand, the opened door, is done here. The intro (cutscene 1) can be skipped properly, so its own skip is run.
+local mutedCutscenes = {}
+local CUTSCENE_DOORS = { [2] = "FishFarm", [3] = "Garden", [4] = "SludgeRoom" }
+local openedDoors = {}
+local function muteGameCutscenes()
+	if not (getconnections and getfenv and events) or not chapter or chapter.key ~= "Chapter1" then
+		return
+	end
+	for course = 2, 4 do
+		local remote = events:FindFirstChild("PlayCutscene" .. course)
+		if remote and remote:IsA("RemoteEvent") then
+			local ok, list = pcall(getconnections, remote.OnClientEvent)
+			for _, connection in ipairs(ok and list or {}) do
+				pcall(function()
+					local handler = connection.Function
+					local owner = type(handler) == "function" and getfenv(handler).script
+					if typeof(owner) == "Instance" and owner.Name == "CutsceneHandler" then
+						connection:Disable()
+						table.insert(mutedCutscenes, connection)
+					end
+				end)
+			end
+		end
+	end
+	if #mutedCutscenes > 0 then
+		log("Cutscenes 2-4 will not be shown (" .. #mutedCutscenes .. " of the game's listeners switched off).")
+	end
+end
+local function unmuteGameCutscenes()
+	for _, connection in ipairs(mutedCutscenes) do
+		pcall(function()
+			connection:Enable()
+		end)
+	end
+	table.clear(mutedCutscenes)
+end
+---What a skipped cutscene leaves behind: that course's door slid open (as the game's own skip does it).
+local function openCutsceneDoor(course)
+	local name = CUTSCENE_DOORS[course]
+	local doors = name and workspace:FindFirstChild("Doors")
+	local folder = doors and doors:FindFirstChild(name)
+	if not folder or openedDoors[folder] or #mutedCutscenes == 0 then
+		return
+	end
+	openedDoors[folder] = true
+	for _, door in ipairs(folder:GetChildren()) do
+		if door:IsA("BasePart") then
+			for _, child in ipairs(door:GetChildren()) do
+				local light = child.Name == "StatusLight" and child:FindFirstChild("Light")
+				if light then
+					pcall(function()
+						light.Color = Color3.fromRGB(106, 255, 89)
+					end)
+				end
+			end
+			door.CFrame = door.CFrame * CFrame.new(door.Size.X, 0, 0)
+		end
+	end
+end
+
 ---Start the farm for the current chapter.
 function ScarySushi.startFarm()
 	if ScarySushi.running or not chapter then
@@ -8449,6 +8524,7 @@ function ScarySushi.startFarm()
 	ScarySushi.running = true
 	endingStarted = false
 	lastProgressAt = os.clock()
+	pcall(muteGameCutscenes)
 
 	-- Watchdog: a server where nothing happens for Tune.STALL_REQUEUE seconds (lost run, unassigned station, a stuck
 	-- loop) can't give a win, so move on instead of sitting there.
@@ -8544,6 +8620,20 @@ function ScarySushi.startFarm()
 		onEvent("PlayCutscene" .. course, function()
 			forgetBoardStash(course)
 			reportCutsceneDone(course)
+			pcall(openCutsceneDoor, course)
+			if course == 1 and CUTSCENE_SKIP and not (chapter.cleanSkip and chapter.cleanSkip[1]) then
+				-- The intro's own skip is there from its first moment: run it so it is not watched either.
+				-- (Its late "cutscene finished" is dropped by the guard; the server was told already.)
+				task.spawn(function()
+					for _, at in ipairs({ 0.7, 1.5, 3 }) do
+						task.wait(at == 0.7 and 0.7 or (at == 1.5 and 0.8 or 1.5))
+						if not ScarySushi.running then
+							break
+						end
+						runSkipHandlers(1)
+					end
+				end)
+			end
 			currentCourse = math.max(currentCourse, course)
 			cutsceneAt = os.clock()
 			if course == SLUDGE_COURSE then
