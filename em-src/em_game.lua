@@ -9642,7 +9642,9 @@
 			HarpoonGun = { speed = 0, drop = 0, from = "its script (a ray)" },
 		}
 		-- Minigames that already aim for themselves, or where the "gun" is not for shooting people.
-		local OWN = { ["Robot Rampage"] = true, ["Accurate Archery"] = true, ["Balloon Platoon"] = true, ["Battleship Skirmish"] = true, ["Block Hunt"] = true, ["Blow Dryer Battle"] = true }
+		-- (em-135. USER, right after an Above Water round with the rocket launcher: "turn off the aimbot for
+		-- that last minigame". Above Water is in this list for that reason: no aiming there at all.)
+		local OWN = { ["Above Water"] = true, ["Robot Rampage"] = true, ["Accurate Archery"] = true, ["Balloon Platoon"] = true, ["Battleship Skirmish"] = true, ["Block Hunt"] = true, ["Blow Dryer Battle"] = true }
 		local NOT_GUNS = { Sword = true, dtsSword = true, Hammer = true, Punch = true, Cutlass = true, Axe = true, Pickaxe = true, Whip = true, Racket = true, BanHammer = true, Stone_Hammer = true, BloxyCola = true, Timebomb = true, Trowel = true, BlowDryer = true, RedBlock = true, BlueBlock = true, Bow = true, Bow_BP = true }
 		local learned = {}
 		pcall(function()
@@ -9939,7 +9941,7 @@
 						local screen = camera:WorldToViewportPoint(point)
 						local locked = foe.body == target
 						-- (the one already locked on may leave the screen: the view follows it)
-						if screen.Z > 0 or locked then
+						if screen.Z > 0 or locked or camera:WorldToViewportPoint(foe.part.Position).Z > 0 then
 							walls.FilterDescendantsInstances = { body, foe.body }
 							local juggernaut = round.name == "Juggernaut"
 							local core, limbs = openParts(foe, muzzleNow, walls, juggernaut)
@@ -9947,8 +9949,13 @@
 								core, limbs = openParts(foe, muzzleNow, walls, true)
 							end
 							if #core > 0 or #limbs > 0 then
-								local away = (Vector2.new(screen.X, screen.Y) - pointer).Magnitude
-								if locked or (screen.Z > 0 and away <= circle) then
+								-- em-135. USER: "also make sure the aimbot aims for the person closest to my cursor when
+								-- i hold right click". The distance to the pointer was measured to where the SHOT had
+								-- to go, not to the person: with a slow shot (the rocket: 54 studs/s) that point is far
+								-- ahead of a runner, so somebody else could count as "closest". It is the person now.
+								local bodyAt = camera:WorldToViewportPoint(foe.part.Position)
+								local away = (Vector2.new(bodyAt.X, bodyAt.Y) - pointer).Magnitude
+								if locked or (bodyAt.Z > 0 and away <= circle) then
 									local score = locked and -1 or away
 									if not bestScore or score < bestScore then
 										best, bestScore = { foe = foe, point = point, flight = flight, core = core, limbs = limbs }, score
