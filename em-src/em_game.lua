@@ -11023,6 +11023,32 @@ end)()
 						shown += 1
 					end
 				end
+				-- Sprucing Up the Tree (em-144. USER: "what does sprucing up the tree quest want me to
+				-- do?" then "yes" to marks). Step 6 is "Charge the Portals": the game's hint is "Use the
+				-- Bauble Staff near the portals to charge them up", and its list is
+				-- {"shopPortal":0,"icePortal":0}. Each of those two models in Sets is marked until its
+				-- number is no longer 0. Other steps of this quest are not known yet and get no marks.
+				local tree = state.xmas2026
+				if type(tree) == "table" and tree[1] == 6 and (tonumber(tree[2]) or -1) >= 0 and sets then
+					local list = {}
+					pcall(function()
+						list = httpService:JSONDecode(tree[3])
+					end)
+					local held = body:FindFirstChild("Bauble Staff")
+					local left = 0
+					for name, value in pairs(type(list) == "table" and list or {}) do
+						local portal = sets:FindFirstChild(tostring(name))
+						local spot = portal and (portal:FindFirstChild("touchpart") or portal:FindFirstChildWhichIsA("BasePart", true))
+						if spot and (tonumber(value) or 0) == 0 then
+							show(spot, (name == "shopPortal" and "WORKSHOP PORTAL: " or name == "icePortal" and "ICE PORTAL: " or "PORTAL: ") .. (held and "use the Bauble Staff here" or "take out the Bauble Staff"), ICE, true)
+							left += 1
+							shown += 1
+						end
+					end
+					if left > 0 then
+						table.insert(notes, ("Sprucing Up the Tree: %d portals to charge"):format(left))
+					end
+				end
 				EM.questMarks.shown, EM.questMarks.note = shown, table.concat(notes, "; ")
 			end)
 			for part, entry in pairs(marks) do
