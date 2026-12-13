@@ -4299,14 +4299,39 @@
 							local span = now - mover.nowAt
 							local change = frame * mover.now:Inverse()
 							local axis, angle = change:ToAxisAngle()
-							if math.abs(angle) > 0.003 and math.abs(math.tan(angle / 2)) > 1e-4 then
+							-- em-123 (USER: "still died on that rocket minigame": 670 of 1,890 course parts
+							-- were being flown against as movers, 72 of 304 decisions found "no clear way",
+							-- and the rocket met the course itself). A part that moved once, or only
+							-- trembles, is no mover: two looks 0.07 s apart turn a tremble into a wild
+							-- spin about a far-off centre, the part's real place leaves the look-ahead and
+							-- phantom copies of it sweep the lane. So: a turn must be a believable one
+							-- (0.05 to 7 rad/s, centre within 400 studs) and agree with the look before;
+							-- a slide under 0.4 studs/s is standing still; anything else is flown against
+							-- exactly where it is now.
+							local rate = angle / span
+							local turning = false
+							if math.abs(angle) > 0.003 and math.abs(math.tan(angle / 2)) > 1e-4 and math.abs(rate) >= 0.05 and math.abs(rate) <= 7 then
 								local shift = change.Position
 								local across = shift - axis * shift:Dot(axis)
 								local centre = 0.5 * (across + axis:Cross(across) / math.tan(angle / 2))
-								mover.kind, mover.axis, mover.rate = "turn", axis, angle / span
-								mover.centre = centre + axis * frame.Position:Dot(axis)
-							else
-								mover.kind, mover.velocity = "slide", (frame.Position - mover.now.Position) / span
+								centre = centre + axis * frame.Position:Dot(axis)
+								if (centre - frame.Position).Magnitude < 400 then
+									local same = mover.kind == "turn" and mover.axis and math.abs(mover.axis:Dot(axis)) > 0.9 and (mover.centre - centre).Magnitude < 6
+									mover.steady = same and (mover.steady or 0) + 1 or 0
+									if same and mover.axis:Dot(axis) < 0 then
+										axis, rate = -axis, -rate
+									end
+									mover.kind, mover.axis, mover.centre = "turn", axis, centre
+									mover.rate = same and (mover.rate * 0.6 + rate * 0.4) or rate
+									turning = true
+								end
+							end
+							if not turning then
+								local velocity = (frame.Position - mover.now.Position) / span
+								if velocity.Magnitude < 0.4 or velocity.Magnitude > 150 then
+									velocity = Vector3.zero
+								end
+								mover.kind, mover.velocity, mover.steady = "slide", velocity, 0
 							end
 							mover.now, mover.nowAt = frame, now
 						end
@@ -4314,8 +4339,11 @@
 							local late = now - mover.nowAt
 							for step = 1, STEPS do
 								local ahead = late + (step - 0.5) * DT
-								if mover.kind == "turn" then
+								if mover.kind == "turn" and (mover.known or (mover.steady or 0) >= 2) then
 									mover.pred[step] = CFrame.new(mover.centre) * CFrame.fromAxisAngle(mover.axis, mover.rate * ahead) * CFrame.new(-mover.centre) * mover.now
+								elseif mover.kind == "turn" then
+									-- (a turn seen only once or twice: where it is now, until it proves itself)
+									mover.pred[step] = mover.now
 								else
 									mover.pred[step] = mover.now + mover.velocity * ahead
 								end
@@ -4431,7 +4459,12 @@
 							while top.Parent and top.Parent ~= map and top.Parent ~= moversFolder do
 								top = top.Parent
 							end
-							what = ("%s (%s) was in front"):format(top.Name, top.Parent == moversFolder and "an obstacle beside the course" or "the course")
+							local struck = movers[ahead.Instance]
+							local how = "a still part"
+							if struck then
+								how = struck.kind == "turn" and ("a mover read as turning %.2f rad/s, steady %d"):format(struck.rate or 0, struck.steady or -1) or struck.kind == "slide" and ("a mover read as sliding %.1f studs/s"):format(struck.velocity and struck.velocity.Magnitude or 0) or "a mover not yet read"
+							end
+							what = ("%s (%s) was in front: part %s, %s, size %s"):format(top.Name, top.Parent == moversFolder and "an obstacle beside the course" or "the course", ahead.Instance.Name, how, tostring(ahead.Instance.Size))
 						end
 					end
 					log(("Missile Command: rocket gone %.0f studs from the goal after %d steering decisions (%d with no clear way); %s"):format(goal and goal.Parent and position and (goal.Position - position).Magnitude or -1, plans, noWay, what))
