@@ -89,12 +89,14 @@ Tune.PRELOAD_CUTSCENE_UNTIL = 14
 -- because its touch flag was never set. With real touches the rush works as before, so it stays on; the timing is
 -- the server's (about 47-49 s after the chase starts), and the portal is re-touched twice a second until it counts.
 local PORTAL_RUSH = true
-local EARLY_ESCAPE = true -- Try the escape before any order (see tryEarlyEscape); it switches itself off if it fails.
+-- Tried 13 Dec (run ae81110f): 13 rounds in 7.5 s before the first order, nothing credited: the server only counts
+-- the escape once the chase is on. Off for good. (It also set off the game's end-of-game scene: white screen.)
+local EARLY_ESCAPE = false
 Tune.RUSH_CAP = 150
 Tune.ENDING_CAP = 240
 Tune.ELEVATOR_CAP = 150
 Tune.PORTAL_CAP = 30
-Tune.ESCAPE_GRACE = 1
+Tune.ESCAPE_GRACE = 0.4 -- (was 1: the server has already answered "escaped" by then)
 
 -- Services.
 local playersService = game:GetService("Players")
@@ -2372,6 +2374,19 @@ local function step()
 		local inWindow = (sinceDelivery < Tune.PRELOAD_DELIVERY_WINDOW and #list == 0)
 			or (sinceCutscene > Tune.PRELOAD_CUTSCENE_FROM and sinceCutscene < Tune.PRELOAD_CUTSCENE_UNTIL)
 			or (ScarySushi.delivered == 0 and #list == 0)
+		-- ss-9. A course change empties everything (the board's memory, both placeboards, the Backpack), so the
+		-- first order of a course always waited a full 7.2 s cut from the moment it arrived. The board is idle
+		-- for the ~4 s between the course starting and that order: start the likeliest item then. Right guess:
+		-- the order is out ~4.5 s sooner. Wrong: ~3.5 s later, but that item is then cached for the rest of the
+		-- course. In course 4 it costs nothing either way (the first order waits on the sludge, 17 s).
+		local guessing = #list == 0 and currentCourse >= 2 and courseDeliveries == 0 and chapter.key == "Chapter1"
+			and sinceCutscene >= Tune.COURSE_START_GRACE and sinceCutscene < Tune.COURSE_START_GRACE + 3
+		inWindow = inWindow or guessing
+		-- (Nothing cut during course 1 survives into course 2, and course 1 itself only orders rice and nori:
+		-- seen in the log as fish bagged in course 1 and the first fish order still taking a full cut.)
+		if chapter.key == "Chapter1" and currentCourse < 2 then
+			inWindow = false
+		end
 
 		-- A course just finished: its change-over wipes any cut in progress, so hold off until the next one starts.
 		if courseDoneAt and chapter.key ~= "Survival" then
@@ -2394,7 +2409,7 @@ local function step()
 				local hasRoom = stashCount < #getPlaceboards() or memory.Value == "" or bagRoom() > 0
 				local candidateItem = { name = candidate, state = "pending" }
 				if hasRoom and startItem(nil, candidateItem) then
-					log("Pre-loading " .. candidate .. ".")
+					log((guessing and ("Course " .. currentCourse .. " just started: guessing ") or "Pre-loading ") .. candidate .. ".")
 					return true
 				end
 
@@ -2462,6 +2477,10 @@ end
 
 ---Leave for a fresh server of this chapter. Going via the lobby lets the old server shut down first.
 local function requeue()
+	-- (Tells the lobby's fast lane that this arrival is the farm's own hop: see the top of the file.)
+	pcall(function()
+		writefile("PotentScarySushiHop.txt", tostring(os.time()))
+	end)
 	if REQUEUE_VIA_LOBBY then
 		teleportService:Teleport(PRO_LOBBY_PLACE_ID, localPlayer)
 	else
@@ -2881,10 +2900,15 @@ local function buildChapter1()
 			memory = { Cut = true },
 			cookedNames = {},
 			courseFloor = { Sludge = 4, Avocado = 3, Carrot = 3, Cucumber = 3, Eel = 2, Flounder = 2, Salmon = 2, Tuna = 2 },
+			-- ss-9. Reordered from what 19 logged runs actually ordered (12-13 Dec): course 2 (73 orders) Flounder 25,
+			-- Tuna 18, Salmon 15, Eel 14; course 3 (69) is fish+veg, veg, fish+veg, veg: Carrot 24, Avocado 23,
+			-- Cucumber 22, then Tuna 12, Eel 11, Salmon 6, Flounder 6, and its first order had Avocado 8 times in
+			-- 18; course 4 (53) Avocado 17, Carrot 8, Tuna 7, Cucumber 6, the rest 5 each. The list is the order
+			-- things are pre-cut in and, from the far end, the order cached copies are given up.
 			pools = {
-				[2] = { "Eel", "Salmon", "Flounder", "Tuna" },
-				[3] = { "Cucumber", "Eel", "Carrot", "Flounder", "Salmon", "Tuna", "Avocado" },
-				[4] = { "Eel", "Cucumber", "Flounder", "Carrot", "Salmon", "Tuna", "Avocado" },
+				[2] = { "Flounder", "Tuna", "Salmon", "Eel" },
+				[3] = { "Avocado", "Carrot", "Cucumber", "Tuna", "Eel", "Salmon", "Flounder" },
+				[4] = { "Avocado", "Carrot", "Tuna", "Cucumber", "Eel", "Flounder", "Salmon" },
 			},
 			precookSludge = true,
 			dupe = { Sludge = "SludgeCup" },
@@ -3539,7 +3563,7 @@ function ScarySushi.startFarm()
 		end
 	end
 	task.spawn(runChef)
-	log("Auto chef running.")
+	log("Auto chef running (" .. tostring(BeyRivals and BeyRivals.VERSION or "?") .. ").")
 end
 
 --- Legit helper: information only, for playing by hand next to other players. Everything it makes lives on this
