@@ -795,6 +795,13 @@
 		local clicks, started = 0, os.clock()
 		local tries = {}
 		local reported = false
+		-- em-140. USER: "add a timer for the last minigame too. similar to the pivot paintings time".
+		-- Config.EmPerfectSeconds is how long the whole painting should take. How many clicks it needs is
+		-- not known beforehand (a cell is clicked until it shows the wanted colour), so the pace is set
+		-- again before every click: the time that is left, over the cells still wrong times the clicks a
+		-- cell has needed so far (three to begin with). 0 = as fast as it goes.
+		local paintFrom, cellsDone, clicksOnDone = nil, 0, 0
+		local wrongBefore, toldPlan = nil, false
 		while round.live() do
 			local target = model:FindFirstChild("tpaint")
 			local easel = model:FindFirstChild(tostring(mine("playernum", 0)))
@@ -815,9 +822,17 @@
 					end
 				end
 				round.detail = wrong == 0 and "painting matches" or (wrong .. " cells to go")
+				if wrong > 0 and not paintFrom then
+					paintFrom = os.clock()
+				end
+				if wrongBefore and wrong < wrongBefore then
+					cellsDone += wrongBefore - wrong
+					clicksOnDone = clicks
+				end
+				wrongBefore = wrong
 				if wrong == 0 and not reported then
 					reported = true
-					log(("Paint to Perfection: matched in %.1fs with %d clicks"):format(os.clock() - started, clicks))
+					log(("Paint to Perfection: matched in %.1fs with %d clicks (%.1fs of painting; the time set is %s)"):format(os.clock() - started, clicks, paintFrom and os.clock() - paintFrom or 0, (tonumber(Config.EmPerfectSeconds) or 0) > 0 and (tostring(Config.EmPerfectSeconds) .. " s") or "as fast as it goes"))
 				elseif wrong > 0 then
 					reported = false
 				end
@@ -837,8 +852,25 @@
 						while waited < 0.5 and nextCell.BrickColor == before do
 							waited += task.wait()
 						end
-						-- (About eight clicks a second, the pace of someone clicking quickly.)
-						task.wait(0.07 + math.random() * 0.07)
+						local wantSeconds = tonumber(Config.EmPerfectSeconds) or 0
+						if wantSeconds > 0 and paintFrom then
+							local perCell = cellsDone > 0 and math.max(clicksOnDone / cellsDone, 1) or 3
+							local toGo = math.max(wrong * perCell, 1)
+							local leftTime = wantSeconds - (os.clock() - paintFrom)
+							local pause = math.clamp(leftTime / toGo, 0.05, 4)
+							if not toldPlan then
+								toldPlan = true
+								log(("Paint to Perfection: %d cells to paint, to be done in %d s (first guess one click every %.2fs)"):format(wrong, wantSeconds, pause))
+							end
+							-- (the wait for the colour to change above is part of the pause)
+							local sofar = waited
+							while round.live() and sofar < pause do
+								sofar += task.wait()
+							end
+						else
+							-- (About eight clicks a second, the pace of someone clicking quickly.)
+							task.wait(0.07 + math.random() * 0.07)
+						end
 					else
 						round.detail = "this executor cannot click for you"
 					end

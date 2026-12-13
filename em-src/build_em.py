@@ -26,7 +26,7 @@ for key, value in pairs(PotentUniversal.DEFAULTS) do
 	Config[key] = value
 end
 -- Epic Minigames settings.
-for key, value in pairs({ EmAuto = true, EmHideCosmetics = true, EmRace = true, EmSurvive = true, EmSpecial = true, EmJoin = true, EmRecord = true, EmDaily = true, EmPlaytime = true, EmFistReach = 10, EmArcheryLimit = 100, EmBalloonHits = 4, EmRobotAimStuds = 14, EmAimbot = true, EmAimFire = false, EmAimSpeed = 3500, EmAimPing = 80, EmAimFov = 600, EmAimExact = true, EmPaintSeconds = 10, EmTimestampSelf = false, EmObbyCoin = false, EmCrusher = false, EmItemEsp = true, EmDrawMin = 95, EmDrawMax = 99.9 }) do
+for key, value in pairs({ EmAuto = true, EmHideCosmetics = true, EmRace = true, EmSurvive = true, EmSpecial = true, EmJoin = true, EmRecord = true, EmDaily = true, EmPlaytime = true, EmFistReach = 10, EmArcheryLimit = 100, EmBalloonHits = 4, EmRobotAimStuds = 14, EmAimbot = true, EmAimFire = false, EmAimSpeed = 3500, EmAimPing = 80, EmAimFov = 600, EmAimExact = true, EmPaintSeconds = 10, EmPerfectSeconds = 10, EmTimestampSelf = false, EmObbyCoin = false, EmCrusher = false, EmItemEsp = true, EmDrawMin = 95, EmDrawMax = 99.9 }) do
 	Config[key] = value
 end
 Config.AntiAfk = false
