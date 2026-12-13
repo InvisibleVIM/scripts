@@ -1090,6 +1090,128 @@
 			end
 			return list
 		end
+		-- em-146. USER, after a round where all three blocks went down within 9 studs of where
+		-- he stood: "it just put all the blocks in front of me. it should put them in the corners
+		-- of the map or something." The game only allows a block within 10 studs of you, so to
+		-- spread them you have to WALK (walking is allowed; nothing is teleported). Hiding lasts
+		-- about 36 seconds and you get 3 blocks. So the whole of your map is looked over once
+		-- (every 6 studs: places you can stand, rated by how hidden a block there is and how
+		-- near the edge and the corners it is), three of them well apart that the game's route
+		-- finder can reach are picked, and you are walked to each in turn, nearest first; one
+		-- block is hidden at each by the usual close look. A stop that takes over 9 seconds to
+		-- reach is given up, and after 25 seconds whatever is left is dropped where you stand
+		-- so no block is wasted. Your own movement keys still take over at any time.
+		local tour, tourAt, tourBegan, hereCount, stopSince = nil, 1, nil, 0, nil
+		local function buildTour(map, me)
+			local main = map:FindFirstChild("Main") or map
+			local onMain, onMap = RaycastParams.new(), RaycastParams.new()
+			onMain.FilterType, onMap.FilterType = Enum.RaycastFilterType.Include, Enum.RaycastFilterType.Include
+			onMain.FilterDescendantsInstances = { main }
+			onMap.FilterDescendantsInstances = { map }
+			local frame, size
+			if main:IsA("Model") then
+				frame, size = main:GetBoundingBox()
+			else
+				frame, size = map:GetBoundingBox()
+			end
+			local looks = {}
+			for _, tier in ipairs({ { 8, 8 }, { 8, 35 }, { 4, 65 } }) do
+				for step = 1, tier[1] do
+					local turn, lift = step / tier[1] * math.pi * 2, math.rad(tier[2])
+					table.insert(looks, Vector3.new(math.cos(turn) * math.cos(lift), math.sin(lift), math.sin(turn) * math.cos(lift)))
+				end
+			end
+			local function share(centre)
+				local blocked = 0
+				for _, direction in ipairs(looks) do
+					local hit = workspace:Raycast(centre + direction * 28, -direction * 27, onMap)
+					if hit and hit.Instance.Transparency < 0.5 then
+						blocked += 1
+					end
+				end
+				return blocked / #looks
+			end
+			local found, count = {}, 0
+			local halfX, halfZ = math.max(size.X / 2, 1), math.max(size.Z / 2, 1)
+			local top, floor = frame.Position.Y + size.Y / 2 + 2, frame.Position.Y - size.Y / 2 - 2
+			for x = -halfX, halfX, 6 do
+				for z = -halfZ, halfZ, 6 do
+					local column = (frame * CFrame.new(x, 0, z)).Position
+					local y = top
+					for _ = 1, 4 do
+						if y - floor < 0.5 then
+							break
+						end
+						local hit = workspace:Raycast(Vector3.new(column.X, y, column.Z), Vector3.new(0, -(y - floor), 0), onMain)
+						if not hit then
+							break
+						end
+						local at = hit.Position
+						y = at.Y - 0.05
+						if hit.Normal.Y > 0.7 and math.abs(at.Y - (me.Y - 3)) < 14 and not workspace:Raycast(at + Vector3.new(0, 0.2, 0), Vector3.new(0, 5.5, 0), onMap) then
+							local hiddenShare = share(at + Vector3.new(0, 0.76, 0))
+							local edgeX, edgeZ = math.abs(x) / halfX, math.abs(z) / halfZ
+							table.insert(found, { at = at + Vector3.new(0, 3, 0), share = hiddenShare, edge = math.max(edgeX, edgeZ), q = hiddenShare * 100 + math.max(edgeX, edgeZ) * 15 + math.min(edgeX, edgeZ) * 20 + math.random() * 3 })
+						end
+					end
+					count += 1
+					if count % 40 == 0 then
+						task.wait()
+					end
+				end
+			end
+			table.sort(found, function(a, b)
+				return a.q > b.q
+			end)
+			local pathFinder = game:GetService("PathfindingService")
+			local chosen, checks = {}, 0
+			for _, place in ipairs(found) do
+				if #chosen >= 3 or checks >= 14 then
+					break
+				end
+				local apart = true
+				for _, other in ipairs(chosen) do
+					apart = apart and (other.at - place.at).Magnitude >= 30
+				end
+				if apart then
+					checks += 1
+					local path = pathFinder:CreatePath({ AgentRadius = 2, AgentHeight = 5, AgentCanJump = true })
+					local ok = pcall(function()
+						path:ComputeAsync(me, place.at)
+					end)
+					if ok and path.Status == Enum.PathStatus.Success then
+						local length, last = 0, me
+						for _, point in ipairs(path:GetWaypoints()) do
+							length += (point.Position - last).Magnitude
+							last = point.Position
+						end
+						-- (a walk of over about 8 seconds would eat the hiding time)
+						if length < 130 then
+							place.walk = length
+							table.insert(chosen, place)
+						end
+					end
+				end
+			end
+			-- nearest first, then the nearest to that one
+			local ordered, from = {}, me
+			while #chosen > 0 do
+				local best = 1
+				for index, place in ipairs(chosen) do
+					if (place.at - from).Magnitude < (chosen[best].at - from).Magnitude then
+						best = index
+					end
+				end
+				from = chosen[best].at
+				table.insert(ordered, table.remove(chosen, best))
+			end
+			local words = {}
+			for _, place in ipairs(ordered) do
+				table.insert(words, ("%d studs off, %d%% hidden, %d%% of the way to the edge"):format((place.at - me).Magnitude, place.share * 100, place.edge * 100))
+			end
+			log(("Block Hunt: map %d x %d looked over, %d places to stand, %d routes asked for; walking to %d: %s"):format(size.X, size.Z, #found, checks, #ordered, table.concat(words, "; ")))
+			return ordered
+		end
 		local function hide()
 			local dropping = model:FindFirstChild("wedroppinbois")
 			local team = mine("team", "") == "red" and "Red" or "Blue"
@@ -1122,6 +1244,38 @@
 			-- read: green, a real click places it; red, the next place is tried. Where the
 			-- colour cannot be read it clicks and sees whether a block appeared. The camera
 			-- goes back to normal when the blocks are out or the hiding ends.
+			if Config.EmHideSpread then
+				if not tour then
+					round.detail = "looking over your map for places well apart"
+					tourBegan = os.clock()
+					tour = {}
+					tour = buildTour(map, part.Position)
+					tourAt, hereCount, stopSince = 1, 0, nil
+					return
+				end
+				if tourAt <= #tour and os.clock() - tourBegan > 25 then
+					log(("Block Hunt: 25 seconds gone at stop %d of %d: the rest go down here"):format(tourAt, #tour))
+					tourAt = #tour + 1
+				end
+				local stop = tour[tourAt]
+				if stop and not stop.reached then
+					stopSince = stopSince or os.clock()
+					if os.clock() - stopSince > 9 then
+						log(("Block Hunt: stop %d not reached in 9 seconds (%d studs short): hiding here instead"):format(tourAt, (stop.at - part.Position).Magnitude))
+						stop.reached = true
+						plan = nil
+						return
+					end
+					restoreCamera()
+					round.detail = ("walking to hiding place %d of %d, %d studs to go; %d blocks hidden"):format(tourAt, #tour, (stop.at - part.Position).Magnitude, hidden)
+					if Move.path(round, stop.at, "hide" .. tourAt, 4) then
+						stop.reached = true
+						Move.stop()
+						plan = nil
+					end
+					return
+				end
+			end
 			if os.clock() - lastTry < gapNext then
 				return
 			end
@@ -1421,6 +1575,12 @@
 							task.wait(0.2)
 							hidden += 1
 							table.insert(usedSpots, landed.Position)
+							-- (em-146) one block per stop: on to the next place
+							if tour and tourAt <= #tour then
+								tourAt += 1
+								stopSince = nil
+								plan = nil
+							end
 							-- Into the book: a new good place, or one more use of a known one.
 							local record = spot.saved
 							if record then
@@ -1453,6 +1613,10 @@
 			if planAt >= #plan then
 				restoreCamera()
 				round.detail = ("%d blocks hidden; nothing more is allowed from here: walk on and it looks again"):format(hidden)
+				if tour and tourAt <= #tour then
+					tourAt += 1
+					stopSince = nil
+				end
 				-- (looked at again in a few seconds, and at once when you have moved)
 				gapNext = 4
 				plan = nil
