@@ -10700,7 +10700,9 @@ end)()
 						end
 					end
 					table.insert(notes, ice and ice.Parent and "Candy Cane Craze: melt the igloo's ice" or ("Candy Cane Craze: %d piles left"):format(left))
-				elseif type(craze) == "table" and craze[1] == 1 and craze[2] == -1 then
+				-- (em-133. USER: "I handed in the candy canes already. take away the esp for it." A progress of -1
+				-- is the quest FINISHED, not "ready to hand in"; the hand-in mark is for a full count only.)
+				elseif type(craze) == "table" and craze[1] == 1 and (tonumber(craze[2]) or 0) >= 1 then
 					local elf = stuffRoot:FindFirstChild("NPCs") and stuffRoot.NPCs:FindFirstChild("Crazed Elf")
 					local head = elf and elf:FindFirstChild("Head")
 					if head then
