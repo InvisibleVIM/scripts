@@ -15,7 +15,7 @@ if not shared then
 end
 loadstring("getfenv().LPH_NO_VIRTUALIZE = function(...) return ... end")()
 
-local BeyRivals = { connections = {}, toggleRefreshers = {}, segmentRefreshers = {}, VERSION = "ss-3", alive = true }
+local BeyRivals = { connections = {}, toggleRefreshers = {}, segmentRefreshers = {}, VERSION = "ss-4", alive = true }
 if shared.ScarySushi then
 	pcall(shared.ScarySushi.detach)
 end
@@ -10180,6 +10180,22 @@ end })
 	toggle(page, "Chapter 2", "SSChapter2")
 	toggle(page, "Survival", "SSSurvival")
 	toggle(page, "Fly", "SSFly", "The farm's own flying. Cannot be on with the helper.")
+	-- ss-4. USER: "can you make it so that the timer is instant? so i teleport into chapter 1 or 2
+	-- or survival instantly? or some other method to get into a lobby by myself?" The circle's
+	-- countdown (TimeToTeleport, 25 s) belongs to the server and cannot be shortened from here.
+	-- The auto farm never used the circles though: it asks Roblox to join the chapter's place
+	-- directly, which skips the circle and its timer. These buttons do the same without the farm.
+	heading(page, "Go now", "left", "Skips the teleport circle and its countdown: joins the place directly.")
+	local function go(placeId)
+		return function()
+			pcall(function()
+				game:GetService("TeleportService"):Teleport(placeId, localPlayer)
+			end)
+		end
+	end
+	UI.buttonPair(page, "Chapter 1", go(16454414227), "Chapter 2", go(17821427181))
+	UI.buttonPair(page, "Survival", go(17820412646), "Lobby", go(17646166259))
+	hint(page, "You go alone: nobody in the lobby is taken with you. If Roblox has an open server of that place with other players in it, it may put you there.")
 	heading(page, "Now", "right")
 	local now = UI.infoLine(page, 70)
 	-- USER (ss-2): "add in a toggle that removes cooldowns on proximity prompts. allow me to set a
