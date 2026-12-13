@@ -15,7 +15,7 @@ if not shared then
 end
 loadstring("getfenv().LPH_NO_VIRTUALIZE = function(...) return ... end")()
 
-local BeyRivals = { connections = {}, toggleRefreshers = {}, segmentRefreshers = {}, VERSION = "em-121", alive = true }
+local BeyRivals = { connections = {}, toggleRefreshers = {}, segmentRefreshers = {}, VERSION = "em-122", alive = true }
 if shared.EpicMinigames then
 	pcall(shared.EpicMinigames.detach)
 end
@@ -13089,7 +13089,9 @@ local create, statusLabel, panel, nextOrder, makePage, rowBase, rowLabel, headin
 						marked += 1
 					end
 					mark.disc.CFrame = CFrame.new(aim.X, 0.6, aim.Z) * CFrame.Angles(0, 0, math.pi / 2)
-					mark.text.Text = ("FIRE HERE\n%s  %d hp  shell %.1fs, ship %d/s"):format(name, health and health.Value or 0, flight, speed)
+					-- USER 2026-12-13: "only say fire here and show the esp. keep text to a minimal"
+					mark.text.Text = "FIRE HERE"
+					mark.aim = Vector3.new(aim.X, 0, aim.Z)
 				else
 					drop(name)
 				end
@@ -13099,9 +13101,47 @@ local create, statusLabel, panel, nextOrder, makePage, rowBase, rowLabel, headin
 					drop(name)
 				end
 			end
-			round.detail = afloat > 0 and ("%d enemy ships afloat: click the red marks"):format(afloat) or "no enemy ship afloat"
+			-- USER 2026-12-13: "whatever Fire here esp my cursor is closest to should be aimbotted.
+			-- i still do the clicking manually". The ship's script fires at Mouse.Hit when you
+			-- click; while this round runs, that reading is answered with the mark nearest your
+			-- cursor on screen (it turns yellow), so the click lands on it wherever the pointer
+			-- is. Nothing is clicked for you and the pointer is not moved.
+			local chosen, chosenGap
+			local camera = workspace.CurrentCamera
+			if Config.EmShipAim ~= false and camera then
+				local pointer = userInputService:GetMouseLocation()
+				for _, mark in pairs(marks) do
+					if mark.aim then
+						local screen, visible = camera:WorldToViewportPoint(mark.aim)
+						local gap = (Vector2.new(screen.X, screen.Y) - pointer).Magnitude + (visible and 0 or 5000)
+						if not chosenGap or gap < chosenGap then
+							chosen, chosenGap = mark, gap
+						end
+					end
+				end
+			end
+			for _, mark in pairs(marks) do
+				mark.disc.Color = mark == chosen and Color3.fromRGB(255, 220, 60) or Color3.fromRGB(255, 60, 60)
+			end
+			EM.shipAim = chosen and chosen.aim or nil
+			if chosen and not getgenv().EmMouseHitHook and hookmetamethod and newcclosure and checkcaller then
+				getgenv().EmMouseHitHook = true
+				local old
+				old = hookmetamethod(game, "__index", newcclosure(function(self, key)
+					if key == "Hit" and not checkcaller() then
+						local hub = shared.EpicMinigames
+						local aim = hub and hub.shipAim
+						if aim and typeof(self) == "Instance" and self.ClassName == "PlayerMouse" then
+							return CFrame.new(aim)
+						end
+					end
+					return old(self, key)
+				end))
+			end
+			round.detail = afloat > 0 and (chosen and "click: fires at the yellow mark" or "click the red marks") or "no enemy ship afloat"
 			runService.RenderStepped:Wait()
 		end
+		EM.shipAim = nil
 		for name in pairs(marks) do
 			drop(name)
 		end
