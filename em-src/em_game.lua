@@ -11455,6 +11455,63 @@ end)()
 					end
 				end
 			end)
+			-- em-151. USER, standing 7 studs from one in a round: "here's it's infront of me and
+			-- not esped." What he meant is the sparkling SPOT the bauble comes out of, not only
+			-- the bauble once it is out: an unseen part named `baubleLocation` (one in
+			-- workspace.Stuff for the lobby, one inside each minigame's model), whose `glow` and
+			-- `star` sparkles are on while it has not been used yet. Those are marked too, with a
+			-- ball and a tag where the sparkles are, until the sparkles go off.
+			pcall(function()
+				if not Config.EmBaubleEsp then
+					return
+				end
+				local body = localPlayer.Character
+				local base = body and body:FindFirstChild("HumanoidRootPart")
+				local spots = {}
+				for _, holder in ipairs(workspace:GetChildren()) do
+					if holder:IsA("Model") or holder:IsA("Folder") then
+						for _, child in ipairs(holder:GetChildren()) do
+							if child.Name == "baubleLocation" and child:IsA("BasePart") then
+								table.insert(spots, child)
+							end
+						end
+					end
+				end
+				for _, spot in ipairs(spots) do
+					local lit = false
+					for _, piece in ipairs(spot:GetDescendants()) do
+						lit = lit or (piece:IsA("ParticleEmitter") and piece.Enabled)
+					end
+					if lit then
+						local anchor = spot:FindFirstChildOfClass("Attachment")
+						local offset = anchor and anchor.Position or Vector3.zero
+						local mark = marks[spot]
+						if not mark then
+							local glow = Instance.new("SphereHandleAdornment")
+							glow.Adornee, glow.AlwaysOnTop, glow.ZIndex, glow.Radius, glow.Transparency = spot, true, 4, 1.4, 0.3
+							glow.CFrame, glow.Color3 = CFrame.new(offset), Color3.fromRGB(120, 220, 255)
+							glow.Parent = folder
+							local tag = Instance.new("BillboardGui")
+							tag.Adornee, tag.AlwaysOnTop, tag.Size, tag.StudsOffset = spot, true, UDim2.fromOffset(260, 44), offset + Vector3.new(0, 3.5, 0)
+							local text = Instance.new("TextLabel")
+							text.BackgroundTransparency, text.Size, text.TextStrokeTransparency = 1, UDim2.fromScale(1, 1), 0.1
+							text.FontFace = Font.new("rbxasset://fonts/families/TitilliumWeb.json", Enum.FontWeight.Bold)
+							text.TextSize, text.TextColor3 = 18, Color3.fromRGB(120, 220, 255)
+							text.Parent = tag
+							tag.Parent = folder
+							mark = { glow = glow, tag = tag, text = text }
+							marks[spot] = mark
+							EM.baubles.seen += 1
+							pcall(function()
+								appendfile("EpicMinigames/log.txt", os.date("%H:%M:%S ") .. ("Baubles: a sparkling bauble spot in %s; marked"):format(spot.Parent and spot.Parent.Name or "?") .. "\n")
+							end)
+						end
+						local at = spot.Position + offset
+						mark.text.Text = ("BAUBLE SPOT  %dm\n▼"):format(base and (base.Position - at).Magnitude / 3.5 or 0)
+						wanted[spot] = true
+					end
+				end
+			end)
 			local shown = 0
 			for part, mark in pairs(marks) do
 				if not wanted[part] or not part.Parent then
