@@ -11049,6 +11049,30 @@ end)()
 						table.insert(notes, ("Sprucing Up the Tree: %d portals to charge"):format(left))
 					end
 				end
+				-- (em-145) Step 7, "Collect 5 Star Fragments": two in the Workshop Room, two in the Ice
+				-- Room (through the portals), one on top of the Christmas tree. Their places are
+				-- Objects.starLocs.l1..l5, in the order of the quest's own list.
+				local stars = stuffRoot:FindFirstChild("Objects") and stuffRoot.Objects:FindFirstChild("starLocs")
+				if type(tree) == "table" and tree[1] == 7 and (tonumber(tree[2]) or -1) >= 0 and stars then
+					local list = {}
+					pcall(function()
+						list = httpService:JSONDecode(tree[3])
+					end)
+					local left = 0
+					for index, item in ipairs(type(list) == "table" and list or {}) do
+						local spot = stars:FindFirstChild("l" .. index)
+						if spot and spot:IsA("BasePart") and type(item) == "table" and item.Completed ~= true then
+							local words = tostring(item.Text or ""):lower()
+							local where = words:find("workshop") and "Workshop Room" or words:find("ice") and "Ice Room" or words:find("tree") and "top of the tree" or ""
+							show(spot, ("STAR FRAGMENT %d  %s"):format(index, where), GOLD, true)
+							left += 1
+							shown += 1
+						end
+					end
+					if left > 0 then
+						table.insert(notes, ("Sprucing Up the Tree: %d star fragments to find"):format(left))
+					end
+				end
 				EM.questMarks.shown, EM.questMarks.note = shown, table.concat(notes, "; ")
 			end)
 			for part, entry in pairs(marks) do
