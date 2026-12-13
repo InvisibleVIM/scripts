@@ -622,7 +622,14 @@
 					if not own(sticker) then
 						return false, "could not pick a sticker up"
 					end
-					stand(ground(head.Position + out * 7) + Vector3.new(0, 3, 0))
+					-- (on one volcanic map the jump "beside" this point set me down 94 and then 106
+					-- studs away, and the lick was refused from there: a checked foothold first, and
+					-- if the character is still not close, it is simply held in the air by the head)
+					stand((footing(head.Position, false, { 6, 8, 4, 10 }) or ground(head.Position + out * 7)) + Vector3.new(0, 3, 0))
+					if me() and (me() - head.Position).Magnitude > 14 then
+						N.hover(head.Position + out * 5 + Vector3.new(0, 2, 0))
+						task.wait(0.6)
+					end
 					holdAt(sticker, head.Position)
 					pcall(function()
 						remote("RequestLickMailSticker"):InvokeServer(place, sticker)
@@ -630,6 +637,11 @@
 					note = ("lick %s (me %d studs from the head)"):format(sticker:GetAttribute("Licked") and "ok" or "refused", me() and (me() - head.Position).Magnitude or -1)
 				end
 				stand((footing(table_.Position, false, { 5, 7, 3 }) or table_.Position + Vector3.new(5, 0, 5)) + Vector3.new(0, 3, 0))
+				if me() and (me() - table_.Position).Magnitude > 13 then
+					N.hover(table_.Position + Vector3.new(0, 5, 0))
+					task.wait(0.6)
+				end
+				note = ("%s; at the table %d studs off"):format(note, me() and (me() - table_.Position).Magnitude or -1)
 				if sticker.Parent then
 					holdAt(sticker, table_.Position)
 					pcall(function()
@@ -645,6 +657,10 @@
 				-- (the post office is turned a different way on every map: a fixed offset from
 				-- the mailbox put me inside a wall on one, and three letters were refused)
 				stand((footing(box.Position, false, { 5, 7, 3 }) or box.Position + Vector3.new(-5, 0, 5)) + Vector3.new(0, 3, 0))
+				if me() and (me() - box.Position).Magnitude > 13 then
+					N.hover(box.Position + Vector3.new(0, 5, 0))
+					task.wait(0.6)
+				end
 				holdAt(envelope, box.Position)
 				local posted
 				pcall(function()
@@ -676,39 +692,53 @@
 		local fire = N.firePosition()
 		local away = Vector3.new(from.X - fire.X, 0, from.Z - fire.Z)
 		away = away.Magnitude > 1 and away.Unit or Vector3.new(1, 0, 0)
-		-- sideways from the line to the camp, so the heap is neither on the mission nor on the way home
-		local spot = footing(from + Vector3.new(-away.Z, 0, away.X) * 70, true) or footing(from + Vector3.new(away.Z, 0, -away.X) * 70, true) or ground(from + away * 70)
-		stand(spot + Vector3.new(0, 3, 0), 4)
-		Act.equip(tool)
-		local mine = me()
+		-- Sideways from the line to the camp, so the heap is neither on the mission nor on the
+		-- way home. A heap can only be started on snow or ice: on a volcanic or jungle map the
+		-- only snow there is lies on the mission's own tile, so its corners (28 studs from the
+		-- reindeer, and a loose heap is not one of the mission's piles) are tried after that.
+		local side = Vector3.new(-away.Z, 0, away.X)
+		local mine, pile
 		local function loose()
 			local best, gap
-			for _, pile in ipairs(CollectionService:GetTagged("SnowPile")) do
-				if pile:IsA("BasePart") and pile.Parent == workspace and pile.Size.Y < 24 then
-					local d = (pile.Position - mine).Magnitude
+			for _, heap in ipairs(CollectionService:GetTagged("SnowPile")) do
+				if heap:IsA("BasePart") and heap.Parent == workspace and heap.Size.Y < 24 then
+					local d = (heap.Position - mine).Magnitude
 					if d < 22 and (not gap or d < gap) then
-						best, gap = pile, d
+						best, gap = heap, d
 					end
 				end
 			end
 			return best
 		end
-		local pile = loose()
-		if not pile then
-			for _, offset in ipairs({ Vector3.new(8, 0, 0), Vector3.new(-8, 0, 0), Vector3.new(0, 0, 8), Vector3.new(0, 0, -8) }) do
-				local hit = groundHit(mine + offset)
-				if hit and not burning(hit) then
-					remote("RequestCreateSnowPile"):FireServer(hit.Position, tool)
+		for _, centre in ipairs({ from + side * 70, from - side * 70, from + Vector3.new(21, 0, 21), from + Vector3.new(-21, 0, 21), from + Vector3.new(21, 0, -21), from + Vector3.new(-21, 0, -21) }) do
+			local cold
+			for _, offset in ipairs({ Vector3.zero, Vector3.new(6, 0, 0), Vector3.new(-6, 0, 0), Vector3.new(0, 0, 6), Vector3.new(0, 0, -6) }) do
+				local hit = groundHit(centre + offset)
+				if hit and not burning(hit) and (hit.Material == Enum.Material.Snow or hit.Material == Enum.Material.Ice) then
+					cold = hit.Position
+					break
+				end
+			end
+			if cold then
+				stand((footing(cold, false, { 6, 9, 4 }) or cold) + Vector3.new(0, 3, 0), 4)
+				Act.equip(tool)
+				mine = me()
+				pile = loose()
+				if not pile then
+					remote("RequestCreateSnowPile"):FireServer(cold, tool)
 					local started = os.clock()
 					while os.clock() - started < 1.5 and not loose() do
 						task.wait(0.1)
 					end
+					pile = loose()
 				end
-				pile = loose()
 				if pile then
 					break
 				end
 			end
+		end
+		if not pile then
+			return false
 		end
 		local started = os.clock()
 		while pile and pile.Parent and os.clock() - started < 14 and (tonumber(tool:GetAttribute("Snow")) or 0) > 0 do
