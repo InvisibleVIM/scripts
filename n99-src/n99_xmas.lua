@@ -507,8 +507,13 @@
 		if not held then
 			-- (right under it: the plug hangs five studs up and some places answer only inside
 			-- PlugPromptDistance 6; three studs to the side was one stud too far there)
-			for try = 1, 2 do
+			for try = 1, 3 do
 				stand((footing(pivot(plug), false, { 1.5, 3 }) or ground(pivot(plug))) + Vector3.new(0, 3, 0), 1.5)
+				if try >= 2 then
+					-- held in the air right beside the plug itself
+					N.hover(pivot(plug) + Vector3.new(0, -1, 1.5))
+					task.wait(0.5)
+				end
 				Act.equip(tool, true)
 				task.wait(0.3)
 				remote("RequestGrabLightPlug"):FireServer(plug)
@@ -769,14 +774,41 @@
 			if danger then
 				return false, (who and who:find("took damage", 1, true)) and who or "something hostile came close"
 			end
-			local pile = folder:FindFirstChildWhichIsA("BasePart")
+			-- the piles ON the reindeer first (only those hold it: on 12 Dec it was free with
+			-- two outlying piles still standing); the one furthest out is where a full tank
+			-- can always be emptied, whatever the ground is made of
+			local deer = place:FindFirstChild("Functional") and place.Functional:FindFirstChild("Reindeer")
+			local centre = deer and pivot(deer) or pivot(place)
+			local pile, far, nearGap, farGap
+			for _, heap in ipairs(folder:GetChildren()) do
+				if heap:IsA("BasePart") then
+					local d = (heap.Position - centre).Magnitude
+					if not nearGap or d < nearGap then
+						pile, nearGap = heap, d
+					end
+					if not farGap or d > farGap then
+						far, farGap = heap, d
+					end
+				end
+			end
 			if not pile then
 				break
 			end
 			if (tonumber(tool:GetAttribute("Snow")) or 0) >= 95 then
 				say(("%s: emptying the snowblower"):format(place.Name))
 				if not emptyTank(tool, pivot(place)) then
-					return false, "the snowblower would not empty"
+					if far and far ~= pile and farGap >= 9 then
+						stand((footing(far.Position) or far.Position + Vector3.new(9, 0, 3)) + Vector3.new(0, 3, 0), 4)
+						Act.equip(tool)
+						local began = os.clock()
+						while far.Parent and far.Size.Y < 24 and os.clock() - began < 12 and (tonumber(tool:GetAttribute("Snow")) or 0) > 0 do
+							remote("RequestShootSnow"):FireServer(far, tool)
+							task.wait(0.1)
+						end
+					end
+					if (tonumber(tool:GetAttribute("Snow")) or 0) >= 95 then
+						return false, "the snowblower would not empty"
+					end
 				end
 			end
 			say(("%s: %d piles left"):format(place.Name, #folder:GetChildren()))
