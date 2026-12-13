@@ -39,7 +39,7 @@ PotentUniversal.DEFAULTS = {
 	UOffOnDeath = false, K_UOffOnDeath = "None", P_UOffOnDeath = false, UFlySpeed = 1, UFlyKeyHold = false, ClickTeleportKey = "LeftControl",
 	USpeed = 50, UJump = 100, UGravity = 60, USpinSpeed = 10, UEspRange = 2000, UEspObjRange = 500,
 	UCrosshairSize = 8, UFov = 90, UZoom = 2000, UFreecamSpeed = 60, USens = 1, USelfAlpha = 1,
-	UAnimSpeed = 1, URoll = 0, UFlickKey = "None", UFlickTurn = 100, UDeleteKey = "LeftAlt", UFpsCap = 240,
+	UAnimSpeed = 1, URoll = 0, UFlickKey = "None", UFlickTurn = 100, UFlickAuto = false, K_UFlickAuto = "None", P_UFlickAuto = false, UFlickColor = "5d79be", UFlickTolerance = 10, UDeleteKey = "LeftAlt", UFpsCap = 240,
 	UWaypoints = "{}", UPanicKey = "End", MenuSet = "Game", UBinds = "{}", UBindsRev = 1, UMoveRev = 1,
 }
 -- The keys a game starts with until you set your own there.
@@ -51,6 +51,7 @@ PotentUniversal.TOGGLES = {
 	{ key = "UFlyVehicle", name = "Vehicle fly", page = "Movement" },
 	{ key = "NoClip", name = "No clip", page = "Movement" },
 	{ key = "ClickTeleport", name = "Click teleport", page = "Movement" },
+	{ key = "UFlickAuto", name = "Colour flick", page = "Movement" },
 	{ key = "USpeedOn", name = "Walk speed", page = "Movement" },
 	{ key = "UJumpOn", name = "Jump power", page = "Movement" },
 	{ key = "UInfJump", name = "Infinite jump", page = "Movement" },
@@ -1477,11 +1478,12 @@ function PotentUniversal.install(host)
 	-- on) it turns back at once without jumping, so the truss is caught again.
 	local FLICK_STEP = "PotentUniversalFlick"
 	local FLICK_RATE = 1100
-	function U.flickOn(human, part, done)
+	function U.flickOn(human, part, done, hop)
 		local facing = part.CFrame.LookVector
 		local yaw0 = math.atan2(facing.X, facing.Z)
 		local wasAuto = human.AutoRotate
 		local turned, phase, began, fellAt, missed = 0, "out", os.clock(), nil, false
+		local jumped = false
 		local last = os.clock()
 		local step = FLICK_STEP .. tostring(human:GetDebugId())
 		human.AutoRotate = false
@@ -1493,7 +1495,7 @@ function PotentUniversal.install(host)
 				human.AutoRotate = wasAuto
 			end
 			if done then
-				done()
+				done(jumped)
 			end
 		end
 		runService:BindToRenderStep(step, Enum.RenderPriority.Camera.Value + 2, function()
@@ -1508,8 +1510,8 @@ function PotentUniversal.install(host)
 			if phase == "out" then
 				turned = math.min(Config.UFlickTurn, turned + FLICK_RATE * dt)
 				if state == Enum.HumanoidStateType.Jumping or part.AssemblyLinearVelocity.Y > human.JumpPower * 0.8 then
-					phase = "back"
-				elseif state == Enum.HumanoidStateType.Freefall then
+					phase, jumped = "back", true
+				elseif state == Enum.HumanoidStateType.Freefall and not hop then
 					fellAt = fellAt or now
 					if now - fellAt > 0.06 then
 						phase, missed = "back", true
@@ -1517,8 +1519,8 @@ function PotentUniversal.install(host)
 				else
 					fellAt = nil
 				end
-				if now - began > 0.3 then
-					phase, missed = "back", true
+				if now - began > (hop and 0.34 or 0.3) then
+					phase, missed = "back", not hop
 				end
 			else
 				turned = math.max(0, turned - FLICK_RATE * dt)
@@ -1548,6 +1550,107 @@ function PotentUniversal.install(host)
 			U.flicking = false
 		end)
 	end
+	-- Colour flick (universal-6). USER, in a difficulty-chart obby: "here's another type of
+	-- flick. allow me to pick what color a thing has to be for it to flick on it. so here the
+	-- darker shade of blue is where you should flick". The ledges to flick on are one colour
+	-- there (the stage's `Edge` parts) and the walls another. With the switch on, the moment
+	-- you are in the air and a solid part of the picked colour is beside your legs (beside,
+	-- not under: a floor of that colour does nothing), the flick is done for you: the same
+	-- snap turn, the jump the instant the humanoid counts as standing on it, and the turn
+	-- back. Unlike the truss flick it does not give up when it is only falling; it holds the
+	-- turn for up to a third of a second waiting for the ledge to take your weight.
+	local function flickColour()
+		local ok, colour = pcall(Color3.fromHex, tostring(Config.UFlickColor))
+		return ok and colour or nil
+	end
+	function U.flickMatches(piece, want)
+		if not piece:IsA("BasePart") or not piece.CanCollide or piece.Transparency >= 1 then
+			return false
+		end
+		local colour = piece.Color
+		local off = math.max(math.abs(colour.R - want.R), math.abs(colour.G - want.G), math.abs(colour.B - want.B)) * 255
+		return off <= (tonumber(Config.UFlickTolerance) or 10)
+	end
+	U.flickStats = { tried = 0, jumped = 0, last = "" }
+	local flickReady = 0
+	local flickOverlap = OverlapParams.new()
+	flickOverlap.FilterType = Enum.RaycastFilterType.Exclude
+	hook(runService.Heartbeat, function()
+		if not alive() or not Config.UFlickAuto or U.flicking or os.clock() < flickReady then
+			return
+		end
+		local human, part = humanoid(), root()
+		if not human or not part or human.Health <= 0 then
+			return
+		end
+		local state = human:GetState()
+		if state ~= Enum.HumanoidStateType.Freefall and state ~= Enum.HumanoidStateType.Jumping and state ~= Enum.HumanoidStateType.Climbing then
+			return
+		end
+		-- (not in the first part of a jump's rise: that would be taken for the flick's own jump)
+		if part.AssemblyLinearVelocity.Y > human.JumpPower * 0.4 then
+			return
+		end
+		local want = flickColour()
+		if not want then
+			return
+		end
+		flickOverlap.FilterDescendantsInstances = { part.Parent }
+		local found, foundGap
+		for _, piece in ipairs(workspace:GetPartBoundsInBox(part.CFrame * CFrame.new(0, -1.6, 0), Vector3.new(5.4, 4.6, 5.4), flickOverlap)) do
+			if U.flickMatches(piece, want) then
+				local inside = piece.CFrame:PointToObjectSpace(part.Position)
+				local half = piece.Size / 2
+				local nearest = piece.CFrame:PointToWorldSpace(Vector3.new(math.clamp(inside.X, -half.X, half.X), math.clamp(inside.Y, -half.Y, half.Y), math.clamp(inside.Z, -half.Z, half.Z)))
+				local gap = Vector3.new(nearest.X - part.Position.X, 0, nearest.Z - part.Position.Z).Magnitude
+				-- beside me (not under my feet), within reach, and no higher than my waist
+				if gap > 0.55 and gap < 2.3 and nearest.Y < part.Position.Y + 0.5 and (not foundGap or gap < foundGap) then
+					found, foundGap = piece, gap
+				end
+			end
+		end
+		if not found then
+			return
+		end
+		local stats = U.flickStats
+		stats.tried += 1
+		local startY = part.Position.Y
+		U.flicking = true
+		U.flickOn(human, part, function(jumped)
+			U.flicking = false
+			flickReady = os.clock() + 0.25
+			if jumped then
+				stats.jumped += 1
+			end
+			stats.last = ("%s on %s (%.1f studs beside), from height %.1f"):format(jumped and "jumped" or "no footing", found.Name, foundGap, startY)
+		end, true)
+	end)
+	U.flickPicking = false
+	hook(input.InputBegan, function(pressed, processed)
+		if not U.flickPicking or pressed.UserInputType ~= Enum.UserInputType.MouseButton1 or processed then
+			return
+		end
+		U.flickPicking = false
+		local camera = workspace.CurrentCamera
+		local at = input:GetMouseLocation()
+		local ray = camera and camera:ViewportPointToRay(at.X, at.Y)
+		if not ray then
+			return
+		end
+		local params = RaycastParams.new()
+		params.FilterType = Enum.RaycastFilterType.Exclude
+		params.FilterDescendantsInstances = { localPlayer.Character }
+		local hit = workspace:Raycast(ray.Origin, ray.Direction * 2000, params)
+		if hit and hit.Instance then
+			Config.UFlickColor = hit.Instance.Color:ToHex()
+			pcall(UI.refreshAll)
+			if UI.colorRefreshers then
+				for _, refresh in ipairs(UI.colorRefreshers) do
+					pcall(refresh)
+				end
+			end
+		end
+	end)
 	local PANIC_KEEPS = { UAntiAfk = true, UEspChams = true, UEspNames = true, UEspDistance = true, UEspHealth = true, UEspTracers = true, UEspSkeleton = true, UEspTeam = true, UEspTeamCheck = true, UOffOnDeath = true }
 	function U.panic()
 		-- Turns every feature off and leaves Anti-AFK, the keys and the option switches (what ESP
@@ -1771,6 +1874,15 @@ function PotentUniversal.install(host)
 		slide(page, "Flick turn", "UFlickTurn", 30, 180, 5, function(value)
 			return string.format("%d degrees", value)
 		end, "The furthest it turns before turning back. It usually jumps well before this.")
+		switch(page, "Colour flick", "UFlickAuto", "Flicks for you whenever you are in the air with a solid part of the colour below right beside your legs: the snap turn, the jump the instant the ledge takes your weight, and the turn back. A floor of that colour under you does nothing.")
+		if UI.colorRow then
+			UI.colorRow(page, "Flick colour", "UFlickColor")
+		end
+		UI.button(page, "Pick the flick colour: click a part", function()
+			U.flickPicking = true
+		end)
+		tip(page, "Press this, then click the thing in the world whose colour should set off the flick (the darker ledges, say). The swatch above shows what was picked.")
+		slide(page, "Flick colour leeway", "UFlickTolerance", 0, 60, 1, whole, "How far off the picked colour a part may be and still count. 0: that exact colour only.")
 		UI.heading(page, "Walk and jump", "right")
 		switch(page, "Set walk speed", "USpeedOn", "On: your walk speed is held at the value below. Off: the game's own speed comes back.")
 		slide(page, "Walk speed", "USpeed", 0, 300, 1, whole, "Starts at this game's own walk speed; Reset movement values puts it back there.")

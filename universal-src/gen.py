@@ -1,6 +1,6 @@
 # Builds core.lua from the feature tables below. TOGGLES: key, label, page, default.
 TOGGLES = [
- ("UFly","Fly","Movement",False),("UFlyVehicle","Vehicle fly","Movement",False),("NoClip","No clip","Movement",False),("ClickTeleport","Click teleport","Movement",False),
+ ("UFly","Fly","Movement",False),("UFlyVehicle","Vehicle fly","Movement",False),("NoClip","No clip","Movement",False),("ClickTeleport","Click teleport","Movement",False),("UFlickAuto","Colour flick","Movement",False),
  ("USpeedOn","Walk speed","Movement",False),("UJumpOn","Jump power","Movement",False),("UInfJump","Infinite jump","Movement",False),("UBhop","Bunny hop","Movement",False),
  ("UAirWalk","Air walk","Movement",False),("UFloat","Float","Movement",False),("UGravityOn","Gravity","Movement",False),("USpin","Spin","Movement",False),("UDirection","Direction indicator","Movement",False),
  ("UFollow","Follow player","Players",False),("UJoinNotes","Join and leave notices","Players",False),
@@ -16,7 +16,7 @@ TOGGLES = [
 VALUES = {
  "UFlySpeed":1,"UFlyKeyHold":False,"ClickTeleportKey":"LeftControl","USpeed":50,"UJump":100,"UGravity":60,"USpinSpeed":10,
  "UEspRange":2000,"UEspObjRange":500,"UCrosshairSize":8,"UFov":90,"UZoom":2000,"UFreecamSpeed":60,"USens":1,"USelfAlpha":1,"UAnimSpeed":1,"URoll":0,
- "UFlickKey":"None","UFlickTurn":100,
+ "UFlickKey":"None","UFlickTurn":100,"UFlickColor":"5d79be","UFlickTolerance":10,
  "UDeleteKey":"LeftAlt","UFpsCap":240,"UWaypoints":"{}","UPanicKey":"End","MenuSet":"Game","UBinds":"{}","UBindsRev":1,"UMoveRev":1,
 }
 DEFAULT_BINDS = {}
