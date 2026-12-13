@@ -6833,6 +6833,75 @@
 	EM.handlers["Backstreet Brawl"] = function(round)
 		meleeReach(round, "Punch")
 	end
+	-- Whack-a-Block (em-141). USER, right after a round of it: "add range increase for the last
+	-- minigame too. but make it less? make it a separate increase and set it to 5 by default".
+	-- The blocks (`bcube`, `rcube`, the gold `bgcube` / `rgcube`, each with a `mined` script) are
+	-- whacked by the Stone Hammer's Handle touching them. The reach is given by making that
+	-- Handle bigger on this side by Config.EmWhackReach studs in every direction (its look does
+	-- not change: the hammer is drawn by a mesh of its own size): a touch between your hammer
+	-- and a block is worked out on your side, so every block inside the bigger box is touched for
+	-- real as you swing or walk past. You still walk and swing yourself. 0 = hammer as made.
+	EM.handlers["Whack-a-Block"] = function(round)
+		local original = setmetatable({}, { __mode = "k" })
+		local touched, far = 0, 0
+		local connection, watched
+		local function restore()
+			for handle, size in pairs(original) do
+				if handle.Parent then
+					pcall(function()
+						handle.Size = size
+					end)
+				end
+				original[handle] = nil
+			end
+			if connection then
+				connection:Disconnect()
+				connection, watched = nil, nil
+			end
+		end
+		while round.live() do
+			local reach = math.clamp(tonumber(Config.EmWhackReach) or 0, 0, 20)
+			local model = character()
+			local weapon = model and model:FindFirstChildOfClass("Tool")
+			local handle = weapon and weapon:FindFirstChild("Handle")
+			if handle and handle:IsA("BasePart") and reach > 0 then
+				if not original[handle] then
+					original[handle] = handle.Size
+				end
+				local want = original[handle] + Vector3.new(reach, reach, reach) * 2
+				if (handle.Size - want).Magnitude > 0.05 then
+					pcall(function()
+						handle.Massless = true
+						handle.CanCollide = false
+						handle.Size = want
+					end)
+				end
+				if watched ~= handle then
+					if connection then
+						connection:Disconnect()
+					end
+					watched = handle
+					local plain = original[handle]
+					connection = handle.Touched:Connect(function(other)
+						if other.Name:find("cube", 1, true) then
+							touched += 1
+							local gap = (other.Position - handle.Position).Magnitude - math.max(other.Size.X, other.Size.Y, other.Size.Z) / 2
+							if gap > math.max(plain.X, plain.Y, plain.Z) / 2 + 0.5 then
+								far += 1
+							end
+						end
+					end)
+				end
+				round.detail = ("hammer reaches %d studs further (%d blocks touched, %d of them beyond the hammer itself)"):format(reach, touched, far)
+			else
+				restore()
+				round.detail = reach > 0 and "no hammer in your hand" or "reach is off"
+			end
+			task.wait(0.2)
+		end
+		restore()
+		log(("Whack-a-Block: reach +%d studs, %d block touches, %d of them from beyond the hammer itself"):format(tonumber(Config.EmWhackReach) or 0, touched, far))
+	end
 	-- USER 2026-12-13: "does range work for this minigame?" (King of the Hill: it did not,
 	-- the round was "left to you"). Same reach as the fist, for whichever gear is held.
 	EM.handlers["King of the Hill"] = function(round)
