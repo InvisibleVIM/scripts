@@ -15,7 +15,7 @@ if not shared then
 end
 loadstring("getfenv().LPH_NO_VIRTUALIZE = function(...) return ... end")()
 
-local BeyRivals = { connections = {}, toggleRefreshers = {}, segmentRefreshers = {}, VERSION = "em-125", alive = true }
+local BeyRivals = { connections = {}, toggleRefreshers = {}, segmentRefreshers = {}, VERSION = "em-126", alive = true }
 if shared.EpicMinigames then
 	pcall(shared.EpicMinigames.detach)
 end
@@ -10697,6 +10697,30 @@ local create, statusLabel, panel, nextOrder, makePage, rowBase, rowLabel, headin
 		local fitA, fitB, bias = 1, 0, 0
 		local stillSince, lastMouseY = nil, nil
 		local sharkWaits = 0
+		-- em-126. USER: "make this handler better" (the round's log: "did nothing for 70%",
+		-- Roblox window not in front). The game's own fishing code was found at last
+		-- (`Fishing Frenzy` LocalScript): every frame it sets the hook's target height to
+		-- `Mouse.Hit.Y`, capped at the top of the line. So the pointer need not be moved at
+		-- all: the game is simply told that the mouse is at the wanted height (the same
+		-- answer-`Mouse.Hit` hook Battleship Skirmish uses). Exact, no pointer-to-hook
+		-- guesswork, the real pointer stays free, and it works with the window in the
+		-- background. Moving the real pointer remains the fallback.
+		local direct = hookmetamethod ~= nil and newcclosure ~= nil and checkcaller ~= nil
+		if direct and not getgenv().EmMouseHitHook then
+			getgenv().EmMouseHitHook = true
+			local old
+			old = hookmetamethod(game, "__index", newcclosure(function(self, key)
+				if key == "Hit" and not checkcaller() then
+					local hub = shared.EpicMinigames
+					local aim = hub and hub.shipAim
+					if aim and typeof(self) == "Instance" and self.ClassName == "PlayerMouse" then
+						return CFrame.new(aim)
+					end
+				end
+				return old(self, key)
+			end))
+		end
+		local directTicks = 0
 		local function refit()
 			local count = #settle
 			if count == 0 then
@@ -10735,7 +10759,7 @@ local create, statusLabel, panel, nextOrder, makePage, rowBase, rowLabel, headin
 			local hook = spot and spot:FindFirstChild("Hook")
 			local fishes = spot and spot:FindFirstChild("LiveFish")
 			local camera = workspace.CurrentCamera
-			if hook and fishes and camera and mousemoveabs and (not isrbxactive or isrbxactive()) then
+			if hook and fishes and camera and (direct or (mousemoveabs and (not isrbxactive or isrbxactive()))) then
 				local hooked = hook:FindFirstChild("Hooked")
 				if hooked and hooked.Value and not wasHooked then
 					catches += 1
@@ -10893,7 +10917,32 @@ local create, statusLabel, panel, nextOrder, makePage, rowBase, rowLabel, headin
 				end
 				lastTarget, lastEta = best, bestEta
 				round.detail = (wasHooked and "reeling it in" or best and ("lining up on " .. (best.Name:find("Gold") and "a gold fish" or "a fish")) or (dodging and "keeping clear of a shark" or "waiting for a fish")) .. ", " .. catches .. " hooked, " .. landed .. " landed"
-				if wasHooked then
+				if direct then
+					directTicks += 1
+					local goal
+					if wasHooked then
+						-- A fish is on: straight to the top (the game caps it there and lands
+						-- the fish), waiting under any shark about to pass above.
+						local base = spot:FindFirstChild("StringBase")
+						goal = (base and base.Position.Y or hook.Position.Y + 30) + 5
+						for _, shark in ipairs(sharks) do
+							if shark.eta - shark.span < 0.4 and shark.eta + shark.span > 0 and shark.height > hook.Position.Y + 1.5 and shark.height - 3.8 < goal then
+								goal = shark.height - 3.8
+								sharkWaits += 1
+							end
+						end
+						if hookedSince and now - hookedSince > 4 then
+							reelMiss = math.max(reelMiss, now - hookedSince)
+						end
+					else
+						local headed, waiting = safeHeight(wantY)
+						if waiting then
+							sharkWaits += 1
+						end
+						goal = headed
+					end
+					EM.shipAim = Vector3.new(hook.Position.X, goal, hook.Position.Z)
+				elseif wasHooked then
 					-- A fish is on: pointer to the top of the screen, on the hook's line, until
 					-- the game takes the fish off.
 					local point = camera:WorldToViewportPoint(hook.Position)
@@ -10936,10 +10985,18 @@ local create, statusLabel, panel, nextOrder, makePage, rowBase, rowLabel, headin
 			else
 				idle += 1
 				idleWhy = not hook and "no hook found" or not fishes and "no fish folder" or not mousemoveabs and "no mouse function" or "Roblox window not in front"
-				round.detail = "click the Roblox window: the mouse is only moved while it is in front"
+				round.detail = (hook and fishes) and "click the Roblox window: the mouse is only moved while it is in front" or "waiting for the fishing spot"
 			end
 			ticks += 1
-			task.wait(0.03)
+			if direct then
+				runService.Heartbeat:Wait()
+			else
+				task.wait(0.03)
+			end
+		end
+		EM.shipAim = nil
+		if direct then
+			log(("Fishing Frenzy: hook steered through the game's own mouse reading for %d of %d ticks (pointer not moved)"):format(directTicks, ticks))
 		end
 		if idle > 0 then
 			log(("Fishing Frenzy: did nothing for %d%% of the round (%s)"):format(idle / math.max(ticks, 1) * 100, tostring(idleWhy)))
