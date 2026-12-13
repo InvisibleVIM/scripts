@@ -1631,36 +1631,134 @@
 			planning = true
 			task.spawn(function()
 				local ok, err = pcall(function()
-					local first = reach(from, nil)
-					local seen, queue = {}, {}
-					for _, portal in ipairs(first) do
-						seen[portal] = true
-						table.insert(queue, { portal = portal, chain = { portal } })
+					-- em-125. USER: "for this minigames and others like it with different maps.
+					-- have the script figure out the correct doors to get to the balcony one."
+					-- The old way asked Roblox for walking routes between doors, and on the
+					-- Temple map it found none ("0 doors reachable from here", all round).
+					-- Every map of this minigame is built the same way instead: nine rooms,
+					-- each with an (empty) model named doors1a .. doors3c standing where its
+					-- doors go, and the door pairs dealt out between them. So a door's room is
+					-- simply the nearest of those nine, and the way to the balcony is a search
+					-- over rooms: no walking routes needed. Where a map has no such models,
+					-- doors within 70 studs on the same floor are taken as one room.
+					local list, twin, target = {}, {}, nil
+					for _, pair in ipairs(model:GetChildren()) do
+						if pair.Name == "doorl" then
+							local two = {}
+							for _, door in ipairs(pair:GetChildren()) do
+								local portal = door:FindFirstChild("portal")
+								if portal and portal:IsA("BasePart") then
+									table.insert(two, portal)
+									if door.Name ~= "fdoor" then
+										table.insert(list, portal)
+									end
+									if portal:FindFirstChild("goal") then
+										target = portal
+									end
+								end
+							end
+							if #two == 2 then
+								twin[two[1]], twin[two[2]] = two[2], two[1]
+							end
+						end
 					end
-					local found
-					local head = 1
-					while queue[head] and not found and round.live() do
-						local item = queue[head]
-						head += 1
-						if item.portal == goal then
-							found = item.chain
-						else
-							local exit = partner[item.portal]
-							if exit then
-								for _, nextDoor in ipairs(roomBehind(exit)) do
-									if not seen[nextDoor] then
-										seen[nextDoor] = true
-										local chain = table.clone(item.chain)
-										table.insert(chain, nextDoor)
-										table.insert(queue, { portal = nextDoor, chain = chain })
+					portals, partner, goal = list, twin, target or goal
+					local anchors = {}
+					for _, child in ipairs(model:GetChildren()) do
+						if child.Name:match("^doors%d+%a$") then
+							local okPivot, at = pcall(function()
+								return child:GetPivot().Position
+							end)
+							if okPivot then
+								table.insert(anchors, at)
+							end
+						end
+					end
+					local roomOf, rooms = {}, {}
+					local function roomAt(position)
+						local best, gap
+						for index, at in ipairs(anchors) do
+							local d = (at - position).Magnitude + math.abs(at.Y - position.Y) * 2
+							if not gap or d < gap then
+								best, gap = index, d
+							end
+						end
+						return best
+					end
+					if #anchors >= 3 then
+						for _, portal in ipairs(list) do
+							roomOf[portal] = roomAt(portal.Position)
+						end
+					else
+						local count = 0
+						for _, portal in ipairs(list) do
+							if not roomOf[portal] then
+								count += 1
+								roomOf[portal] = count
+								local grew = true
+								while grew do
+									grew = false
+									for _, other in ipairs(list) do
+										if not roomOf[other] then
+											for _, member in ipairs(list) do
+												if roomOf[member] == count and (member.Position - other.Position).Magnitude < 70 and math.abs(member.Position.Y - other.Position.Y) < 20 then
+													roomOf[other] = count
+													grew = true
+													break
+												end
+											end
+										end
 									end
 								end
 							end
 						end
 					end
+					for _, portal in ipairs(list) do
+						local room = roomOf[portal]
+						rooms[room] = rooms[room] or {}
+						table.insert(rooms[room], portal)
+					end
+					-- the room I am in: that of the door nearest me on my floor
+					local here, gap
+					for _, portal in ipairs(list) do
+						local d = (portal.Position - from).Magnitude + math.abs(portal.Position.Y - from.Y) * 3
+						if not gap or d < gap then
+							here, gap = roomOf[portal], d
+						end
+					end
+					local found
+					if here and goal then
+						local seen, queue, head = { [here] = true }, { { room = here, chain = {} } }, 1
+						while queue[head] and not found do
+							local item = queue[head]
+							head += 1
+							for _, portal in ipairs(rooms[item.room] or {}) do
+								local chain = table.clone(item.chain)
+								table.insert(chain, portal)
+								if portal == goal then
+									found = chain
+									break
+								end
+								local out = twin[portal]
+								local nextRoom = out and (roomOf[out] or (#anchors >= 3 and roomAt(out.Position)))
+								if nextRoom and not seen[nextRoom] then
+									seen[nextRoom] = true
+									table.insert(queue, { room = nextRoom, chain = chain })
+								end
+							end
+						end
+					end
+					local roomCount = 0
+					for _ in pairs(rooms) do
+						roomCount += 1
+					end
 					route = found
 					routeFor = os.clock()
-					log(("Balcony Bolt: route %s (%d doors reachable from here)"):format(found and (#found .. " doors long") or "not found", #first))
+					local signature = ("%d/%d/%s/%s"):format(#list, roomCount, tostring(here), found and #found or "none")
+					if signature ~= round.planSaid then
+						round.planSaid = signature
+						log(("Balcony Bolt: %d doors in %d rooms (%s), I am in room %s, balcony door %s: route %s"):format(#list, roomCount, #anchors >= 3 and (#anchors .. " room markers") or "grouped by distance", tostring(here), goal and "found" or "NOT found", found and (#found .. " doors long") or "not found"))
+					end
 				end)
 				if not ok then
 					log("Balcony Bolt: planning failed, " .. tostring(err))
@@ -1693,7 +1791,7 @@
 					lastPlan = 0
 				end
 				last = part.Position
-				if not route and os.clock() - lastPlan > 3 then
+				if os.clock() - lastPlan > (route and 1.5 or 0.5) then
 					lastPlan = os.clock()
 					plan(part.Position)
 				end
@@ -1706,22 +1804,25 @@
 					if entry then
 						local far = (portal.Position - part.Position).Magnitude
 						local colour, words, size, clear = GREY, "", 12, 0.85
+						-- USER 2026-12-13: "esp those as green" (and, the same night: "keep text to a
+						-- minimal"): the doors of the way are green and carry only their number,
+						-- the balcony door is green and says BALCONY, the rest stay faint.
 						if portal == goal then
-							colour, words, size, clear = GOLD, "BALCONY DOOR", 22, 0.25
+							colour, words, size, clear = GREEN, "BALCONY", 22, 0.25
 						end
 						if step[portal] and portal ~= goal then
-							colour, words, size, clear = GREEN, ("%d  GO THROUGH"):format(step[portal]), step[portal] == 1 and 24 or 18, step[portal] == 1 and 0.2 or 0.5
+							colour, words, size, clear = GREEN, tostring(step[portal]), step[portal] == 1 and 30 or 22, step[portal] == 1 and 0.15 or 0.45
 						elseif step[portal] and portal == goal then
-							words = ("%d  BALCONY DOOR"):format(step[portal])
+							words = ("%d  BALCONY"):format(step[portal])
 						elseif used[portal] and portal ~= goal then
-							colour, words, size, clear = RED, "been through", 13, 0.6
+							colour, words, size, clear = RED, "", 13, 0.7
 						end
 						entry.box.Color3, entry.box.Transparency = colour, clear
 						entry.text.TextColor3, entry.text.TextSize = colour, size
-						entry.text.Text = words ~= "" and ("%s  %d"):format(words, far) or ""
+						entry.text.Text = words
 					end
 				end
-				round.detail = route and ("%d doors to the balcony, follow the green numbers"):format(#route) or (planning and "working out the route" or "balcony door marked in gold, no route found yet")
+				round.detail = route and ("%d doors to the balcony, follow the green numbers"):format(#route) or (planning and "working out the route" or "balcony door marked, no route found yet")
 			end
 			task.wait(0.1)
 		end
