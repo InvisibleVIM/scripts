@@ -2174,9 +2174,33 @@
 		local function mark(tile, colour)
 			local entry = marks[tile]
 			if not entry and EM.gui then
+				-- em-142: on the Chess map a tile is a Model of thin parts, not one slab (USER: "esp
+				-- didn't show up for that path last minigame"; nothing was a BasePart, so nothing
+				-- was counted). The box then hangs on its biggest part, sized to the whole tile.
+				local anchor, size = tile, nil
+				if tile:IsA("Model") then
+					local best = 0
+					anchor = nil
+					for _, part in ipairs(tile:GetDescendants()) do
+						if part:IsA("BasePart") then
+							local spread = part.Size.X + part.Size.Y + part.Size.Z
+							if spread > best then
+								best, anchor = spread, part
+							end
+						end
+					end
+					if not anchor then
+						return
+					end
+					local extents = tile:GetExtentsSize()
+					local flat = anchor.CFrame:VectorToObjectSpace(extents)
+					size = Vector3.new(math.abs(flat.X), math.abs(flat.Y), math.abs(flat.Z))
+				else
+					size = tile.Size
+				end
 				local box = Instance.new("BoxHandleAdornment")
-				box.Adornee, box.AlwaysOnTop, box.ZIndex, box.Transparency = tile, true, 5, 0.45
-				box.Size = tile.Size + Vector3.new(0.3, 0.3, 0.3)
+				box.Adornee, box.AlwaysOnTop, box.ZIndex, box.Transparency = anchor, true, 5, 0.45
+				box.Size = Vector3.new(math.max(size.X, 0.4), math.max(size.Y, 0.4), math.max(size.Z, 0.4)) + Vector3.new(0.3, 0.3, 0.3)
 				box.Parent = EM.gui
 				entry = { box = box }
 				marks[tile] = entry
@@ -2189,12 +2213,12 @@
 		while round.live() do
 			local plain, total = {}, 0
 			for _, tile in ipairs(tiles:GetChildren()) do
-				if tile:IsA("BasePart") then
+				if tile:IsA("BasePart") or tile:IsA("Model") then
 					total += 1
-					if not tile:FindFirstChildOfClass("Script") then
+					if not tile:FindFirstChildWhichIsA("Script", true) then
 						table.insert(plain, tile)
 					end
-					local light = tile:FindFirstChildOfClass("SurfaceLight")
+					local light = tile:FindFirstChildWhichIsA("SurfaceLight", true)
 					if light and light.Enabled and light.Brightness > 0 then
 						lit[tile] = true
 					end
