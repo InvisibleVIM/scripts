@@ -5318,6 +5318,7 @@
 			end))
 		end
 		local directTicks = 0
+		local sharkReach, sharkSpan = 0, 0
 		local function refit()
 			local count = #settle
 			if count == 0 then
@@ -5406,6 +5407,11 @@
 				-- nothing safe to go for, the hook is simply kept away from the sharks.
 				local best, bestEta
 				local sharks, fishList = {}, {}
+				---Half the length of a part along a direction, however it is turned.
+				local function extent(part, axis)
+					local frame, size = part.CFrame, part.Size
+					return (math.abs(frame.RightVector:Dot(axis)) * size.X + math.abs(frame.UpVector:Dot(axis)) * size.Y + math.abs(frame.LookVector:Dot(axis)) * size.Z) / 2
+				end
 				for _, fish in ipairs(fishes:GetChildren()) do
 					if fish:IsA("BasePart") then
 						local record = seen[fish]
@@ -5425,9 +5431,20 @@
 							local eta = flat(hook.Position - from):Dot(run.Unit) / run.Magnitude
 							local height = (point and point:IsA("BasePart") and point.Position.Y or fish.Position.Y) + record.vel.Y * math.clamp(eta, 0, 1.5)
 							if fish.Name:find("^Shark") then
-								-- (A shark is 6 studs long: it is at the line for a while.)
-								if eta > -0.6 and eta < 4 then
-									table.insert(sharks, { eta = eta, height = height, span = 3.5 / run.Magnitude + 0.25 })
+								-- em-128. USER: "see the exact distance the hook has to be for a shark
+								-- to get it. there's fish close to the shark that you can still get."
+								-- The game's code: a shark takes the hook only when the Hook part
+								-- touches the shark's own `HookPart` (a small unseen box at its
+								-- mouth), not its body. So the danger is measured from those two
+								-- parts' real sizes: how far apart in height they can touch, and for
+								-- how long that box is on the hook's line. (It was a flat 3.2 studs
+								-- and the whole 6-stud body's passing time.)
+								if eta > -1.5 and eta < 4 then
+									local box = point and point:IsA("BasePart") and point or fish
+									local reach = extent(box, Vector3.yAxis) + extent(hook, Vector3.yAxis) + 0.35
+									local along = extent(box, run.Unit) + extent(hook, run.Unit)
+									sharkReach, sharkSpan = reach, along / run.Magnitude + 0.06
+									table.insert(sharks, { eta = eta, height = height, span = sharkSpan, reach = reach })
 								end
 							elseif eta > -0.35 and eta < 4 then
 								table.insert(fishList, { fish = fish, eta = eta, height = height, gold = fish.Name:find("Gold") ~= nil })
@@ -5439,7 +5456,7 @@
 					for _, shark in ipairs(sharks) do
 						-- (USER: "if a fish is close to a shark it should avoid the fish" - a little
 						-- extra time either side of the shark counts as close.)
-						if math.abs(shark.height - height) < 3.2 and math.abs(shark.eta - eta) < shark.span + 0.15 then
+						if math.abs(shark.height - height) < shark.reach and math.abs(shark.eta - eta) < shark.span + 0.05 then
 							return shark
 						end
 					end
@@ -5448,7 +5465,7 @@
 				---A shark passing the line now or within `soon` seconds, at this height.
 				local function sharkAt(height, soon)
 					for _, shark in ipairs(sharks) do
-						if shark.eta - shark.span < soon and shark.eta + shark.span > 0 and math.abs(shark.height - height) < 3.2 then
+						if shark.eta - shark.span < soon and shark.eta + shark.span > 0 and math.abs(shark.height - height) < shark.reach then
 							return shark
 						end
 					end
@@ -5457,10 +5474,10 @@
 				---Where the hook should be heading right now on its way to `goalY`, sharks allowed for.
 				local function safeHeight(goalY)
 					local hookY = hook.Position.Y
-					local blocker = sharkAt(goalY, 0.5)
+					local blocker = sharkAt(goalY, 0.25)
 					if not blocker then
 						for _, shark in ipairs(sharks) do
-							if shark.eta - shark.span < 0.35 and shark.eta + shark.span > 0 and (shark.height - hookY) * (shark.height - goalY) < 0 then
+							if shark.eta - shark.span < 0.25 and shark.eta + shark.span > 0 and (shark.height - hookY) * (shark.height - goalY) < 0 then
 								blocker = shark
 								break
 							end
@@ -5470,9 +5487,9 @@
 						return goalY, false
 					end
 					local mySide = hookY >= blocker.height and 1 or -1
-					local wait = blocker.height + mySide * 3.8
-					if sharkAt(wait, 0.5) then
-						wait = blocker.height - mySide * 3.8
+					local wait = blocker.height + mySide * (blocker.reach + 0.4)
+					if sharkAt(wait, 0.25) then
+						wait = blocker.height - mySide * (blocker.reach + 0.4)
 					end
 					return wait, true
 				end
@@ -5551,7 +5568,7 @@
 					-- Nothing safe to catch: stay clear of any shark about to pass the hook.
 					local near = sharkBeside(wantY, 0.2)
 					if near then
-						wantY = near.height + (wantY >= near.height and 3.6 or -3.6)
+						wantY = near.height + (wantY >= near.height and 1 or -1) * (near.reach + 0.4)
 						dodging = true
 					end
 				end
@@ -5571,8 +5588,8 @@
 						local base = spot:FindFirstChild("StringBase")
 						goal = (base and base.Position.Y or hook.Position.Y + 30) + 5
 						for _, shark in ipairs(sharks) do
-							if shark.eta - shark.span < 0.4 and shark.eta + shark.span > 0 and shark.height > hook.Position.Y + 1.5 and shark.height - 3.8 < goal then
-								goal = shark.height - 3.8
+							if shark.eta - shark.span < 0.25 and shark.eta + shark.span > 0 and shark.height > hook.Position.Y + shark.reach * 0.5 and shark.height - shark.reach - 0.4 < goal then
+								goal = shark.height - shark.reach - 0.4
 								sharkWaits += 1
 							end
 						end
@@ -5640,6 +5657,7 @@
 			end
 		end
 		EM.shipAim = nil
+		log(("Fishing Frenzy: a shark takes the hook within %.2f studs of its mouth's height, for %.2f s as it passes (measured from the parts)"):format(sharkReach, sharkSpan))
 		if direct then
 			log(("Fishing Frenzy: hook steered through the game's own mouse reading for %d of %d ticks (pointer not moved)"):format(directTicks, ticks))
 		end
