@@ -4268,7 +4268,7 @@
 		log(("Lava Forecast: %d blobs landed, the nearest %.1f studs from me (it reaches about 9.5); changed spot %d times"):format(landed, nearest == math.huge and -1 or nearest, moves))
 	end
 
-	-- Treacherous Tiles (em-156). USER 14 Dec 07:51: "make a handler for this minigame that walks
+	-- Treacherous Tiles (em-157). USER 14 Dec 07:51: "make a handler for this minigame that walks
 	-- off platforms that are about to sink and onto safe ones."
 	-- From the game's client module (em-src/rec_TreacherousTiles_client.lua) and the live model:
 	-- the floor is `Tiles`, 17 models named 1..17, each a 25 x 25 tile with a Vector3Value
@@ -4430,7 +4430,7 @@
 		log(("Treacherous Tiles: %d warnings, %d moves to another tile, on a tile as it sank %d times; walking only"):format(warnings, moves, caught))
 	end
 
-	-- Sweeping Singe (em-156). USER 14 Dec 07:54: "for this minigame have it move me to a spot where
+	-- Sweeping Singe (em-157). USER 14 Dec 07:54: "for this minigame have it move me to a spot where
 	-- the floor isn't heating up. don't move 24/7 just calculate where it's going to end up or move
 	-- after it stops or is about to stop."
 	-- From the game's own client scripts (em-src/rec_SweepingSinge_*.lua) and the recorder's
@@ -4569,6 +4569,165 @@
 		end
 		connection:Disconnect()
 		log(("Sweeping Singe: %d spins, walked clear %d times, inside the fire as it lit %d times"):format(spins, walks, burnsInside))
+	end
+
+	-- Train Trouble (em-157). USER 14 Dec 08:05: "move to the left right or center depending on
+	-- where the things are" ... "for the train minigame".
+	-- From the recorder's snapshots of four maps and a live look: you stand on the roof of a
+	-- train that does not move; the scenery slides past it, and with it come models named
+	-- leftpostN / rightpostN / bothpostN. What kills are their parts that carry a touch script
+	-- (non-solid, some invisible): a left post covers the left side AND the middle of the roof,
+	-- a right post the right side and the middle, a both-post leaves only a gap in the middle.
+	-- Nothing is assumed from the names: for each post that is coming, the handler takes its
+	-- touch parts that are at body height, lays them across the roof's width, and stands you
+	-- in the widest part that none of them cover. It moves sideways only, once per post, when
+	-- the post is about three seconds away, and then stands still until the post has gone by.
+	EM.handlers["Train Trouble"] = function(round)
+		local model = round.model
+		local starting = model:WaitForChild("starting", 8)
+		local starts = starting and (starting:FindFirstChild("starts") or starting:FindFirstChild("nstarts"))
+		local tracks = {}
+		local handled, moved, crossed = 0, 0, 0
+		local goalSide, current = nil, nil
+		local function touchParts(post, feetY)
+			local list = {}
+			for _, part in ipairs(post:GetDescendants()) do
+				if part:IsA("BasePart") and part:FindFirstChildOfClass("TouchTransmitter") then
+					local low, high = part.Position.Y - part.Size.Y / 2, part.Position.Y + part.Size.Y / 2
+					if high > feetY - 0.5 and low < feetY + 6.5 then
+						table.insert(list, part)
+					end
+				end
+			end
+			return list
+		end
+		---Half-width of a part along a world direction.
+		local function extent(part, direction)
+			local frame, size = part.CFrame, part.Size / 2
+			return math.abs(frame.RightVector:Dot(direction)) * size.X + math.abs(frame.UpVector:Dot(direction)) * size.Y + math.abs(frame.LookVector:Dot(direction)) * size.Z
+		end
+		while round.live() do
+			local part, human = root(), humanoid()
+			local now = os.clock()
+			if part and human and human.Health > 0 then
+				-- follow every post: where it is and how it is moving
+				for _, child in ipairs(model:GetChildren()) do
+					if child:IsA("Model") and child.Name:lower():find("post") then
+						local at = child:GetPivot().Position
+						local track = tracks[child]
+						if not track then
+							tracks[child] = { at = at, time = now, velocity = Vector3.zero }
+						elseif now - track.time > 0.05 then
+							local velocity = (at - track.at) / (now - track.time)
+							track.velocity = track.velocity:Lerp(Vector3.new(velocity.X, 0, velocity.Z), 0.5)
+							track.at, track.time = at, now
+						end
+					end
+				end
+				for post in pairs(tracks) do
+					if not post.Parent then
+						tracks[post] = nil
+					end
+				end
+				-- the next one to reach you
+				local nextPost, nextEta, forward
+				for post, track in pairs(tracks) do
+					local speed = track.velocity.Magnitude
+					if speed > 3 and not track.done then
+						local way = track.velocity.Unit
+						local gap = (part.Position - track.at):Dot(way)
+						if gap > -20 then
+							local eta = gap / speed
+							if not nextEta or eta < nextEta then
+								nextPost, nextEta, forward = post, eta, way
+							end
+						else
+							track.done = true
+						end
+					end
+				end
+				if nextPost and nextEta < 3.2 then
+					local track = tracks[nextPost]
+					local side = Vector3.new(-forward.Z, 0, forward.X)
+					local mine = part.Position:Dot(side)
+					if current ~= nextPost then
+						current = nextPost
+						handled += 1
+						-- the roof's width: the spawn spots, a little wider
+						local low, high = math.huge, -math.huge
+						for _, spot in ipairs(starts and starts:GetChildren() or {}) do
+							if spot:IsA("BasePart") then
+								local value = spot.Position:Dot(side)
+								low, high = math.min(low, value), math.max(high, value)
+							end
+						end
+						if low == math.huge then
+							low, high = mine - 6, mine + 6
+						end
+						low, high = math.min(low - 0.5, mine), math.max(high + 0.5, mine)
+						local feetY = part.Position.Y - part.Size.Y / 2 - human.HipHeight
+						local blocked = {}
+						for _, piece in ipairs(touchParts(nextPost, feetY)) do
+							local middle, half = piece.Position:Dot(side), extent(piece, side) + 2
+							table.insert(blocked, { middle - half, middle + half })
+						end
+						-- the spot furthest from anything blocked
+						local best, bestRoom
+						for step = 0, 24 do
+							local value = low + (high - low) * step / 24
+							local room = math.huge
+							for _, range in ipairs(blocked) do
+								local out = math.max(range[1] - value, value - range[2])
+								room = math.min(room, out)
+							end
+							-- (ties go to where you already are)
+							if not bestRoom or room > bestRoom + 0.01 or (math.abs(room - bestRoom) <= 0.01 and math.abs(value - mine) < math.abs(best - mine)) then
+								best, bestRoom = value, room
+							end
+						end
+						local here = math.huge
+						for _, range in ipairs(blocked) do
+							here = math.min(here, math.max(range[1] - mine, mine - range[2]))
+						end
+						local share = (best - low) / math.max(high - low, 0.1)
+						local where = share < 0.34 and "one side" or (share > 0.66 and "the other side" or "the middle")
+						if here >= 1.5 then
+							goalSide = nil
+							log(("Train Trouble: %s in %.1f s: where you stand is clear by %.1f studs: staying"):format(nextPost.Name, nextEta, here == math.huge and 99 or here))
+						else
+							goalSide = best
+							moved += 1
+							log(("Train Trouble: %s in %.1f s covers where you stand: moving %.1f studs to %s (clear by %.1f)"):format(nextPost.Name, nextEta, math.abs(best - mine), where, bestRoom == math.huge and 99 or bestRoom))
+						end
+						track.blocked = blocked
+					end
+					if goalSide then
+						local off = goalSide - mine
+						if math.abs(off) > 0.6 then
+							Move.to(part.Position + side * off)
+						else
+							goalSide = nil
+						end
+					end
+					-- as it goes by: was it over you?
+					if not track.judged and nextEta <= 0 then
+						track.judged = true
+						for _, range in ipairs(track.blocked or {}) do
+							if mine > range[1] + 2 and mine < range[2] - 2 then
+								crossed += 1
+								log(("Train Trouble: %s went by with you under it"):format(nextPost.Name))
+								break
+							end
+						end
+					end
+					round.detail = ("%s in %.1f s; %s"):format(nextPost.Name, math.max(nextEta, 0), goalSide and "moving aside" or "standing clear")
+				else
+					round.detail = ("waiting for the next post (%d so far)"):format(handled)
+				end
+			end
+			runService.Heartbeat:Wait()
+		end
+		log(("Train Trouble: %d posts, moved aside %d times, under one as it passed %d times; sideways walking only"):format(handled, moved, crossed))
 	end
 
 	-- Avalanche. USER: "make a handler for that last minigame to jump over the avalanche
@@ -8150,7 +8309,7 @@
 							-- crossing to the second is tight at this speed, the whip is rested
 							-- (the horse falls back towards 60 studs a second, which doubles the
 							-- time to cross) until it is through.
-							-- em-156. USER: "it missed grabbing two power ups." That round's log: three
+							-- em-157. USER: "it missed grabbing two power ups." That round's log: three
 							-- missed, each "being steered for" from over 400 studs out, and each
 							-- passed 0.10 to 0.15 to one side of its middle (0.54 passed at 0.44,
 							-- 0.52 at 0.62, 0.23 at 0.38). That is this line's doing: it ran the
