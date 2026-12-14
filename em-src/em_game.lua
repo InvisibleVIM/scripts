@@ -2254,7 +2254,7 @@
 		local target, since, brought, points = nil, 0, 0, 0
 		local lost = 0
 		local wasIn = {}
-		-- em-161. USER 14 Dec 08:36: "and go around the hay bails when getting chickens". The bales
+		-- em-162. USER 14 Dec 08:36: "and go around the hay bails when getting chickens". The bales
 		-- are the models named Haybale in Parts (3 x 3 x 6, solid, often two side by side). When the
 		-- straight line to where you are going passes through one, you go to a point beside it
 		-- first, on the side the line already leans to.
@@ -2309,7 +2309,7 @@
 		local waits = 0
 		while round.live() do
 			local part = root()
-			-- (em-161: the minigame's own `running` is false before the start and `timereached` true
+			-- (em-162: the minigame's own `running` is false before the start and `timereached` true
 			-- once the clock is out; nobody may move then, so neither does this.)
 			if (runningValue and runningValue.Value == false) or (timeUp and timeUp.Value == true) or Move.held() then
 				round.detail = "the game is not letting anybody move yet: waiting"
@@ -4375,7 +4375,7 @@
 		log(("Lava Forecast: %d blobs landed, the nearest %.1f studs from me (it reaches about 9.5); changed spot %d times"):format(landed, nearest == math.huge and -1 or nearest, moves))
 	end
 
-	-- Treacherous Tiles (em-161). USER 14 Dec 07:51: "make a handler for this minigame that walks
+	-- Treacherous Tiles (em-162). USER 14 Dec 07:51: "make a handler for this minigame that walks
 	-- off platforms that are about to sink and onto safe ones."
 	-- From the game's client module (em-src/rec_TreacherousTiles_client.lua) and the live model:
 	-- the floor is `Tiles`, 17 models named 1..17, each a 25 x 25 tile with a Vector3Value
@@ -4537,7 +4537,7 @@
 		log(("Treacherous Tiles: %d warnings, %d moves to another tile, on a tile as it sank %d times; walking only"):format(warnings, moves, caught))
 	end
 
-	-- Sweeping Singe (em-161). USER 14 Dec 07:54: "for this minigame have it move me to a spot where
+	-- Sweeping Singe (em-162). USER 14 Dec 07:54: "for this minigame have it move me to a spot where
 	-- the floor isn't heating up. don't move 24/7 just calculate where it's going to end up or move
 	-- after it stops or is about to stop."
 	-- From the game's own client scripts (em-src/rec_SweepingSinge_*.lua) and the recorder's
@@ -4678,7 +4678,7 @@
 		log(("Sweeping Singe: %d spins, walked clear %d times, inside the fire as it lit %d times"):format(spins, walks, burnsInside))
 	end
 
-	-- Train Trouble (em-161). USER 14 Dec 08:05: "move to the left right or center depending on
+	-- Train Trouble (em-162). USER 14 Dec 08:05: "move to the left right or center depending on
 	-- where the things are" ... "for the train minigame".
 	-- From the recorder's snapshots of four maps and a live look: you stand on the roof of a
 	-- train that does not move; the scenery slides past it, and with it come models named
@@ -4837,7 +4837,7 @@
 		log(("Train Trouble: %d posts, moved aside %d times, under one as it passed %d times; sideways walking only"):format(handled, moved, crossed))
 	end
 
-	-- Hard-Pressed (em-161). USER 14 Dec 08:14: "make a handler for this that moves out of the way
+	-- Hard-Pressed (em-162). USER 14 Dec 08:14: "make a handler for this that moves out of the way
 	-- of the crusher" (the round before: out after 36 s with no handler).
 	-- From the recorder's snapshots of three maps: you stand on a conveyor under a row of five
 	-- presses (`map.presses.press1..5`, 12 studs apart). Each press has a plate `a` (11 x 11,
@@ -4978,7 +4978,7 @@
 		log(("Hard-Pressed: moved out from under a press %d times, walked back against the conveyor %d times, still under one as it arrived %d times; walking only"):format(dodges, drifts, under))
 	end
 
-	-- Laser Cutting (em-161). USER 14 Dec 08:19: "make a handler for this. avoid the lasers and jump
+	-- Laser Cutting (em-162). USER 14 Dec 08:19: "make a handler for this. avoid the lasers and jump
 	-- over the ones that come on the ground."
 	-- Watched live for ten seconds: every few seconds a model named ldoorN appears at one end of the
 	-- corridor and slides along it at about 9 studs a second. It is a wall of red laser pieces that
@@ -5168,7 +5168,7 @@
 		log(("Laser Cutting: %d doors, changed lane %d times, jumped %d low bars, an upright in my lane as a door passed %d times"):format(doors, moved, jumps, hits))
 	end
 
-	-- Dizzying Decisions (em-161). USER 14 Dec 08:29: "make a handler for this that esps the correct
+	-- Dizzying Decisions (em-162). USER 14 Dec 08:29: "make a handler for this that esps the correct
 	-- platform and once they stop it walks onto it."
 	-- Watched live through one cycle: four platforms (`map.plats.plat1..4`, 30 x 30) ring a round
 	-- centre piece. Each has two values the server sets, `dohighlight` and `down`, and the script
@@ -8151,6 +8151,67 @@
 		end
 		log(("%s: reach %d studs with the %s, %d touches sent, %d times someone beyond arm's length lost health"):format(round.name or "Melee", tonumber(Config.EmFistReach) or 0, toolName or round.reachTool or "tool in hand", touches, landed))
 	end
+	-- Destroy the Statue (em-162). USER 14 Dec 08:44: "make sure i have increased range in this
+	-- minigame."
+	-- From the sword's own script (rec: Destroy_the_Statue__late__dtsSword_Sword.lua): every touch
+	-- of the sword's Handle on the other team's hit plate (`bhit` if you are red, `rhit` if you
+	-- are blue: a 12 x 12 plate at the foot of their statue) adds 2 to that team's damage, and the
+	-- script throws the touch away when the plate's middle is more than 12 studs from the Handle.
+	-- So the most reach the game will ever accept is 12 studs from the plate's middle, whatever
+	-- is done here; a plain swing needs the 4-stud blade to actually meet the plate.
+	-- With the sword out and the plate's middle within reach (default 11 studs, under the game's
+	-- own 12), the touch is reported for you a few times a second (default 3), about what a
+	-- swinging blade resting on the plate gives. Other players get the same longer sword as in
+	-- the other sword minigames (the fist and sword reach setting).
+	EM.handlers["Destroy the Statue"] = function(round)
+		local model = round.model
+		local team = tostring(mine("team", ""))
+		local wanted = team == "red" and "bhit" or (team == "blue" and "rhit" or nil)
+		local counter = model:FindFirstChild(team == "red" and "bdamage" or "rdamage")
+		local before = counter and counter.Value or 0
+		local sent, last, target = 0, 0, nil
+		task.spawn(function()
+			meleeReach(round, "dtsSword")
+		end)
+		if not wanted then
+			log("Destroy the Statue: could not tell which team you are on (" .. team .. "); only the reach on players is on.")
+		end
+		while round.live() do
+			local body = character()
+			local sword = body and body:FindFirstChild("dtsSword")
+			local handle = sword and sword:FindFirstChild("Handle")
+			if wanted and not (target and target.Parent) then
+				target = nil
+				for _, object in ipairs(model:GetDescendants()) do
+					if object.Name == wanted and object:IsA("BasePart") then
+						target = object
+						break
+					end
+				end
+			end
+			local reach = math.clamp(tonumber(Config.EmStatueReach) or 11, 0, 11.8)
+			local rate = math.clamp(tonumber(Config.EmStatueRate) or 3, 1, 10)
+			if handle and target and reach > 0 and firetouchinterest then
+				local gap = (target.Position - handle.Position).Magnitude
+				if gap <= reach then
+					if os.clock() - last >= 1 / rate then
+						last = os.clock()
+						pcall(firetouchinterest, handle, target, 0)
+						pcall(firetouchinterest, handle, target, 1)
+						sent += 1
+					end
+					round.detail = ("their statue is in reach (%.0f studs): %d hits sent, your team has done %d"):format(gap, sent, counter and counter.Value or 0)
+				else
+					round.detail = ("their statue's plate is %.0f studs away; your reach is %.0f"):format(gap, reach)
+				end
+			elseif not handle then
+				round.detail = "take the sword out to hit their statue"
+			end
+			task.wait(0.05)
+		end
+		log(("Destroy the Statue: %d hits sent to their statue from up to %.0f studs; your team's damage went %d -> %d"):format(sent, math.clamp(tonumber(Config.EmStatueReach) or 11, 0, 11.8), before, counter and counter.Value or -1))
+	end
+
 	EM.handlers["Backstreet Brawl"] = function(round)
 		meleeReach(round, "Punch")
 	end
@@ -8885,7 +8946,7 @@
 							-- crossing to the second is tight at this speed, the whip is rested
 							-- (the horse falls back towards 60 studs a second, which doubles the
 							-- time to cross) until it is through.
-							-- em-161. USER: "it missed grabbing two power ups." That round's log: three
+							-- em-162. USER: "it missed grabbing two power ups." That round's log: three
 							-- missed, each "being steered for" from over 400 studs out, and each
 							-- passed 0.10 to 0.15 to one side of its middle (0.54 passed at 0.44,
 							-- 0.52 at 0.62, 0.23 at 0.38). That is this line's doing: it ran the

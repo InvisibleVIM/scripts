@@ -127,6 +127,12 @@
 		UI.slider(page, "Emote spam: time between", "EmEmoteGap", 0.05, 3, 0.05, function(v)
 			return ("%.2fs"):format(v)
 		end)
+		UI.slider(page, "Destroy the Statue: reach", "EmStatueReach", 0, 11.5, 0.5, function(v)
+			return v == 0 and "off" or (v .. " studs")
+		end)
+		UI.slider(page, "Destroy the Statue: hits a second", "EmStatueRate", 1, 10, 1, function(v)
+			return tostring(v)
+		end)
 		do
 			local Input = game:GetService("UserInputService")
 			table.insert(BeyRivals.connections, Input.InputBegan:Connect(function(pressed)
