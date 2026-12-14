@@ -1,0 +1,33 @@
+# Assembles BedWars from the Potent shell (bf-src/shell_pre.lua, shell_post.lua) and the game layer here.
+import re
+S='/home/claude/scripts/bf-src/'; D='/home/claude/scripts/bw-src/'
+pre=open(S+'shell_pre.lua').read(); post=open(S+'shell_post.lua').read()
+game=open(D+'bw_game.lua').read(); pages=open(D+'bw_pages.lua').read()
+version=re.search(r'B\.VERSION = "([^"]+)"',game).group(1)
+def lua(v):
+    if isinstance(v,bool): return 'true' if v else 'false'
+    if isinstance(v,(int,float)): return repr(v)
+    return '"'+str(v)+'"'
+DEFAULTS={'BwFishPlay':True,'BwFishCatch':True,'BwFishAim':40}
+row=', '.join('%s = %s'%(k,lua(v)) for k,v in DEFAULTS.items())
+merge='-- BedWars settings.\nfor key, value in pairs({ '+row+' }) do\n\tConfig[key] = value\nend\n'
+assert pre.count('--@BF_DEFAULTS@\n')==1
+pre=pre.replace('--@BF_DEFAULTS@\n',merge)
+assert pre.count('VERSION = "ss-11"')==1
+pre=pre.replace('VERSION = "ss-11"','VERSION = "'+version+'"')
+def rename(s): return s.replace('BloxFruits','BedWars').replace('Blox Fruits','BedWars')
+pre,post=rename(pre),rename(post)
+out=pre+game+pages+post
+open('/home/claude/scripts/BedWars','w').write(out)
+tail=''']====]
+local fn, err = loadstring(source, '=BedWars')
+getgenv().BedWarsCompile = fn and 'ok-%s' or tostring(err)
+if not fn then return end
+if not isfolder('Potent') then makefolder('Potent') end
+if not isfolder('Potent/scripts') then makefolder('Potent/scripts') end
+writefile('Potent/scripts/BedWars.lua', source)
+if getgenv().BedWarsWriteOnly then getgenv().BedWarsWriteOnly = nil return end
+task.spawn(fn)
+''' % version
+open('/mnt/user-data/outputs/BedWars_deploy_%s.lua'%version.replace('-',''),'w').write('local source = [====[\n'+out+tail)
+print(version,len(out.split('\n')),'lines')
