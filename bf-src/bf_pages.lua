@@ -160,15 +160,15 @@
 
 	do
 		local page = makePage("Combat", "Fast attack.", "Play")
-		heading(page, "Fast attack", "left", "Hold the mouse button with a melee weapon or sword out.")
+		heading(page, "Fast attack", "left", "With a melee weapon or sword out it hits whatever is within reach, by itself.")
 		toggle(page, "Fast attack", "BfFastAttack")
 		UI.slider(page, "Attack delay", "BfFastDelay", 0.02, 1, 0.01, function(v)
 			return ("%.2f s"):format(v)
 		end, "Lower is faster. Try 0.05 to 0.1 if 0.02 gives trouble.")
-		UI.slider(page, "Reach", "BfFastReach", 8, 60, 1, function(v)
+		UI.slider(page, "Reach", "BfFastReach", 8, 100, 1, function(v)
 			return ("%d studs"):format(v)
 		end)
-		toggle(page, "Without holding the button", "BfFastAura", "Attacks whatever comes within reach by itself.")
+		toggle(page, "Without holding the button", "BfFastAura", "On: attacks whatever comes within reach by itself. Off: only while you hold or click the mouse button.")
 		heading(page, "Hitboxes", "right", "For gun shots: other players are easier to hit.")
 		toggle(page, "Bigger hitboxes", "BfHitbox")
 		UI.slider(page, "Size", "BfHitboxSize", 1, 50, 1, plain)

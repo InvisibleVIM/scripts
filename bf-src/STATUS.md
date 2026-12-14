@@ -1,4 +1,4 @@
-# Potent Blox Fruits vs CokeBoys: where each feature stands (bf-13, 13 Dec 2026)
+# Potent Blox Fruits vs CokeBoys: where each feature stands (bf-14, 13 Dec 2026)
 
 Levels: **verified** = seen doing its job live; **checked** = its mechanism was exercised live but not in real play; **built** = written from the game's code, not yet run for real (CokeBoys was loaded and doing the same job, so ours stood back); **not built**.
 
@@ -14,7 +14,7 @@ Levels: **verified** = seen doing its job live; **checked** = its mechanism was 
 | Auto Observation | Haki | built; was already on, so its switch-on has not been seen |
 | Dash boost, speed boost, jump boost, walk on water | Dash & Speed / Haki | checked (values seen on the character and restored; distance not measured) |
 | Infinite energy | Haki | built |
-| Fast attack | Combat | verified: a hit every 0.28 s on Forest Pirate vs CokeBoys 0.26 s and normal 0.5 s |
+| Fast attack | Combat | verified against CokeBoys on the same NPCs: no M1 needed, reach 60 (CokeBoys: 60 steadily, rare hits to 75), a hit every 0.27 s (CokeBoys 0.26 s) |
 | Sky changer | Visuals | built, one preset (Flaming Sunset) of 13 |
 | No fog, FPS cap, anti-AFK | Visuals / Universal | Universal's own, already in use in other scripts |
 | Keybinds G L K N H | Keys | built (left to CokeBoys while it is loaded) |

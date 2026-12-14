@@ -6,7 +6,7 @@
 -- feature switched on (B.bf.yield), so the two never both act at once.
 ;(function()
 	local B = BeyRivals
-	B.VERSION = "bf-13"
+	B.VERSION = "bf-14"
 	B.errors = B.errors or {}
 	local BF = { log = {}, state = {}, tested = {} }
 	B.bf = BF
@@ -780,6 +780,18 @@
 	-- repeats the same two calls every "Attack delay" while you HOLD the mouse button with a
 	-- melee weapon or sword out, on whatever is within reach in front of you.
 	do
+		-- bf-14. USER: "make potent hubs fast attack the same as cokeboys. exact same. i shouldn't
+		-- have to hold m1 and the range on it should be higher than it currently is." Watched
+		-- with CokeBoys loaded and M1 left alone: it hits whatever is near by itself, with melee
+		-- or sword out. So "without holding the button" is now the way it works unless switched
+		-- off. Settings saved before this are moved over once.
+		if Config.BfFastRev ~= 2 then
+			Config.BfFastRev = 2
+			Config.BfFastAura = true
+			-- (measured with CokeBoys loaded, M1 untouched, walking backwards from Forest Pirates:
+			-- hits out to 60 studs steadily, a few to 75, none past 76)
+			Config.BfFastReach = 60
+		end
 		local combo, lastAt, sent = 0, 0, 0
 		local registerAttack, sendHits
 		-- bf-10. USER: "I attacked NPCs, but fast attack did not work." The log of that fight:
@@ -846,6 +858,9 @@
 			if #hits == 0 then
 				return
 			end
+			table.sort(hits, function(one, two)
+				return (one[2].Position - me.Position).Magnitude < (two[2].Position - me.Position).Magnitude
+			end)
 			if not (registerAttack and sendHits) then
 				error("the game's attack calls are not found yet")
 			end
@@ -876,9 +891,15 @@
 			sent += 1
 			BF.state.fastAttacks = sent
 			if firstLife and healthBefore then
+				local gap = (first[2].Position - me.Position).Magnitude
+				BF.state.fastFurthestTried = math.max(BF.state.fastFurthestTried or 0, gap)
 				task.delay(0.6, function()
 					if firstLife.Parent and firstLife.Health < healthBefore - 0.5 then
 						BF.state.fastDamaged = (BF.state.fastDamaged or 0) + 1
+						-- (only when it was the one thing in reach is the distance a clean reading)
+						if #hits == 0 then
+							BF.state.fastFurthestHit = math.max(BF.state.fastFurthestHit or 0, gap)
+						end
 					end
 				end)
 			end

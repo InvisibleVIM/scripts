@@ -27,7 +27,7 @@ DEFAULTS={
  'BfCamLockOn':False,'BfSoruAim':False,'BfSoruAimNormal':False,'BfSoruChainOn':True,'BfSoruDelay':0.1,'BfSoruChain':'[{"Weapon":"Fruit","Key":"X"}]','BfIndicator':'Line','BfIndicatorColor':'Gold','BfIndicatorThickness':3,
  'BfBlacklist':'{"Fruit|F":true}','BfExclude':'{}',
  'BfHitbox':False,'BfHitboxSize':10,'BfHitboxNpcs':False,'BfHitboxShow':False,
- 'BfFastAttack':True,'BfFastDelay':0.02,'BfFastReach':18,'BfFastAura':False,
+ 'BfFastAttack':True,'BfFastDelay':0.02,'BfFastReach':60,'BfFastAura':True,'BfFastRev':0,
  'BfEsp':True,'BfEspName':True,'BfEspLevel':True,'BfEspBounty':True,'BfEspBountyColors':True,'BfEspHealthBar':True,'BfEspHealthText':True,
  'BfEspRace':True,'BfEspKen':True,'BfEspDistance':True,'BfEspPvp':True,'BfEspTextSize':12,'BfEspOffset':4,'BfEspBarWidth':120,'BfEspLimit':False,'BfEspMax':2500,
  'BfSky':True,'BfSkyPreset':'Flaming Sunset',

@@ -15,7 +15,7 @@ if not shared then
 end
 loadstring("getfenv().LPH_NO_VIRTUALIZE = function(...) return ... end")()
 
-local BeyRivals = { connections = {}, toggleRefreshers = {}, segmentRefreshers = {}, VERSION = "bf-13", alive = true }
+local BeyRivals = { connections = {}, toggleRefreshers = {}, segmentRefreshers = {}, VERSION = "bf-14", alive = true }
 if shared.BloxFruits then
 	pcall(shared.BloxFruits.detach)
 end
@@ -2411,7 +2411,7 @@ for key, value in pairs(PotentUniversal.DEFAULTS) do
 	Config[key] = value
 end
 -- Blox Fruits settings (first values: the CokeBoys configuration of 13 Dec 2026).
-for key, value in pairs({ BfAutoBuso = true, BfAutoKen = true, BfAutoV3 = false, BfSmartV3 = true, BfEnergy = false, BfWaterWalk = true, BfDash = true, BfDashLength = 20, BfSpeed = false, BfSpeedValue = 2, BfJump = false, BfJumpValue = 50, BfAim = true, BfAimMode = "Players", BfAimPriority = "Closest", BfAimDistance = 900, BfAimSwitchDelay = 1, BfAimSafeZone = true, BfIgnoreLowLevel = false, BfAim360 = false, BfAimFov = 350, BfAimFovCursor = false, BfAimShowFov = false, BfPrediction = 550, BfAutoPrediction = true, BfCamLockOn = false, BfSoruAim = false, BfSoruAimNormal = false, BfSoruChainOn = true, BfSoruDelay = 0.1, BfSoruChain = [==[[{"Weapon":"Fruit","Key":"X"}]]==], BfIndicator = "Line", BfIndicatorColor = "Gold", BfIndicatorThickness = 3, BfBlacklist = [==[{"Fruit|F":true}]==], BfExclude = "{}", BfHitbox = false, BfHitboxSize = 10, BfHitboxNpcs = false, BfHitboxShow = false, BfFastAttack = true, BfFastDelay = 0.02, BfFastReach = 18, BfFastAura = false, BfEsp = true, BfEspName = true, BfEspLevel = true, BfEspBounty = true, BfEspBountyColors = true, BfEspHealthBar = true, BfEspHealthText = true, BfEspRace = true, BfEspKen = true, BfEspDistance = true, BfEspPvp = true, BfEspTextSize = 12, BfEspOffset = 4, BfEspBarWidth = 120, BfEspLimit = false, BfEspMax = 2500, BfSky = true, BfSkyPreset = "Flaming Sunset", BfKeyAim = "G", BfKeyLock = "L", BfKeySwap = "K", BfKeyCamLock = "N", BfKeyFast = "H", BfKeySoru = "P", BfKeyRagdoll = "B", BfKeySangZ = "J", BfKeyMacro = "F6", UNoFog = true, UFpsCapOn = true, UFpsCap = 240, BfToolRepair = false, BfToolBoat = false, BfToolBoatSpeed = 200, BfToolWeather = false, BfToolInstant = false, BfToolFish = "Off" }) do
+for key, value in pairs({ BfAutoBuso = true, BfAutoKen = true, BfAutoV3 = false, BfSmartV3 = true, BfEnergy = false, BfWaterWalk = true, BfDash = true, BfDashLength = 20, BfSpeed = false, BfSpeedValue = 2, BfJump = false, BfJumpValue = 50, BfAim = true, BfAimMode = "Players", BfAimPriority = "Closest", BfAimDistance = 900, BfAimSwitchDelay = 1, BfAimSafeZone = true, BfIgnoreLowLevel = false, BfAim360 = false, BfAimFov = 350, BfAimFovCursor = false, BfAimShowFov = false, BfPrediction = 550, BfAutoPrediction = true, BfCamLockOn = false, BfSoruAim = false, BfSoruAimNormal = false, BfSoruChainOn = true, BfSoruDelay = 0.1, BfSoruChain = [==[[{"Weapon":"Fruit","Key":"X"}]]==], BfIndicator = "Line", BfIndicatorColor = "Gold", BfIndicatorThickness = 3, BfBlacklist = [==[{"Fruit|F":true}]==], BfExclude = "{}", BfHitbox = false, BfHitboxSize = 10, BfHitboxNpcs = false, BfHitboxShow = false, BfFastAttack = true, BfFastDelay = 0.02, BfFastReach = 60, BfFastAura = true, BfFastRev = 0, BfEsp = true, BfEspName = true, BfEspLevel = true, BfEspBounty = true, BfEspBountyColors = true, BfEspHealthBar = true, BfEspHealthText = true, BfEspRace = true, BfEspKen = true, BfEspDistance = true, BfEspPvp = true, BfEspTextSize = 12, BfEspOffset = 4, BfEspBarWidth = 120, BfEspLimit = false, BfEspMax = 2500, BfSky = true, BfSkyPreset = "Flaming Sunset", BfKeyAim = "G", BfKeyLock = "L", BfKeySwap = "K", BfKeyCamLock = "N", BfKeyFast = "H", BfKeySoru = "P", BfKeyRagdoll = "B", BfKeySangZ = "J", BfKeyMacro = "F6", UNoFog = true, UFpsCapOn = true, UFpsCap = 240, BfToolRepair = false, BfToolBoat = false, BfToolBoatSpeed = 200, BfToolWeather = false, BfToolInstant = false, BfToolFish = "Off" }) do
 	Config[key] = value
 end
 Config.AntiAfk = false
@@ -5409,7 +5409,7 @@ local create, statusLabel, panel, nextOrder, makePage, rowBase, rowLabel, headin
 -- feature switched on (B.bf.yield), so the two never both act at once.
 ;(function()
 	local B = BeyRivals
-	B.VERSION = "bf-13"
+	B.VERSION = "bf-14"
 	B.errors = B.errors or {}
 	local BF = { log = {}, state = {}, tested = {} }
 	B.bf = BF
@@ -6183,6 +6183,18 @@ local create, statusLabel, panel, nextOrder, makePage, rowBase, rowLabel, headin
 	-- repeats the same two calls every "Attack delay" while you HOLD the mouse button with a
 	-- melee weapon or sword out, on whatever is within reach in front of you.
 	do
+		-- bf-14. USER: "make potent hubs fast attack the same as cokeboys. exact same. i shouldn't
+		-- have to hold m1 and the range on it should be higher than it currently is." Watched
+		-- with CokeBoys loaded and M1 left alone: it hits whatever is near by itself, with melee
+		-- or sword out. So "without holding the button" is now the way it works unless switched
+		-- off. Settings saved before this are moved over once.
+		if Config.BfFastRev ~= 2 then
+			Config.BfFastRev = 2
+			Config.BfFastAura = true
+			-- (measured with CokeBoys loaded, M1 untouched, walking backwards from Forest Pirates:
+			-- hits out to 60 studs steadily, a few to 75, none past 76)
+			Config.BfFastReach = 60
+		end
 		local combo, lastAt, sent = 0, 0, 0
 		local registerAttack, sendHits
 		-- bf-10. USER: "I attacked NPCs, but fast attack did not work." The log of that fight:
@@ -6249,6 +6261,9 @@ local create, statusLabel, panel, nextOrder, makePage, rowBase, rowLabel, headin
 			if #hits == 0 then
 				return
 			end
+			table.sort(hits, function(one, two)
+				return (one[2].Position - me.Position).Magnitude < (two[2].Position - me.Position).Magnitude
+			end)
 			if not (registerAttack and sendHits) then
 				error("the game's attack calls are not found yet")
 			end
@@ -6279,9 +6294,15 @@ local create, statusLabel, panel, nextOrder, makePage, rowBase, rowLabel, headin
 			sent += 1
 			BF.state.fastAttacks = sent
 			if firstLife and healthBefore then
+				local gap = (first[2].Position - me.Position).Magnitude
+				BF.state.fastFurthestTried = math.max(BF.state.fastFurthestTried or 0, gap)
 				task.delay(0.6, function()
 					if firstLife.Parent and firstLife.Health < healthBefore - 0.5 then
 						BF.state.fastDamaged = (BF.state.fastDamaged or 0) + 1
+						-- (only when it was the one thing in reach is the distance a clean reading)
+						if #hits == 0 then
+							BF.state.fastFurthestHit = math.max(BF.state.fastFurthestHit or 0, gap)
+						end
 					end
 				end)
 			end
@@ -8794,15 +8815,15 @@ end)()
 
 	do
 		local page = makePage("Combat", "Fast attack.", "Play")
-		heading(page, "Fast attack", "left", "Hold the mouse button with a melee weapon or sword out.")
+		heading(page, "Fast attack", "left", "With a melee weapon or sword out it hits whatever is within reach, by itself.")
 		toggle(page, "Fast attack", "BfFastAttack")
 		UI.slider(page, "Attack delay", "BfFastDelay", 0.02, 1, 0.01, function(v)
 			return ("%.2f s"):format(v)
 		end, "Lower is faster. Try 0.05 to 0.1 if 0.02 gives trouble.")
-		UI.slider(page, "Reach", "BfFastReach", 8, 60, 1, function(v)
+		UI.slider(page, "Reach", "BfFastReach", 8, 100, 1, function(v)
 			return ("%d studs"):format(v)
 		end)
-		toggle(page, "Without holding the button", "BfFastAura", "Attacks whatever comes within reach by itself.")
+		toggle(page, "Without holding the button", "BfFastAura", "On: attacks whatever comes within reach by itself. Off: only while you hold or click the mouse button.")
 		heading(page, "Hitboxes", "right", "For gun shots: other players are easier to hit.")
 		toggle(page, "Bigger hitboxes", "BfHitbox")
 		UI.slider(page, "Size", "BfHitboxSize", 1, 50, 1, plain)

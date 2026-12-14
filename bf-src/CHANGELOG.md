@@ -2,6 +2,13 @@
 
 Rollback copies of every build are kept as BloxFruits_deploy_bf<N>.lua (outputs) and in git history. The script before this work is `Potent/bloxfruits_legacy.lua` on the PC and `bf-src/baseline/bf_potent_bloxfruits.lua` here.
 
+## bf-14 (13 Dec 2026)
+USER: "make potent hubs fast attack the same as cokeboys. exact same. i shouldn't have to hold m1 and the range on it should be higher than it currently is."
+- Measured with CokeBoys loaded, melee and sword out, M1 untouched, walking backwards from Forest Pirates: it attacks by itself, hits steadily out to 60 studs (4 hits between 60 and 75, none past 76), one hit about every 0.26 s.
+- Potent now does the same by default: no M1 needed ("Without holding the button" on), reach 60 (slider to 100), nearest target first. Saved settings are moved over once (BfFastRev 2).
+- Same test on Potent: 0 M1 presses, 60 health drops, hits out to 60-64 studs, one about every 0.27 s, 740 of 781 attack calls followed by damage.
+- During the comparison the user was moved to a new server while every function of the game's CombatUtil module was wrapped for observation; that wrapping is the likely cause and is not to be repeated.
+
 ## bf-10 to bf-13 (13 Dec 2026): the two things that did not work in a real fight
 USER: "I tested both NPC aimbot and fast attack in actual combat, and neither works correctly."
 - **Skill aim was dead after every reload since bf-4.** The copy being replaced tidied up 0.25 s after being told to go and "restored" the game's Mouse table over the new copy's answer. Now an old copy only removes an answer that is still its own, and the live copy checks four times a second that its answer is in place (log: "putting it back"). Verified in his fight: hundreds of the game's aim reads answered on Forest Pirate with melee, fruit, sword and gun; and by test: the position the tool sends the server (MousePos) equals the target's for Z of fruit, melee, sword and gun.
