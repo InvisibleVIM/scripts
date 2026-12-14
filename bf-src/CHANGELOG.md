@@ -2,6 +2,13 @@
 
 Rollback copies of every build are kept as BloxFruits_deploy_bf<N>.lua (outputs) and in git history. The script before this work is `Potent/bloxfruits_legacy.lua` on the PC and `bf-src/baseline/bf_potent_bloxfruits.lua` here.
 
+## bf-10 to bf-13 (13 Dec 2026): the two things that did not work in a real fight
+USER: "I tested both NPC aimbot and fast attack in actual combat, and neither works correctly."
+- **Skill aim was dead after every reload since bf-4.** The copy being replaced tidied up 0.25 s after being told to go and "restored" the game's Mouse table over the new copy's answer. Now an old copy only removes an answer that is still its own, and the live copy checks four times a second that its answer is in place (log: "putting it back"). Verified in his fight: hundreds of the game's aim reads answered on Forest Pirate with melee, fruit, sword and gun; and by test: the position the tool sends the server (MousePos) equals the target's for Z of fruit, melee, sword and gun.
+- Aim stays on a skill while the game still marks you busy with it (an X skill kept sending the pointer after the key was released).
+- **Fast attack never sent anything.** The game's SendHitsToServer calls require() inside and refuses under the executor's identity; it is now called as the game (identity 2). Clicking fast counts as holding M1.
+- **Fast attack speed.** Measured on the same Forest Pirate: normal and bf-12 = one 2,685 hit every ~0.5 s; CokeBoys every ~0.26 s. CokeBoys was loaded and its traffic recorded: RegisterAttack about every 25 ms with a single argument that is not-a-number. Sending the same (0/0) gave Potent a hit every 0.28 s median, 0.23 fastest; 531 of 588 attack calls were followed by the target losing health.
+
 ## bf-9
 - Auto V3 with "Only in a fight" (Haki page). Not seen firing.
 - Bigger hitboxes for gun shots (size, NPCs too, show them). Seen live: another player's root part went to 10 x 10 x 10 and back to its own size when switched off.

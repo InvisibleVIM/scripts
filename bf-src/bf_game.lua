@@ -6,7 +6,7 @@
 -- feature switched on (B.bf.yield), so the two never both act at once.
 ;(function()
 	local B = BeyRivals
-	B.VERSION = "bf-9"
+	B.VERSION = "bf-13"
 	B.errors = B.errors or {}
 	local BF = { log = {}, state = {}, tested = {} }
 	B.bf = BF
@@ -414,6 +414,7 @@
 				Aim.lastSkill, Aim.lastKey = os.clock(), name
 			elseif input.UserInputType == Enum.UserInputType.MouseButton1 then
 				Aim.keys.M1 = true
+				Aim.lastM1 = os.clock()
 				Aim.lastSkill, Aim.lastKey = os.clock(), "M1"
 			end
 		end))
@@ -436,6 +437,16 @@
 			if not key and os.clock() - Aim.lastSkill < 0.45 then
 				key = Aim.lastKey
 			end
+			-- (bf-11. Seen live: an X skill went on sending the pointer after the key was let go,
+			-- and by then the aim had already stood down. While the game still marks you as busy
+			-- with a skill, up to 4 s after the key, the aim stays on it.)
+			if not key and Aim.lastKey and Aim.lastKey ~= "M1" and os.clock() - Aim.lastSkill < 4 then
+				local body = character()
+				local busy = body and body:FindFirstChild("Busy")
+				if busy and busy.Value == true then
+					key = Aim.lastKey
+				end
+			end
 			if not key then
 				return false
 			end
@@ -448,7 +459,7 @@
 			end
 			return not BF.table("BfBlacklist")[kind .. "|" .. key]
 		end
-		local hooked
+		local hooked, stillOurs
 		local HALF_TURN = CFrame.Angles(0, math.pi, 0)
 		local function answer(field)
 			local forced = Aim.forceUntil and os.clock() < Aim.forceUntil
@@ -502,15 +513,23 @@
 					rawset(self, key, value)
 				end
 			end
-			meta.__index = function(self, key)
+			local ourIndex = function(self, key)
 				if key == "Hit" or key == "Target" then
 					local ok, ours = pcall(answer, key)
 					if ok and ours then
 						return ours
 					end
+					if not ok and BF.state.aimError ~= tostring(ours) then
+						BF.state.aimError = tostring(ours)
+					end
 					return shadow[key]
 				end
 				return oldIndex(self, key)
+			end
+			meta.__index = ourIndex
+			-- Is our answer still the one the game's Mouse table asks? (see the note at the loop below)
+			stillOurs = function()
+				return meta.__index == ourIndex
 			end
 			reshut()
 			-- (Seen live with CokeBoys loaded: something can put a plain `Hit` straight back on the
@@ -530,6 +549,11 @@
 				for _, connection in ipairs(sweeps) do
 					connection:Disconnect()
 				end
+				-- Only what is still ours is taken back off: a newer copy of this script may have put
+				-- its own answer on since (that is what broke bf-9, see below).
+				if meta.__index ~= ourIndex then
+					return
+				end
 				for item in pairs(shut) do
 					pcall(setreadonly, item, false)
 				end
@@ -540,8 +564,23 @@
 			end
 			return true
 		end
-		supervise("skill aim", 0.5, function()
+		-- bf-10. USER: "I enabled NPC targeting and used skills against NPCs. The skills were not
+		-- aimed correctly". The log of that fight: "aim answers 0". Reproduced afterwards: a
+		-- target was held, a real Z press was seen, the fruit's own code read Mouse.Hit 51 times,
+		-- and not one read came to us: the game's own __index was back on the table. Cause: on a
+		-- reload the copy being replaced tidies up a quarter of a second AFTER it is told to go,
+		-- by which time the new copy had already put its answer on; the old copy then "restored"
+		-- the table over it, and the new copy went on believing it was in place. Every reload
+		-- since bf-4 left the aim dead. Now the old copy only removes an answer that is still its
+		-- own, and this loop checks four times a second that ours is still there and puts it
+		-- back if anything has taken it off.
+		supervise("skill aim", 0.25, function()
 			local want = on("BfAim") or Config.BfSoruAim == true
+			if hooked and stillOurs and not stillOurs() then
+				hooked = nil
+				BF.state.aimRehooks = (BF.state.aimRehooks or 0) + 1
+				log("Skill aim: our answer had been taken off the game's Mouse table; putting it back")
+			end
 			if want and not hooked then
 				local ok, why = install()
 				if not ok and BF.state.aimProblem ~= why then
@@ -742,7 +781,27 @@
 	-- melee weapon or sword out, on whatever is within reach in front of you.
 	do
 		local combo, lastAt, sent = 0, 0, 0
-		local net, registerAttack
+		local registerAttack, sendHits
+		-- bf-10. USER: "I attacked NPCs, but fast attack did not work." The log of that fight:
+		-- "fast attack error: Cannot require a non-RobloxScript module from a RobloxScript", on
+		-- every attempt. The loop below runs once a frame (woken by Heartbeat), and a thread woken
+		-- that way may not load the game's modules. The two things it needs are now fetched once,
+		-- here, from an ordinary thread: the game's own SendHitsToServer function, and the
+		-- RegisterAttack remote taken straight from where it sits (no module needed).
+		task.spawn(function()
+			while B.alive and not (registerAttack and sendHits) do
+				local folder = replicatedStorage:FindFirstChild("Modules") and replicatedStorage.Modules:FindFirstChild("Net")
+				registerAttack = registerAttack or (folder and folder:FindFirstChild("RE/RegisterAttack"))
+				local global = gameRequire(replicatedStorage:FindFirstChild("Global"))
+				if global and type(global.SendHitsToServer) == "function" then
+					sendHits = global.SendHitsToServer
+				end
+				if not (registerAttack and sendHits) then
+					task.wait(1)
+				end
+			end
+			BF.state.fastReady = registerAttack ~= nil and sendHits ~= nil
+		end)
 		supervise("fast attack", 0, function()
 			if not on("BfFastAttack") then
 				return
@@ -752,7 +811,9 @@
 			if now - lastAt < delay then
 				return
 			end
-			if not (Config.BfFastAura or userInputService:IsMouseButtonPressed(Enum.UserInputType.MouseButton1)) or userInputService:GetFocusedTextBox() then
+			-- (held, or clicked within the last half second: clicking fast counts as holding)
+			local clicking = userInputService:IsMouseButtonPressed(Enum.UserInputType.MouseButton1) or (Aim.lastM1 and now - Aim.lastM1 < 0.5)
+			if not (Config.BfFastAura or clicking) or userInputService:GetFocusedTextBox() then
 				return
 			end
 			local kind, tool = BF.weaponType()
@@ -785,21 +846,42 @@
 			if #hits == 0 then
 				return
 			end
-			if not registerAttack then
-				net = net or gameRequire(replicatedStorage.Modules:FindFirstChild("Net"))
-				registerAttack = net and net:RemoteEvent("RegisterAttack")
-			end
-			local global = gameRequire(replicatedStorage:FindFirstChild("Global"))
-			if not (registerAttack and global and type(global.SendHitsToServer) == "function") then
-				error("the game's attack calls were not found")
+			if not (registerAttack and sendHits) then
+				error("the game's attack calls are not found yet")
 			end
 			lastAt = now
 			combo = combo % 4 + 1
-			registerAttack:FireServer(delay, combo)
+			-- bf-13. Measured live, both scripts on the same Forest Pirate: with (0.02, swing number)
+			-- the hits were accepted but only at the game's normal pace (2,685 health every ~0.5 s);
+			-- CokeBoys got the same hit every ~0.26 s, and what it sends as the swing's length is
+			-- "not a number" (0/0), alone, about every 25 ms. A length the server cannot compare
+			-- against is what lifts its wait between hits; so that is what is sent here too.
+			registerAttack:FireServer(0 / 0)
 			local first = table.remove(hits, 1)
-			global.SendHitsToServer(first[2], hits)
+			-- (how much health the first one has now, to see afterwards whether the hits count)
+			local firstLife = first[1]:FindFirstChildOfClass("Humanoid")
+			local healthBefore = firstLife and firstLife.Health
+			-- bf-12. USER: "fast attack still doesn't work". Watched live while he fought: aim answers
+			-- climbed, fast attacks stayed 0, with the same "Cannot require a non-RobloxScript
+			-- module" error. It was never our own loading of a module: the game's SendHitsToServer
+			-- itself calls require() inside, and it was being run with the executor's identity,
+			-- under which the game's require refuses. It is now called as the game (identity 2).
+			local before = getthreadidentity and getthreadidentity() or 8
+			setthreadidentity(2)
+			local okSend, sendProblem = pcall(sendHits, first[2], hits)
+			setthreadidentity(before)
+			if not okSend then
+				error("SendHitsToServer: " .. tostring(sendProblem))
+			end
 			sent += 1
 			BF.state.fastAttacks = sent
+			if firstLife and healthBefore then
+				task.delay(0.6, function()
+					if firstLife.Parent and firstLife.Health < healthBefore - 0.5 then
+						BF.state.fastDamaged = (BF.state.fastDamaged or 0) + 1
+					end
+				end)
+			end
 		end)
 	end
 
@@ -1174,7 +1256,7 @@
 		local last = ""
 		while B.alive do
 			task.wait(60)
-			local line = ("aim answers %d, fast attacks %d, soru chains %d, buso calls %d, ken calls %d"):format(BF.state.aimAnswers or 0, BF.state.fastAttacks or 0, BF.state.soruChains or 0, BF.state.busoCalls or 0, BF.state.kenCalls or 0)
+			local line = ("aim answers %d (put back %d times), fast attacks %d (%d followed by the target losing health), soru chains %d, buso calls %d, ken calls %d"):format(BF.state.aimAnswers or 0, BF.state.aimRehooks or 0, BF.state.fastAttacks or 0, BF.state.fastDamaged or 0, BF.state.soruChains or 0, BF.state.busoCalls or 0, BF.state.kenCalls or 0)
 			if line ~= last then
 				last = line
 				log("so far: " .. line)
