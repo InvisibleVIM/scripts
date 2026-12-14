@@ -2254,7 +2254,7 @@
 		local target, since, brought, points = nil, 0, 0, 0
 		local lost = 0
 		local wasIn = {}
-		-- em-162. USER 14 Dec 08:36: "and go around the hay bails when getting chickens". The bales
+		-- em-163. USER 14 Dec 08:36: "and go around the hay bails when getting chickens". The bales
 		-- are the models named Haybale in Parts (3 x 3 x 6, solid, often two side by side). When the
 		-- straight line to where you are going passes through one, you go to a point beside it
 		-- first, on the side the line already leans to.
@@ -2309,7 +2309,7 @@
 		local waits = 0
 		while round.live() do
 			local part = root()
-			-- (em-162: the minigame's own `running` is false before the start and `timereached` true
+			-- (em-163: the minigame's own `running` is false before the start and `timereached` true
 			-- once the clock is out; nobody may move then, so neither does this.)
 			if (runningValue and runningValue.Value == false) or (timeUp and timeUp.Value == true) or Move.held() then
 				round.detail = "the game is not letting anybody move yet: waiting"
@@ -4375,7 +4375,7 @@
 		log(("Lava Forecast: %d blobs landed, the nearest %.1f studs from me (it reaches about 9.5); changed spot %d times"):format(landed, nearest == math.huge and -1 or nearest, moves))
 	end
 
-	-- Treacherous Tiles (em-162). USER 14 Dec 07:51: "make a handler for this minigame that walks
+	-- Treacherous Tiles (em-163). USER 14 Dec 07:51: "make a handler for this minigame that walks
 	-- off platforms that are about to sink and onto safe ones."
 	-- From the game's client module (em-src/rec_TreacherousTiles_client.lua) and the live model:
 	-- the floor is `Tiles`, 17 models named 1..17, each a 25 x 25 tile with a Vector3Value
@@ -4537,7 +4537,7 @@
 		log(("Treacherous Tiles: %d warnings, %d moves to another tile, on a tile as it sank %d times; walking only"):format(warnings, moves, caught))
 	end
 
-	-- Sweeping Singe (em-162). USER 14 Dec 07:54: "for this minigame have it move me to a spot where
+	-- Sweeping Singe (em-163). USER 14 Dec 07:54: "for this minigame have it move me to a spot where
 	-- the floor isn't heating up. don't move 24/7 just calculate where it's going to end up or move
 	-- after it stops or is about to stop."
 	-- From the game's own client scripts (em-src/rec_SweepingSinge_*.lua) and the recorder's
@@ -4678,7 +4678,7 @@
 		log(("Sweeping Singe: %d spins, walked clear %d times, inside the fire as it lit %d times"):format(spins, walks, burnsInside))
 	end
 
-	-- Train Trouble (em-162). USER 14 Dec 08:05: "move to the left right or center depending on
+	-- Train Trouble (em-163). USER 14 Dec 08:05: "move to the left right or center depending on
 	-- where the things are" ... "for the train minigame".
 	-- From the recorder's snapshots of four maps and a live look: you stand on the roof of a
 	-- train that does not move; the scenery slides past it, and with it come models named
@@ -4837,7 +4837,7 @@
 		log(("Train Trouble: %d posts, moved aside %d times, under one as it passed %d times; sideways walking only"):format(handled, moved, crossed))
 	end
 
-	-- Hard-Pressed (em-162). USER 14 Dec 08:14: "make a handler for this that moves out of the way
+	-- Hard-Pressed (em-163). USER 14 Dec 08:14: "make a handler for this that moves out of the way
 	-- of the crusher" (the round before: out after 36 s with no handler).
 	-- From the recorder's snapshots of three maps: you stand on a conveyor under a row of five
 	-- presses (`map.presses.press1..5`, 12 studs apart). Each press has a plate `a` (11 x 11,
@@ -4978,7 +4978,7 @@
 		log(("Hard-Pressed: moved out from under a press %d times, walked back against the conveyor %d times, still under one as it arrived %d times; walking only"):format(dodges, drifts, under))
 	end
 
-	-- Laser Cutting (em-162). USER 14 Dec 08:19: "make a handler for this. avoid the lasers and jump
+	-- Laser Cutting (em-163). USER 14 Dec 08:19: "make a handler for this. avoid the lasers and jump
 	-- over the ones that come on the ground."
 	-- Watched live for ten seconds: every few seconds a model named ldoorN appears at one end of the
 	-- corridor and slides along it at about 9 studs a second. It is a wall of red laser pieces that
@@ -5168,7 +5168,7 @@
 		log(("Laser Cutting: %d doors, changed lane %d times, jumped %d low bars, an upright in my lane as a door passed %d times"):format(doors, moved, jumps, hits))
 	end
 
-	-- Dizzying Decisions (em-162). USER 14 Dec 08:29: "make a handler for this that esps the correct
+	-- Dizzying Decisions (em-163). USER 14 Dec 08:29: "make a handler for this that esps the correct
 	-- platform and once they stop it walks onto it."
 	-- Watched live through one cycle: four platforms (`map.plats.plat1..4`, 30 x 30) ring a round
 	-- centre piece. Each has two values the server sets, `dohighlight` and `down`, and the script
@@ -7343,6 +7343,14 @@
 	-- the other three are back up it waits on the edge nearest the middle of the row (never
 	-- more than a platform and a bit from any of them); when a colour is called it heads for
 	-- the nearest edge of that platform, 3 studs in, and jumps as it crosses onto it.
+	-- em-163. USER 14 Dec 08:47: "fix the handler for the last minigame. i randomly die still."
+	-- The log: every round since em-45 ended at the first sink (out after 10.6, 10.6, 11.8 s)
+	-- with you standing ON the called platform, 2.8 studs in from its edge, and the platforms
+	-- only sink on your own screen, so it is the server that decides who was on it. The first
+	-- version stopped 5 studs in and lived through six sinks in a row. So the edge does not
+	-- count: now it walks on to within 2 studs of the platform's middle and stays there until
+	-- the others are back up, then goes to wait on the middle edge as before. Each sink it
+	-- writes where everyone stood and who was still alive after, to pin the rule down.
 	EM.handlers["Toxic Reactions"] = function(round)
 		local model = round.model
 		local gallery = val("mapname", "") == "Gallery" or (model:FindFirstChild("mapn") and model.mapn.Value == "Gallery")
@@ -7352,15 +7360,71 @@
 		local call, sunkSeen, calledAt, sankNoted = nil, false, nil, false
 		local link
 		local event = model:FindFirstChild("platformevent")
+		local function plate(index)
+			local holder = model:FindFirstChild(NAMES[index])
+			local top = holder and (holder:FindFirstChild(NAMES[index]) or (holder:IsA("Model") and holder.PrimaryPart))
+			return top and top:IsA("BasePart") and top or nil
+		end
+		local function standing(body, top, cframe)
+			local part = body and body:FindFirstChild("HumanoidRootPart")
+			local human = body and body:FindFirstChildOfClass("Humanoid")
+			if not (part and human) then
+				return nil
+			end
+			local offset = cframe:PointToObjectSpace(part.Position)
+			local inside = math.min(top.Size.X / 2 - math.abs(offset.X), top.Size.Z / 2 - math.abs(offset.Z))
+			return ("%.1f in, %.1f up%s"):format(inside, offset.Y - top.Size.Y / 2, human.FloorMaterial == Enum.Material.Air and ", in the air" or "")
+		end
+		-- (Who stood where when the others sank, and who was alive a moment later.)
+		local function census(index, allowed)
+			local top = plate(index)
+			if not top then
+				return
+			end
+			local cframe = top.CFrame
+			task.wait(allowed)
+			local seen = {}
+			for _, other in ipairs(playersService:GetPlayers()) do
+				local flag = other:FindFirstChild("inround")
+				local where = flag and flag.Value == true and standing(other.Character, top, cframe)
+				if where and not where:find("^%-") then
+					table.insert(seen, { player = other, where = where })
+				end
+			end
+			task.wait(1.2)
+			local lived, died = {}, {}
+			for _, entry in ipairs(seen) do
+				local human = entry.player.Character and entry.player.Character:FindFirstChildOfClass("Humanoid")
+				local flag = entry.player:FindFirstChild("inround")
+				local alive = human and human.Health > 0 and flag and flag.Value == true
+				local line = (entry.player == localPlayer and "YOU " or "") .. entry.where
+				if alive and #lived < 8 then
+					table.insert(lived, line)
+				elseif not alive and #died < 8 then
+					table.insert(died, line)
+				end
+			end
+			log(("Toxic Reactions: %s sink after %.1fs. On it and alive after: %s. On it and out: %s"):format(NAMES[index], allowed, #lived > 0 and table.concat(lived, "; ") or "nobody", #died > 0 and table.concat(died, "; ") or "nobody"))
+		end
 		if event and event:IsA("RemoteEvent") then
 			link = event.OnClientEvent:Connect(function(_, index, seconds)
 				if type(index) == "number" then
 					call = { index = math.clamp(index, 1, 4), at = os.clock(), allowed = tonumber(seconds) or 3 }
 					moves += 1
 					calledAt, sankNoted = os.clock(), false
+					task.spawn(census, call.index, call.allowed)
 				end
 			end)
 		end
+		local life = humanoid()
+		local diedLink = life and life.Died:Connect(function()
+			local top = call and plate(call.index)
+			if top then
+				log(("Toxic Reactions: you went out %.1fs after %s was called (the others sink at %.1fs); you were %s; that platform is at height %.1f"):format(os.clock() - call.at, NAMES[call.index], call.allowed, standing(character(), top, top.CFrame) or "?", top.Position.Y))
+			else
+				log("Toxic Reactions: you went out before any colour was called")
+			end
+		end)
 		local function edgeOf(platform, toward, inset)
 			local reach = Vector3.new(math.max(platform.Size.X / 2 - inset, 0), 0, math.max(platform.Size.Z / 2 - inset, 0))
 			local offset = platform.CFrame:PointToObjectSpace(toward)
@@ -7436,7 +7500,7 @@
 					goal = edgeOf(nearest, middle, 2)
 					round.detail = "waiting on the middle edge for the next colour"
 				elseif top then
-					goal = edgeOf(top, part.Position, 3)
+					goal = edgeOf(top, part.Position, 8)
 					local offset = top.CFrame:PointToObjectSpace(part.Position)
 					local outside = math.max(math.abs(offset.X) - top.Size.X / 2, math.abs(offset.Z) - top.Size.Z / 2)
 					round.detail = ("%s is safe, %d studs to go%s"):format(NAMES[safe], flat(goal - part.Position).Magnitude, call and (", %.1fs left"):format(math.max(call.allowed - (os.clock() - call.at), 0)) or "")
@@ -7456,6 +7520,11 @@
 		end
 		if link then
 			link:Disconnect()
+		end
+		if diedLink then
+			task.delay(2, function()
+				diedLink:Disconnect()
+			end)
 		end
 		log(("Toxic Reactions: followed %d colour calls%s"):format(moves, call and "" or " (read from the sign; the call itself was never heard)"))
 	end
@@ -8151,7 +8220,7 @@
 		end
 		log(("%s: reach %d studs with the %s, %d touches sent, %d times someone beyond arm's length lost health"):format(round.name or "Melee", tonumber(Config.EmFistReach) or 0, toolName or round.reachTool or "tool in hand", touches, landed))
 	end
-	-- Destroy the Statue (em-162). USER 14 Dec 08:44: "make sure i have increased range in this
+	-- Destroy the Statue (em-163). USER 14 Dec 08:44: "make sure i have increased range in this
 	-- minigame."
 	-- From the sword's own script (rec: Destroy_the_Statue__late__dtsSword_Sword.lua): every touch
 	-- of the sword's Handle on the other team's hit plate (`bhit` if you are red, `rhit` if you
@@ -8946,7 +9015,7 @@
 							-- crossing to the second is tight at this speed, the whip is rested
 							-- (the horse falls back towards 60 studs a second, which doubles the
 							-- time to cross) until it is through.
-							-- em-162. USER: "it missed grabbing two power ups." That round's log: three
+							-- em-163. USER: "it missed grabbing two power ups." That round's log: three
 							-- missed, each "being steered for" from over 400 studs out, and each
 							-- passed 0.10 to 0.15 to one side of its middle (0.54 passed at 0.44,
 							-- 0.52 at 0.62, 0.23 at 0.38). That is this line's doing: it ran the
