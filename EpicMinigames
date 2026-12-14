@@ -10253,7 +10253,7 @@ local create, statusLabel, panel, nextOrder, makePage, rowBase, rowLabel, headin
 						own.told = nil
 					end
 					lastGoal = nil
-					if own and not busy(own) and ownGap > 3 then
+					if own and not busy(own) and (ownGap > 3 or (own.drifting and ownGap > 0.8)) then
 						-- the conveyor has carried you toward the next press: back to the middle of this one
 						Move.to(part.Position + axis * (own.along - mine))
 						if not own.drifting then
