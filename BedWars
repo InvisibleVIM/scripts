@@ -15,7 +15,7 @@ if not shared then
 end
 loadstring("getfenv().LPH_NO_VIRTUALIZE = function(...) return ... end")()
 
-local BeyRivals = { connections = {}, toggleRefreshers = {}, segmentRefreshers = {}, VERSION = "bw-6", alive = true }
+local BeyRivals = { connections = {}, toggleRefreshers = {}, segmentRefreshers = {}, VERSION = "bw-7", alive = true }
 if shared.BedWars then
 	pcall(shared.BedWars.detach)
 end
@@ -2411,7 +2411,7 @@ for key, value in pairs(PotentUniversal.DEFAULTS) do
 	Config[key] = value
 end
 -- BedWars settings.
-for key, value in pairs({ BwFishPlay = true, BwFishCatch = true, BwFishAim = 40, BwLaserJump = true, BwLaserEarly = 0, BwColorEsp = true, BwJumpMiddle = 0, BwRescueColor = true, BwRescueFading = true, BwSnowFinish = true, BwSnowDelay = 0 }) do
+for key, value in pairs({ BwFishPlay = true, BwFishCatch = true, BwFishAim = 40, BwLaserJump = true, BwLaserEarly = 0, BwColorEsp = true, BwJumpMiddle = 0, BwRescueColor = true, BwRescueFading = true, BwSnowFinish = true, BwSnowDelay = 0, BwKeySnowFinish = "None" }) do
 	Config[key] = value
 end
 Config.AntiAfk = false
@@ -5420,7 +5420,7 @@ local create, statusLabel, panel, nextOrder, makePage, rowBase, rowLabel, headin
 -- Ice fishing spots carry a "Catch Fish" prompt (range 10): pressing it when you stand in range is optional.
 ;(function()
 	local B = BeyRivals
-	B.VERSION = "bw-6"
+	B.VERSION = "bw-7"
 	B.errors = B.errors or {}
 	local BW = { log = {}, state = { rounds = 0, won = 0, lost = 0, presses = 0, insideFrames = 0, frames = 0 } }
 	B.bw = BW
@@ -6123,6 +6123,39 @@ local create, statusLabel, panel, nextOrder, makePage, rowBase, rowLabel, headin
 	-- the player; the game puts confetti at that player's position). Where that player is at that moment is the
 	-- finish line, so nothing about the course has to be known. On the first such event for somebody else you
 	-- are put there, once per race.
+	function BW.snowGoal()
+		local map = workspace:FindFirstChild("Map")
+		for _, piece in ipairs(map and map:GetChildren() or {}) do
+			if piece.Name == "SnowboardingLevelPiece_End" then
+				local goal = piece:FindFirstChild("GoalTouch", true)
+				if goal and goal:IsA("BasePart") then
+					return goal
+				end
+			end
+		end
+	end
+	---Straight into the finish trigger, now. USER 14 Dec 06:45: "teleport me to finish of this now."
+	function BW.snowFinishNow()
+		local goal = BW.snowGoal()
+		local body = me.Character
+		local root = body and body:FindFirstChild("HumanoidRootPart")
+		local life = body and body:FindFirstChildOfClass("Humanoid")
+		if not (goal and root and life and life.Health > 0) then
+			return false, goal and "no character" or "no snowboarding course here"
+		end
+		local far = (goal.Position - root.Position).Magnitude
+		root.AssemblyLinearVelocity = Vector3.zero
+		body:PivotTo(CFrame.new(goal.Position) * (root.CFrame - root.CFrame.Position))
+		BW.state.finishMoves = (BW.state.finishMoves or 0) + 1
+		log(("Snowboarding: moved into the finish trigger, %.0f studs away."):format(far))
+		return true
+	end
+	table.insert(B.connections, inputService.InputBegan:Connect(function(input)
+		local key = Config.BwKeySnowFinish
+		if type(key) == "string" and key ~= "None" and key ~= "" and input.KeyCode.Name == key and not inputService:GetFocusedTextBox() then
+			BW.snowFinishNow()
+		end
+	end))
 	listen("SnowboardingMinigamePlayerFinishedRace", function(data)
 		local who = type(data) == "table" and data.player or nil
 		if who == me then
@@ -6143,6 +6176,12 @@ local create, statusLabel, panel, nextOrder, makePage, rowBase, rowLabel, headin
 		Mini.sentToFinish = true
 		local wait = tonumber(Config.BwSnowDelay) or 0
 		local spot = theirs.Position
+		-- (bw-7: the course's last piece, SnowboardingLevelPiece_End, holds the finish trigger itself, a part
+		-- named GoalTouch. Seen 14 Dec 06:45: a move into it counted as finishing at once.)
+		local goal = BW.snowGoal()
+		if goal then
+			spot = goal.Position - Vector3.new(0, 2, 0)
+		end
 		task.delay(wait, function()
 			if not (root.Parent and life.Health > 0) or Mini.finished then
 				return
@@ -6238,6 +6277,13 @@ end)()
 		toggle(page, "Rescue me from the void", "BwRescueFading", "If you are falling with nothing solid under you, you are put on the nearest platform that is still solid, untouched ones first.")
 		heading(page, "Snowboarding", "right")
 		toggle(page, "Go to the finish after the first finisher", "BwSnowFinish", "When the game announces the first player across the line, you are put where that player is: the finish line.")
+		UI.button(page, "Go to the finish now", function()
+			local ok, why = BW.snowFinishNow()
+			if not ok then
+				UI.toast("Snowboarding", tostring(why), 3)
+			end
+		end)
+		UI.keybind(page, "Finish now key", "BwKeySnowFinish")
 		UI.slider(page, "Wait before going", "BwSnowDelay", 0, 5, 0.5, function(v)
 			return v .. " s"
 		end)

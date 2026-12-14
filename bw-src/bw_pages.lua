@@ -61,6 +61,13 @@
 		toggle(page, "Rescue me from the void", "BwRescueFading", "If you are falling with nothing solid under you, you are put on the nearest platform that is still solid, untouched ones first.")
 		heading(page, "Snowboarding", "right")
 		toggle(page, "Go to the finish after the first finisher", "BwSnowFinish", "When the game announces the first player across the line, you are put where that player is: the finish line.")
+		UI.button(page, "Go to the finish now", function()
+			local ok, why = BW.snowFinishNow()
+			if not ok then
+				UI.toast("Snowboarding", tostring(why), 3)
+			end
+		end)
+		UI.keybind(page, "Finish now key", "BwKeySnowFinish")
 		UI.slider(page, "Wait before going", "BwSnowDelay", 0, 5, 0.5, function(v)
 			return v .. " s"
 		end)
