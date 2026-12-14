@@ -6,7 +6,7 @@
 -- feature switched on (B.bf.yield), so the two never both act at once.
 ;(function()
 	local B = BeyRivals
-	B.VERSION = "bf-21"
+	B.VERSION = "bf-22"
 	B.errors = B.errors or {}
 	local BF = { log = {}, state = {}, tested = {} }
 	B.bf = BF
@@ -1121,15 +1121,78 @@
 			BF.v4Now()
 		end)
 
-		-- Smart observation (bf-21). USER 13 Dec 20:38: "it should be on 24/7 with smart still.
-		-- it should just observation/ken trick when i get hit by moves that are dodgeable with
-		-- observation and turn observation off when i get hit by a move that's not
-		-- kentrickable/dodgeable."
-		-- What this side can see: a dodge spends one of KenDodgesLeft (the move was dodgeable);
-		-- losing health to a player while observation is on with dodges left means the move
-		-- went through it. On a dodge: observation off and straight back on (the ken trick).
-		-- On a move that went through: off, and back on once no more damage has come for the
-		-- set time. Both use the game's own switch (OM:setActive + CommE "Ken").
+		-- Smart observation (bf-22). USER 13 Dec 20:48: "Ken tricking means using Observation
+		-- Haki to successfully dodge an incoming attack ... Smart Observation should be
+		-- predictive, not reactive ... Buddy Sword Z: Ken-trickable. Keep Observation enabled
+		-- ... Buddy Sword X: Not ken-trickable. Disable Observation before the attack connects
+		-- so it does not break my Observation and consume all my remaining dodges ... Regular
+		-- M1 attacks: Ken-trickable ... Reenable Observation as soon as the threat has passed.
+		-- Do not unnecessarily toggle Observation after successfully dodging ... Do not classify
+		-- every attack that causes damage as an Observation-breaking attack."
+		--
+		-- How an incoming move is known before it lands (all seen live 13 Dec):
+		--  * every character carries `<Key><BloxFruit|Melee|Sword|Gun>Cooldown` attributes, other
+		--    players' included, at any distance; one jumps to a future server time when its
+		--    owner casts that skill (on my own casts: 0.12 s after the key for Buddy Sword Z,
+		--    0.31 s for Buddy Sword X). The owner's tool of that kind names the weapon.
+		--  * the cast's animation starts earlier still. Animation ids are not known up front;
+		--    each is tied to a move here once it has been seen twice right before that move's
+		--    cooldown jump and before no other move. From then on the animation alone is enough.
+		-- What is NOT known up front: which moves break observation. The game decides that on
+		-- the server and ships no list. So there is a table (BloxFruits/ken_moves.json):
+		--    "you"  = told by the user,   "wiki" = from the Blox Fruits wiki / guides, untested,
+		--    "seen" = learnt in a fight: the server's DisableKen arrived right after that move
+		--             (breaks), or a dodge was spent on it with no break (dodgeable).
+		-- Only moves marked as breaking switch observation off. Unknown moves leave it on.
+		-- Basic attacks have no cooldown attribute and are never acted on (they are dodgeable).
+		-- Limits: a move whose cooldown jumps only when it lands (or whose hit is instant) and
+		-- whose animation is not learnt yet cannot be beaten; the switch-off also needs one
+		-- trip to the server (your ping) to count.
+		local Ken = { moves = {}, anims = {}, animMove = {}, pending = {}, offUntil = 0, weOff = false, recent = {} }
+		BF.ken = Ken
+		local KEN_FILE = "BloxFruits/ken_moves.json"
+		local SEED = {
+			["Buddy Sword|Z"] = { "dodge", "you" }, ["Buddy Sword|X"] = { "break", "you" },
+			["Godhuman|Z"] = { "break", "wiki" }, ["Godhuman|X"] = { "break", "wiki" }, ["Godhuman|C"] = { "break", "wiki" },
+			["Sharkman Karate|X"] = { "break", "wiki" }, ["Sharkman Karate|C"] = { "break", "wiki" },
+			["Electric Claw|C"] = { "break", "wiki" }, ["Cursed Dual Katana|Z"] = { "break", "wiki" },
+			["Venom-Venom|X"] = { "break", "wiki" }, ["Dough-Dough|V"] = { "break", "wiki" }, ["Leopard-Leopard|C"] = { "break", "wiki" }, ["Control-Control|Z"] = { "break", "wiki" },
+			["Spikey Trident|Z"] = { "dodge", "wiki" }, ["Spikey Trident|X"] = { "dodge", "wiki" },
+		}
+		pcall(function()
+			if isfile(KEN_FILE) then
+				local data = httpService:JSONDecode(readfile(KEN_FILE))
+				Ken.moves, Ken.anims = type(data.moves) == "table" and data.moves or {}, type(data.anims) == "table" and data.anims or {}
+			end
+		end)
+		for id, seed in pairs(SEED) do
+			if not Ken.moves[id] or (Ken.moves[id].src == "wiki" and seed[2] == "you") then
+				Ken.moves[id] = { v = seed[1], src = seed[2] }
+			end
+		end
+		local dirty = false
+		local function rebuildAnimMoves()
+			table.clear(Ken.animMove)
+			for anim, byMove in pairs(Ken.anims) do
+				local only, count, kinds = nil, 0, 0
+				for move, seen in pairs(byMove) do
+					kinds += 1
+					only, count = move, seen
+				end
+				if kinds == 1 and count >= 2 then
+					Ken.animMove[anim] = only
+				end
+			end
+		end
+		rebuildAnimMoves()
+		function Ken.set(id, verdict, source)
+			Ken.moves[id] = verdict and { v = verdict, src = source or "you" } or nil
+			dirty = true
+		end
+		local function verdictOf(id)
+			local move = Ken.moves[id]
+			return move and move.v or "unknown"
+		end
 		local function setKen(state)
 			local body = character()
 			if not body or (state and body:FindFirstChild("KenDisabled")) then
@@ -1149,61 +1212,173 @@
 			return true
 		end
 		BF.setKen = setKen
-		local lastDodge, tricking, kenOffForHit = 0, false, false
 		local function smartKen()
 			return Config.BfSmartKen == true and not BF.cokeLoaded()
 		end
-		function BF.kenTrick()
-			if tricking then
+		local function gapTo(player)
+			local me = root()
+			local part = player.Character and player.Character:FindFirstChild("HumanoidRootPart")
+			return me and part and (part.Position - me.Position).Magnitude or math.huge
+		end
+		---A breaking move is on its way: observation off until it has passed.
+		local function threat(player, id, how)
+			if not (smartKen() and Aim.playerOpen(player)) or gapTo(player) > (tonumber(Config.BfKenRange) or 300) then
 				return
 			end
-			tricking = true
-			BF.state.kenTricks = (BF.state.kenTricks or 0) + 1
-			local gap = math.max(tonumber(Config.BfKenTrickGap) or 0.1, 0.03)
-			BF.state.kenHoldUntil = os.clock() + gap + 0.2
-			setKen(false)
-			task.wait(gap)
-			setKen(true)
-			tricking = false
+			local window = tonumber(Config.BfKenWindow) or 1.2
+			Ken.offUntil = math.max(Ken.offUntil, os.clock() + window)
+			BF.state.kenHoldUntil = Ken.offUntil + 0.05
+			if localPlayer:GetAttribute("KenActive") == true and setKen(false) then
+				Ken.weOff = true
+				BF.state.kenSaves = (BF.state.kenSaves or 0) + 1
+				log(("Observation off for %s's %s (%s, %d studs)"):format(player.Name, id:gsub("|", " "), how, math.floor(gapTo(player))))
+			end
+		end
+		local TOOLTIP = { BloxFruit = "Blox Fruit", Melee = "Melee", Sword = "Sword", Gun = "Gun" }
+		local function weaponOf(player, kind)
+			for _, holder in ipairs({ player.Character, player:FindFirstChild("Backpack") }) do
+				for _, tool in ipairs(holder and holder:GetChildren() or {}) do
+					if tool:IsA("Tool") and tool.ToolTip == TOOLTIP[kind] then
+						return tool.Name
+					end
+				end
+			end
+		end
+		local function onCast(player, key, kind)
+			local weapon = weaponOf(player, kind)
+			if not weapon then
+				return
+			end
+			local id = weapon .. "|" .. key
+			local now = os.clock()
+			BF.state.kenCastsSeen = (BF.state.kenCastsSeen or 0) + 1
+			-- tie the animations that started just before to this move
+			for anim, at in pairs(Ken.recent[player] or {}) do
+				if now - at < 0.7 then
+					Ken.anims[anim] = Ken.anims[anim] or {}
+					Ken.anims[anim][id] = (Ken.anims[anim][id] or 0) + 1
+					dirty = true
+				end
+			end
+			if gapTo(player) <= (tonumber(Config.BfKenRange) or 300) then
+				table.insert(Ken.pending, { id = id, at = now, player = player })
+				Ken.last = id .. " (" .. verdictOf(id) .. ")"
+			end
+			if verdictOf(id) == "break" then
+				threat(player, id, "cast")
+			end
+		end
+		local function watch(player)
+			if player == localPlayer then
+				return
+			end
+			local function body(model)
+				Ken.recent[player] = {}
+				table.insert(B.connections, model.AttributeChanged:Connect(function(name)
+					local key, kind = name:match("^([ZXCVF])(%a+)Cooldown$")
+					if key and TOOLTIP[kind] then
+						local value = model:GetAttribute(name)
+						if type(value) == "number" and value > workspace:GetServerTimeNow() + 0.2 then
+							onCast(player, key, kind)
+						end
+					end
+				end))
+				task.spawn(function()
+					local life = model:WaitForChild("Humanoid", 10)
+					local animator = life and life:WaitForChild("Animator", 10)
+					if animator and B.alive then
+						table.insert(B.connections, animator.AnimationPlayed:Connect(function(track)
+							local anim = track.Animation and track.Animation.AnimationId
+							if not anim then
+								return
+							end
+							local recent = Ken.recent[player]
+							if recent then
+								recent[anim] = os.clock()
+							end
+							local id = Ken.animMove[anim]
+							if id and verdictOf(id) == "break" then
+								threat(player, id, "animation")
+							end
+						end))
+					end
+				end)
+			end
+			if player.Character then
+				body(player.Character)
+			end
+			table.insert(B.connections, player.CharacterAdded:Connect(body))
+		end
+		for _, player in ipairs(playersService:GetPlayers()) do
+			watch(player)
+		end
+		table.insert(B.connections, playersService.PlayerAdded:Connect(watch))
+		table.insert(B.connections, playersService.PlayerRemoving:Connect(function(player)
+			Ken.recent[player] = nil
+		end))
+		-- learning from what the server does next
+		local function lastPending(within)
+			for index = #Ken.pending, 1, -1 do
+				local cast = Ken.pending[index]
+				if os.clock() - cast.at <= within then
+					return cast
+				end
+			end
+		end
+		local lastBreak = 0
+		local breakRemote = replicatedStorage:FindFirstChild("Remotes") and replicatedStorage.Remotes:FindFirstChild("DisableKen")
+		if breakRemote then
+			table.insert(B.connections, breakRemote.OnClientEvent:Connect(function()
+				lastBreak = os.clock()
+				BF.state.kenBreaks = (BF.state.kenBreaks or 0) + 1
+				local cast = lastPending(2)
+				if cast then
+					local known = Ken.moves[cast.id]
+					if not known or known.src ~= "you" then
+						Ken.set(cast.id, "break", "seen")
+					end
+					log(("Observation was broken right after %s's %s"):format(cast.player.Name, cast.id:gsub("|", " ")))
+				else
+					log("Observation was broken; no skill cast was seen before it (a basic attack chain, an NPC, or a move with no advance sign)")
+				end
+			end))
 		end
 		local lastLeft = localPlayer:GetAttribute("KenDodgesLeft")
 		table.insert(B.connections, localPlayer:GetAttributeChangedSignal("KenDodgesLeft"):Connect(function()
 			local left = localPlayer:GetAttribute("KenDodgesLeft")
-			if lastLeft and left and left < lastLeft then
-				lastDodge = os.clock()
-				BF.state.kenDodges = (BF.state.kenDodges or 0) + 1
-				if smartKen() and left > 0 then
-					task.spawn(BF.kenTrick)
-				end
-			end
+			local dropped = lastLeft and left and left < lastLeft
 			lastLeft = left
+			if dropped then
+				BF.state.kenDodges = (BF.state.kenDodges or 0) + 1
+				local cast = lastPending(1.5)
+				task.delay(0.4, function()
+					if cast and os.clock() - lastBreak > 1 and not Ken.moves[cast.id] then
+						Ken.set(cast.id, "dodge", "seen")
+					end
+				end)
+			end
 		end))
-		local seenHurt = 0
-		supervise("smartken", 0.05, function()
-			if not smartKen() then
-				kenOffForHit = false
-				return
-			end
-			local body = character()
-			if not body then
-				return
-			end
-			if lastHurt ~= seenHurt then
-				seenHurt = lastHurt
-				local _, gap = nearestEnemy()
-				local left = localPlayer:GetAttribute("KenDodgesLeft")
-				local fight = inCombat(body) or (gap ~= nil and gap < 400)
-				if fight and localPlayer:GetAttribute("KenActive") == true and (left == nil or left > 0) and os.clock() - lastDodge > 0.35 and not tricking then
-					BF.state.kenThrough = (BF.state.kenThrough or 0) + 1
-					kenOffForHit = true
-					BF.state.kenHoldUntil = os.clock() + 30
-					setKen(false)
+		supervise("smartken", 0.03, function()
+			local now = os.clock()
+			if Ken.weOff and now >= Ken.offUntil then
+				Ken.weOff = false
+				BF.state.kenHoldUntil = 0
+				if smartKen() or on("BfAutoKen") then
+					setKen(true)
 				end
 			end
-			if kenOffForHit and not hurtRecently(tonumber(Config.BfKenBackAfter) or 1.5) then
-				kenOffForHit = false
-				BF.state.kenHoldUntil = 0
-				setKen(true)
+			while Ken.pending[1] and now - Ken.pending[1].at > 3 do
+				table.remove(Ken.pending, 1)
+			end
+		end)
+		task.spawn(function()
+			while B.alive do
+				task.wait(5)
+				if dirty then
+					dirty = false
+					rebuildAnimMoves()
+					pcall(writefile, KEN_FILE, httpService:JSONEncode({ moves = Ken.moves, anims = Ken.anims }))
+				end
 			end
 		end)
 

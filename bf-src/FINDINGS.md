@@ -21,3 +21,5 @@ Sources: bf-src/game-decompiles (decompiled live). CokeBoys was only observed (G
 - Items: `ItemReplicationService:GetItems()` entries {ItemId, Key, Value, NetworkedUID}; `ItemConfig.tryGet(id):unwrap()` -> Index.IdType (Moveset/Accessory/Skin/Title...), Inventory.Brackets[1] (Swords/Guns/Gear/Accessories/Trinkets), Inventory.Groups (Wardrobe/Stash).
 - Player attrs: LastDamageTakenAt / LastDamageTick on the character.
 - CokeBoys "Anti Combo" is "Portal X Escape - Uses Portal X to escape combos when available" (re-read 13 Dec). It has no option named Smart Observation and none for Skull Guitar X.
+- Other players' characters replicate `<Key><Tool>Cooldown` attributes and their Backpack tools at any distance: an enemy's cast can be named (weapon + key) from the attribute jump. Own casts: attribute set 115 ms (Buddy Sword Z) / 313 ms (Buddy Sword X) after the key.
+- Which moves break observation is server-side only; no client data. Server tells the victim with Remotes.DisableKen (5 s lockout, KenDisabled child). A player-made Ken off/on has no lockout (0.1 s seen).

@@ -62,16 +62,48 @@
 		heading(page, "Haki", "left")
 		toggle(page, "Auto Buso", "BfAutoBuso", "Switches armament haki back on whenever it is off.")
 		toggle(page, "Auto observation", "BfAutoKen", "Switches observation haki back on whenever it is off. After the game forces it off it waits out the game's own five seconds.")
-		toggle(page, "Smart observation", "BfSmartKen", "Observation stays on all the time. When it dodges a move for you it is flicked off and straight back on (the ken trick). When a player's move hurts you through it, it is switched off, and comes back once the hits stop.")
-		UI.slider(page, "Ken trick: off for", "BfKenTrickGap", 0.05, 1, 0.05, function(v)
+		toggle(page, "Smart observation", "BfSmartKen", "Observation stays on. When a player in range starts a move that is marked as breaking observation, it is switched off before the move lands and back on right after. Dodgeable and unknown moves leave it on.")
+		UI.slider(page, "Watch players within", "BfKenRange", 50, 1000, 25, function(v)
+			return v .. " studs"
+		end)
+		UI.slider(page, "Stay off for", "BfKenWindow", 0.3, 4, 0.1, function(v)
 			return v .. " s"
 		end)
-		UI.slider(page, "Back on after no hits for", "BfKenBackAfter", 0.5, 6, 0.25, function(v)
-			return v .. " s"
+		local kenSeen = UI.kv(page, "Casts seen / switched off / broken")
+		local kenLast = UI.kv(page, "Last move seen near you")
+		heading(page, "Moves", "left", "break: switch off for it. dodge: stay on. Marked (you) = told by you, (wiki) = from the wiki, untested, (seen) = learnt in a fight.")
+		local pickedMove
+		UI.dropdown(page, "Move", function()
+			local names = {}
+			for id, move in pairs(BF.ken.moves) do
+				table.insert(names, ("%s: %s (%s)"):format(id:gsub("|", " "), move.v, move.src))
+			end
+			for _, cast in ipairs(BF.ken.pending) do
+				if not BF.ken.moves[cast.id] then
+					table.insert(names, (cast.id:gsub("|", " ")) .. ": unknown")
+				end
+			end
+			table.sort(names)
+			return names
+		end, function()
+			return pickedMove and (pickedMove:gsub("|", " ")) or "Choose"
+		end, function(value)
+			local name = tostring(value):match("^(.-): ")
+			local weapon, key = name:match("^(.+) (%u)$")
+			pickedMove = weapon and (weapon .. "|" .. key) or nil
 		end)
-		local kenSeen = UI.kv(page, "Dodges / tricks / moves through")
+		UI.buttonPair(page, "Mark: breaks", function()
+			if pickedMove then
+				BF.ken.set(pickedMove, "break", "you")
+			end
+		end, "Mark: dodgeable", function()
+			if pickedMove then
+				BF.ken.set(pickedMove, "dodge", "you")
+			end
+		end)
 		live(function()
-			kenSeen.Text = ("%d / %d / %d"):format(BF.state.kenDodges or 0, BF.state.kenTricks or 0, BF.state.kenThrough or 0)
+			kenSeen.Text = ("%d / %d / %d"):format(BF.state.kenCastsSeen or 0, BF.state.kenSaves or 0, BF.state.kenBreaks or 0)
+			kenLast.Text = BF.ken.last or "none yet"
 		end)
 		heading(page, "Race V3", "left")
 		toggle(page, "Auto V3", "BfAutoV3", "Uses your race ability (the T key) whenever it can. With Smart V3 on as well, Smart decides when.")

@@ -82,3 +82,7 @@ USER: "I tested both NPC aimbot and fast attack in actual combat, and neither wo
 
 ## bf-21 (13 Dec 2026)
 - Smart observation redone to the user's rule: always on; a dodge (KenDodgesLeft drops) -> ken trick (off, 0.1 s, on); damage from a player with observation on and dodges left -> off until 1.5 s without damage. bf-20's range rule removed. Seen live: trick took observation off and back on in 0.1 s (server accepts instant re-enable when it was switched off by the player, unlike a forced DisableKen). The two triggers have not fired in a real fight.
+
+## bf-22 (13 Dec 2026)
+- Smart observation rebuilt as prediction (bf-21's toggle-after-dodge and off-after-damage removed; that misread "ken trick"). Enemy casts are identified from their replicated `<Key><Tool>Cooldown` attributes + tool name, and later from learnt cast animations; only moves marked "break" switch observation off (for 1.2 s, extended by further breakers), unknown/dodge moves leave it on. Move table BloxFruits/ken_moves.json: you / wiki / seen. Learns from DisableKen (break) and spent dodges (dodge).
+- NOT yet seen working: in 115 s after deploy none of the 3 other players cast anything, so no cast was detected and no switch-off happened. Evidence for the signal: an earlier snapshot showed two players 18,000 studs away with cooldown attributes in the future; own casts set the attribute 0.12 s (Buddy Sword Z) and 0.31 s (Buddy Sword X) after the key.
