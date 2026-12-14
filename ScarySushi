@@ -54,7 +54,7 @@ if not shared then
 end
 loadstring("getfenv().LPH_NO_VIRTUALIZE = function(...) return ... end")()
 
-local BeyRivals = { connections = {}, toggleRefreshers = {}, segmentRefreshers = {}, VERSION = "ss-11", alive = true }
+local BeyRivals = { connections = {}, toggleRefreshers = {}, segmentRefreshers = {}, VERSION = "ss-13", alive = true }
 if shared.ScarySushi then
 	pcall(shared.ScarySushi.detach)
 end
@@ -5587,6 +5587,11 @@ local lastWorkstation = nil
 local stationLostAt = nil
 local currentCourse = 0
 local lastDeliveryAt = -math.huge
+-- ss-12 timings: when the server made each order (CreateNewOrder), by id.
+local orderMadeAt = {}
+-- ss-12 carry probe: does an item held in the hand survive a course change? (the Backpack and boards do not)
+local carryProbe = { holdUntil = nil, course = nil, name = nil }
+local readProbe, writeProbe
 local cutsceneAt = -math.huge
 local sludgeRetryAt = 0
 local sludgeSeen = false
@@ -6354,6 +6359,7 @@ local function syncOrders()
 			plate = nil,
 			items = items,
 			delivered = false,
+			seenAt = os.clock(),
 		}
 
 		local names = {}
@@ -7674,12 +7680,33 @@ local function deliverOrder(order, side)
 	order.deliveredAt = os.clock()
 	lastDeliveryAt = os.clock()
 	ScarySushi.delivered += 1
-	log("Delivered order " .. order.id .. " (" .. ScarySushi.delivered .. " total)")
+	do
+		local made = orderMadeAt[order.id]
+		log(string.format("Delivered order %s (%d total) [shown %s after the server made it, delivered %.2fs after it showed]", order.id, ScarySushi.delivered, made and order.seenAt and string.format("%.2fs", order.seenAt - made) or "?", order.seenAt and os.clock() - order.seenAt or -1))
+	end
 
 	-- Counted on our own delivery (the server's verdict lands a second later, after the next pre-load started).
 	courseDeliveries += 1
 	if courseDeliveries >= Tune.ORDERS_PER_COURSE then
 		courseDoneAt = os.clock()
+		-- ss-12 carry probe (USER 13 Dec 21:38: "Continue working on improving scary sushi speed wise").
+		-- The first order of courses 3 and 4 costs 16-24 s because every cache is emptied at the course change.
+		-- Not known: whether an item in the HAND is taken too. Once per course change, until the answer is
+		-- in the probe file twice: take a spare out of the Backpack, stand still through the change, and log
+		-- what is left. Costs nothing: nothing can be pre-cut in that window anyway.
+		local probe = readProbe()
+		if chapter.key == "Chapter1" and currentCourse >= 2 and currentCourse <= 3 and (tonumber(probe.carryRuns) or 0) < 2 then
+			local backpack = localPlayer:FindFirstChildOfClass("Backpack")
+			for _, tool in ipairs(backpack and backpack:GetChildren() or {}) do
+				if tool:IsA("Tool") and not tool.Name:find("Sludge") then
+					if equipFromBackpack(tool.Name) then
+						carryProbe.holdUntil, carryProbe.course, carryProbe.name = os.clock() + 8, currentCourse, tool.Name
+						log("Carry probe: holding " .. tool.Name .. " (" .. heldStatus() .. ") through the course change.")
+					end
+					break
+				end
+			end
+		end
 	end
 	return true
 end
@@ -7687,6 +7714,12 @@ end
 ---Run one scheduling decision. Returns true if an action was taken.
 ---@return boolean
 local function step()
+	if carryProbe.holdUntil then
+		if os.clock() < carryProbe.holdUntil then
+			return false
+		end
+		carryProbe.holdUntil = nil
+	end
 	syncOrders()
 	local list = sortedOrders()
 
@@ -8684,13 +8717,13 @@ end
 --- answer is kept in PotentScarySushiProbe.json so it is never tried again if it does not work. The game's own
 --- portal listener (the local end-of-game scene, which would anchor the character) is switched off for the try.
 local PROBE_FILE = "PotentScarySushiProbe.json"
-local function readProbe()
+readProbe = function()
 	local ok, data = pcall(function()
 		return httpService:JSONDecode(readfile(PROBE_FILE))
 	end)
 	return ok and type(data) == "table" and data or {}
 end
-local function writeProbe(data)
+writeProbe = function(data)
 	pcall(function()
 		writefile(PROBE_FILE, httpService:JSONEncode(data))
 	end)
@@ -8936,6 +8969,26 @@ function ScarySushi.startFarm()
 				sludgeRetryAt = 0
 			end
 			log("Course " .. course .. " cutscene, preparing early.")
+			if carryProbe.holdUntil then
+				local held = carryProbe.name
+				task.delay(1.2, function()
+					local character = localPlayer.Character
+					local tool = character and character:FindFirstChildWhichIsA("Tool")
+					local kept = tool ~= nil and heldStatus() ~= "None" and heldStatus() ~= ""
+					log(string.format("Carry probe result: %s through the change to course %d: %s (tool in hand %s, status %s, Backpack %d).", tostring(held), course, kept and "KEPT" or "gone", tostring(tool and tool.Name), heldStatus(), backpackCount()))
+					local probe = readProbe()
+					probe.carryRuns = (tonumber(probe.carryRuns) or 0) + 1
+					probe.carry = (probe.carry or "") .. (kept and "Y" or "N")
+					writeProbe(probe)
+					if kept then
+						local humanoid = character:FindFirstChildOfClass("Humanoid")
+						if humanoid then
+							humanoid:UnequipTools()
+						end
+					end
+					carryProbe.holdUntil = nil
+				end)
+			end
 		end)
 	end
 
@@ -8979,9 +9032,18 @@ function ScarySushi.startFarm()
 	end)
 
 	-- Log the server's verdict on every order; a failed order leaves its food on the plate.
+	onEvent("CreateNewOrder", function(...)
+		local args = { ... }
+		if args[8] ~= nil then
+			orderMadeAt[tostring(args[8])] = os.clock()
+		end
+	end)
 	for _, eventName in ipairs({ "CompleteOrder", "FailOrder" }) do
 		onEvent(eventName, function(orderId)
-			log("Server " .. eventName .. "(" .. tostring(orderId) .. ")")
+			do
+				local made = orderMadeAt[tostring(orderId)]
+				log("Server " .. eventName .. "(" .. tostring(orderId) .. ")" .. (made and string.format(" %.2fs after it was made", os.clock() - made) or ""))
+			end
 			lastProgressAt = os.clock()
 
 			if eventName == "FailOrder" then
@@ -9073,6 +9135,37 @@ function ScarySushi.startFarm()
 	end
 	task.spawn(runChef)
 	log("Auto chef running (" .. tostring(BeyRivals and BeyRivals.VERSION or "?") .. ").")
+	-- ss-13 (13 Dec, USER: "Continue working on improving scary sushi speed wise"). The game's own
+	-- ReplicatedFirst.LoadingScript waits a flat `task.wait(8)` after joining before it tells the server
+	-- `Events.LoadingFinished:FireServer()`, and the intro (PlayCutscene1) only comes after that. The farm is
+	-- listening well before those 8 s are up, so it says so itself, once, with the game's own call. The game's
+	-- script still sends its own later; it also switches the black "waiting" screen back on at that moment
+	-- (it does that just before its call), which the intro's skip had already taken down: taken down again here.
+	if chapter.key == "Chapter1" and ScarySushi.delivered == 0 and cutsceneAt == -math.huge then
+		local remote = events and events:FindFirstChild("LoadingFinished")
+		if remote and remote:IsA("RemoteEvent") then
+			local firedAt = os.clock()
+			remote:FireServer()
+			log("Told the server loading is finished (the game's own script waits 8 s before it does).")
+			task.spawn(function()
+				while ScarySushi.running and os.clock() - firedAt < 20 do
+					task.wait(0.25)
+					if cutsceneAt ~= -math.huge and os.clock() - cutsceneAt > 3.2 then
+						pcall(function()
+							local loading = localPlayer.PlayerGui:FindFirstChild("Loading")
+							if loading and loading.Enabled then
+								local active = loading:FindFirstChild("Active")
+								if active and active:IsA("BoolValue") then
+									active.Value = false
+								end
+								loading.Enabled = false
+							end
+						end)
+					end
+				end
+			end)
+		end
+	end
 end
 
 --- Legit helper: information only, for playing by hand next to other players. Everything it makes lives on this
