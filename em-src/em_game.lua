@@ -4268,7 +4268,7 @@
 		log(("Lava Forecast: %d blobs landed, the nearest %.1f studs from me (it reaches about 9.5); changed spot %d times"):format(landed, nearest == math.huge and -1 or nearest, moves))
 	end
 
-	-- Treacherous Tiles (em-157). USER 14 Dec 07:51: "make a handler for this minigame that walks
+	-- Treacherous Tiles (em-158). USER 14 Dec 07:51: "make a handler for this minigame that walks
 	-- off platforms that are about to sink and onto safe ones."
 	-- From the game's client module (em-src/rec_TreacherousTiles_client.lua) and the live model:
 	-- the floor is `Tiles`, 17 models named 1..17, each a 25 x 25 tile with a Vector3Value
@@ -4430,7 +4430,7 @@
 		log(("Treacherous Tiles: %d warnings, %d moves to another tile, on a tile as it sank %d times; walking only"):format(warnings, moves, caught))
 	end
 
-	-- Sweeping Singe (em-157). USER 14 Dec 07:54: "for this minigame have it move me to a spot where
+	-- Sweeping Singe (em-158). USER 14 Dec 07:54: "for this minigame have it move me to a spot where
 	-- the floor isn't heating up. don't move 24/7 just calculate where it's going to end up or move
 	-- after it stops or is about to stop."
 	-- From the game's own client scripts (em-src/rec_SweepingSinge_*.lua) and the recorder's
@@ -4571,7 +4571,7 @@
 		log(("Sweeping Singe: %d spins, walked clear %d times, inside the fire as it lit %d times"):format(spins, walks, burnsInside))
 	end
 
-	-- Train Trouble (em-157). USER 14 Dec 08:05: "move to the left right or center depending on
+	-- Train Trouble (em-158). USER 14 Dec 08:05: "move to the left right or center depending on
 	-- where the things are" ... "for the train minigame".
 	-- From the recorder's snapshots of four maps and a live look: you stand on the roof of a
 	-- train that does not move; the scenery slides past it, and with it come models named
@@ -4728,6 +4728,147 @@
 			runService.Heartbeat:Wait()
 		end
 		log(("Train Trouble: %d posts, moved aside %d times, under one as it passed %d times; sideways walking only"):format(handled, moved, crossed))
+	end
+
+	-- Hard-Pressed (em-158). USER 14 Dec 08:14: "make a handler for this that moves out of the way
+	-- of the crusher" (the round before: out after 36 s with no handler).
+	-- From the recorder's snapshots of three maps: you stand on a conveyor under a row of five
+	-- presses (`map.presses.press1..5`, 12 studs apart). Each press has a plate `a` (11 x 11,
+	-- hanging about 14 studs up) and two values the server sets: `ready` (true while it is idle)
+	-- and `kills` (true while it is coming down or down). In the snapshots a press that had been
+	-- called showed ready=false / kills=true with its plate only 1 to 4 studs into its fall, so
+	-- the values change at the START of a press's stroke, before the plate is anywhere near you.
+	-- The plates cover the conveyor's width, so the way out is along the row: when the press
+	-- over you is called (or its plate is seen moving), you are walked to the middle of the
+	-- nearest press that is idle and up. Otherwise it only walks to undo the conveyor's drift,
+	-- when you have slid more than 3 studs from the middle of the press you are under.
+	EM.handlers["Hard-Pressed"] = function(round)
+		local model = round.model
+		local map = model:WaitForChild("map", 8)
+		local folder = map and map:WaitForChild("presses", 8)
+		if not folder then
+			log("Hard-Pressed: the presses were not found; left to you.")
+			return
+		end
+		task.wait(0.5)
+		local presses = {}
+		for _, press in ipairs(folder:GetChildren()) do
+			local plate = press:FindFirstChild("a")
+			if press:IsA("Model") and plate and plate:IsA("BasePart") then
+				table.insert(presses, { model = press, plate = plate, ready = press:FindFirstChild("ready"), kills = press:FindFirstChild("kills"), rest = plate.Position.Y, at = plate.Position, strokes = 0 })
+			end
+		end
+		if #presses < 2 then
+			log("Hard-Pressed: fewer than two presses found; left to you.")
+			return
+		end
+		table.sort(presses, function(a, b)
+			return a.model.Name < b.model.Name
+		end)
+		-- the row's direction, and each press's place along it
+		local first, last = presses[1].at, presses[#presses].at
+		local axis = Vector3.new(last.X - first.X, 0, last.Z - first.Z).Unit
+		for _, press in ipairs(presses) do
+			press.along = (press.at - first):Dot(axis)
+			local frame, size = press.plate.CFrame, press.plate.Size / 2
+			press.half = math.abs(frame.RightVector:Dot(axis)) * size.X + math.abs(frame.UpVector:Dot(axis)) * size.Y + math.abs(frame.LookVector:Dot(axis)) * size.Z
+		end
+		local function busy(press)
+			local plate = press.plate
+			if not plate.Parent then
+				return false
+			end
+			press.rest = math.max(press.rest, plate.Position.Y)
+			return (press.ready and press.ready.Value == false) or (press.kills and press.kills.Value == true) or plate.Position.Y < press.rest - 0.4
+		end
+		local dodges, drifts, notes, lastGoal, under = 0, 0, 0, nil, 0
+		while round.live() do
+			local part, human = root(), humanoid()
+			local now = os.clock()
+			if part and human and human.Health > 0 then
+				local mine = (part.Position - first):Dot(axis)
+				local own, ownGap
+				for _, press in ipairs(presses) do
+					local isBusy = busy(press)
+					-- how long from "called" to the plate being down: written for the first few
+					if isBusy and not press.calledAt then
+						press.calledAt, press.low, press.lowAt = now, press.plate.Position.Y, now
+						press.strokes += 1
+					elseif isBusy then
+						if press.plate.Position.Y < press.low - 0.05 then
+							press.low, press.lowAt = press.plate.Position.Y, now
+						end
+					elseif press.calledAt then
+						if notes < 6 then
+							notes += 1
+							log(("Hard-Pressed: %s plate was at its lowest %.1f s after it was called (fell %.0f studs); whole stroke %.1f s"):format(press.model.Name, press.lowAt - press.calledAt, press.rest - press.low, now - press.calledAt))
+						end
+						press.calledAt = nil
+					end
+					local gap = math.abs(mine - press.along)
+					if not ownGap or gap < ownGap then
+						own, ownGap = press, gap
+					end
+				end
+				local danger = own and busy(own) and ownGap < own.half + 1.8
+				if danger then
+					local best, bestGap
+					for _, press in ipairs(presses) do
+						if press ~= own and not busy(press) then
+							local gap = math.abs(mine - press.along)
+							if not bestGap or gap < bestGap then
+								best, bestGap = press, gap
+							end
+						end
+					end
+					if not best then
+						-- every press is moving: the one whose plate is highest is the last to arrive
+						for _, press in ipairs(presses) do
+							if not best or press.plate.Position.Y > best.plate.Position.Y then
+								best = press
+							end
+						end
+					end
+					if best and best ~= own then
+						if lastGoal ~= best then
+							lastGoal = best
+							dodges += 1
+							if dodges <= 8 then
+								log(("Hard-Pressed: %s is coming down over you (plate %.0f studs up); walking %.0f studs to under %s"):format(own.model.Name, own.plate.Position.Y - (part.Position.Y - 3), math.abs(best.along - mine), best.model.Name))
+							end
+						end
+						Move.to(part.Position + axis * (best.along - mine))
+						round.detail = ("%s is coming down: going under %s"):format(own.model.Name, best.model.Name)
+					end
+					if own.plate.Position.Y - part.Position.Y < 3.5 and not own.told then
+						own.told = true
+						under += 1
+						log(("Hard-Pressed: %s reached you while you were still under it"):format(own.model.Name))
+					end
+				else
+					if own then
+						own.told = nil
+					end
+					lastGoal = nil
+					if own and not busy(own) and ownGap > 3 then
+						-- the conveyor has carried you toward the next press: back to the middle of this one
+						Move.to(part.Position + axis * (own.along - mine))
+						if not own.drifting then
+							own.drifting = true
+							drifts += 1
+						end
+						round.detail = "walking back to the middle of a safe press"
+					else
+						if own then
+							own.drifting = nil
+						end
+						round.detail = ("under %s, which is idle (%d dodges so far)"):format(own and own.model.Name or "?", dodges)
+					end
+				end
+			end
+			runService.Heartbeat:Wait()
+		end
+		log(("Hard-Pressed: moved out from under a press %d times, walked back against the conveyor %d times, still under one as it arrived %d times; walking only"):format(dodges, drifts, under))
 	end
 
 	-- Avalanche. USER: "make a handler for that last minigame to jump over the avalanche
@@ -8309,7 +8450,7 @@
 							-- crossing to the second is tight at this speed, the whip is rested
 							-- (the horse falls back towards 60 studs a second, which doubles the
 							-- time to cross) until it is through.
-							-- em-157. USER: "it missed grabbing two power ups." That round's log: three
+							-- em-158. USER: "it missed grabbing two power ups." That round's log: three
 							-- missed, each "being steered for" from over 400 studs out, and each
 							-- passed 0.10 to 0.15 to one side of its middle (0.54 passed at 0.44,
 							-- 0.52 at 0.62, 0.23 at 0.38). That is this line's doing: it ran the
