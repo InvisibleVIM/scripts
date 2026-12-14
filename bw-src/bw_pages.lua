@@ -41,6 +41,11 @@
 	end
 	do
 		local page = makePage("Winter games", "Helpers for the winter event's minigames.", "Play")
+		heading(page, "Camera", "left")
+		toggle(page, "Third person", "BwThirdPerson", "The event locks the camera into first person by setting the zoom limit to 0.5. This keeps the limit open so you can zoom out.")
+		UI.slider(page, "Zoom out as far as", "BwZoom", 10, 100, 5, function(v)
+			return v .. " studs"
+		end)
 		heading(page, "Lasers", "left", "Every laser's path and speed is in the game's own data, so the moment it reaches you is known ahead of time.")
 		toggle(page, "Jump over lasers", "BwLaserJump", "Presses Space so you are at the top of your jump as the beam passes under you. You can still walk around; it only jumps.")
 		UI.slider(page, "Jump earlier by", "BwLaserEarly", -100, 200, 10, function(v)

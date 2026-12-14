@@ -17,7 +17,7 @@
 -- Ice fishing spots carry a "Catch Fish" prompt (range 10): pressing it when you stand in range is optional.
 ;(function()
 	local B = BeyRivals
-	B.VERSION = "bw-7"
+	B.VERSION = "bw-8"
 	B.errors = B.errors or {}
 	local BW = { log = {}, state = { rounds = 0, won = 0, lost = 0, presses = 0, insideFrames = 0, frames = 0 } }
 	B.bw = BW
@@ -799,6 +799,32 @@
 	listen("MinigamePlayerEliminated", function(data)
 		if type(data) == "table" and data.player == me then
 			log("You were eliminated from " .. tostring(Mini.names[Mini.type] or "the minigame") .. ".")
+		end
+	end)
+
+	-- ── Third person (bw-8) ──
+	-- USER 14 Dec 06:47: "give me third person." The winter event sets Player.CameraMaxZoomDistance to 0.5 (seen:
+	-- CameraMode Classic, max and min zoom both 0.5), which is what forces first person. While the switch is on
+	-- the maximum is kept at the chosen distance, and the first time it is pushed out for you.
+	local zoomHeld = false
+	supervise("thirdperson", function()
+		while B.alive do
+			task.wait(0.3)
+			if Config.BwThirdPerson then
+				local far = tonumber(Config.BwZoom) or 40
+				if me.CameraMode ~= Enum.CameraMode.Classic then
+					me.CameraMode = Enum.CameraMode.Classic
+				end
+				if me.CameraMaxZoomDistance < far - 0.5 then
+					me.CameraMaxZoomDistance = far
+					me.CameraMinZoomDistance = math.min(12, far)
+					task.wait(0.35)
+					me.CameraMinZoomDistance = 0.5
+				end
+				zoomHeld = true
+			elseif zoomHeld then
+				zoomHeld = false
+			end
 		end
 	end)
 
