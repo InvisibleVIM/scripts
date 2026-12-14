@@ -150,6 +150,8 @@ local orderMadeAt = {}
 -- ss-12 carry probe: does an item held in the hand survive a course change? (the Backpack and boards do not)
 local carryProbe = { holdUntil = nil, course = nil, name = nil }
 local readProbe, writeProbe
+-- ss-15 prefetch: the raw ingredient for a course's first guess, fetched during the cutscene (see step).
+local prefetch = { name = nil, course = nil, expires = 0, fetching = false }
 local cutsceneAt = -math.huge
 local sludgeRetryAt = 0
 local sludgeSeen = false
@@ -1913,11 +1915,18 @@ local function startItem(order, item)
 			return false
 		end
 
-		if not firePromptUntil(source, isHolding, 6) then
+		if not item.rawHeld and not firePromptUntil(source, isHolding, 6) then
 			return false
 		end
 
-		if not firePromptUntil(enablePrompt(insertPrompt), function()
+		if item.rawHeld then
+			-- (already in hand: the board may not take it yet; keep it and let the caller try again)
+			if not firePromptUntil(enablePrompt(insertPrompt), function()
+				return not isHolding()
+			end, 2) then
+				return false
+			end
+		elseif not firePromptUntil(enablePrompt(insertPrompt), function()
 			return not isHolding()
 		end, 6) then
 			-- ItemStatus can lag the insert; one last look before calling it a refusal.
@@ -2278,6 +2287,29 @@ local function step()
 		end
 		carryProbe.holdUntil = nil
 	end
+	-- ss-15. The course's guess used to be loaded 1.2 s after CourseStart (measured in ss-14: "loaded 1.19s /
+	-- 1.24s after the course started"): 0.25 s of waiting plus about a second fetching the raw ingredient. The
+	-- raw is now fetched during the cutscene (after the wipe) and kept in hand, and goes on the board the moment
+	-- the course starts. Every cut of that course's first order follows this one, so the whole second counts.
+	if prefetch.name then
+		if os.clock() > prefetch.expires or not ScarySushi.running then
+			prefetch.name = nil
+		elseif prefetch.fetching then
+			return false
+		elseif not isHolding() then
+			log("Prefetch: the raw " .. prefetch.name .. " was gone before course " .. tostring(prefetch.course) .. " started.")
+			prefetch.name = nil
+		elseif courseStartedAt[prefetch.course] then
+			if startItem(nil, { name = prefetch.name, state = "pending", rawHeld = true }) then
+				log(string.format("Course %d just started: guessing %s, raw fetched in the cutscene (loaded %.2fs after the course started).", prefetch.course, prefetch.name, os.clock() - courseStartedAt[prefetch.course]))
+				prefetch.name = nil
+				return true
+			end
+			return false
+		else
+			return false
+		end
+	end
 	syncOrders()
 	local list = sortedOrders()
 
@@ -2429,6 +2461,19 @@ local function step()
 		end
 	end
 
+	-- ss-14. Course 4's first order waits on the sludge and on nothing else (seen in every run: "Sludge taken
+	-- 17.7s after the lever", order 13 done 15-17 s after it showed), and the lever used to be pulled only after
+	-- the course's guess had been fetched and loaded (it sat at the end of this function). The lever goes first.
+	if chapter.precookSludge and currentCourse >= SLUDGE_COURSE and courseStartedAt[currentCourse] ~= nil and not activeTasks.Sludge
+		and not isHolding() and os.clock() >= sludgeRetryAt and (not chapter.sludgeNeedsSeen or sludgeSeen) then
+		local sludgeTool = dupeToolFor("Sludge")
+		local stocked = sludgeTool ~= nil and (#backpackTools(sludgeTool) > 0 or seedIndex("Sludge") ~= nil)
+		if not stocked and startItem(nil, { name = "Sludge", state = "pending" }) then
+			log(string.format("Sludge lever pulled %.2fs after the course started (%.2fs after its cutscene).", os.clock() - courseStartedAt[currentCourse], os.clock() - cutsceneAt))
+			return true
+		end
+	end
+
 	-- Idle: pre-load a likely item into a memory machine so the next order gets it free.
 	local pool = chapter.pools[currentCourse] or chapter.pools[4]
 	if PRELOAD and pool and not isHolding() and not carriedOrder then
@@ -2488,7 +2533,7 @@ local function step()
 				local hasRoom = stashCount < #getPlaceboards() or memory.Value == "" or bagRoom() > 0
 				local candidateItem = { name = candidate, state = "pending" }
 				if hasRoom and startItem(nil, candidateItem) then
-					log((guessing and ("Course " .. currentCourse .. " just started: guessing ") or "Pre-loading ") .. candidate .. ".")
+					log((guessing and ("Course " .. currentCourse .. " just started: guessing ") or "Pre-loading ") .. candidate .. "." .. (guessing and string.format(" (loaded %.2fs after the course started)", os.clock() - startedAt) or ""))
 					return true
 				end
 
@@ -3527,6 +3572,32 @@ function ScarySushi.startFarm()
 				sludgeRetryAt = 0
 			end
 			log("Course " .. course .. " cutscene, preparing early.")
+			if (course == 2 or course == 3) and chapter.key == "Chapter1" and PRELOAD and ScarySushi.running then
+				local candidate
+				for _, name in ipairs(chapter.pools[course] or {}) do
+					if course ~= 3 or (chapter.courseFloor[name] or 0) == 3 then
+						candidate = name
+						break
+					end
+				end
+				if candidate then
+					prefetch.name, prefetch.course, prefetch.expires, prefetch.fetching = candidate, course, os.clock() + 6, true
+					task.delay(0.4, function()
+						local ok, got = pcall(function()
+							if isHolding() then
+								return false
+							end
+							local source = chapter.findSource(candidate)
+							return source ~= nil and firePromptUntil(source, isHolding, 4)
+						end)
+						prefetch.fetching = false
+						if not (ok and got) then
+							prefetch.name = nil
+							log("Prefetch: could not pick up raw " .. candidate .. " during the cutscene (" .. tostring(got) .. ").")
+						end
+					end)
+				end
+			end
 			if carryProbe.holdUntil then
 				local held = carryProbe.name
 				task.delay(1.2, function()
