@@ -4474,16 +4474,37 @@
 			end
 			return list
 		end
-		local function rest(tile)
-			local value = tile:FindFirstChild("oposition")
-			if value and value:IsA("Vector3Value") then
-				return value.Value
+		-- em-171: on the Ignis map every tile's `oposition` is 0, 0, 0, so every tile was taken
+		-- to sit at the world's origin, none was ever found under you and the handler never
+		-- moved (13:30, out after 30 s). The middle of each tile is now read from the tile
+		-- itself (its bounding box, taken while it is up), with `oposition` used only when it
+		-- agrees with that.
+		local centres = {}
+		local function centreNow(tile)
+			if tile:IsA("Model") then
+				return tile:GetBoundingBox().Position
 			end
 			return tile:GetPivot().Position
 		end
+		local function rest(tile)
+			local known = centres[tile]
+			local current = centreNow(tile)
+			if not known then
+				known = current
+				local value = tile:FindFirstChild("oposition")
+				if value and value:IsA("Vector3Value") and flat(value.Value - current).Magnitude < 6 then
+					known = Vector3.new(value.Value.X, current.Y, value.Value.Z)
+				end
+				centres[tile] = known
+			elseif current.Y > known.Y then
+				-- (Highest seen is "up".)
+				known = Vector3.new(known.X, current.Y, known.Z)
+				centres[tile] = known
+			end
+			return known
+		end
 		local function isUp(tile)
-			local primary = tile:IsA("Model") and tile.PrimaryPart or nil
-			return primary == nil or math.abs(primary.Position.Y - rest(tile).Y) < 1 or math.abs(tile:GetPivot().Position.Y - rest(tile).Y) < 1
+			return math.abs(centreNow(tile).Y - rest(tile).Y) < 1
 		end
 		---"safe": up and not named. "going": named but still up for at least `need` seconds. "gone" otherwise.
 		local function state(tile, now, need)
