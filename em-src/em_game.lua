@@ -4268,7 +4268,7 @@
 		log(("Lava Forecast: %d blobs landed, the nearest %.1f studs from me (it reaches about 9.5); changed spot %d times"):format(landed, nearest == math.huge and -1 or nearest, moves))
 	end
 
-	-- Treacherous Tiles (em-155). USER 14 Dec 07:51: "make a handler for this minigame that walks
+	-- Treacherous Tiles (em-156). USER 14 Dec 07:51: "make a handler for this minigame that walks
 	-- off platforms that are about to sink and onto safe ones."
 	-- From the game's client module (em-src/rec_TreacherousTiles_client.lua) and the live model:
 	-- the floor is `Tiles`, 17 models named 1..17, each a 25 x 25 tile with a Vector3Value
@@ -4428,6 +4428,147 @@
 		end
 		connection:Disconnect()
 		log(("Treacherous Tiles: %d warnings, %d moves to another tile, on a tile as it sank %d times; walking only"):format(warnings, moves, caught))
+	end
+
+	-- Sweeping Singe (em-156). USER 14 Dec 07:54: "for this minigame have it move me to a spot where
+	-- the floor isn't heating up. don't move 24/7 just calculate where it's going to end up or move
+	-- after it stops or is about to stop."
+	-- From the game's own client scripts (em-src/rec_SweepingSinge_*.lua) and the recorder's
+	-- snapshot of the model: the hot shape is the one model in Gameplay.CurrentSpin (a quarter,
+	-- a half, two opposite quarters or three quarters of the round floor). The server sends
+	-- `RoundOn.SpinningEvent(shape, RotationValue, finalAngle, seconds)`: the shape turns about
+	-- `SpinCentre` for `seconds`, stops at exactly `finalAngle` degrees, blinks four times
+	-- (0.96 s) and then burns for 3.3 s. What kills is the shape's `Hitbox` parts. So where the
+	-- fire will be is known the moment the spin STARTS: the hitboxes as they sit now, turned to
+	-- finalAngle about the centre.
+	-- One decision per spin, at its start: if where you stand will be clear of the fire by 5 studs,
+	-- you are left alone; otherwise you are walked, once, to the nearest spot that will be clear
+	-- by 8, and then left alone again. Just before the fire lights it is checked once more.
+	EM.handlers["Sweeping Singe"] = function(round)
+		local model = round.model
+		local gameplay = model:WaitForChild("Gameplay", 8)
+		local roundOn = gameplay and gameplay:WaitForChild("RoundOn", 8)
+		local event = roundOn and roundOn:WaitForChild("SpinningEvent", 8)
+		local centre = gameplay and gameplay:WaitForChild("SpinCentre", 8)
+		if not (event and centre and centre:IsA("BasePart")) then
+			log("Sweeping Singe: the spin event or the centre was not found; left to you.")
+			return
+		end
+		local zones, pending, goal = {}, nil, nil
+		local spins, walks, burnsInside = 0, 0, 0
+		local function clearance(position)
+			local least = math.huge
+			for _, zone in ipairs(zones) do
+				local at = zone.frame:PointToObjectSpace(position)
+				local dx, dz = math.abs(at.X) - zone.half.X, math.abs(at.Z) - zone.half.Z
+				local out
+				if dx <= 0 and dz <= 0 then
+					out = math.max(dx, dz)
+				else
+					out = math.sqrt(math.max(dx, 0) ^ 2 + math.max(dz, 0) ^ 2)
+				end
+				least = math.min(least, out)
+			end
+			return least
+		end
+		---Nearest place on the floor that the fire will miss by `want` studs (or the clearest there is).
+		local function safeSpot(from, want)
+			local middle = centre.Position
+			local best, bestGap, clearest, clearestBy
+			for x = -39, 39, 3 do
+				for z = -39, 39, 3 do
+					local reach = math.sqrt(x * x + z * z)
+					if reach <= 40 and reach >= 5 then
+						local spot = Vector3.new(middle.X + x, from.Y, middle.Z + z)
+						local by = clearance(spot)
+						if by >= want then
+							local gap = (spot - from).Magnitude
+							if not bestGap or gap < bestGap then
+								best, bestGap = spot, gap
+							end
+						end
+						if not clearestBy or by > clearestBy then
+							clearest, clearestBy = spot, by
+						end
+					end
+				end
+			end
+			return best or clearest, best and want or clearestBy
+		end
+		local connection = event.OnClientEvent:Connect(function(shape, _, final, seconds)
+			if typeof(shape) ~= "Instance" or type(final) ~= "number" then
+				return
+			end
+			seconds = tonumber(seconds) or 3
+			local now = os.clock()
+			local turned = centre.CFrame * CFrame.Angles(0, math.rad(final), 0)
+			local current = shape:GetPivot()
+			local list = {}
+			for _, part in ipairs(shape:GetChildren()) do
+				if part:IsA("BasePart") and part.Name:sub(1, 6) == "Hitbox" then
+					table.insert(list, { frame = turned * current:ToObjectSpace(part.CFrame), half = Vector3.new(part.Size.X / 2, 0, part.Size.Z / 2) })
+				end
+			end
+			if #list == 0 then
+				return
+			end
+			zones = list
+			spins += 1
+			pending = { n = spins, final = final, seconds = seconds, burnAt = now + seconds + 0.96, endAt = now + seconds + 0.96 + 3.3, shape = shape.Name }
+		end)
+		while round.live() do
+			local part, human = root(), humanoid()
+			local now = os.clock()
+			if pending and part and human and human.Health > 0 then
+				if not pending.decided then
+					pending.decided = true
+					local by = clearance(part.Position)
+					if by >= 5 then
+						goal = nil
+						log(("Sweeping Singe: spin %d (%s) stops at %d degrees in %.1f s; where you stand will be clear by %.0f studs: staying"):format(pending.n, pending.shape, math.floor(pending.final % 360 + 0.5), pending.seconds, by))
+					else
+						local spot, clear = safeSpot(part.Position, 8)
+						goal = spot
+						walks += 1
+						log(("Sweeping Singe: spin %d (%s) stops at %d degrees in %.1f s; the fire will be %s you: walking %.0f studs to a spot clear by %.0f"):format(pending.n, pending.shape, math.floor(pending.final % 360 + 0.5), pending.seconds, by < 0 and "under" or "too near", spot and (spot - part.Position).Magnitude or -1, clear or -1))
+					end
+				elseif not pending.rechecked and now >= pending.burnAt - 0.9 then
+					-- about to light: pushed or steered back in since the decision?
+					pending.rechecked = true
+					if not goal and clearance(part.Position) < 3 then
+						goal = safeSpot(part.Position, 6)
+						walks += 1
+					end
+				end
+				if not pending.lit and now >= pending.burnAt then
+					pending.lit = true
+					local by = clearance(part.Position)
+					if by < 0 then
+						burnsInside += 1
+						log(("Sweeping Singe: the fire lit with you %.0f studs inside it"):format(-by))
+					end
+				end
+				if goal then
+					local flat = Vector3.new(goal.X - part.Position.X, 0, goal.Z - part.Position.Z).Magnitude
+					if flat > 1.5 then
+						Move.to(Vector3.new(goal.X, part.Position.Y, goal.Z))
+						round.detail = ("walking %.0f studs out of where the fire will be (lights in %.1f s)"):format(flat, math.max(pending.burnAt - now, 0))
+					else
+						goal = nil
+					end
+				else
+					round.detail = now < pending.burnAt and ("clear by %.0f studs; fire in %.1f s"):format(clearance(part.Position), pending.burnAt - now) or "fire is on; standing clear"
+				end
+				if now > pending.endAt + 0.2 then
+					pending, goal = nil, nil
+				end
+			elseif not pending then
+				round.detail = ("waiting for the next spin (%d so far)"):format(spins)
+			end
+			runService.Heartbeat:Wait()
+		end
+		connection:Disconnect()
+		log(("Sweeping Singe: %d spins, walked clear %d times, inside the fire as it lit %d times"):format(spins, walks, burnsInside))
 	end
 
 	-- Avalanche. USER: "make a handler for that last minigame to jump over the avalanche
@@ -8009,7 +8150,7 @@
 							-- crossing to the second is tight at this speed, the whip is rested
 							-- (the horse falls back towards 60 studs a second, which doubles the
 							-- time to cross) until it is through.
-							-- em-155. USER: "it missed grabbing two power ups." That round's log: three
+							-- em-156. USER: "it missed grabbing two power ups." That round's log: three
 							-- missed, each "being steered for" from over 400 studs out, and each
 							-- passed 0.10 to 0.15 to one side of its middle (0.54 passed at 0.44,
 							-- 0.52 at 0.62, 0.23 at 0.38). That is this line's doing: it ran the
