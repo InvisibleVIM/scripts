@@ -2,6 +2,15 @@
 
 Rollback copies of every build are kept as BloxFruits_deploy_bf<N>.lua (outputs) and in git history. The script before this work is `Potent/bloxfruits_legacy.lua` on the PC and `bf-src/baseline/bf_potent_bloxfruits.lua` here.
 
+## bf-15 / bf-16 (13 Dec 2026)
+- **Targets:** players with PvP off (`PvpDisabled`) or in a safe zone (`InSafeZone`) are never targeted and a target who becomes either is dropped on the next pass (0.08 s), locked or not; a rule, not a setting. NPCs unaffected. Checked on the 7 players in the server: the two with PvP off came out "never".
+- **Gun M1 aim** has its own switch (Aim page), independent of skill aim.
+- **Soru chain** is driven by the server's `LastSoru` stamp on the character, not by the R key. Tried live: 1 press = 1 confirmed flash step = 1 chain; 5 more quick presses on cooldown = 0 more.
+- **Page list scrolls** (mouse wheel), content 640 px in a 526 px window at the time of the check.
+- **Small fruit panel** restored as part of the menu's ScreenGui: stays with the menu closed, draggable by its top strip, remembers place and visibility, wears the theme (repainted on every theme change), click = switch, right-click = star, Roll and Refresh. Toggle on the Fruits page, key Delete (as in the old script).
+- **Nine CokeBoys menu themes** read from its picker and added as presets "CB Gold, CB Ocean, CB Rose, CB Purple, CB Emerald, CB Crimson, CB Ice Blue, CB Teal, CB Sakura" (Blox Fruits build only for now; the shared kit in other scripts is untouched).
+- **ESP rebuilt to CokeBoys' layout**, read from its labels: 168 x 26 board 4 studs up, Gotham Bold, header "Name LV.n B:n" with team-coloured name, 120 x 6 bar at y 18 with "n / n HP" inside at 7 px, optional two info lines (race | Ken n/n, distance in studs | PvP state). "Extra info lines" is off to start, as in the user's CokeBoys setup. Text rewritten 4 times a second, bar every pass.
+
 ## bf-14 (13 Dec 2026)
 USER: "make potent hubs fast attack the same as cokeboys. exact same. i shouldn't have to hold m1 and the range on it should be higher than it currently is."
 - Measured with CokeBoys loaded, melee and sword out, M1 untouched, walking backwards from Forest Pirates: it attacks by itself, hits steadily out to 60 studs (4 hits between 60 and 75, none past 76), one hit about every 0.26 s.

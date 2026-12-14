@@ -33,6 +33,7 @@ DEFAULTS={
  'BfSky':True,'BfSkyPreset':'Flaming Sunset',
  'BfKeyAim':'G','BfKeyLock':'L','BfKeySwap':'K','BfKeyCamLock':'N','BfKeyFast':'H','BfKeySoru':'P','BfKeyRagdoll':'B','BfKeySangZ':'J','BfKeyMacro':'F6',
  'UNoFog':True,'UFpsCapOn':True,'UFpsCap':240,
+ 'BfGunAim':True,'BfEspInfo':False,'BfQuick':False,'BfQuickX':-1,'BfQuickY':-1,'BfKeyQuick':'Delete',
  'BfToolRepair':False,'BfToolBoat':False,'BfToolBoatSpeed':200,'BfToolWeather':False,'BfToolInstant':False,'BfToolFish':'Off',
 }
 def lua(v):
@@ -46,6 +47,40 @@ pre=pre.replace('--@BF_DEFAULTS@\n',merge)
 g='for _, group in ipairs({ "Play", "Menu", "Universal" }) do'
 assert pre.count(g)==1
 pre=pre.replace(g,'for _, group in ipairs({ "Play", "Tools", "Menu", "Universal" }) do')
+# The page list scrolls (bf-15): more pages than fit the window were cut off at the bottom.
+t='''		tabBar = create("Frame", {
+			Position = UDim2.fromOffset(10, HEADER),
+			Size = UDim2.new(1, -20, 1, -HEADER - 44),
+			BackgroundTransparency = 1,
+			Parent = side,
+		}, { create("UIListLayout", { SortOrder = Enum.SortOrder.LayoutOrder, Padding = UDim.new(0, 2) }) })'''
+assert pre.count(t)==1
+pre=pre.replace(t,'''		tabBar = create("ScrollingFrame", {
+			Position = UDim2.fromOffset(10, HEADER),
+			Size = UDim2.new(1, -14, 1, -HEADER - 44),
+			BackgroundTransparency = 1,
+			BorderSizePixel = 0,
+			CanvasSize = UDim2.new(),
+			AutomaticCanvasSize = Enum.AutomaticSize.Y,
+			ScrollingDirection = Enum.ScrollingDirection.Y,
+			ScrollBarThickness = 3,
+			ScrollBarImageColor3 = UI.roles.Muted,
+			VerticalScrollBarInset = Enum.ScrollBarInset.Always,
+			Parent = side,
+		}, { create("UIListLayout", { SortOrder = Enum.SortOrder.LayoutOrder, Padding = UDim.new(0, 2) }), create("UIPadding", { PaddingRight = UDim.new(0, 3), PaddingBottom = UDim.new(0, 6) }) })''')
+# CokeBoys' nine menu themes, read from its theme picker (background, panel, accent, card, text).
+t='		{ "High Contrast", "000000", "0A0A0A", "FFE23D", "FFFFFF", "FFFFFF" },\n'
+assert pre.count(t)==1
+pre=pre.replace(t,t+'''		{ "CB Gold", "0D0D10", "141318", "EEBE28", "222027", "F5F3EC" },
+		{ "CB Ocean", "090F18", "0E1927", "32B1FF", "192B3F", "E7F4FF" },
+		{ "CB Rose", "180A12", "27101D", "FF5399", "3D1C2F", "FFEDF6" },
+		{ "CB Purple", "110B1C", "1D122F", "AB68FF", "301F4A", "F4EDFF" },
+		{ "CB Emerald", "081411", "0D221C", "2CDA91", "18382D", "E8FFF6" },
+		{ "CB Crimson", "18090D", "270F16", "FA556E", "3C1922", "FFEFF2" },
+		{ "CB Ice Blue", "091018", "0F1B27", "A0DCFF", "1A2C3D", "EDF8FF" },
+		{ "CB Teal", "081515", "0D2323", "28CDB9", "173735", "E9FFFC" },
+		{ "CB Sakura", "190E16", "281723", "FFAACD", "3C2433", "FFF1F8" },
+''')
 assert pre.count('VERSION = "ss-11"')==1
 pre=pre.replace('VERSION = "ss-11"','VERSION = "'+version+'"')
 out=pre+game+legacy+pages+post

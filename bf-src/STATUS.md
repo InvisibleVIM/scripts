@@ -1,4 +1,4 @@
-# Potent Blox Fruits vs CokeBoys: where each feature stands (bf-14, 13 Dec 2026)
+# Potent Blox Fruits vs CokeBoys: where each feature stands (bf-16, 13 Dec 2026)
 
 Levels: **verified** = seen doing its job live; **checked** = its mechanism was exercised live but not in real play; **built** = written from the game's code, not yet run for real (CokeBoys was loaded and doing the same job, so ours stood back); **not built**.
 
@@ -18,7 +18,7 @@ Levels: **verified** = seen doing its job live; **checked** = its mechanism was 
 | Sky changer | Visuals | built, one preset (Flaming Sunset) of 13 |
 | No fog, FPS cap, anti-AFK | Visuals / Universal | Universal's own, already in use in other scripts |
 | Keybinds G L K N H | Keys | built (left to CokeBoys while it is loaded) |
-| Soru -> skill chain (you have this ON: Fruit X) | Soru | checked (weapon out + key pressed after a flash step; skill not seen landing: safe zone) |
+| Soru -> skill chain (you have this ON: Fruit X) | Soru | verified to fire once per server-confirmed flash step and not on failed presses; the Fruit X landing itself not yet seen outside a safe zone |
 | Soru aimbot (key P, aim normal Soru) | Soru | built |
 | Auto V3 / Smart V3 | Haki | built (Smart = only while in combat; CokeBoys' race-specific timing is unknown) |
 | Auto V4 / Smart V4 | - | not built |

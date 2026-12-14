@@ -6,7 +6,7 @@
 -- feature switched on (B.bf.yield), so the two never both act at once.
 ;(function()
 	local B = BeyRivals
-	B.VERSION = "bf-14"
+	B.VERSION = "bf-16"
 	B.errors = B.errors or {}
 	local BF = { log = {}, state = {}, tested = {} }
 	B.bf = BF
@@ -243,6 +243,15 @@
 	-- ── Targets ─────────────────────────────────────────────────────────────────────────
 	local Aim = { target = nil, since = 0, locked = false, keys = {}, lastSkill = 0, lastKey = nil }
 	BF.aim = Aim
+	-- bf-15. USER: "Player aimbot should only target players who have PvP enabled and are outside
+	-- a safe zone. Never target players with PvP disabled or players currently protected by a
+	-- safe zone ... Immediately release a target if they enter a safe zone or become
+	-- ineligible." Both are attributes the game keeps on every player (PvpDisabled, InSafeZone).
+	-- This is a rule, not a setting, and it is checked again on every pass, locked or not.
+	-- NPCs are untouched by it.
+	function Aim.playerOpen(player)
+		return player:GetAttribute("PvpDisabled") ~= true and player:GetAttribute("InSafeZone") ~= true
+	end
 	local function candidates()
 		local list = {}
 		local me = root()
@@ -264,10 +273,9 @@
 		end
 		if mode ~= "NPCs" then
 			for _, player in ipairs(playersService:GetPlayers()) do
-				if player ~= localPlayer and player.Character and not excluded[player.Name] then
+				if player ~= localPlayer and player.Character and not excluded[player.Name] and Aim.playerOpen(player) then
 					local low = Config.BfIgnoreLowLevel and player:FindFirstChild("Data") and player.Data:FindFirstChild("Level") and player.Data.Level.Value < 2099
-					local safe = Config.BfAimSafeZone and player:GetAttribute("InSafeZone") == true and Aim.target ~= player.Character
-					if not low and not safe then
+					if not low then
 						add(player.Character, player)
 					end
 				end
@@ -323,10 +331,18 @@
 			return false
 		end
 		local life, part, me = body:FindFirstChildOfClass("Humanoid"), body:FindFirstChild("HumanoidRootPart"), root()
+		local owner = playersService:GetPlayerFromCharacter(body)
+		if owner then
+			if not Aim.playerOpen(owner) or Config.BfAimMode == "NPCs" or BF.table("BfExclude")[owner.Name] then
+				return false
+			end
+		elseif Config.BfAimMode == "Players" then
+			return false
+		end
 		return life and part and me and life.Health > 0 and (part.Position - me.Position).Magnitude <= (tonumber(Config.BfAimDistance) or 900) * 1.25
 	end
 	supervise("targets", 0.08, function()
-		local wanted = on("BfAim") or on("BfCamLockOn") or Config.BfSoruAim
+		local wanted = on("BfAim") or on("BfCamLockOn") or Config.BfSoruAim or Config.BfGunAim
 		if not wanted then
 			Aim.target, Aim.locked = nil, false
 			return
@@ -457,13 +473,20 @@
 			if key == "M1" and kind ~= "Fruit" and kind ~= "Gun" then
 				return false
 			end
+			-- (bf-15) Gun shots have a switch of their own, apart from skill aim.
+			if key == "M1" and kind == "Gun" then
+				return Config.BfGunAim == true and not BF.yield("BfAim")
+			end
+			if not on("BfAim") then
+				return false
+			end
 			return not BF.table("BfBlacklist")[kind .. "|" .. key]
 		end
 		local hooked, stillOurs
 		local HALF_TURN = CFrame.Angles(0, math.pi, 0)
 		local function answer(field)
 			local forced = Aim.forceUntil and os.clock() < Aim.forceUntil
-			if not (B.alive and Aim.target and (forced or (on("BfAim") and Aim.casting()))) then
+			if not (B.alive and Aim.target and (forced or Aim.casting())) then
 				return nil
 			end
 			local point, part = Aim.point()
@@ -575,7 +598,7 @@
 		-- own, and this loop checks four times a second that ours is still there and puts it
 		-- back if anything has taken it off.
 		supervise("skill aim", 0.25, function()
-			local want = on("BfAim") or Config.BfSoruAim == true
+			local want = on("BfAim") or Config.BfSoruAim == true or Config.BfGunAim == true
 			if hooked and stillOurs and not stillOurs() then
 				hooked = nil
 				BF.state.aimRehooks = (BF.state.aimRehooks or 0) + 1
@@ -661,60 +684,78 @@
 		-- Soru then skills (CokeBoys: "Soru / Flash Step -> Skill"). A flash step of your own
 		-- is seen as R going down and you being somewhere else a moment later; the chain
 		-- (Config.BfSoruChain, in order) is then cast, each skill only if it is ready.
+		-- bf-15. USER: "Pressing R is an attempt to use Soru, not confirmation that Soru actually
+		-- occurred. Fruit X must not activate when: Soru is on cooldown; the intended destination
+		-- is out of reach; Soru fails or is otherwise rejected; the character does not actually
+		-- perform Soru; R is pressed repeatedly without a successful Soru ... Only trigger Fruit X
+		-- once per confirmed successful activation. Do not rely on arbitrary delays or the R
+		-- keypress alone." The key is no longer looked at for this. When a flash step really
+		-- happens the SERVER stamps your character with `LastSoru` (the time it took place; seen
+		-- live on you and on other players). The chain runs once for each new stamp and for
+		-- nothing else: a press on cooldown, out of reach, while stunned or busy leaves the stamp
+		-- as it was, so nothing is cast.
 		local running = false
-		-- (bf-7. The game's own handler for R runs before ours and has already moved you by the
-		-- time we look, so "where you were" is taken from the frames just before the press.)
-		local trail = {}
-		table.insert(B.connections, runService.Heartbeat:Connect(function()
-			local me = root()
-			if me then
-				table.insert(trail, me.Position)
-				if #trail > 4 then
-					table.remove(trail, 1)
-				end
-			end
-		end))
-		table.insert(B.connections, userInputService.InputBegan:Connect(function(input)
-			if userInputService:GetFocusedTextBox() or input.KeyCode ~= Enum.KeyCode.R then
+		local watched, stampConnection, lastStamp
+		local function onStamp(body)
+			local stamp = body:GetAttribute("LastSoru")
+			if stamp == nil or stamp == lastStamp then
 				return
 			end
-			if Config.BfSoruAimNormal and Config.BfSoruAim and Aim.target then
-				Aim.forceUntil = os.clock() + 0.3
+			local first = lastStamp == nil and (BF.state.soruSeen or 0) == 0 and os.time() - stamp > 3
+			lastStamp = stamp
+			-- (the stamp already on the character when the script starts is not a new flash step)
+			if first then
+				return
 			end
+			BF.state.soruSeen = (BF.state.soruSeen or 0) + 1
 			if not Config.BfSoruChainOn or running or BF.cokeLoaded() then
-				return
-			end
-			local me = root()
-			if not me then
 				return
 			end
 			running = true
 			task.spawn(function()
-				local from, began = trail[1] or me.Position, os.clock()
-				local moved = false
-				while os.clock() - began < 0.45 do
-					local now = root()
-					if now and (now.Position - from).Magnitude > 12 then
-						moved = true
-						break
-					end
-					task.wait()
+				local wait = math.max(tonumber(Config.BfSoruDelay) or 0, 0)
+				if wait > 0 then
+					task.wait(wait)
 				end
-				if moved then
-					task.wait(math.max(tonumber(Config.BfSoruDelay) or 0.1, 0))
-					local done = {}
-					for _, step in ipairs(BF.table("BfSoruChain")) do
-						local kind, keyName = tostring(step.Weapon), tostring(step.Key)
-						if TIPS[kind] and Enum.KeyCode[keyName] and BF.ready(kind, keyName) and BF.cast(kind, keyName) then
-							table.insert(done, kind .. " " .. keyName)
-							task.wait(0.12)
-						end
+				local done = {}
+				for _, step in ipairs(BF.table("BfSoruChain")) do
+					local kind, keyName = tostring(step.Weapon), tostring(step.Key)
+					if TIPS[kind] and Enum.KeyCode[keyName] and BF.ready(kind, keyName) and BF.cast(kind, keyName) then
+						table.insert(done, kind .. " " .. keyName)
+						task.wait(0.12)
 					end
-					BF.state.soruChains = (BF.state.soruChains or 0) + 1
-					BF.state.lastChain = #done > 0 and table.concat(done, ", ") or "nothing was ready"
 				end
+				BF.state.soruChains = (BF.state.soruChains or 0) + 1
+				BF.state.lastChain = #done > 0 and table.concat(done, ", ") or "nothing was ready"
 				running = false
 			end)
+		end
+		supervise("soru watch", 0.5, function()
+			local body = character()
+			if body and body ~= watched then
+				if stampConnection then
+					stampConnection:Disconnect()
+				end
+				watched = body
+				lastStamp = body:GetAttribute("LastSoru")
+				BF.state.soruSeen = BF.state.soruSeen or 0
+				if lastStamp == nil then
+					lastStamp = false
+				end
+				stampConnection = body:GetAttributeChangedSignal("LastSoru"):Connect(function()
+					onStamp(body)
+				end)
+				table.insert(B.connections, stampConnection)
+			end
+		end)
+		table.insert(B.connections, userInputService.InputBegan:Connect(function(input)
+			if userInputService:GetFocusedTextBox() or input.KeyCode ~= Enum.KeyCode.R then
+				return
+			end
+			BF.state.soruPresses = (BF.state.soruPresses or 0) + 1
+			if Config.BfSoruAimNormal and Config.BfSoruAim and Aim.target then
+				Aim.forceUntil = os.clock() + 0.3
+			end
 		end))
 	end
 
@@ -739,7 +780,7 @@
 				camera.CFrame = CFrame.lookAt(eye, part.Position)
 			end
 			if line then
-				local show = part and me and Config.BfIndicator == "Line" and (on("BfAim") or on("BfCamLockOn"))
+				local show = part and me and Config.BfIndicator == "Line" and (on("BfAim") or on("BfCamLockOn") or Config.BfGunAim)
 				if show then
 					local from, fromSeen = camera:WorldToViewportPoint(me.Position)
 					local to, toSeen = camera:WorldToViewportPoint(part.Position)
@@ -1026,33 +1067,55 @@
 			end
 			return Color3.fromHex("E9EEF0")
 		end
+		-- bf-15. USER: "fully replicate CokeBoys' ESP system ... Match the placement, sizing,
+		-- colors, spacing, readability, and behavior of its ESP elements." Its label was read
+		-- off the screen with it loaded: a 168 x 26 board 4 studs over the root part, Gotham Bold;
+		-- a 16 px header "Name LV.2444 B:2.3M" (name in the team's colour: pirates 230,55,55,
+		-- marines 65,145,255; level 175,205,225; bounty 255,255,0); under it at y 18 a 120 x 6
+		-- bar (back 25,25,25, fill 0,255,80) with "12330 / 12330 HP" inside in 7 px; and, with
+		-- the extra panel on, two lines from y 26: "Race  |  Ken 3/8" (Ken Off 220,95,95, Ken on
+		-- 90,230,170 with dodges left / most) and "10015m  |  In Combat" (255,95,95), "PvP On"
+		-- (235,140,85) or "PvP Off" (120,120,135). Distances are studs. Ours is the same board,
+		-- every piece with its own switch, plus a "Safe zone" state it does not show.
+		-- The header and the two lines change rarely and are rewritten four times a second;
+		-- only the bar is touched every pass.
+		local GOTHAM = Font.new("rbxasset://fonts/families/GothamSSm.json", Enum.FontWeight.Bold)
 		local function build(player)
 			local board = Instance.new("BillboardGui")
-			board.AlwaysOnTop, board.LightInfluence, board.Size = true, 0, UDim2.fromOffset(260, 70)
+			board.AlwaysOnTop, board.LightInfluence, board.Size, board.MaxDistance = true, 0, UDim2.fromOffset(168, 26), 100000
 			local head = Instance.new("TextLabel")
-			head.BackgroundTransparency, head.Size, head.TextStrokeTransparency = 1, UDim2.new(1, 0, 0, 16), 0.2
-			head.FontFace = Font.new("rbxasset://fonts/families/TitilliumWeb.json", Enum.FontWeight.Bold)
+			head.BackgroundTransparency, head.Size, head.TextStrokeTransparency, head.RichText = 1, UDim2.new(1, 0, 0, 16), 0.22, true
+			head.FontFace, head.TextColor3 = GOTHAM, Color3.new(1, 1, 1)
 			head.Parent = board
 			local back = Instance.new("Frame")
-			back.BackgroundColor3, back.BorderSizePixel, back.AnchorPoint = Color3.fromHex("16212A"), 0, Vector2.new(0.5, 0)
+			back.BackgroundColor3, back.BorderSizePixel = Color3.fromRGB(25, 25, 25), 0
 			back.Parent = board
 			local fill = Instance.new("Frame")
-			fill.BorderSizePixel, fill.Size = 0, UDim2.fromScale(1, 1)
+			fill.BorderSizePixel, fill.Size, fill.BackgroundColor3 = 0, UDim2.fromScale(1, 1), Color3.fromRGB(0, 255, 80)
 			fill.Parent = back
+			local health = Instance.new("TextLabel")
+			health.BackgroundTransparency, health.Size, health.TextStrokeTransparency, health.ZIndex = 1, UDim2.fromScale(1, 1), 0.18, 2
+			health.FontFace, health.TextColor3 = GOTHAM, Color3.new(1, 1, 1)
+			health.Parent = back
 			local info = Instance.new("TextLabel")
-			info.BackgroundTransparency, info.TextStrokeTransparency, info.TextYAlignment = 1, 0.3, Enum.TextYAlignment.Top
-			info.FontFace = Font.new("rbxasset://fonts/families/TitilliumWeb.json", Enum.FontWeight.SemiBold)
-			info.TextColor3 = Color3.fromHex("E9EEF0")
+			info.BackgroundTransparency, info.TextStrokeTransparency, info.TextYAlignment, info.RichText = 1, 0.32, Enum.TextYAlignment.Top, true
+			info.FontFace, info.TextColor3 = GOTHAM, Color3.new(1, 1, 1)
 			info.Parent = board
 			board.Parent = holder
-			return { board = board, head = head, back = back, fill = fill, info = info }
+			return { board = board, head = head, back = back, fill = fill, health = health, info = info, textAt = 0 }
 		end
-		supervise("esp", 0.12, function()
+		local function font(text, r, g, b)
+			return ('<font color="rgb(%d,%d,%d)">%s</font>'):format(r, g, b, text)
+		end
+		local SEPARATOR = font("  |  ", 115, 115, 130)
+		supervise("esp", 0.1, function()
 			local show = on("BfEsp")
 			local me = root()
 			local seen = {}
+			local now = os.clock()
 			if show and me then
 				local size = tonumber(Config.BfEspTextSize) or 12
+				local barWidth = tonumber(Config.BfEspBarWidth) or 120
 				for _, player in ipairs(playersService:GetPlayers()) do
 					local body = player ~= localPlayer and player.Character
 					local part = body and body:FindFirstChild("HumanoidRootPart")
@@ -1065,60 +1128,93 @@
 							tags[player] = tag
 						end
 						seen[player] = true
-						tag.board.Adornee = part
-						tag.board.StudsOffsetWorldSpace = Vector3.new(0, tonumber(Config.BfEspOffset) or 4, 0)
-						local data = player:FindFirstChild("Data")
-						local stats = player:FindFirstChild("leaderstats")
-						local bounty = stats and stats:FindFirstChild("Bounty/Honor") and stats["Bounty/Honor"].Value or 0
-						local words = {}
-						if Config.BfEspName then
-							table.insert(words, player.DisplayName)
+						if tag.board.Adornee ~= part then
+							tag.board.Adornee = part
+							tag.textAt = 0
 						end
-						if Config.BfEspLevel and data and data:FindFirstChild("Level") then
-							table.insert(words, "Lv " .. data.Level.Value)
-						end
-						if Config.BfEspBounty then
-							table.insert(words, short(bounty))
-						end
-						tag.head.Text, tag.head.TextSize = table.concat(words, "  "), size + 1
-						tag.head.TextColor3 = Config.BfEspBountyColors and bountyColour(bounty) or Color3.fromHex("E9EEF0")
-						tag.head.Visible = #words > 0
-						local y = 18
+						-- the bar: every pass
 						local share = math.clamp(life.Health / math.max(life.MaxHealth, 1), 0, 1)
-						tag.back.Visible = Config.BfEspHealthBar == true
 						if Config.BfEspHealthBar then
-							tag.back.Position, tag.back.Size = UDim2.new(0.5, 0, 0, y), UDim2.fromOffset(tonumber(Config.BfEspBarWidth) or 120, 4)
 							tag.fill.Size = UDim2.fromScale(share, 1)
-							tag.fill.BackgroundColor3 = Color3.fromHex("E5484D"):Lerp(Color3.fromHex("46C47E"), share)
-							y += 6
-						end
-						local lines = {}
-						if Config.BfEspHealthText then
-							table.insert(lines, ("%s / %s"):format(short(life.Health), short(life.MaxHealth)))
-						end
-						local second = {}
-						if Config.BfEspRace and data and data:FindFirstChild("Race") then
-							table.insert(second, tostring(data.Race.Value))
-						end
-						if Config.BfEspKen and player:GetAttribute("KenActive") ~= nil then
-							table.insert(second, player:GetAttribute("KenActive") and "Ken on" or "Ken off")
-						end
-						if Config.BfEspDistance then
-							table.insert(second, ("%dm"):format(gap / 3.5))
-						end
-						if #second > 0 then
-							table.insert(lines, table.concat(second, "  "))
-						end
-						if Config.BfEspPvp then
-							local state = player:GetAttribute("InSafeZone") and "safe zone" or (body:GetAttribute("InCombat") and "IN COMBAT" or nil)
-							if state then
-								table.insert(lines, state)
+							if Config.BfEspHealthText then
+								tag.health.Text = ("%d / %d HP"):format(life.Health, life.MaxHealth)
 							end
 						end
-						tag.info.Position, tag.info.Size = UDim2.fromOffset(0, y), UDim2.new(1, 0, 0, #lines * (size + 2))
-						tag.info.Text, tag.info.TextSize = table.concat(lines, "\n"), size
-						tag.board.Size = UDim2.fromOffset(260, y + #lines * (size + 2) + 2)
-						tag.board.Enabled = true
+						-- everything else: four times a second
+						if now - tag.textAt >= 0.25 then
+							tag.textAt = now
+							tag.board.StudsOffset = Vector3.new(0, tonumber(Config.BfEspOffset) or 4, 0)
+							local data = player:FindFirstChild("Data")
+							local stats = player:FindFirstChild("leaderstats")
+							local bounty = stats and stats:FindFirstChild("Bounty/Honor") and stats["Bounty/Honor"].Value or 0
+							local words = {}
+							if Config.BfEspName then
+								local marine = player.Team and player.Team.Name == "Marines"
+								if Config.BfEspBountyColors then
+									table.insert(words, marine and font(player.DisplayName, 65, 145, 255) or font(player.DisplayName, 230, 55, 55))
+								else
+									table.insert(words, player.DisplayName)
+								end
+							end
+							if Config.BfEspLevel and data and data:FindFirstChild("Level") then
+								table.insert(words, font("LV." .. data.Level.Value, 175, 205, 225))
+							end
+							if Config.BfEspBounty then
+								table.insert(words, font("B:" .. short(bounty), 255, 255, 0))
+							end
+							tag.head.Text, tag.head.TextSize, tag.head.Size = table.concat(words, " "), size, UDim2.new(1, 0, 0, size + 4)
+							tag.head.Visible = #words > 0
+							local y = #words > 0 and size + 6 or 0
+							tag.back.Visible = Config.BfEspHealthBar == true
+							if Config.BfEspHealthBar then
+								local tall = Config.BfEspHealthText and math.max(6, math.floor(size / 2)) or 4
+								tag.back.Position, tag.back.Size = UDim2.new(0.5, -barWidth / 2, 0, y), UDim2.fromOffset(barWidth, tall)
+								tag.health.Visible, tag.health.TextSize = Config.BfEspHealthText == true, math.max(6, size - 5)
+								y += tall + 2
+							end
+							local lines = {}
+							local first = {}
+							-- (CokeBoys' "Extended Info Panel": off in the user's setup, so off here to start)
+							local extra = Config.BfEspInfo == true
+							if extra and Config.BfEspRace and data and data:FindFirstChild("Race") then
+								table.insert(first, font(tostring(data.Race.Value), 190, 195, 210))
+							end
+							if extra and Config.BfEspKen then
+								if player:GetAttribute("KenActive") == true then
+									local most = player:GetAttribute("KenMaxDodges")
+									local left = player:GetAttribute("KenDodgesLeft")
+									table.insert(first, font(most and ("Ken %s/%s"):format(tostring(left or most), tostring(most)) or "Ken On", 90, 230, 170))
+								else
+									table.insert(first, font("Ken Off", 220, 95, 95))
+								end
+							end
+							if #first > 0 then
+								table.insert(lines, table.concat(first, SEPARATOR))
+							end
+							local second = {}
+							if extra and Config.BfEspDistance then
+								table.insert(second, font(("%dm"):format(gap), 205, 205, 215))
+							end
+							if extra and Config.BfEspPvp then
+								local combat = body:GetAttribute("InCombat")
+								if player:GetAttribute("InSafeZone") == true then
+									table.insert(second, font("Safe Zone", 90, 230, 170))
+								elseif player:GetAttribute("PvpDisabled") == true then
+									table.insert(second, font("PvP Off", 120, 120, 135))
+								elseif combat ~= nil and combat ~= false then
+									table.insert(second, font("In Combat", 255, 95, 95))
+								else
+									table.insert(second, font("PvP On", 235, 140, 85))
+								end
+							end
+							if #second > 0 then
+								table.insert(lines, table.concat(second, SEPARATOR))
+							end
+							tag.info.Visible = #lines > 0
+							tag.info.Position, tag.info.Size = UDim2.fromOffset(0, y), UDim2.new(1, 0, 0, #lines * (size + 2))
+							tag.info.Text, tag.info.TextSize = table.concat(lines, "\n"), size
+							tag.board.Size = UDim2.fromOffset(math.max(168, barWidth + 48), math.max(y + #lines * (size + 2), 10))
+						end
 					end
 				end
 			end
@@ -1128,10 +1224,11 @@
 					tags[player] = nil
 				end
 			end
-			BF.state.espShown = 0
+			local count = 0
 			for _ in pairs(tags) do
-				BF.state.espShown += 1
+				count += 1
 			end
+			BF.state.espShown = count
 		end)
 		BF.releaseEsp = function()
 			holder:Destroy()

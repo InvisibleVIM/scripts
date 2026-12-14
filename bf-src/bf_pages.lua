@@ -96,7 +96,8 @@
 		UI.slider(page, "Keep a new target for", "BfAimSwitchDelay", 0, 5, 0.1, function(v)
 			return ("%.1f s"):format(v)
 		end, "How long a target just picked is safe from being swapped for another.")
-		toggle(page, "Leave safe-zone players alone", "BfAimSafeZone", "Players standing in a safe zone are passed over unless they are already your target.")
+		UI.note(page, "Players with PvP off, and players standing in a safe zone, are never targeted, and a target who becomes either is let go at once. NPCs are not affected.")
+		toggle(page, "Aim gun shots too", "BfGunAim", "Your gun's M1 goes at the target. Works on its own, with skill aim on or off.")
 		toggle(page, "Ignore low levels", "BfIgnoreLowLevel", "Passes over players under level 2099.")
 		heading(page, "Field of view", "left")
 		toggle(page, "Aim all round", "BfAim360", "Targets behind you and off the screen count too. The circle is ignored; the distance still applies.")
@@ -233,13 +234,14 @@
 		toggle(page, "Name", "BfEspName")
 		toggle(page, "Level", "BfEspLevel")
 		toggle(page, "Bounty", "BfEspBounty")
-		toggle(page, "Colour the name by bounty", "BfEspBountyColors")
+		toggle(page, "Team colour on the name", "BfEspBountyColors", "Pirates red, marines blue, as CokeBoys shows them.")
 		toggle(page, "Health bar", "BfEspHealthBar")
-		toggle(page, "Health numbers", "BfEspHealthText")
+		toggle(page, "Health numbers in the bar", "BfEspHealthText")
+		toggle(page, "Extra info lines", "BfEspInfo", "Two more lines under the bar, made of the four below. Off in your CokeBoys setup.")
 		toggle(page, "Race", "BfEspRace")
 		toggle(page, "Observation", "BfEspKen")
 		toggle(page, "Distance", "BfEspDistance")
-		toggle(page, "Safe zone / in combat", "BfEspPvp")
+		toggle(page, "PvP state", "BfEspPvp", "Safe Zone, PvP Off, In Combat or PvP On.")
 		heading(page, "Label layout", "right")
 		UI.slider(page, "Text size", "BfEspTextSize", 6, 24, 1, plain)
 		UI.slider(page, "Height above the player", "BfEspOffset", 0, 12, 1, plain)
@@ -341,6 +343,8 @@
 			UI.button(page, "Read my fruits and items again", function()
 				T.refresh()
 			end)
+			toggle(page, "Small fruit panel", "BfQuick", "A small window of its own with your fruits: click one to switch. It stays up with this menu closed, can be dragged anywhere, and wears the menu's theme.")
+			UI.keybind(page, "Key for the small panel", "BfKeyQuick")
 			statusLine(page)
 			heading(page, "Roll a fruit", "right", "The game's own random fruit for Beli. Nothing here costs Robux.")
 			local timer = UI.kv(page, "Next roll")
@@ -365,6 +369,140 @@
 				current.Text = T.currentFruit()
 				local left = T.rollIn()
 				timer.Text = left == nil and "checking" or (left > 0 and T.formatTime(left) or "ready")
+			end)
+		end
+
+		-- The small fruit panel (bf-15). USER: "Restore the small standalone fruit-switching panel
+		-- from the previous Potent Blox Fruits script ... independently toggleable from the main
+		-- Potent menu ... remain accessible while the main menu is closed ... automatically
+		-- inherits my selected theme ... draggable and remember its position, visibility".
+		-- It sits beside the menu's window in the same ScreenGui, so hiding the menu leaves it.
+		-- Click a fruit to switch to it; right-click stars it (starred ones come first). Its
+		-- colours and typeface are taken from the menu's on every theme change.
+		do
+			local frame = create("Frame", { Name = "QuickFruits", Size = UDim2.fromOffset(236, 318), BorderSizePixel = 0, Active = true, Visible = Config.BfQuick == true, ZIndex = 5, Parent = B.gui })
+			create("UICorner", { CornerRadius = UDim.new(0, 10), Parent = frame })
+			local ring = create("UIStroke", { Thickness = 1, Parent = frame })
+			local title = create("TextLabel", { BackgroundTransparency = 1, Position = UDim2.fromOffset(12, 8), Size = UDim2.new(1, -44, 0, 18), Text = "Fruits", TextXAlignment = Enum.TextXAlignment.Left, TextSize = 15, ZIndex = 6, Parent = frame })
+			local now = create("TextLabel", { BackgroundTransparency = 1, Position = UDim2.fromOffset(12, 27), Size = UDim2.new(1, -24, 0, 14), Text = "", TextXAlignment = Enum.TextXAlignment.Left, TextSize = 12, TextTruncate = Enum.TextTruncate.AtEnd, ZIndex = 6, Parent = frame })
+			local close = create("TextButton", { BackgroundTransparency = 1, AnchorPoint = Vector2.new(1, 0), Position = UDim2.new(1, -6, 0, 6), Size = UDim2.fromOffset(24, 22), Text = "x", TextSize = 14, ZIndex = 7, Parent = frame })
+			local list = create("ScrollingFrame", { BackgroundTransparency = 1, BorderSizePixel = 0, Position = UDim2.fromOffset(8, 48), Size = UDim2.new(1, -16, 1, -92), CanvasSize = UDim2.new(), AutomaticCanvasSize = Enum.AutomaticSize.Y, ScrollBarThickness = 3, ScrollingDirection = Enum.ScrollingDirection.Y, ZIndex = 6, Parent = frame }, {
+				create("UIListLayout", { SortOrder = Enum.SortOrder.LayoutOrder, Padding = UDim.new(0, 3) }),
+			})
+			local roll = create("TextButton", { AnchorPoint = Vector2.new(0, 1), Position = UDim2.new(0, 8, 1, -8), Size = UDim2.new(0.5, -12, 0, 28), BorderSizePixel = 0, Text = "Roll", TextSize = 13, AutoButtonColor = false, ZIndex = 6, Parent = frame })
+			local again = create("TextButton", { AnchorPoint = Vector2.new(1, 1), Position = UDim2.new(1, -8, 1, -8), Size = UDim2.new(0.5, -12, 0, 28), BorderSizePixel = 0, Text = "Refresh", TextSize = 13, AutoButtonColor = false, ZIndex = 6, Parent = frame })
+			create("UICorner", { CornerRadius = UDim.new(0, 7), Parent = roll })
+			create("UICorner", { CornerRadius = UDim.new(0, 7), Parent = again })
+			for _, object in ipairs({ frame, title, now, close, list, roll, again, ring }) do
+				object:SetAttribute("NoTheme", true)
+			end
+			local rows = {}
+			local function paint()
+				local roles = UI.roles
+				local face = UI.statusLabel and UI.statusLabel.FontFace
+				frame.BackgroundColor3, ring.Color = roles.Main, roles.Outline
+				title.TextColor3, now.TextColor3, close.TextColor3 = roles.Font, roles.Muted, roles.Muted
+				list.ScrollBarImageColor3 = roles.Muted
+				roll.BackgroundColor3, roll.TextColor3 = roles.Accent, UI.onAccent()
+				again.BackgroundColor3, again.TextColor3 = roles.Control, roles.Font
+				for _, label in ipairs({ title, now, close, roll, again }) do
+					if face then
+						label.FontFace = face
+					end
+				end
+				for _, row in ipairs(rows) do
+					local current = T.isCurrent(row.entry)
+					row.button.BackgroundColor3 = current and roles.Raised or roles.Control
+					row.button.TextColor3 = current and roles.Accent or roles.Font
+					row.stroke.Color = current and roles.Accent or roles.Outline
+					if face then
+						row.button.FontFace = face
+					end
+				end
+			end
+			local builtFor
+			local function rebuild()
+				local fruits = T.fruits()
+				local signature = {}
+				for _, entry in ipairs(fruits) do
+					table.insert(signature, entry.key .. (T.fruitFavorites[entry.key] and "*" or ""))
+				end
+				signature = table.concat(signature, ",")
+				if signature ~= builtFor then
+					builtFor = signature
+					for _, row in ipairs(rows) do
+						row.button:Destroy()
+					end
+					rows = {}
+					for order, entry in ipairs(fruits) do
+						local button = create("TextButton", { Size = UDim2.new(1, -6, 0, 26), BorderSizePixel = 0, Text = (T.fruitFavorites[entry.key] and "*  " or "   ") .. entry.label, TextXAlignment = Enum.TextXAlignment.Left, TextSize = 13, AutoButtonColor = false, LayoutOrder = order, ZIndex = 6, Parent = list })
+						button:SetAttribute("NoTheme", true)
+						create("UICorner", { CornerRadius = UDim.new(0, 6), Parent = button })
+						create("UIPadding", { PaddingLeft = UDim.new(0, 8), Parent = button })
+						local stroke = create("UIStroke", { Thickness = 1, ApplyStrokeMode = Enum.ApplyStrokeMode.Border, Parent = button })
+						stroke:SetAttribute("NoTheme", true)
+						button.MouseButton1Click:Connect(function()
+							T.switchFruit(entry)
+						end)
+						button.MouseButton2Click:Connect(function()
+							T.fruitFavorites[entry.key] = not T.fruitFavorites[entry.key] or nil
+							T.save()
+						end)
+						table.insert(rows, { button = button, stroke = stroke, entry = entry })
+					end
+				end
+				paint()
+			end
+			table.insert(UI.colorRefreshers, paint)
+			close.MouseButton1Click:Connect(function()
+				Config.BfQuick = false
+			end)
+			roll.MouseButton1Click:Connect(function()
+				T.roll()
+			end)
+			again.MouseButton1Click:Connect(function()
+				T.refresh()
+			end)
+			-- where it was left; dragged by its top strip
+			local function place()
+				local view = workspace.CurrentCamera.ViewportSize
+				local x = (tonumber(Config.BfQuickX) or -1) >= 0 and Config.BfQuickX or view.X - 260
+				local y = (tonumber(Config.BfQuickY) or -1) >= 0 and Config.BfQuickY or view.Y * 0.5 - 160
+				frame.Position = UDim2.fromOffset(math.clamp(x, 0, math.max(view.X - 236, 0)), math.clamp(y, 0, math.max(view.Y - 60, 0)))
+			end
+			place()
+			local dragFrom, startAt
+			table.insert(B.connections, frame.InputBegan:Connect(function(input)
+				if input.UserInputType == Enum.UserInputType.MouseButton1 and input.Position.Y - frame.AbsolutePosition.Y < 46 then
+					dragFrom, startAt = input.Position, frame.Position
+				end
+			end))
+			table.insert(B.connections, userInputService.InputChanged:Connect(function(input)
+				if dragFrom and input.UserInputType == Enum.UserInputType.MouseMovement then
+					local moved = input.Position - dragFrom
+					Config.BfQuickX, Config.BfQuickY = startAt.X.Offset + moved.X, startAt.Y.Offset + moved.Y
+					place()
+				end
+			end))
+			table.insert(B.connections, userInputService.InputEnded:Connect(function(input)
+				if input.UserInputType == Enum.UserInputType.MouseButton1 then
+					dragFrom = nil
+				end
+			end))
+			BF.keyActions.BfKeyQuick = function()
+				Config.BfQuick = not Config.BfQuick
+				for _, refresh in ipairs(B.toggleRefreshers or {}) do
+					pcall(refresh)
+				end
+			end
+			live(function()
+				frame.Visible = Config.BfQuick == true
+				if frame.Visible then
+					rebuild()
+					local left = T.rollIn()
+					now.Text = "Eating " .. T.currentFruit() .. (os.clock() - (T.L.statusAt or 0) < 5 and T.L.status ~= "" and ("  -  " .. T.L.status) or "")
+					roll.Text = left == nil and "Roll" or (left > 0 and ("Roll in " .. T.formatTime(left)) or "Roll now")
+				end
 			end)
 		end
 
