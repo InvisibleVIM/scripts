@@ -15,7 +15,7 @@ if not shared then
 end
 loadstring("getfenv().LPH_NO_VIRTUALIZE = function(...) return ... end")()
 
-local BeyRivals = { connections = {}, toggleRefreshers = {}, segmentRefreshers = {}, VERSION = "em-169", alive = true }
+local BeyRivals = { connections = {}, toggleRefreshers = {}, segmentRefreshers = {}, VERSION = "em-170", alive = true }
 if shared.EpicMinigames then
 	pcall(shared.EpicMinigames.detach)
 end
@@ -10322,14 +10322,38 @@ local create, statusLabel, panel, nextOrder, makePage, rowBase, rowLabel, headin
 		end
 		task.wait(0.5)
 		local presses = {}
+		-- em-170: on the Arctic map the plate is not called `a` (every part of a press is
+		-- "Part"), so no press was found and you were left on your own (11:51, out after 21 s).
+		-- Without an `a`, the plate is the lowest part of the press that is as wide as the
+		-- conveyor (at least 8 x 8 seen from above).
+		local function plateOf(press)
+			local named = press:FindFirstChild("a")
+			if named and named:IsA("BasePart") then
+				return named
+			end
+			local best, bottom
+			for _, piece in ipairs(press:GetDescendants()) do
+				if piece:IsA("BasePart") and piece.Transparency < 1 then
+					local box = piece.CFrame:VectorToWorldSpace(piece.Size)
+					local wide, deep = math.abs(box.X), math.abs(box.Z)
+					if wide >= 8 and deep >= 8 then
+						local low = piece.Position.Y - math.abs(box.Y) / 2
+						if not bottom or low < bottom then
+							best, bottom = piece, low
+						end
+					end
+				end
+			end
+			return best
+		end
 		for _, press in ipairs(folder:GetChildren()) do
-			local plate = press:FindFirstChild("a")
-			if press:IsA("Model") and plate and plate:IsA("BasePart") then
+			local plate = press:IsA("Model") and plateOf(press)
+			if plate then
 				table.insert(presses, { model = press, plate = plate, ready = press:FindFirstChild("ready"), kills = press:FindFirstChild("kills"), rest = plate.Position.Y, at = plate.Position, strokes = 0 })
 			end
 		end
 		if #presses < 2 then
-			log("Hard-Pressed: fewer than two presses found; left to you.")
+			log(("Hard-Pressed: fewer than two presses found (%d models in the folder); left to you."):format(#folder:GetChildren()))
 			return
 		end
 		table.sort(presses, function(a, b)
