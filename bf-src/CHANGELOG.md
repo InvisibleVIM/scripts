@@ -71,3 +71,7 @@ USER: "I tested both NPC aimbot and fast attack in actual combat, and neither wo
 - Auto V4 / Smart V4, Smart V3 by race, unbreakable skills, anti stun, combo escape (Skull Guitar X, Portal X), safe mode. Keys: Auto V4 on/off, Escape now.
 - BF.ready fixed: the cooldown attribute is "<Key><Tool>Cooldown" holding the server time it is ready (XGunCooldown), not "GunXCooldown". The Soru chain's "only if ready" check was passing everything before this.
 - InCombat is false or a number, never true: the old Smart V3 check (`~= true`) could never pass.
+
+## bf-19 (13 Dec 2026)
+- Macro page: 5 slots x 10 steps (weapon+key, Soru, M1, V3, V4), hold, wait, backup skill, copy/paste, F6 start/stop. Steps on cooldown are skipped.
+- Camera lock for chosen skills (weapon+key chips, follow time).

@@ -107,6 +107,81 @@
 	end
 
 	do
+		local page = makePage("Macro", "A chain of skills on one key.", "Play")
+		local Macro = BF.macro
+		local WEAPONS = { "Off", "Melee", "Fruit", "Sword", "Gun", "Soru", "M1", "V3", "V4" }
+		local KEYS = { "Z", "X", "C", "V", "F" }
+		heading(page, "Slot", "left", "Five chains. The key starts the chosen one and stops it again.")
+		UI.slider(page, "Slot", "BfMacroSlot", 1, 5, 1, plain)
+		UI.keybind(page, "Start / stop", "BfKeyMacro")
+		toggle(page, "Needs a target", "BfMacroNeedTarget", "With this and the next one on, the chain stops when there is no target left.")
+		toggle(page, "Stop when the target is gone", "BfMacroStopDead")
+		local state = UI.infoLine(page, 20)
+		local summary = UI.infoLine(page, 170)
+		UI.buttonPair(page, "Run / stop", function()
+			task.spawn(Macro.run)
+		end, "Copy this slot", function()
+			local slot = Macro.slots()[tostring(Config.BfMacroSlot)]
+			pcall(setclipboard, httpService:JSONEncode(slot))
+			UI.toast("Macro", "The slot is on the clipboard as text.", 3)
+		end)
+		local paste = UI.textbox(page, "Paste a slot here", "{...}", "Text from Copy this slot. Press Load to put it in the chosen slot.")
+		UI.buttonPair(page, "Load pasted slot", function()
+			local ok, slot = pcall(httpService.JSONDecode, httpService, paste and paste.Text or "")
+			if ok and type(slot) == "table" and type(slot.steps) == "table" then
+				local all = Macro.slots()
+				all[tostring(Config.BfMacroSlot)] = slot
+				Macro.save(all)
+				UI.toast("Macro", "Loaded into slot " .. tostring(Config.BfMacroSlot) .. ".", 3)
+			else
+				UI.toast("Macro", "That text is not a slot.", 3)
+			end
+		end, "Clear this slot", function()
+			local all = Macro.slots()
+			all[tostring(Config.BfMacroSlot)] = nil
+			Macro.save(all)
+		end)
+		heading(page, "Step", "right", "Pick a step, then what it does.")
+		UI.slider(page, "Step", "BfMacroStep", 1, 10, 1, plain)
+		local function field(name)
+			return function()
+				local step = Macro.slots()[tostring(Config.BfMacroSlot)].steps[Config.BfMacroStep]
+				return tostring(step[name])
+			end
+		end
+		local function setField(name, numeric)
+			return function(value)
+				local all = Macro.slots()
+				local step = all[tostring(Config.BfMacroSlot)].steps[Config.BfMacroStep]
+				step[name] = numeric and tonumber(value) or value
+				Macro.save(all)
+			end
+		end
+		local function list(values)
+			return function()
+				return values
+			end
+		end
+		UI.dropdown(page, "Does", list(WEAPONS), field("w"), setField("w"), "Soru: flash step (at the target when there is one). M1: basic attacks; the key box then counts them. V3 / V4: race abilities.")
+		UI.dropdown(page, "Skill key", list(KEYS), field("k"), setField("k"))
+		UI.dropdown(page, "Hold for (s)", list({ "0", "0.25", "0.5", "1", "1.5", "2", "3" }), field("hold"), setField("hold", true))
+		UI.dropdown(page, "Then wait (s)", list({ "0.05", "0.1", "0.2", "0.3", "0.5", "0.75", "1", "1.5", "2" }), field("delay"), setField("delay", true))
+		UI.dropdown(page, "Backup: use", list({ "Off", "Melee", "Fruit", "Sword", "Gun" }), field("bw"), setField("bw"), "Cast instead when the step's own skill is still cooling down.")
+		UI.dropdown(page, "Backup key", list(KEYS), field("bk"), setField("bk"))
+		live(function()
+			local slot = Macro.slots()[tostring(Config.BfMacroSlot)]
+			state.Text = Macro.running and ("Running, step " .. Macro.step) or "Idle"
+			local lines = {}
+			for index, step in ipairs(slot.steps) do
+				if step.w ~= "Off" then
+					table.insert(lines, ("%d. %s %s%s, wait %ss%s"):format(index, step.w, (step.w == "Soru" or step.w == "V3" or step.w == "V4") and "" or step.k, (tonumber(step.hold) or 0) > 0 and (" held " .. step.hold .. "s") or "", tostring(step.delay), step.bw ~= "Off" and step.bw and (" (else " .. step.bw .. " " .. step.bk .. ")") or ""))
+				end
+			end
+			summary.Text = #lines > 0 and table.concat(lines, "\n") or "This slot is empty. Pick a step on the right and give it something to do."
+		end)
+	end
+
+	do
 		local page = makePage("Dash & Speed", "Dash, speed and jump.", "Play")
 		heading(page, "Dash", "left")
 		toggle(page, "Dash boost", "BfDash", "Changes how far a dash carries you.")
@@ -144,6 +219,30 @@
 		toggle(page, "Add my ping", "BfAutoPrediction", "Adds your ping to the lead.")
 		heading(page, "Camera", "right")
 		toggle(page, "Camera lock", "BfCamLockOn", "Keeps the camera turned to the target.")
+		toggle(page, "Camera lock for chosen skills", "BfSkillCam", "The camera follows the target for a moment after one of the skills below is pressed.")
+		UI.slider(page, "Follow for", "BfSkillCamTime", 0.5, 5, 0.25, function(v)
+			return v .. " s"
+		end)
+		do
+			local entries = {}
+			for _, kind in ipairs({ "Melee", "Fruit", "Sword", "Gun" }) do
+				for _, key in ipairs({ "Z", "X", "C", "V", "F" }) do
+					table.insert(entries, { id = kind .. "|" .. key, name = kind:sub(1, 1) .. " " .. key })
+				end
+			end
+			UI.chips(page, {
+				perRow = 5,
+				get = function()
+					return entries
+				end,
+				isOn = function(id)
+					return BF.table("BfSkillCamKeys")[id] == true
+				end,
+				toggle = function(id)
+					listToggle("BfSkillCamKeys", id)()
+				end,
+			})
+		end
 		heading(page, "Target mark", "right")
 		UI.segmented(page, "Mark", "BfIndicator", { "Line", "None" })
 		UI.segmented(page, "Colour", "BfIndicatorColor", BF.indicatorColours)
@@ -304,7 +403,6 @@
 		UI.keybind(page, "Auto V4 on / off", "BfKeyV4")
 		UI.keybind(page, "Ragdoll after skill", "BfKeyRagdoll")
 		UI.keybind(page, "Sanguine Z boost", "BfKeySangZ")
-		UI.keybind(page, "Run the macro", "BfKeyMacro")
 	end
 
 	-- The earlier Potent tools, now pages of this menu. Their own settings file

@@ -6,7 +6,7 @@
 -- feature switched on (B.bf.yield), so the two never both act at once.
 ;(function()
 	local B = BeyRivals
-	B.VERSION = "bf-18"
+	B.VERSION = "bf-19"
 	B.errors = B.errors or {}
 	local BF = { log = {}, state = {}, tested = {} }
 	B.bf = BF
@@ -428,6 +428,14 @@
 			if SKILL_KEYS[name] then
 				Aim.keys[name] = true
 				Aim.lastSkill, Aim.lastKey = os.clock(), name
+				-- skill camera lock (bf-19): this weapon's key is on the list -> the camera follows
+				-- the target for the set time
+				if Config.BfSkillCam then
+					local kind = weaponType()
+					if kind and BF.table("BfSkillCamKeys")[kind .. "|" .. name] then
+						Aim.camUntil = os.clock() + (tonumber(Config.BfSkillCamTime) or 1.5)
+					end
+				end
 			elseif input.UserInputType == Enum.UserInputType.MouseButton1 then
 				Aim.keys.M1 = true
 				Aim.lastM1 = os.clock()
@@ -778,7 +786,7 @@
 			local target = Aim.target
 			local part = target and target:FindFirstChild("HumanoidRootPart")
 			local me = root()
-			if on("BfCamLockOn") and part and me then
+			if (on("BfCamLockOn") or (Config.BfSkillCam and Aim.camUntil and os.clock() < Aim.camUntil and not BF.cokeLoaded())) and part and me then
 				local eye = camera.CFrame.Position
 				camera.CFrame = CFrame.lookAt(eye, part.Position)
 			end
@@ -1247,6 +1255,115 @@
 		end)
 	end
 
+	-- ── Macro (bf-19) ───────────────────────────────────────────────────────────────────
+	-- CokeBoys' Smart Macro in this menu's terms: five slots of up to ten steps. A step is a
+	-- weapon and a skill key (or Soru, or basic attacks), how long the key is held, and the
+	-- wait after it. A step whose skill is still cooling down is skipped, or its backup
+	-- skill is used when one is set and ready. The key (F6, as in CokeBoys) starts the
+	-- chosen slot and stops it again. Skills go out as real key presses, so skill aim steers
+	-- them like any other cast.
+	do
+		local Macro = { running = false, step = 0 }
+		BF.macro = Macro
+		local function blank()
+			local slot = { name = "Slot", steps = {} }
+			for index = 1, 10 do
+				slot.steps[index] = { w = "Off", k = "Z", hold = 0, delay = 0.2, bw = "Off", bk = "X" }
+			end
+			return slot
+		end
+		function Macro.slots()
+			local all = BF.table("BfMacros")
+			for index = 1, 5 do
+				local slot = all[tostring(index)]
+				if type(slot) ~= "table" or type(slot.steps) ~= "table" then
+					slot = blank()
+					slot.name = "Slot " .. index
+					all[tostring(index)] = slot
+				end
+				for step = 1, 10 do
+					slot.steps[step] = slot.steps[step] or blank().steps[1]
+				end
+			end
+			return all
+		end
+		function Macro.save(all)
+			BF.setTable("BfMacros", all)
+		end
+		local function doStep(w, k, hold)
+			if w == "Soru" then
+				if Aim.target then
+					Aim.forceUntil = os.clock() + 0.3
+				end
+				BF.press("R")
+				return true
+			elseif w == "M1" then
+				for _ = 1, math.max(1, math.floor(tonumber(k) or 1)) do
+					local at = userInputService:GetMouseLocation()
+					local input = game:GetService("VirtualInputManager")
+					input:SendMouseButtonEvent(at.X, at.Y, 0, true, game, 0)
+					task.wait(0.05)
+					input:SendMouseButtonEvent(at.X, at.Y, 0, false, game, 0)
+					task.wait(0.12)
+				end
+				return true
+			elseif w == "V4" then
+				return (BF.v4Now())
+			elseif w == "V3" then
+				BF.press("T")
+				return true
+			end
+			if not BF.ready(w, k) then
+				return false
+			end
+			-- wait out a move that is still going, up to a second
+			local body = character()
+			local busy = body and body:FindFirstChild("Busy")
+			local started = os.clock()
+			while busy and busy.Value and os.clock() - started < 1 and Macro.running do
+				task.wait(0.03)
+			end
+			return BF.cast(w, k, hold)
+		end
+		function Macro.run()
+			if Macro.running then
+				Macro.running = false
+				return
+			end
+			local slot = Macro.slots()[tostring(math.clamp(math.floor(tonumber(Config.BfMacroSlot) or 1), 1, 5))]
+			Macro.running, Macro.step = true, 0
+			BF.state.macroRuns = (BF.state.macroRuns or 0) + 1
+			local done, skipped = 0, 0
+			for index, step in ipairs(slot.steps) do
+				if not (Macro.running and B.alive) then
+					break
+				end
+				local life = humanoid()
+				if not (life and life.Health > 0) then
+					break
+				end
+				if Config.BfMacroStopDead and Config.BfMacroNeedTarget and not Aim.target then
+					break
+				end
+				if step.w ~= "Off" then
+					Macro.step = index
+					local ok = doStep(step.w, step.k, tonumber(step.hold) or 0)
+					if not ok and step.bw and step.bw ~= "Off" then
+						ok = doStep(step.bw, step.bk, tonumber(step.hold) or 0)
+					end
+					if ok then
+						done += 1
+						task.wait(math.max(tonumber(step.delay) or 0, 0.03))
+					else
+						skipped += 1
+					end
+				end
+			end
+			Macro.running, Macro.step = false, 0
+			log(("Macro %s: %d steps cast, %d skipped (cooling down)"):format(tostring(slot.name), done, skipped))
+		end
+	end
+
 	-- ── Hitboxes ────────────────────────────────────────────────────────────────────────
 	-- For gun shots: other players' root parts are made bigger on your side (and put back),
 	-- so a shot that passes near still meets one. Only the root part, which nothing stands on.
@@ -1571,6 +1688,9 @@
 			UI.toast(name, Config[key] and "On" or "Off", 2)
 		end
 		local ACTIONS = {
+			BfKeyMacro = function()
+				BF.macro.run()
+			end,
 			BfKeyV4 = function()
 				flip("BfAutoV4", "Auto V4")
 			end,

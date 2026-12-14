@@ -1,4 +1,4 @@
-# Potent Blox Fruits vs CokeBoys: where each feature stands (bf-18, 13 Dec 2026)
+# Potent Blox Fruits vs CokeBoys: where each feature stands (bf-19, 13 Dec 2026)
 
 Levels: **verified** = seen doing its job live; **checked** = its mechanism was exercised live but not in real play; **built** = written from the game's code, not yet run for real (CokeBoys was loaded and doing the same job, so ours stood back); **not built**.
 
@@ -9,7 +9,7 @@ Levels: **verified** = seen doing its job live; **checked** = its mechanism was 
 | Skill blacklist, exclude targets | Skills | checked (F left alone in the same test) |
 | Target lock, target swap, target line, FOV circle | Aim / Keys | built |
 | CamLock permanent | Aim | built |
-| CamLock skill-specific (per-skill tracking times) | - | not built |
+| CamLock skill-specific | Aim | built (chosen weapon+key list, one follow time for all; CokeBoys has a time per skill). Not seen in play |
 | Auto Buso | Haki | verified (turned off by hand, came back by itself) |
 | Auto Observation | Haki | built; was already on, so its switch-on has not been seen |
 | Dash boost, speed boost, jump boost, walk on water | Dash & Speed / Haki | checked (values seen on the character and restored; distance not measured) |
@@ -29,7 +29,7 @@ Levels: **verified** = seen doing its job live; **checked** = its mechanism was 
 | Glitches: Skull Guitar momentum, Diamond M1, Sanguine Z boost, ragdoll after skill / fruit M1 | - | not built |
 | Buddy Sword / Spider C accuracy, ability range check | - | not built |
 | Hitbox expander (size, NPCs, show) | Combat | checked (a player's root seen grown and restored; no shot fired) |
-| Smart macro builder (5 slots, blocks, backup skills, triggers, import/export) | - | not built |
+| Smart macro builder | Macro | verified for casting: a 2-step test slot cast Gun X and Melee Z for real (both cooldowns moved). 5 slots x 10 steps, hold, wait, backup skill, Soru/M1/V3/V4 steps, copy/paste a slot, key F6. Missing vs CokeBoys: ability triggers, block-M1, jumps between steps, on-screen launcher, its share-code format |
 | On-screen buttons (mobile), button colours | - | not built (PC only for now) |
 | Skin changer (effect recolour) | - | not built |
 | Shop: reset stats, reroll race, fruit gacha roll | Fruits | moved into the menu; data read live (26 fruits), buttons not pressed |

@@ -15,7 +15,7 @@ if not shared then
 end
 loadstring("getfenv().LPH_NO_VIRTUALIZE = function(...) return ... end")()
 
-local BeyRivals = { connections = {}, toggleRefreshers = {}, segmentRefreshers = {}, VERSION = "bf-18", alive = true }
+local BeyRivals = { connections = {}, toggleRefreshers = {}, segmentRefreshers = {}, VERSION = "bf-19", alive = true }
 if shared.BloxFruits then
 	pcall(shared.BloxFruits.detach)
 end
@@ -2411,7 +2411,7 @@ for key, value in pairs(PotentUniversal.DEFAULTS) do
 	Config[key] = value
 end
 -- Blox Fruits settings (first values: the CokeBoys configuration of 13 Dec 2026).
-for key, value in pairs({ BfAutoBuso = true, BfAutoKen = true, BfAutoV3 = false, BfSmartV3 = true, BfEnergy = false, BfWaterWalk = true, BfDash = true, BfDashLength = 20, BfSpeed = false, BfSpeedValue = 2, BfJump = false, BfJumpValue = 50, BfAim = true, BfAimMode = "Players", BfAimPriority = "Closest", BfAimDistance = 900, BfAimSwitchDelay = 1, BfAimSafeZone = true, BfIgnoreLowLevel = false, BfAim360 = false, BfAimFov = 350, BfAimFovCursor = false, BfAimShowFov = false, BfPrediction = 550, BfAutoPrediction = true, BfCamLockOn = false, BfSoruAim = false, BfSoruAimNormal = false, BfSoruChainOn = true, BfSoruDelay = 0.1, BfSoruChain = [==[[{"Weapon":"Fruit","Key":"X"}]]==], BfIndicator = "Line", BfIndicatorColor = "Gold", BfIndicatorThickness = 3, BfBlacklist = [==[{"Fruit|F":true}]==], BfExclude = "{}", BfHitbox = false, BfHitboxSize = 10, BfHitboxNpcs = false, BfHitboxShow = false, BfFastAttack = true, BfFastDelay = 0.02, BfFastReach = 60, BfFastAura = true, BfFastRev = 0, BfEsp = true, BfEspName = true, BfEspLevel = true, BfEspBounty = true, BfEspBountyColors = true, BfEspHealthBar = true, BfEspHealthText = true, BfEspRace = true, BfEspKen = true, BfEspDistance = true, BfEspPvp = true, BfEspTextSize = 12, BfEspOffset = 4, BfEspBarWidth = 120, BfEspLimit = false, BfEspMax = 2500, BfSky = true, BfSkyPreset = "Flaming Sunset", BfKeyAim = "G", BfKeyLock = "L", BfKeySwap = "K", BfKeyCamLock = "N", BfKeyFast = "H", BfKeySoru = "P", BfKeyRagdoll = "B", BfKeySangZ = "J", BfKeyMacro = "F6", UNoFog = true, UFpsCapOn = true, UFpsCap = 240, BfGunAim = true, BfEspInfo = false, BfAutoV4 = false, BfSmartV4 = false, BfSmartV4Range = 200, BfUnbreakable = false, BfAntiStun = false, BfAntiCombo = true, BfEscapeGuitar = true, BfEscapePortal = true, BfEscapeReturn = true, BfEscapeBurst = 12, BfSafeMode = false, BfSafeHealth = 5000, BfKeyV4 = "None", BfKeyEscape = "None", BfQuick = false, BfQuickFruits = true, BfQuickHaki = false, BfQuickSwords = false, BfQuickGuns = false, BfQuickWear = false, BfQuickTab = "Fruits", BfGearFav = "{}", BfMigrated = 0, BfQuickX = -1, BfQuickY = -1, BfKeyQuick = "Delete", BfToolRepair = false, BfToolBoat = false, BfToolBoatSpeed = 200, BfToolWeather = false, BfToolInstant = false, BfToolFish = "Off" }) do
+for key, value in pairs({ BfAutoBuso = true, BfAutoKen = true, BfAutoV3 = false, BfSmartV3 = true, BfEnergy = false, BfWaterWalk = true, BfDash = true, BfDashLength = 20, BfSpeed = false, BfSpeedValue = 2, BfJump = false, BfJumpValue = 50, BfAim = true, BfAimMode = "Players", BfAimPriority = "Closest", BfAimDistance = 900, BfAimSwitchDelay = 1, BfAimSafeZone = true, BfIgnoreLowLevel = false, BfAim360 = false, BfAimFov = 350, BfAimFovCursor = false, BfAimShowFov = false, BfPrediction = 550, BfAutoPrediction = true, BfCamLockOn = false, BfSoruAim = false, BfSoruAimNormal = false, BfSoruChainOn = true, BfSoruDelay = 0.1, BfSoruChain = [==[[{"Weapon":"Fruit","Key":"X"}]]==], BfIndicator = "Line", BfIndicatorColor = "Gold", BfIndicatorThickness = 3, BfBlacklist = [==[{"Fruit|F":true}]==], BfExclude = "{}", BfHitbox = false, BfHitboxSize = 10, BfHitboxNpcs = false, BfHitboxShow = false, BfFastAttack = true, BfFastDelay = 0.02, BfFastReach = 60, BfFastAura = true, BfFastRev = 0, BfEsp = true, BfEspName = true, BfEspLevel = true, BfEspBounty = true, BfEspBountyColors = true, BfEspHealthBar = true, BfEspHealthText = true, BfEspRace = true, BfEspKen = true, BfEspDistance = true, BfEspPvp = true, BfEspTextSize = 12, BfEspOffset = 4, BfEspBarWidth = 120, BfEspLimit = false, BfEspMax = 2500, BfSky = true, BfSkyPreset = "Flaming Sunset", BfKeyAim = "G", BfKeyLock = "L", BfKeySwap = "K", BfKeyCamLock = "N", BfKeyFast = "H", BfKeySoru = "P", BfKeyRagdoll = "B", BfKeySangZ = "J", BfKeyMacro = "F6", UNoFog = true, UFpsCapOn = true, UFpsCap = 240, BfGunAim = true, BfEspInfo = false, BfAutoV4 = false, BfSmartV4 = false, BfSmartV4Range = 200, BfUnbreakable = false, BfAntiStun = false, BfAntiCombo = true, BfEscapeGuitar = true, BfEscapePortal = true, BfEscapeReturn = true, BfEscapeBurst = 12, BfSafeMode = false, BfSafeHealth = 5000, BfKeyV4 = "None", BfKeyEscape = "None", BfMacros = "{}", BfMacroSlot = 1, BfMacroStep = 1, BfMacroNeedTarget = false, BfMacroStopDead = false, BfSkillCam = false, BfSkillCamTime = 1.5, BfSkillCamKeys = "{}", BfQuick = false, BfQuickFruits = true, BfQuickHaki = false, BfQuickSwords = false, BfQuickGuns = false, BfQuickWear = false, BfQuickTab = "Fruits", BfGearFav = "{}", BfMigrated = 0, BfQuickX = -1, BfQuickY = -1, BfKeyQuick = "Delete", BfToolRepair = false, BfToolBoat = false, BfToolBoatSpeed = 200, BfToolWeather = false, BfToolInstant = false, BfToolFish = "Off" }) do
 	Config[key] = value
 end
 Config.AntiAfk = false
@@ -5425,7 +5425,7 @@ local create, statusLabel, panel, nextOrder, makePage, rowBase, rowLabel, headin
 -- feature switched on (B.bf.yield), so the two never both act at once.
 ;(function()
 	local B = BeyRivals
-	B.VERSION = "bf-18"
+	B.VERSION = "bf-19"
 	B.errors = B.errors or {}
 	local BF = { log = {}, state = {}, tested = {} }
 	B.bf = BF
@@ -5847,6 +5847,14 @@ local create, statusLabel, panel, nextOrder, makePage, rowBase, rowLabel, headin
 			if SKILL_KEYS[name] then
 				Aim.keys[name] = true
 				Aim.lastSkill, Aim.lastKey = os.clock(), name
+				-- skill camera lock (bf-19): this weapon's key is on the list -> the camera follows
+				-- the target for the set time
+				if Config.BfSkillCam then
+					local kind = weaponType()
+					if kind and BF.table("BfSkillCamKeys")[kind .. "|" .. name] then
+						Aim.camUntil = os.clock() + (tonumber(Config.BfSkillCamTime) or 1.5)
+					end
+				end
 			elseif input.UserInputType == Enum.UserInputType.MouseButton1 then
 				Aim.keys.M1 = true
 				Aim.lastM1 = os.clock()
@@ -6197,7 +6205,7 @@ local create, statusLabel, panel, nextOrder, makePage, rowBase, rowLabel, headin
 			local target = Aim.target
 			local part = target and target:FindFirstChild("HumanoidRootPart")
 			local me = root()
-			if on("BfCamLockOn") and part and me then
+			if (on("BfCamLockOn") or (Config.BfSkillCam and Aim.camUntil and os.clock() < Aim.camUntil and not BF.cokeLoaded())) and part and me then
 				local eye = camera.CFrame.Position
 				camera.CFrame = CFrame.lookAt(eye, part.Position)
 			end
@@ -6666,6 +6674,115 @@ local create, statusLabel, panel, nextOrder, makePage, rowBase, rowLabel, headin
 		end)
 	end
 
+	-- ── Macro (bf-19) ───────────────────────────────────────────────────────────────────
+	-- CokeBoys' Smart Macro in this menu's terms: five slots of up to ten steps. A step is a
+	-- weapon and a skill key (or Soru, or basic attacks), how long the key is held, and the
+	-- wait after it. A step whose skill is still cooling down is skipped, or its backup
+	-- skill is used when one is set and ready. The key (F6, as in CokeBoys) starts the
+	-- chosen slot and stops it again. Skills go out as real key presses, so skill aim steers
+	-- them like any other cast.
+	do
+		local Macro = { running = false, step = 0 }
+		BF.macro = Macro
+		local function blank()
+			local slot = { name = "Slot", steps = {} }
+			for index = 1, 10 do
+				slot.steps[index] = { w = "Off", k = "Z", hold = 0, delay = 0.2, bw = "Off", bk = "X" }
+			end
+			return slot
+		end
+		function Macro.slots()
+			local all = BF.table("BfMacros")
+			for index = 1, 5 do
+				local slot = all[tostring(index)]
+				if type(slot) ~= "table" or type(slot.steps) ~= "table" then
+					slot = blank()
+					slot.name = "Slot " .. index
+					all[tostring(index)] = slot
+				end
+				for step = 1, 10 do
+					slot.steps[step] = slot.steps[step] or blank().steps[1]
+				end
+			end
+			return all
+		end
+		function Macro.save(all)
+			BF.setTable("BfMacros", all)
+		end
+		local function doStep(w, k, hold)
+			if w == "Soru" then
+				if Aim.target then
+					Aim.forceUntil = os.clock() + 0.3
+				end
+				BF.press("R")
+				return true
+			elseif w == "M1" then
+				for _ = 1, math.max(1, math.floor(tonumber(k) or 1)) do
+					local at = userInputService:GetMouseLocation()
+					local input = game:GetService("VirtualInputManager")
+					input:SendMouseButtonEvent(at.X, at.Y, 0, true, game, 0)
+					task.wait(0.05)
+					input:SendMouseButtonEvent(at.X, at.Y, 0, false, game, 0)
+					task.wait(0.12)
+				end
+				return true
+			elseif w == "V4" then
+				return (BF.v4Now())
+			elseif w == "V3" then
+				BF.press("T")
+				return true
+			end
+			if not BF.ready(w, k) then
+				return false
+			end
+			-- wait out a move that is still going, up to a second
+			local body = character()
+			local busy = body and body:FindFirstChild("Busy")
+			local started = os.clock()
+			while busy and busy.Value and os.clock() - started < 1 and Macro.running do
+				task.wait(0.03)
+			end
+			return BF.cast(w, k, hold)
+		end
+		function Macro.run()
+			if Macro.running then
+				Macro.running = false
+				return
+			end
+			local slot = Macro.slots()[tostring(math.clamp(math.floor(tonumber(Config.BfMacroSlot) or 1), 1, 5))]
+			Macro.running, Macro.step = true, 0
+			BF.state.macroRuns = (BF.state.macroRuns or 0) + 1
+			local done, skipped = 0, 0
+			for index, step in ipairs(slot.steps) do
+				if not (Macro.running and B.alive) then
+					break
+				end
+				local life = humanoid()
+				if not (life and life.Health > 0) then
+					break
+				end
+				if Config.BfMacroStopDead and Config.BfMacroNeedTarget and not Aim.target then
+					break
+				end
+				if step.w ~= "Off" then
+					Macro.step = index
+					local ok = doStep(step.w, step.k, tonumber(step.hold) or 0)
+					if not ok and step.bw and step.bw ~= "Off" then
+						ok = doStep(step.bw, step.bk, tonumber(step.hold) or 0)
+					end
+					if ok then
+						done += 1
+						task.wait(math.max(tonumber(step.delay) or 0, 0.03))
+					else
+						skipped += 1
+					end
+				end
+			end
+			Macro.running, Macro.step = false, 0
+			log(("Macro %s: %d steps cast, %d skipped (cooling down)"):format(tostring(slot.name), done, skipped))
+		end
+	end
+
 	-- ── Hitboxes ────────────────────────────────────────────────────────────────────────
 	-- For gun shots: other players' root parts are made bigger on your side (and put back),
 	-- so a shot that passes near still meets one. Only the root part, which nothing stands on.
@@ -6990,6 +7107,9 @@ local create, statusLabel, panel, nextOrder, makePage, rowBase, rowLabel, headin
 			UI.toast(name, Config[key] and "On" or "Off", 2)
 		end
 		local ACTIONS = {
+			BfKeyMacro = function()
+				BF.macro.run()
+			end,
 			BfKeyV4 = function()
 				flip("BfAutoV4", "Auto V4")
 			end,
@@ -9166,6 +9286,81 @@ end)()
 	end
 
 	do
+		local page = makePage("Macro", "A chain of skills on one key.", "Play")
+		local Macro = BF.macro
+		local WEAPONS = { "Off", "Melee", "Fruit", "Sword", "Gun", "Soru", "M1", "V3", "V4" }
+		local KEYS = { "Z", "X", "C", "V", "F" }
+		heading(page, "Slot", "left", "Five chains. The key starts the chosen one and stops it again.")
+		UI.slider(page, "Slot", "BfMacroSlot", 1, 5, 1, plain)
+		UI.keybind(page, "Start / stop", "BfKeyMacro")
+		toggle(page, "Needs a target", "BfMacroNeedTarget", "With this and the next one on, the chain stops when there is no target left.")
+		toggle(page, "Stop when the target is gone", "BfMacroStopDead")
+		local state = UI.infoLine(page, 20)
+		local summary = UI.infoLine(page, 170)
+		UI.buttonPair(page, "Run / stop", function()
+			task.spawn(Macro.run)
+		end, "Copy this slot", function()
+			local slot = Macro.slots()[tostring(Config.BfMacroSlot)]
+			pcall(setclipboard, httpService:JSONEncode(slot))
+			UI.toast("Macro", "The slot is on the clipboard as text.", 3)
+		end)
+		local paste = UI.textbox(page, "Paste a slot here", "{...}", "Text from Copy this slot. Press Load to put it in the chosen slot.")
+		UI.buttonPair(page, "Load pasted slot", function()
+			local ok, slot = pcall(httpService.JSONDecode, httpService, paste and paste.Text or "")
+			if ok and type(slot) == "table" and type(slot.steps) == "table" then
+				local all = Macro.slots()
+				all[tostring(Config.BfMacroSlot)] = slot
+				Macro.save(all)
+				UI.toast("Macro", "Loaded into slot " .. tostring(Config.BfMacroSlot) .. ".", 3)
+			else
+				UI.toast("Macro", "That text is not a slot.", 3)
+			end
+		end, "Clear this slot", function()
+			local all = Macro.slots()
+			all[tostring(Config.BfMacroSlot)] = nil
+			Macro.save(all)
+		end)
+		heading(page, "Step", "right", "Pick a step, then what it does.")
+		UI.slider(page, "Step", "BfMacroStep", 1, 10, 1, plain)
+		local function field(name)
+			return function()
+				local step = Macro.slots()[tostring(Config.BfMacroSlot)].steps[Config.BfMacroStep]
+				return tostring(step[name])
+			end
+		end
+		local function setField(name, numeric)
+			return function(value)
+				local all = Macro.slots()
+				local step = all[tostring(Config.BfMacroSlot)].steps[Config.BfMacroStep]
+				step[name] = numeric and tonumber(value) or value
+				Macro.save(all)
+			end
+		end
+		local function list(values)
+			return function()
+				return values
+			end
+		end
+		UI.dropdown(page, "Does", list(WEAPONS), field("w"), setField("w"), "Soru: flash step (at the target when there is one). M1: basic attacks; the key box then counts them. V3 / V4: race abilities.")
+		UI.dropdown(page, "Skill key", list(KEYS), field("k"), setField("k"))
+		UI.dropdown(page, "Hold for (s)", list({ "0", "0.25", "0.5", "1", "1.5", "2", "3" }), field("hold"), setField("hold", true))
+		UI.dropdown(page, "Then wait (s)", list({ "0.05", "0.1", "0.2", "0.3", "0.5", "0.75", "1", "1.5", "2" }), field("delay"), setField("delay", true))
+		UI.dropdown(page, "Backup: use", list({ "Off", "Melee", "Fruit", "Sword", "Gun" }), field("bw"), setField("bw"), "Cast instead when the step's own skill is still cooling down.")
+		UI.dropdown(page, "Backup key", list(KEYS), field("bk"), setField("bk"))
+		live(function()
+			local slot = Macro.slots()[tostring(Config.BfMacroSlot)]
+			state.Text = Macro.running and ("Running, step " .. Macro.step) or "Idle"
+			local lines = {}
+			for index, step in ipairs(slot.steps) do
+				if step.w ~= "Off" then
+					table.insert(lines, ("%d. %s %s%s, wait %ss%s"):format(index, step.w, (step.w == "Soru" or step.w == "V3" or step.w == "V4") and "" or step.k, (tonumber(step.hold) or 0) > 0 and (" held " .. step.hold .. "s") or "", tostring(step.delay), step.bw ~= "Off" and step.bw and (" (else " .. step.bw .. " " .. step.bk .. ")") or ""))
+				end
+			end
+			summary.Text = #lines > 0 and table.concat(lines, "\n") or "This slot is empty. Pick a step on the right and give it something to do."
+		end)
+	end
+
+	do
 		local page = makePage("Dash & Speed", "Dash, speed and jump.", "Play")
 		heading(page, "Dash", "left")
 		toggle(page, "Dash boost", "BfDash", "Changes how far a dash carries you.")
@@ -9203,6 +9398,30 @@ end)()
 		toggle(page, "Add my ping", "BfAutoPrediction", "Adds your ping to the lead.")
 		heading(page, "Camera", "right")
 		toggle(page, "Camera lock", "BfCamLockOn", "Keeps the camera turned to the target.")
+		toggle(page, "Camera lock for chosen skills", "BfSkillCam", "The camera follows the target for a moment after one of the skills below is pressed.")
+		UI.slider(page, "Follow for", "BfSkillCamTime", 0.5, 5, 0.25, function(v)
+			return v .. " s"
+		end)
+		do
+			local entries = {}
+			for _, kind in ipairs({ "Melee", "Fruit", "Sword", "Gun" }) do
+				for _, key in ipairs({ "Z", "X", "C", "V", "F" }) do
+					table.insert(entries, { id = kind .. "|" .. key, name = kind:sub(1, 1) .. " " .. key })
+				end
+			end
+			UI.chips(page, {
+				perRow = 5,
+				get = function()
+					return entries
+				end,
+				isOn = function(id)
+					return BF.table("BfSkillCamKeys")[id] == true
+				end,
+				toggle = function(id)
+					listToggle("BfSkillCamKeys", id)()
+				end,
+			})
+		end
 		heading(page, "Target mark", "right")
 		UI.segmented(page, "Mark", "BfIndicator", { "Line", "None" })
 		UI.segmented(page, "Colour", "BfIndicatorColor", BF.indicatorColours)
@@ -9363,7 +9582,6 @@ end)()
 		UI.keybind(page, "Auto V4 on / off", "BfKeyV4")
 		UI.keybind(page, "Ragdoll after skill", "BfKeyRagdoll")
 		UI.keybind(page, "Sanguine Z boost", "BfKeySangZ")
-		UI.keybind(page, "Run the macro", "BfKeyMacro")
 	end
 
 	-- The earlier Potent tools, now pages of this menu. Their own settings file
