@@ -6,7 +6,7 @@
 -- feature switched on (B.bf.yield), so the two never both act at once.
 ;(function()
 	local B = BeyRivals
-	B.VERSION = "bf-1"
+	B.VERSION = "bf-4"
 	B.errors = B.errors or {}
 	local BF = { log = {}, state = {}, tested = {} }
 	B.bf = BF
@@ -466,6 +466,22 @@
 			end
 			local shadow = { Hit = rawget(mouse, "Hit"), Target = rawget(mouse, "Target") }
 			local oldIndex, oldNew = meta.__index, meta.__newindex
+			-- (seen live: the metatable is read-only. It is opened for the change and shut again after.)
+			local shut = {}
+			for _, item in ipairs({ meta, mouse }) do
+				if table.isfrozen(item) then
+					if not setreadonly then
+						return false, "the game's Mouse table is read-only and this executor cannot open it"
+					end
+					setreadonly(item, false)
+					shut[item] = true
+				end
+			end
+			local function reshut()
+				for item in pairs(shut) do
+					pcall(setreadonly, item, true)
+				end
+			end
 			rawset(mouse, "Hit", nil)
 			rawset(mouse, "Target", nil)
 			meta.__newindex = function(self, key, value)
@@ -485,10 +501,31 @@
 				end
 				return oldIndex(self, key)
 			end
+			reshut()
+			-- (Seen live with CokeBoys loaded: something can put a plain `Hit` straight back on the
+			-- table, and a plain field is read without asking us. Any such value is moved under
+			-- ours again on every frame, so the answer above stays the one that is read.)
+			local function sweep()
+				for _, field in ipairs({ "Hit", "Target" }) do
+					local plain = rawget(mouse, field)
+					if plain ~= nil then
+						shadow[field] = plain
+						rawset(mouse, field, nil)
+					end
+				end
+			end
+			local sweeps = { runService.Heartbeat:Connect(sweep), runService.RenderStepped:Connect(sweep), runService.Stepped:Connect(sweep) }
 			hooked = function()
+				for _, connection in ipairs(sweeps) do
+					connection:Disconnect()
+				end
+				for item in pairs(shut) do
+					pcall(setreadonly, item, false)
+				end
 				meta.__index, meta.__newindex = oldIndex, oldNew
 				rawset(mouse, "Hit", shadow.Hit)
 				rawset(mouse, "Target", shadow.Target)
+				reshut()
 			end
 			return true
 		end
@@ -836,7 +873,7 @@
 	end
 
 	-- ── Keys ────────────────────────────────────────────────────────────────────────────
-	-- Each is a setting you can change on the Keybinds page (Backspace clears one).
+	-- Each is a setting you can change on the Keys page (Backspace clears one).
 	do
 		local function flip(key, name)
 			Config[key] = not Config[key]

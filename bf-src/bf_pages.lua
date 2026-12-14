@@ -69,7 +69,7 @@
 	end
 
 	do
-		local page = makePage("Movement", "Dash, speed and jump.", "Play")
+		local page = makePage("Dash & Speed", "Dash, speed and jump.", "Play")
 		heading(page, "Dash", "left")
 		toggle(page, "Dash boost", "BfDash", "Changes how far a dash carries you.")
 		UI.slider(page, "Dash length", "BfDashLength", 1, 200, 1, plain, "20 is what you used in CokeBoys.")
@@ -201,7 +201,7 @@
 	end
 
 	do
-		local page = makePage("Keybinds", "Keys for the things you switch in a fight.", "Play")
+		local page = makePage("Keys", "Keys for the things you switch in a fight.", "Play")
 		heading(page, "Keys", "left", "Click a box and press a key. Backspace clears it.")
 		UI.keybind(page, "Skill aim on / off", "BfKeyAim")
 		UI.keybind(page, "Lock / release the target", "BfKeyLock")
