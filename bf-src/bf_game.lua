@@ -6,7 +6,7 @@
 -- feature switched on (B.bf.yield), so the two never both act at once.
 ;(function()
 	local B = BeyRivals
-	B.VERSION = "bf-20"
+	B.VERSION = "bf-21"
 	B.errors = B.errors or {}
 	local BF = { log = {}, state = {}, tested = {} }
 	B.bf = BF
@@ -157,32 +157,10 @@
 				kenOffAt = now
 			end
 			wasKen = ken
-			-- Smart observation (bf-20, this script's own; CokeBoys has only Auto Observation).
-			-- USER 13 Dec 20:35: "where is smart observation?" On only while it can matter: you
-			-- are in combat or a player who can be fought is within range. After ten calm
-			-- seconds it is switched off again, the way the game's own key does it.
+			-- Smart observation keeps it on like Auto does; its own part (the ken trick and the
+			-- switch-off on moves that go through it) is further down, with the defence code.
 			local smart = Config.BfSmartKen == true and not BF.cokeLoaded()
-			local wanted = true
-			if smart then
-				local fight = body:GetAttribute("InCombat")
-				local _, gap = BF.nearestEnemy and BF.nearestEnemy()
-				wanted = (fight ~= nil and fight ~= false) or (gap ~= nil and gap < (tonumber(Config.BfSmartKenRange) or 300))
-				if wanted then
-					BF.state.kenWantedAt = now
-				elseif ken and now - (BF.state.kenWantedAt or 0) > 10 and now - lastKen > 3 then
-					lastKen = now
-					local global = gameRequire(replicatedStorage:FindFirstChild("Global"))
-					local manager = global and global.OM
-					local remote = replicatedStorage:FindFirstChild("Remotes") and replicatedStorage.Remotes:FindFirstChild("CommE")
-					if manager and remote and manager.active then
-						pcall(function()
-							manager:setActive(false)
-						end)
-						remote:FireServer("Ken", false)
-						BF.state.kenOffCalls = (BF.state.kenOffCalls or 0) + 1
-					end
-				end
-			end
+			local wanted = now >= (BF.state.kenHoldUntil or 0)
 			if (on("BfAutoKen") or smart) and wanted and not ken and collectionService:HasTag(body, "Ken") and not body:FindFirstChild("KenDisabled") and now - kenOffAt > 5.6 and now - lastKen > 3 then
 				lastKen = now
 				local global = gameRequire(replicatedStorage:FindFirstChild("Global"))
@@ -1141,6 +1119,92 @@
 				end
 			end
 			BF.v4Now()
+		end)
+
+		-- Smart observation (bf-21). USER 13 Dec 20:38: "it should be on 24/7 with smart still.
+		-- it should just observation/ken trick when i get hit by moves that are dodgeable with
+		-- observation and turn observation off when i get hit by a move that's not
+		-- kentrickable/dodgeable."
+		-- What this side can see: a dodge spends one of KenDodgesLeft (the move was dodgeable);
+		-- losing health to a player while observation is on with dodges left means the move
+		-- went through it. On a dodge: observation off and straight back on (the ken trick).
+		-- On a move that went through: off, and back on once no more damage has come for the
+		-- set time. Both use the game's own switch (OM:setActive + CommE "Ken").
+		local function setKen(state)
+			local body = character()
+			if not body or (state and body:FindFirstChild("KenDisabled")) then
+				return false
+			end
+			local global = gameRequire(replicatedStorage:FindFirstChild("Global"))
+			local manager = global and global.OM
+			local remote = replicatedStorage:FindFirstChild("Remotes") and replicatedStorage.Remotes:FindFirstChild("CommE")
+			if not (manager and remote) or manager.active == state then
+				return false
+			end
+			manager.radius = 0
+			pcall(function()
+				manager:setActive(state)
+			end)
+			remote:FireServer("Ken", state)
+			return true
+		end
+		BF.setKen = setKen
+		local lastDodge, tricking, kenOffForHit = 0, false, false
+		local function smartKen()
+			return Config.BfSmartKen == true and not BF.cokeLoaded()
+		end
+		function BF.kenTrick()
+			if tricking then
+				return
+			end
+			tricking = true
+			BF.state.kenTricks = (BF.state.kenTricks or 0) + 1
+			local gap = math.max(tonumber(Config.BfKenTrickGap) or 0.1, 0.03)
+			BF.state.kenHoldUntil = os.clock() + gap + 0.2
+			setKen(false)
+			task.wait(gap)
+			setKen(true)
+			tricking = false
+		end
+		local lastLeft = localPlayer:GetAttribute("KenDodgesLeft")
+		table.insert(B.connections, localPlayer:GetAttributeChangedSignal("KenDodgesLeft"):Connect(function()
+			local left = localPlayer:GetAttribute("KenDodgesLeft")
+			if lastLeft and left and left < lastLeft then
+				lastDodge = os.clock()
+				BF.state.kenDodges = (BF.state.kenDodges or 0) + 1
+				if smartKen() and left > 0 then
+					task.spawn(BF.kenTrick)
+				end
+			end
+			lastLeft = left
+		end))
+		local seenHurt = 0
+		supervise("smartken", 0.05, function()
+			if not smartKen() then
+				kenOffForHit = false
+				return
+			end
+			local body = character()
+			if not body then
+				return
+			end
+			if lastHurt ~= seenHurt then
+				seenHurt = lastHurt
+				local _, gap = nearestEnemy()
+				local left = localPlayer:GetAttribute("KenDodgesLeft")
+				local fight = inCombat(body) or (gap ~= nil and gap < 400)
+				if fight and localPlayer:GetAttribute("KenActive") == true and (left == nil or left > 0) and os.clock() - lastDodge > 0.35 and not tricking then
+					BF.state.kenThrough = (BF.state.kenThrough or 0) + 1
+					kenOffForHit = true
+					BF.state.kenHoldUntil = os.clock() + 30
+					setKen(false)
+				end
+			end
+			if kenOffForHit and not hurtRecently(tonumber(Config.BfKenBackAfter) or 1.5) then
+				kenOffForHit = false
+				BF.state.kenHoldUntil = 0
+				setKen(true)
+			end
 		end)
 
 		-- Unbreakable skills and anti stun.

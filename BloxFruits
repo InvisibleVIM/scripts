@@ -15,7 +15,7 @@ if not shared then
 end
 loadstring("getfenv().LPH_NO_VIRTUALIZE = function(...) return ... end")()
 
-local BeyRivals = { connections = {}, toggleRefreshers = {}, segmentRefreshers = {}, VERSION = "bf-20", alive = true }
+local BeyRivals = { connections = {}, toggleRefreshers = {}, segmentRefreshers = {}, VERSION = "bf-21", alive = true }
 if shared.BloxFruits then
 	pcall(shared.BloxFruits.detach)
 end
@@ -2411,7 +2411,7 @@ for key, value in pairs(PotentUniversal.DEFAULTS) do
 	Config[key] = value
 end
 -- Blox Fruits settings (first values: the CokeBoys configuration of 13 Dec 2026).
-for key, value in pairs({ BfAutoBuso = true, BfAutoKen = true, BfAutoV3 = false, BfSmartV3 = true, BfEnergy = false, BfWaterWalk = true, BfDash = true, BfDashLength = 20, BfSpeed = false, BfSpeedValue = 2, BfJump = false, BfJumpValue = 50, BfAim = true, BfAimMode = "Players", BfAimPriority = "Closest", BfAimDistance = 900, BfAimSwitchDelay = 1, BfAimSafeZone = true, BfIgnoreLowLevel = false, BfAim360 = false, BfAimFov = 350, BfAimFovCursor = false, BfAimShowFov = false, BfPrediction = 550, BfAutoPrediction = true, BfCamLockOn = false, BfSoruAim = false, BfSoruAimNormal = false, BfSoruChainOn = true, BfSoruDelay = 0.1, BfSoruChain = [==[[{"Weapon":"Fruit","Key":"X"}]]==], BfIndicator = "Line", BfIndicatorColor = "Gold", BfIndicatorThickness = 3, BfBlacklist = [==[{"Fruit|F":true}]==], BfExclude = "{}", BfHitbox = false, BfHitboxSize = 10, BfHitboxNpcs = false, BfHitboxShow = false, BfFastAttack = true, BfFastDelay = 0.02, BfFastReach = 60, BfFastAura = true, BfFastRev = 0, BfEsp = true, BfEspName = true, BfEspLevel = true, BfEspBounty = true, BfEspBountyColors = true, BfEspHealthBar = true, BfEspHealthText = true, BfEspRace = true, BfEspKen = true, BfEspDistance = true, BfEspPvp = true, BfEspTextSize = 12, BfEspOffset = 4, BfEspBarWidth = 120, BfEspLimit = false, BfEspMax = 2500, BfSky = true, BfSkyPreset = "Flaming Sunset", BfKeyAim = "G", BfKeyLock = "L", BfKeySwap = "K", BfKeyCamLock = "N", BfKeyFast = "H", BfKeySoru = "P", BfKeyRagdoll = "B", BfKeySangZ = "J", BfKeyMacro = "F6", UNoFog = true, UFpsCapOn = true, UFpsCap = 240, BfGunAim = true, BfEspInfo = false, BfAutoV4 = false, BfSmartV4 = false, BfSmartV4Range = 200, BfUnbreakable = false, BfAntiStun = false, BfAntiCombo = true, BfEscapeGuitar = true, BfEscapePortal = true, BfEscapeReturn = true, BfEscapeBurst = 12, BfSafeMode = false, BfSafeHealth = 5000, BfKeyV4 = "None", BfKeyEscape = "None", BfMacros = "{}", BfMacroSlot = 1, BfMacroStep = 1, BfMacroNeedTarget = false, BfMacroStopDead = false, BfSkillCam = false, BfSkillCamTime = 1.5, BfSkillCamKeys = "{}", BfSmartKen = false, BfSmartKenRange = 300, BfQuick = false, BfQuickFruits = true, BfQuickHaki = false, BfQuickSwords = false, BfQuickGuns = false, BfQuickWear = false, BfQuickTab = "Fruits", BfGearFav = "{}", BfMigrated = 0, BfQuickX = -1, BfQuickY = -1, BfKeyQuick = "Delete", BfToolRepair = false, BfToolBoat = false, BfToolBoatSpeed = 200, BfToolWeather = false, BfToolInstant = false, BfToolFish = "Off" }) do
+for key, value in pairs({ BfAutoBuso = true, BfAutoKen = true, BfAutoV3 = false, BfSmartV3 = true, BfEnergy = false, BfWaterWalk = true, BfDash = true, BfDashLength = 20, BfSpeed = false, BfSpeedValue = 2, BfJump = false, BfJumpValue = 50, BfAim = true, BfAimMode = "Players", BfAimPriority = "Closest", BfAimDistance = 900, BfAimSwitchDelay = 1, BfAimSafeZone = true, BfIgnoreLowLevel = false, BfAim360 = false, BfAimFov = 350, BfAimFovCursor = false, BfAimShowFov = false, BfPrediction = 550, BfAutoPrediction = true, BfCamLockOn = false, BfSoruAim = false, BfSoruAimNormal = false, BfSoruChainOn = true, BfSoruDelay = 0.1, BfSoruChain = [==[[{"Weapon":"Fruit","Key":"X"}]]==], BfIndicator = "Line", BfIndicatorColor = "Gold", BfIndicatorThickness = 3, BfBlacklist = [==[{"Fruit|F":true}]==], BfExclude = "{}", BfHitbox = false, BfHitboxSize = 10, BfHitboxNpcs = false, BfHitboxShow = false, BfFastAttack = true, BfFastDelay = 0.02, BfFastReach = 60, BfFastAura = true, BfFastRev = 0, BfEsp = true, BfEspName = true, BfEspLevel = true, BfEspBounty = true, BfEspBountyColors = true, BfEspHealthBar = true, BfEspHealthText = true, BfEspRace = true, BfEspKen = true, BfEspDistance = true, BfEspPvp = true, BfEspTextSize = 12, BfEspOffset = 4, BfEspBarWidth = 120, BfEspLimit = false, BfEspMax = 2500, BfSky = true, BfSkyPreset = "Flaming Sunset", BfKeyAim = "G", BfKeyLock = "L", BfKeySwap = "K", BfKeyCamLock = "N", BfKeyFast = "H", BfKeySoru = "P", BfKeyRagdoll = "B", BfKeySangZ = "J", BfKeyMacro = "F6", UNoFog = true, UFpsCapOn = true, UFpsCap = 240, BfGunAim = true, BfEspInfo = false, BfAutoV4 = false, BfSmartV4 = false, BfSmartV4Range = 200, BfUnbreakable = false, BfAntiStun = false, BfAntiCombo = true, BfEscapeGuitar = true, BfEscapePortal = true, BfEscapeReturn = true, BfEscapeBurst = 12, BfSafeMode = false, BfSafeHealth = 5000, BfKeyV4 = "None", BfKeyEscape = "None", BfMacros = "{}", BfMacroSlot = 1, BfMacroStep = 1, BfMacroNeedTarget = false, BfMacroStopDead = false, BfSkillCam = false, BfSkillCamTime = 1.5, BfSkillCamKeys = "{}", BfSmartKen = true, BfKenTrickGap = 0.1, BfKenBackAfter = 1.5, BfQuick = false, BfQuickFruits = true, BfQuickHaki = false, BfQuickSwords = false, BfQuickGuns = false, BfQuickWear = false, BfQuickTab = "Fruits", BfGearFav = "{}", BfMigrated = 0, BfQuickX = -1, BfQuickY = -1, BfKeyQuick = "Delete", BfToolRepair = false, BfToolBoat = false, BfToolBoatSpeed = 200, BfToolWeather = false, BfToolInstant = false, BfToolFish = "Off" }) do
 	Config[key] = value
 end
 Config.AntiAfk = false
@@ -5425,7 +5425,7 @@ local create, statusLabel, panel, nextOrder, makePage, rowBase, rowLabel, headin
 -- feature switched on (B.bf.yield), so the two never both act at once.
 ;(function()
 	local B = BeyRivals
-	B.VERSION = "bf-20"
+	B.VERSION = "bf-21"
 	B.errors = B.errors or {}
 	local BF = { log = {}, state = {}, tested = {} }
 	B.bf = BF
@@ -5576,32 +5576,10 @@ local create, statusLabel, panel, nextOrder, makePage, rowBase, rowLabel, headin
 				kenOffAt = now
 			end
 			wasKen = ken
-			-- Smart observation (bf-20, this script's own; CokeBoys has only Auto Observation).
-			-- USER 13 Dec 20:35: "where is smart observation?" On only while it can matter: you
-			-- are in combat or a player who can be fought is within range. After ten calm
-			-- seconds it is switched off again, the way the game's own key does it.
+			-- Smart observation keeps it on like Auto does; its own part (the ken trick and the
+			-- switch-off on moves that go through it) is further down, with the defence code.
 			local smart = Config.BfSmartKen == true and not BF.cokeLoaded()
-			local wanted = true
-			if smart then
-				local fight = body:GetAttribute("InCombat")
-				local _, gap = BF.nearestEnemy and BF.nearestEnemy()
-				wanted = (fight ~= nil and fight ~= false) or (gap ~= nil and gap < (tonumber(Config.BfSmartKenRange) or 300))
-				if wanted then
-					BF.state.kenWantedAt = now
-				elseif ken and now - (BF.state.kenWantedAt or 0) > 10 and now - lastKen > 3 then
-					lastKen = now
-					local global = gameRequire(replicatedStorage:FindFirstChild("Global"))
-					local manager = global and global.OM
-					local remote = replicatedStorage:FindFirstChild("Remotes") and replicatedStorage.Remotes:FindFirstChild("CommE")
-					if manager and remote and manager.active then
-						pcall(function()
-							manager:setActive(false)
-						end)
-						remote:FireServer("Ken", false)
-						BF.state.kenOffCalls = (BF.state.kenOffCalls or 0) + 1
-					end
-				end
-			end
+			local wanted = now >= (BF.state.kenHoldUntil or 0)
 			if (on("BfAutoKen") or smart) and wanted and not ken and collectionService:HasTag(body, "Ken") and not body:FindFirstChild("KenDisabled") and now - kenOffAt > 5.6 and now - lastKen > 3 then
 				lastKen = now
 				local global = gameRequire(replicatedStorage:FindFirstChild("Global"))
@@ -6560,6 +6538,92 @@ local create, statusLabel, panel, nextOrder, makePage, rowBase, rowLabel, headin
 				end
 			end
 			BF.v4Now()
+		end)
+
+		-- Smart observation (bf-21). USER 13 Dec 20:38: "it should be on 24/7 with smart still.
+		-- it should just observation/ken trick when i get hit by moves that are dodgeable with
+		-- observation and turn observation off when i get hit by a move that's not
+		-- kentrickable/dodgeable."
+		-- What this side can see: a dodge spends one of KenDodgesLeft (the move was dodgeable);
+		-- losing health to a player while observation is on with dodges left means the move
+		-- went through it. On a dodge: observation off and straight back on (the ken trick).
+		-- On a move that went through: off, and back on once no more damage has come for the
+		-- set time. Both use the game's own switch (OM:setActive + CommE "Ken").
+		local function setKen(state)
+			local body = character()
+			if not body or (state and body:FindFirstChild("KenDisabled")) then
+				return false
+			end
+			local global = gameRequire(replicatedStorage:FindFirstChild("Global"))
+			local manager = global and global.OM
+			local remote = replicatedStorage:FindFirstChild("Remotes") and replicatedStorage.Remotes:FindFirstChild("CommE")
+			if not (manager and remote) or manager.active == state then
+				return false
+			end
+			manager.radius = 0
+			pcall(function()
+				manager:setActive(state)
+			end)
+			remote:FireServer("Ken", state)
+			return true
+		end
+		BF.setKen = setKen
+		local lastDodge, tricking, kenOffForHit = 0, false, false
+		local function smartKen()
+			return Config.BfSmartKen == true and not BF.cokeLoaded()
+		end
+		function BF.kenTrick()
+			if tricking then
+				return
+			end
+			tricking = true
+			BF.state.kenTricks = (BF.state.kenTricks or 0) + 1
+			local gap = math.max(tonumber(Config.BfKenTrickGap) or 0.1, 0.03)
+			BF.state.kenHoldUntil = os.clock() + gap + 0.2
+			setKen(false)
+			task.wait(gap)
+			setKen(true)
+			tricking = false
+		end
+		local lastLeft = localPlayer:GetAttribute("KenDodgesLeft")
+		table.insert(B.connections, localPlayer:GetAttributeChangedSignal("KenDodgesLeft"):Connect(function()
+			local left = localPlayer:GetAttribute("KenDodgesLeft")
+			if lastLeft and left and left < lastLeft then
+				lastDodge = os.clock()
+				BF.state.kenDodges = (BF.state.kenDodges or 0) + 1
+				if smartKen() and left > 0 then
+					task.spawn(BF.kenTrick)
+				end
+			end
+			lastLeft = left
+		end))
+		local seenHurt = 0
+		supervise("smartken", 0.05, function()
+			if not smartKen() then
+				kenOffForHit = false
+				return
+			end
+			local body = character()
+			if not body then
+				return
+			end
+			if lastHurt ~= seenHurt then
+				seenHurt = lastHurt
+				local _, gap = nearestEnemy()
+				local left = localPlayer:GetAttribute("KenDodgesLeft")
+				local fight = inCombat(body) or (gap ~= nil and gap < 400)
+				if fight and localPlayer:GetAttribute("KenActive") == true and (left == nil or left > 0) and os.clock() - lastDodge > 0.35 and not tricking then
+					BF.state.kenThrough = (BF.state.kenThrough or 0) + 1
+					kenOffForHit = true
+					BF.state.kenHoldUntil = os.clock() + 30
+					setKen(false)
+				end
+			end
+			if kenOffForHit and not hurtRecently(tonumber(Config.BfKenBackAfter) or 1.5) then
+				kenOffForHit = false
+				BF.state.kenHoldUntil = 0
+				setKen(true)
+			end
 		end)
 
 		-- Unbreakable skills and anti stun.
@@ -9269,8 +9333,17 @@ end)()
 		heading(page, "Haki", "left")
 		toggle(page, "Auto Buso", "BfAutoBuso", "Switches armament haki back on whenever it is off.")
 		toggle(page, "Auto observation", "BfAutoKen", "Switches observation haki back on whenever it is off. After the game forces it off it waits out the game's own five seconds.")
-		toggle(page, "Smart observation", "BfSmartKen", "Works by itself, Auto observation does not need to be on. Observation is switched on when you are in combat or a player who can be fought comes within range, and off again after ten calm seconds. With Auto observation on and this off, it is simply kept on all the time.")
-		UI.slider(page, "Smart observation range", "BfSmartKenRange", 100, 1000, 25, plain)
+		toggle(page, "Smart observation", "BfSmartKen", "Observation stays on all the time. When it dodges a move for you it is flicked off and straight back on (the ken trick). When a player's move hurts you through it, it is switched off, and comes back once the hits stop.")
+		UI.slider(page, "Ken trick: off for", "BfKenTrickGap", 0.05, 1, 0.05, function(v)
+			return v .. " s"
+		end)
+		UI.slider(page, "Back on after no hits for", "BfKenBackAfter", 0.5, 6, 0.25, function(v)
+			return v .. " s"
+		end)
+		local kenSeen = UI.kv(page, "Dodges / tricks / moves through")
+		live(function()
+			kenSeen.Text = ("%d / %d / %d"):format(BF.state.kenDodges or 0, BF.state.kenTricks or 0, BF.state.kenThrough or 0)
+		end)
 		heading(page, "Race V3", "left")
 		toggle(page, "Auto V3", "BfAutoV3", "Uses your race ability (the T key) whenever it can. With Smart V3 on as well, Smart decides when.")
 		toggle(page, "Smart V3", "BfSmartV3", "Works by itself, Auto V3 does not need to be on. Waits for the moment the ability is for. Human, Ghoul, Draco: in a fight with somebody within 120 studs. Fishman, Cyborg: right after you are hit. Mink, Skypiea: as soon as you are in combat.")
