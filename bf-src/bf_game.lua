@@ -6,7 +6,7 @@
 -- feature switched on (B.bf.yield), so the two never both act at once.
 ;(function()
 	local B = BeyRivals
-	B.VERSION = "bf-4"
+	B.VERSION = "bf-8"
 	B.errors = B.errors or {}
 	local BF = { log = {}, state = {}, tested = {} }
 	B.bf = BF
@@ -131,18 +131,25 @@
 	do
 		local lastBuso, kenOffAt, lastKen = 0, 0, 0
 		local wasKen = false
-		supervise("haki", 0.4, function()
+		supervise("haki", 0.15, function()
 			local body, life = character(), humanoid()
 			if not (body and life and life.Health > 0) then
 				return
 			end
 			local now = os.clock()
-			if on("BfAutoBuso") and collectionService:HasTag(body, "Buso") and not body:FindFirstChild("HasBuso") and now - lastBuso > 2 then
-				lastBuso = now
+			if on("BfAutoBuso") and collectionService:HasTag(body, "Buso") and not body:FindFirstChild("HasBuso") and now - lastBuso > 0.4 then
 				local remote = replicatedStorage:FindFirstChild("Remotes") and replicatedStorage.Remotes:FindFirstChild("CommF_")
 				if remote then
-					task.spawn(pcall, remote.InvokeServer, remote, "Buso")
+					-- (bf-5. Tried live: it came back after 2.8 s and had been asked for twice, and the call
+					-- is a switch, so a second one sent blind turns it off again. Now the server's answer
+					-- is waited for, then the armour itself for up to a second, before anything else.)
 					BF.state.busoCalls = (BF.state.busoCalls or 0) + 1
+					pcall(remote.InvokeServer, remote, "Buso")
+					local waited = os.clock()
+					while os.clock() - waited < 1 and body.Parent and not body:FindFirstChild("HasBuso") do
+						task.wait(0.03)
+					end
+					lastBuso = os.clock()
 				end
 			end
 			local ken = localPlayer:GetAttribute("KenActive") == true
@@ -394,8 +401,11 @@
 			return tool and TYPES[tool.ToolTip] or nil, tool
 		end
 		BF.weaponType = weaponType
-		table.insert(B.connections, userInputService.InputBegan:Connect(function(input, typing)
-			if typing then
+		-- (bf-6. The game binds its skill keys and R itself, so Roblox reports those presses as
+		-- "already handled": going by that flag, as bf-5 did, no skill key was ever seen. Only a
+		-- text box having the keyboard counts as typing.)
+		table.insert(B.connections, userInputService.InputBegan:Connect(function(input)
+			if userInputService:GetFocusedTextBox() then
 				return
 			end
 			local name = input.KeyCode.Name
@@ -441,7 +451,8 @@
 		local hooked
 		local HALF_TURN = CFrame.Angles(0, math.pi, 0)
 		local function answer(field)
-			if not (B.alive and on("BfAim") and Aim.target and Aim.casting()) then
+			local forced = Aim.forceUntil and os.clock() < Aim.forceUntil
+			if not (B.alive and Aim.target and (forced or (on("BfAim") and Aim.casting()))) then
 				return nil
 			end
 			local point, part = Aim.point()
@@ -530,7 +541,7 @@
 			return true
 		end
 		supervise("skill aim", 0.5, function()
-			local want = on("BfAim")
+			local want = on("BfAim") or Config.BfSoruAim == true
 			if want and not hooked then
 				local ok, why = install()
 				if not ok and BF.state.aimProblem ~= why then
@@ -551,6 +562,121 @@
 				hooked = nil
 			end
 		end
+	end
+
+	-- ── Casting, and Soru ───────────────────────────────────────────────────────────────
+	-- A skill is cast the way you cast it: the weapon is taken out (Humanoid:EquipTool) and
+	-- its key is pressed as real input, so the game's own cast code, cooldowns and aim all
+	-- apply. Soru (flash step) is the game's key R; it goes to where the game's Mouse points.
+	do
+		local virtualInput = game:GetService("VirtualInputManager")
+		local TIPS = { Melee = "Melee", Fruit = "Blox Fruit", Sword = "Sword", Gun = "Gun" }
+		local function findTool(kind)
+			local body = character()
+			for _, holder in ipairs({ body, localPlayer:FindFirstChild("Backpack") }) do
+				for _, tool in ipairs(holder and holder:GetChildren() or {}) do
+					if tool:IsA("Tool") and tool.ToolTip == TIPS[kind] then
+						return tool, holder == body
+					end
+				end
+			end
+			return nil
+		end
+		BF.findTool = findTool
+		local function press(keyName, hold)
+			local code = Enum.KeyCode[keyName]
+			virtualInput:SendKeyEvent(true, code, false, game)
+			task.wait(hold and hold > 0 and hold or 0.05)
+			virtualInput:SendKeyEvent(false, code, false, game)
+		end
+		BF.press = press
+		---Is that skill off cooldown, as far as the character's own attributes say?
+		function BF.ready(kind, keyName)
+			local body = character()
+			local value = body and body:GetAttribute(kind .. keyName .. "Cooldown")
+			return not value or value <= 0
+		end
+		---Take the weapon out if needed and press the skill key. Returns false when there is no such weapon.
+		function BF.cast(kind, keyName, hold)
+			local life = humanoid()
+			local tool, held = findTool(kind)
+			if not (tool and life and life.Health > 0) then
+				return false
+			end
+			if not held then
+				life:EquipTool(tool)
+				task.wait(0.08)
+			end
+			press(keyName, hold)
+			return true
+		end
+		---Flash step to the target: the aim answers the game's Mouse for a moment and R is pressed.
+		function BF.soruAim()
+			if not Aim.target then
+				UI.toast("Soru aim", "No target.", 2)
+				return
+			end
+			Aim.forceUntil = os.clock() + 0.3
+			press("R")
+		end
+		-- Soru then skills (CokeBoys: "Soru / Flash Step -> Skill"). A flash step of your own
+		-- is seen as R going down and you being somewhere else a moment later; the chain
+		-- (Config.BfSoruChain, in order) is then cast, each skill only if it is ready.
+		local running = false
+		-- (bf-7. The game's own handler for R runs before ours and has already moved you by the
+		-- time we look, so "where you were" is taken from the frames just before the press.)
+		local trail = {}
+		table.insert(B.connections, runService.Heartbeat:Connect(function()
+			local me = root()
+			if me then
+				table.insert(trail, me.Position)
+				if #trail > 4 then
+					table.remove(trail, 1)
+				end
+			end
+		end))
+		table.insert(B.connections, userInputService.InputBegan:Connect(function(input)
+			if userInputService:GetFocusedTextBox() or input.KeyCode ~= Enum.KeyCode.R then
+				return
+			end
+			if Config.BfSoruAimNormal and Config.BfSoruAim and Aim.target then
+				Aim.forceUntil = os.clock() + 0.3
+			end
+			if not Config.BfSoruChainOn or running or BF.cokeLoaded() then
+				return
+			end
+			local me = root()
+			if not me then
+				return
+			end
+			running = true
+			task.spawn(function()
+				local from, began = trail[1] or me.Position, os.clock()
+				local moved = false
+				while os.clock() - began < 0.45 do
+					local now = root()
+					if now and (now.Position - from).Magnitude > 12 then
+						moved = true
+						break
+					end
+					task.wait()
+				end
+				if moved then
+					task.wait(math.max(tonumber(Config.BfSoruDelay) or 0.1, 0))
+					local done = {}
+					for _, step in ipairs(BF.table("BfSoruChain")) do
+						local kind, keyName = tostring(step.Weapon), tostring(step.Key)
+						if TIPS[kind] and Enum.KeyCode[keyName] and BF.ready(kind, keyName) and BF.cast(kind, keyName) then
+							table.insert(done, kind .. " " .. keyName)
+							task.wait(0.12)
+						end
+					end
+					BF.state.soruChains = (BF.state.soruChains or 0) + 1
+					BF.state.lastChain = #done > 0 and table.concat(done, ", ") or "nothing was ready"
+				end
+				running = false
+			end)
+		end))
 	end
 
 	-- ── Camera lock and the target mark ─────────────────────────────────────────────────
@@ -898,10 +1024,15 @@
 			BfKeySwap = function()
 				Aim.swap()
 			end,
+			BfKeySoru = function()
+				if Config.BfSoruAim then
+					BF.soruAim()
+				end
+			end,
 		}
 		BF.keyActions = ACTIONS
-		table.insert(B.connections, userInputService.InputBegan:Connect(function(input, typing)
-			if typing or UI.capturing or userInputService:GetFocusedTextBox() or input.KeyCode == Enum.KeyCode.Unknown then
+		table.insert(B.connections, userInputService.InputBegan:Connect(function(input)
+			if UI.capturing or userInputService:GetFocusedTextBox() or input.KeyCode == Enum.KeyCode.Unknown then
 				return
 			end
 			-- (CokeBoys answers the same keys while it is loaded: leave them to it)
@@ -948,6 +1079,18 @@
 		pcall(BF.releaseDrawings)
 		pcall(BF.releaseEsp)
 		pcall(BF.releaseSky)
+	end)
+	-- What ran, once a minute, for reading back after a fight.
+	task.spawn(function()
+		local last = ""
+		while B.alive do
+			task.wait(60)
+			local line = ("aim answers %d, fast attacks %d, soru chains %d, buso calls %d, ken calls %d"):format(BF.state.aimAnswers or 0, BF.state.fastAttacks or 0, BF.state.soruChains or 0, BF.state.busoCalls or 0, BF.state.kenCalls or 0)
+			if line ~= last then
+				last = line
+				log("so far: " .. line)
+			end
+		end
 	end)
 	log(("Blox Fruits %s loaded%s"):format(B.VERSION, BF.cokeLoaded() and "; CokeBoys is running, shared features stand back" or ""))
 end)()

@@ -173,6 +173,52 @@
 	end
 
 	do
+		local page = makePage("Soru", "Flash step: aimed, and followed by skills.", "Play")
+		heading(page, "Aimed Soru", "left", "Flash step goes to your current target instead of to the pointer.")
+		toggle(page, "Soru aim", "BfSoruAim", "Lets the key on the Keys page flash step to the target.")
+		toggle(page, "Aim my normal Soru too", "BfSoruAimNormal", "Your own R press goes to the target as well. Needs Soru aim on.")
+		heading(page, "Soru, then skills", "right", "After a flash step of yours these are cast in order, each only if it is off cooldown.")
+		toggle(page, "Cast after Soru", "BfSoruChainOn")
+		UI.slider(page, "Wait after the flash step", "BfSoruDelay", 0, 1, 0.05, function(v)
+			return ("%.2f s"):format(v)
+		end)
+		local chain = UI.infoLine(page, 40)
+		local weapon, key = "Fruit", "X"
+		UI.dropdown(page, "Weapon", function()
+			return { "Melee", "Fruit", "Sword", "Gun" }
+		end, function()
+			return weapon
+		end, function(value)
+			weapon = value
+		end)
+		UI.dropdown(page, "Skill key", function()
+			return { "Z", "X", "C", "V", "F" }
+		end, function()
+			return key
+		end, function(value)
+			key = value
+		end)
+		UI.buttonPair(page, "Add to the end", function()
+			local steps = BF.table("BfSoruChain")
+			table.insert(steps, { Weapon = weapon, Key = key })
+			BF.setTable("BfSoruChain", steps)
+		end, "Remove the last", function()
+			local steps = BF.table("BfSoruChain")
+			table.remove(steps)
+			BF.setTable("BfSoruChain", steps)
+		end)
+		local last = UI.kv(page, "Last chain")
+		live(function()
+			local words = {}
+			for index, step in ipairs(BF.table("BfSoruChain")) do
+				table.insert(words, ("%d. %s %s"):format(index, tostring(step.Weapon), tostring(step.Key)))
+			end
+			chain.Text = #words > 0 and table.concat(words, "   ") or "Nothing in the chain."
+			last.Text = BF.state.lastChain or "none yet"
+		end)
+	end
+
+	do
 		local page = makePage("Visuals", "Player labels, sky and fog.", "Play")
 		heading(page, "Player labels", "left")
 		toggle(page, "Player labels", "BfEsp", "A label above every other player.")
@@ -208,20 +254,205 @@
 		UI.keybind(page, "Next target", "BfKeySwap")
 		UI.keybind(page, "Camera lock on / off", "BfKeyCamLock")
 		UI.keybind(page, "Fast attack on / off", "BfKeyFast")
+		UI.keybind(page, "Soru to the target", "BfKeySoru")
 		heading(page, "Kept for later", "right", "Set in CokeBoys; the features behind them are not in this menu yet.")
-		UI.keybind(page, "Soru aim", "BfKeySoru")
 		UI.keybind(page, "Ragdoll after skill", "BfKeyRagdoll")
 		UI.keybind(page, "Sanguine Z boost", "BfKeySangZ")
 		UI.keybind(page, "Run the macro", "BfKeyMacro")
 	end
 
-	do
-		local page = makePage("Tools", "The earlier Potent tools.", "Play")
-		heading(page, "Earlier tools", "left", "Fruit switcher and gacha, stat refund and race reroll, auto repair, perfect fishing, bait crafting, boat speed and weather. They still open in their own windows until they are moved in here.")
-		local state = UI.infoLine(page, 30)
-		UI.button(page, "Open the earlier tools", function()
-			local ok, problem = BF.legacy()
-			state.Text = ok and "Started. Its quick panel opens with Delete." or ("Could not start: " .. tostring(problem))
-		end, true)
+	-- The earlier Potent tools, now pages of this menu. Their own settings file
+	-- (Potent/FruitSwitcher.json) is still the one that counts, so nothing set before is lost.
+	local T = BF.tools
+	if T and T.ok then
+		local S = T.settings
+		local MAP = { BfToolRepair = "autoRepair", BfToolBoat = "boatSpeedEnabled", BfToolBoatSpeed = "boatSpeed", BfToolWeather = "disableWeather", BfToolInstant = "instantCatch" }
+		for key, field in pairs(MAP) do
+			Config[key] = S[field]
+		end
+		Config.BfToolFish = (S.fishMode == "Assist" or S.fishMode == "Auto") and S.fishMode or "Off"
+		live(function()
+			local changed = false
+			for key, field in pairs(MAP) do
+				if S[field] ~= Config[key] then
+					S[field] = Config[key]
+					changed = true
+				end
+			end
+			if S.fishMode ~= Config.BfToolFish then
+				-- (the old script's own switch: it also clears the reel's state)
+				if Config.BfToolFish == "Off" then
+					T.Fishing.setFishMode(S.fishMode)
+				else
+					S.fishMode = "Off"
+					T.Fishing.setFishMode(Config.BfToolFish)
+				end
+			end
+			if changed then
+				T.save()
+			end
+		end)
+		local function statusLine(page)
+			local line = UI.infoLine(page, 20)
+			live(function()
+				line.Text = (os.clock() - (T.L.statusAt or 0) < 6 and T.L.status ~= "") and T.L.status or (T.busy() and "Working..." or "")
+			end)
+		end
+
+		do
+			local page = makePage("Fruits", "Switch between the fruits you own, and roll for a new one.", "Tools")
+			heading(page, "Your fruit", "left")
+			local current = UI.kv(page, "Eating now")
+			local picked
+			UI.dropdown(page, "Switch to", function()
+				local names = {}
+				for _, entry in ipairs(T.fruits()) do
+					table.insert(names, (T.fruitFavorites[entry.key] and "* " or "") .. entry.label)
+				end
+				return names
+			end, function()
+				return picked and picked.label or "Choose"
+			end, function(value)
+				local label = tostring(value):gsub("^%* ", "")
+				for _, entry in ipairs(T.fruits()) do
+					if entry.label == label then
+						picked = entry
+					end
+				end
+			end, "Fruits you own for good. Starred ones come first.")
+			UI.buttonPair(page, "Switch", function()
+				if picked then
+					T.switchFruit(picked)
+				end
+			end, "Star / unstar", function()
+				if picked then
+					T.fruitFavorites[picked.key] = not T.fruitFavorites[picked.key] or nil
+					T.save()
+				end
+			end)
+			UI.button(page, "Read my fruits and items again", function()
+				T.refresh()
+			end)
+			statusLine(page)
+			heading(page, "Roll a fruit", "right", "The game's own random fruit for Beli. Nothing here costs Robux.")
+			local timer = UI.kv(page, "Next roll")
+			UI.button(page, "Roll now", function()
+				T.roll()
+			end, true)
+			heading(page, "Fragments", "right", "Each spends Fragments. Press twice within three seconds.")
+			local armed = {}
+			local function twice(name, label)
+				return function()
+					if armed[name] and os.clock() - armed[name] < 3 then
+						armed[name] = nil
+						T.trade(name, label)
+					else
+						armed[name] = os.clock()
+						UI.toast(label, "Press again to confirm.", 3)
+					end
+				end
+			end
+			UI.buttonPair(page, "Refund stats (2,500)", twice("Refund", "Stat refund"), "Reroll race (3,000)", twice("Reroll", "Race reroll"))
+			live(function()
+				current.Text = T.currentFruit()
+				local left = T.rollIn()
+				timer.Text = left == nil and "checking" or (left > 0 and T.formatTime(left) or "ready")
+			end)
+		end
+
+		do
+			local page = makePage("Gear", "Haki colour, swords, guns and what you wear.", "Tools")
+			local function picker(title, listKey, equip, side)
+				heading(page, title, side)
+				local chosen
+				UI.dropdown(page, "Choose", function()
+					local names = {}
+					for _, item in ipairs(T.inventory[listKey] or {}) do
+						table.insert(names, (T.inventory.equipped[item.id] and "> " or "") .. tostring(item.name))
+					end
+					return names
+				end, function()
+					return chosen and chosen.name or "Choose"
+				end, function(value)
+					local name = tostring(value):gsub("^> ", "")
+					for _, item in ipairs(T.inventory[listKey] or {}) do
+						if item.name == name then
+							chosen = item
+						end
+					end
+				end)
+				UI.button(page, "Equip", function()
+					if chosen then
+						equip(chosen)
+					end
+				end)
+			end
+			picker("Haki colour", "haki", T.equipHaki, "left")
+			picker("Sword", "swords", T.equipItem, "left")
+			picker("Gun", "guns", T.equipItem, "right")
+			picker("Wearing", "wardrobe", T.equipItem, "right")
+			statusLine(page)
+		end
+
+		do
+			local page = makePage("Fishing", "Perfect casts, the reel, and bait.", "Tools")
+			heading(page, "Fishing", "left")
+			UI.segmented(page, "Help", "BfToolFish", { "Off", "Assist", "Auto" }, "Assist: you cast and it lets go at a perfect cast and works the reel. Auto: it casts, reels and goes again by itself.")
+			toggle(page, "Instant catch", "BfToolInstant")
+			local casts, catches = UI.kv(page, "Perfect casts"), UI.kv(page, "Fish caught")
+			heading(page, "Bait", "right", "Crafted from your own materials when you run out.")
+			UI.dropdown(page, "Keep me stocked with", function()
+				local names = { "Off" }
+				for _, bait in ipairs(T.FISHING.BAITS) do
+					table.insert(names, bait.name)
+				end
+				return names
+			end, function()
+				return S.autoBuyBait or "Off"
+			end, function(value)
+				S.autoBuyBait = value ~= "Off" and value or false
+				T.save()
+			end)
+			local buy = "Basic Bait"
+			UI.dropdown(page, "Craft one now", function()
+				local names = {}
+				for _, bait in ipairs(T.FISHING.BAITS) do
+					table.insert(names, bait.name)
+				end
+				return names
+			end, function()
+				return buy
+			end, function(value)
+				buy = value
+			end)
+			UI.button(page, "Craft it", function()
+				task.spawn(function()
+					pcall(T.Fishing.buyBait, buy)
+				end)
+			end)
+			statusLine(page)
+			live(function()
+				casts.Text = tostring(T.fishState.perfectCasts)
+				catches.Text = tostring(T.fishState.catches)
+			end)
+		end
+
+		do
+			local page = makePage("Ship & Sea", "Repairs, boat speed and the weather.", "Tools")
+			heading(page, "Ship", "left")
+			toggle(page, "Auto repair", "BfToolRepair", "Plays the repair hammer's bar for you and lets go inside the goal every time.")
+			local perfect = UI.kv(page, "Perfect repairs")
+			toggle(page, "Boat speed", "BfToolBoat", "Sets the speed of the boat you are steering.")
+			UI.slider(page, "Speed", "BfToolBoatSpeed", T.BOAT.SPEED_MIN, T.BOAT.SPEED_MAX, 10, plain)
+			heading(page, "Sea", "right")
+			toggle(page, "Calm the weather", "BfToolWeather", "Hides the storm layers and holds the sea's danger look down, on your screen.")
+			statusLine(page)
+			live(function()
+				perfect.Text = tostring(T.repairState.perfectCount)
+			end)
+		end
+	else
+		local page = makePage("Tools", "The earlier Potent tools.", "Tools")
+		UI.callout(page, "The earlier tools could not start: " .. tostring(T and T.problem or "not built in"))
 	end
 end)()

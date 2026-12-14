@@ -2,6 +2,17 @@
 
 Rollback copies of every build are kept as BloxFruits_deploy_bf<N>.lua (outputs) and in git history. The script before this work is `Potent/bloxfruits_legacy.lua` on the PC and `bf-src/baseline/bf_potent_bloxfruits.lua` here.
 
+## bf-8 (13 Dec 2026, CokeBoys unloaded)
+- The earlier Potent tools are now pages of this menu (group "Tools"): Fruits (switcher with stars, roll, stat refund, race reroll), Gear (haki colour, swords, guns, wardrobe), Fishing (Off / Assist / Auto, instant catch, bait stock and crafting), Ship & Sea (auto repair, boat speed, calm weather). Their logic is lifted whole from the old script at build time (bf_legacy_tail.lua + line ranges in build_bf.py); their settings file Potent/FruitSwitcher.json is still used, so the old choices carried over (seen: repair on, boat 250, weather on, fishing Assist, Basic Bait, instant catch; 26 fruits, 22 haki colours read).
+- A line in the log once a minute with what ran (aim answers, fast attacks, Soru chains, haki calls).
+
+## bf-5 to bf-7
+- Auto Buso waits for the server's answer before doing anything else (it had asked twice and the call is a switch). Seen live: switched off by hand, back on by itself.
+- Soru page: cast-after-Soru chain (yours: Fruit X, 0.1 s), Soru aim key (P) and "aim my normal Soru". Seen live: after a flash step the fruit came out and X was pressed (in a safe zone, so the skill itself did not fire).
+- Skill keys and R were never seen by bf-4 (the game marks its own bound keys as handled); fixed. Seen live: a Z press is now picked up and released.
+- Dash 20 / 35, walk on water, speed x2 and jump 80 all seen applied to the character and put back when switched off.
+- Themes: all 16 presets applied in turn with no colour left over from the one before; the theme code is byte-identical in the 13 hub scripts in the repo (BladeBall's theme page differs slightly).
+
 ## bf-4 (13 Dec 2026)
 - Pages renamed "Dash & Speed" and "Keys": as "Movement" and "Keybinds" they shared names with the Universal pages and did not show in the sidebar.
 

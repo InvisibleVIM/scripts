@@ -1,4 +1,4 @@
-# Potent Blox Fruits vs CokeBoys: where each feature stands (bf-4, 13 Dec 2026)
+# Potent Blox Fruits vs CokeBoys: where each feature stands (bf-8, 13 Dec 2026)
 
 Levels: **verified** = seen doing its job live; **checked** = its mechanism was exercised live but not in real play; **built** = written from the game's code, not yet run for real (CokeBoys was loaded and doing the same job, so ours stood back); **not built**.
 
@@ -10,13 +10,16 @@ Levels: **verified** = seen doing its job live; **checked** = its mechanism was 
 | Target lock, target swap, target line, FOV circle | Aim / Keys | built |
 | CamLock permanent | Aim | built |
 | CamLock skill-specific (per-skill tracking times) | - | not built |
-| Auto Buso, Auto Observation | Haki | built (the game calls they use were found live) |
-| Dash boost, speed boost, jump boost, walk on water, infinite energy | Dash & Speed / Haki | built |
+| Auto Buso | Haki | verified (turned off by hand, came back by itself) |
+| Auto Observation | Haki | built; was already on, so its switch-on has not been seen |
+| Dash boost, speed boost, jump boost, walk on water | Dash & Speed / Haki | checked (values seen on the character and restored; distance not measured) |
+| Infinite energy | Haki | built |
 | Fast attack | Combat | built; what CokeBoys really sends per attack has NOT been observed yet |
 | Sky changer | Visuals | built, one preset (Flaming Sunset) of 13 |
 | No fog, FPS cap, anti-AFK | Visuals / Universal | Universal's own, already in use in other scripts |
 | Keybinds G L K N H | Keys | built (left to CokeBoys while it is loaded) |
-| Soru aimbot, Soru -> skill macro (you have this ON: Fruit X) | - | not built |
+| Soru -> skill chain (you have this ON: Fruit X) | Soru | checked (weapon out + key pressed after a flash step; skill not seen landing: safe zone) |
+| Soru aimbot (key P, aim normal Soru) | Soru | built |
 | Auto V3 / Smart V3 (you have Smart V3 on), Auto V4 / Smart V4 | - | not built |
 | Unbreakable skills, anti stun, anti combo (Portal X) | - | not built |
 | Infinite air jump, hold-space air jump, super jump | - | not built (Universal has infinite jump) |
@@ -26,7 +29,8 @@ Levels: **verified** = seen doing its job live; **checked** = its mechanism was 
 | Smart macro builder (5 slots, blocks, backup skills, triggers, import/export) | - | not built |
 | On-screen buttons (mobile), button colours | - | not built (PC only for now) |
 | Skin changer (effect recolour) | - | not built |
-| Shop: reset stats, reroll race, Ghoul/Cyborg, fruit gacha auto roll/store | Tools (earlier script) | the earlier Potent script has stat refund, race reroll and gacha; not yet moved into the new menu |
+| Shop: reset stats, reroll race, fruit gacha roll | Fruits | moved into the menu; data read live (26 fruits), buttons not pressed |
+| Shop: Ghoul/Cyborg switch, auto roll + auto store | - | not built |
 | Client: fake Korblox/headless, game font, wide view, stretched resolution | - | not built (Universal has field of view) |
 | Server hop (region, minimum bounty), team join, auto load after teleport | hub re-runs after teleport | hop and team not built |
 | Safe mode (escape at low health) | - | not built |
@@ -34,4 +38,4 @@ Levels: **verified** = seen doing its job live; **checked** = its mechanism was 
 | FFlags editor, config profiles/share codes, languages, inventory hotbar order | settings autosave only | not built |
 | FPS booster, hide Control / V4 effects, walk on lava, no camera shake, no music | Universal has no shadows/particles/steady camera | rest not built |
 
-Kept from the earlier Potent script (CokeBoys has none of these): fruit switcher with variants, quick panel, auto repair minigame, perfect fishing, bait crafting, boat speed, weather suppression. They run from the Tools page in their own windows until ported.
+Kept from the earlier Potent script (CokeBoys has none of these): fruit switcher with variants, quick panel, auto repair minigame, perfect fishing, bait crafting, boat speed, weather suppression. They are pages of the menu now (Fruits, Gear, Fishing, Ship & Sea) and keep their old settings file; loops start without error, none exercised at sea yet.

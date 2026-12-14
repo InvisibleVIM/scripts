@@ -4,6 +4,19 @@ import sys, re, json
 D='/home/claude/scripts/bf-src/'
 pre=open(D+'shell_pre.lua').read(); post=open(D+'shell_post.lua').read()
 game=open(D+'bf_game.lua').read(); pages=open(D+'bf_pages.lua').read()
+# The earlier Potent tools: their logic is lifted whole from the old script (baseline), without its windows.
+_old=open(D+'baseline/bf_potent_bloxfruits.lua').read().split('\n')
+def _L(a,b): return '\n'.join(_old[a-1:b])
+_stubs='''
+-- (stand-ins for the old windows: the new pages read L.status)
+local L = { status = "", statusAt = 0 }
+local THEME = setmetatable({}, { __index = function() return Color3.new(1, 1, 1) end })
+local statusToken = 0
+local function setStatus(text)
+	L.status, L.statusAt = tostring(text), os.clock()
+end
+'''
+legacy='\n'.join(['-- ── Blox Fruits: the earlier Potent tools (logic only, from Potent/bloxfruits.lua) ──',';(function()',_L(8,141),_L(142,292),_L(293,776),_stubs,_L(1877,2674),_L(2756,3053),open(D+'bf_legacy_tail.lua').read()])
 version=re.search(r'B\.VERSION = "([^"]+)"',game).group(1)
 # Defaults: the user's CokeBoys configuration of 13 Dec 2026 (baseline/bf_CokeboysConfig_v1.json).
 DEFAULTS={
@@ -11,7 +24,7 @@ DEFAULTS={
  'BfDash':True,'BfDashLength':20,'BfSpeed':False,'BfSpeedValue':2,'BfJump':False,'BfJumpValue':50,
  'BfAim':True,'BfAimMode':'Players','BfAimPriority':'Closest','BfAimDistance':900,'BfAimSwitchDelay':1,'BfAimSafeZone':True,'BfIgnoreLowLevel':False,
  'BfAim360':False,'BfAimFov':350,'BfAimFovCursor':False,'BfAimShowFov':False,'BfPrediction':550,'BfAutoPrediction':True,
- 'BfCamLockOn':False,'BfSoruAim':False,'BfIndicator':'Line','BfIndicatorColor':'Gold','BfIndicatorThickness':3,
+ 'BfCamLockOn':False,'BfSoruAim':False,'BfSoruAimNormal':False,'BfSoruChainOn':True,'BfSoruDelay':0.1,'BfSoruChain':'[{"Weapon":"Fruit","Key":"X"}]','BfIndicator':'Line','BfIndicatorColor':'Gold','BfIndicatorThickness':3,
  'BfBlacklist':'{"Fruit|F":true}','BfExclude':'{}',
  'BfFastAttack':True,'BfFastDelay':0.02,'BfFastReach':18,'BfFastAura':False,
  'BfEsp':True,'BfEspName':True,'BfEspLevel':True,'BfEspBounty':True,'BfEspBountyColors':True,'BfEspHealthBar':True,'BfEspHealthText':True,
@@ -19,6 +32,7 @@ DEFAULTS={
  'BfSky':True,'BfSkyPreset':'Flaming Sunset',
  'BfKeyAim':'G','BfKeyLock':'L','BfKeySwap':'K','BfKeyCamLock':'N','BfKeyFast':'H','BfKeySoru':'P','BfKeyRagdoll':'B','BfKeySangZ':'J','BfKeyMacro':'F6',
  'UNoFog':True,'UFpsCapOn':True,'UFpsCap':240,
+ 'BfToolRepair':False,'BfToolBoat':False,'BfToolBoatSpeed':200,'BfToolWeather':False,'BfToolInstant':False,'BfToolFish':'Off',
 }
 def lua(v):
     if isinstance(v,bool): return 'true' if v else 'false'
@@ -28,9 +42,12 @@ row=', '.join(f'{k} = {lua(v)}' for k,v in DEFAULTS.items())
 merge='-- Blox Fruits settings (first values: the CokeBoys configuration of 13 Dec 2026).\nfor key, value in pairs({ '+row+' }) do\n\tConfig[key] = value\nend\n'
 assert pre.count('--@BF_DEFAULTS@\n')==1
 pre=pre.replace('--@BF_DEFAULTS@\n',merge)
+g='for _, group in ipairs({ "Play", "Menu", "Universal" }) do'
+assert pre.count(g)==1
+pre=pre.replace(g,'for _, group in ipairs({ "Play", "Tools", "Menu", "Universal" }) do')
 assert pre.count('VERSION = "ss-11"')==1
 pre=pre.replace('VERSION = "ss-11"','VERSION = "'+version+'"')
-out=pre+game+pages+post
+out=pre+game+legacy+pages+post
 open('/home/claude/scripts/BloxFruits','w').write(out)
 tail=''']====]
 local fn, err = loadstring(source, '=BloxFruits')
