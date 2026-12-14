@@ -15,7 +15,7 @@ if not shared then
 end
 loadstring("getfenv().LPH_NO_VIRTUALIZE = function(...) return ... end")()
 
-local BeyRivals = { connections = {}, toggleRefreshers = {}, segmentRefreshers = {}, VERSION = "em-154", alive = true }
+local BeyRivals = { connections = {}, toggleRefreshers = {}, segmentRefreshers = {}, VERSION = "em-155", alive = true }
 if shared.EpicMinigames then
 	pcall(shared.EpicMinigames.detach)
 end
@@ -9671,6 +9671,168 @@ local create, statusLabel, panel, nextOrder, makePage, rowBase, rowLabel, headin
 		log(("Lava Forecast: %d blobs landed, the nearest %.1f studs from me (it reaches about 9.5); changed spot %d times"):format(landed, nearest == math.huge and -1 or nearest, moves))
 	end
 
+	-- Treacherous Tiles (em-155). USER 14 Dec 07:51: "make a handler for this minigame that walks
+	-- off platforms that are about to sink and onto safe ones."
+	-- From the game's client module (em-src/rec_TreacherousTiles_client.lua) and the live model:
+	-- the floor is `Tiles`, 17 models named 1..17, each a 25 x 25 tile with a Vector3Value
+	-- `oposition` (where it rests). The server names the tiles that are about to go in
+	-- `platformevent(_, tiles, tweenTime, flickerGap, hold)`: their middle disc (`circlepart`)
+	-- blinks red three times for `hold - 0.07` s, they sink 15 studs (20 on one map) over
+	-- `tweenTime`, stay down for `hold`, and come back up. So the tiles that will sink are known
+	-- the instant the warning starts, with the exact time left.
+	-- The handler walks only (no jumps of position): when the tile you are on is named, it picks
+	-- the nearest tile that is not named and is up, reached over tiles that will still be there
+	-- while you cross them, and walks to the nearest point inside it. While nothing under you is
+	-- named it keeps you off the outer rim of your tile.
+	EM.handlers["Treacherous Tiles"] = function(round)
+		local model = round.model
+		local tiles = model:WaitForChild("Tiles", 8)
+		local event = model:WaitForChild("platformevent", 8)
+		if not (tiles and event) then
+			log("Treacherous Tiles: the tiles or their event were not found; left to you.")
+			return
+		end
+		local named = {}
+		local warnings, moves, caught, lastGoal, stuckSince = 0, 0, 0, nil, nil
+		local connection = event.OnClientEvent:Connect(function(_, list, tween, _, hold)
+			if type(list) ~= "table" then
+				return
+			end
+			local now = os.clock()
+			tween, hold = tonumber(tween) or 1, tonumber(hold) or 2
+			warnings += 1
+			for _, tile in pairs(list) do
+				if typeof(tile) == "Instance" then
+					named[tile] = { at = now, drop = now + hold - 0.07, back = now + hold * 2 + tween * 2 + 0.4 }
+				end
+			end
+			if warnings <= 3 then
+				log(("Treacherous Tiles: warning %d names %d tiles, %.1f s to get off, down for %.1f s"):format(warnings, #list, hold - 0.07, hold + tween))
+			end
+		end)
+		local function rest(tile)
+			local value = tile:FindFirstChild("oposition")
+			if value and value:IsA("Vector3Value") then
+				return value.Value
+			end
+			return tile:GetPivot().Position
+		end
+		local function isUp(tile)
+			local primary = tile.PrimaryPart
+			return primary == nil or math.abs(primary.Position.Y - rest(tile).Y) < 1 or math.abs(tile:GetPivot().Position.Y - rest(tile).Y) < 1
+		end
+		---"safe": up and not named. "going": named but still up for at least `need` seconds. "gone" otherwise.
+		local function state(tile, now, need)
+			local mark = named[tile]
+			if mark and now > mark.back then
+				named[tile] = nil
+				mark = nil
+			end
+			if not mark then
+				return isUp(tile) and "safe" or "gone"
+			end
+			if now + need < mark.drop then
+				return "going"
+			end
+			return "gone"
+		end
+		local function tileAt(position)
+			local best, bestGap
+			for _, tile in ipairs(tiles:GetChildren()) do
+				local at = rest(tile)
+				local dx, dz = math.abs(position.X - at.X), math.abs(position.Z - at.Z)
+				if dx <= 12.6 and dz <= 12.6 then
+					local gap = math.max(dx, dz)
+					if not bestGap or gap < bestGap then
+						best, bestGap = tile, gap
+					end
+				end
+			end
+			return best
+		end
+		---Can the straight line from `from` to `to` be walked: every step over a tile that will still be up.
+		local function walkable(from, to, now, speed)
+			local span = Vector3.new(to.X - from.X, 0, to.Z - from.Z)
+			local steps = math.max(1, math.ceil(span.Magnitude / 3))
+			for index = 1, steps do
+				local point = from + span * (index / steps)
+				local tile = tileAt(point)
+				if not tile then
+					return false
+				end
+				local reachIn = span.Magnitude * (index / steps) / speed
+				local found = state(tile, now, reachIn + 0.25)
+				if found == "gone" then
+					return false
+				end
+			end
+			return true
+		end
+		while round.live() do
+			local part, human = root(), humanoid()
+			if part and human and human.Health > 0 then
+				local now = os.clock()
+				local speed = math.max(human.WalkSpeed, 8)
+				local mine = tileAt(part.Position)
+				local mineState = mine and state(mine, now, 0) or "gone"
+				if mine and named[mine] and now >= named[mine].drop and now < named[mine].drop + 0.1 and not named[mine].told then
+					named[mine].told = true
+					caught += 1
+					log("Treacherous Tiles: still on a tile as it sank.")
+				end
+				if mine and mineState == "safe" then
+					-- nothing to flee: stay off the rim, where a neighbour's sinking edge is one slip away
+					local at = rest(mine)
+					local dx, dz = part.Position.X - at.X, part.Position.Z - at.Z
+					if math.max(math.abs(dx), math.abs(dz)) > 8.5 then
+						Move.to(Vector3.new(at.X + math.clamp(dx, -6, 6), part.Position.Y, at.Z + math.clamp(dz, -6, 6)))
+					end
+					lastGoal = nil
+					round.detail = ("on a safe tile, %d warnings so far"):format(warnings)
+				else
+					local best, bestCost, bestPoint
+					for _, tile in ipairs(tiles:GetChildren()) do
+						if tile ~= mine and state(tile, now, 0) == "safe" then
+							local at = rest(tile)
+							local point = Vector3.new(math.clamp(part.Position.X, at.X - 7, at.X + 7), part.Position.Y, math.clamp(part.Position.Z, at.Z - 7, at.Z + 7))
+							local gap = (Vector3.new(point.X - part.Position.X, 0, point.Z - part.Position.Z)).Magnitude
+							local cost = gap + (walkable(part.Position, point, now, speed) and 0 or 200)
+							if not bestCost or cost < bestCost then
+								best, bestCost, bestPoint = tile, cost, point
+							end
+						end
+					end
+					if best then
+						if lastGoal ~= best then
+							lastGoal = best
+							moves += 1
+							stuckSince = nil
+						end
+						Move.to(bestPoint)
+						-- the tiles have a raised rim: hop it if it stops you
+						local flat = Vector3.new(part.AssemblyLinearVelocity.X, 0, part.AssemblyLinearVelocity.Z).Magnitude
+						if flat < 2 and human.FloorMaterial ~= Enum.Material.Air and not Move.yours() then
+							stuckSince = stuckSince or now
+							if now - stuckSince > 0.25 then
+								stuckSince = nil
+								Move.leap(human)
+							end
+						else
+							stuckSince = nil
+						end
+						local left = mine and named[mine] and (named[mine].drop - now) or 0
+						round.detail = ("leaving tile %s for tile %s (%.1f s left%s)"):format(mine and mine.Name or "?", best.Name, math.max(left, 0), bestCost >= 200 and ", no clear way" or "")
+					else
+						round.detail = "every tile is named or down"
+					end
+				end
+			end
+			runService.Heartbeat:Wait()
+		end
+		connection:Disconnect()
+		log(("Treacherous Tiles: %d warnings, %d moves to another tile, on a tile as it sank %d times; walking only"):format(warnings, moves, caught))
+	end
+
 	-- Avalanche. USER: "make a handler for that last minigame to jump over the avalanche
 	-- stuff". The avalanche is the parts named `snowball` straight under the minigame's
 	-- model: flat discs 20 across and 5 high that slide down the slope through the ledge you
@@ -13250,7 +13412,7 @@ local create, statusLabel, panel, nextOrder, makePage, rowBase, rowLabel, headin
 							-- crossing to the second is tight at this speed, the whip is rested
 							-- (the horse falls back towards 60 studs a second, which doubles the
 							-- time to cross) until it is through.
-							-- em-154. USER: "it missed grabbing two power ups." That round's log: three
+							-- em-155. USER: "it missed grabbing two power ups." That round's log: three
 							-- missed, each "being steered for" from over 400 studs out, and each
 							-- passed 0.10 to 0.15 to one side of its middle (0.54 passed at 0.44,
 							-- 0.52 at 0.62, 0.23 at 0.38). That is this line's doing: it ran the
