@@ -4268,7 +4268,7 @@
 		log(("Lava Forecast: %d blobs landed, the nearest %.1f studs from me (it reaches about 9.5); changed spot %d times"):format(landed, nearest == math.huge and -1 or nearest, moves))
 	end
 
-	-- Treacherous Tiles (em-159). USER 14 Dec 07:51: "make a handler for this minigame that walks
+	-- Treacherous Tiles (em-160). USER 14 Dec 07:51: "make a handler for this minigame that walks
 	-- off platforms that are about to sink and onto safe ones."
 	-- From the game's client module (em-src/rec_TreacherousTiles_client.lua) and the live model:
 	-- the floor is `Tiles`, 17 models named 1..17, each a 25 x 25 tile with a Vector3Value
@@ -4430,7 +4430,7 @@
 		log(("Treacherous Tiles: %d warnings, %d moves to another tile, on a tile as it sank %d times; walking only"):format(warnings, moves, caught))
 	end
 
-	-- Sweeping Singe (em-159). USER 14 Dec 07:54: "for this minigame have it move me to a spot where
+	-- Sweeping Singe (em-160). USER 14 Dec 07:54: "for this minigame have it move me to a spot where
 	-- the floor isn't heating up. don't move 24/7 just calculate where it's going to end up or move
 	-- after it stops or is about to stop."
 	-- From the game's own client scripts (em-src/rec_SweepingSinge_*.lua) and the recorder's
@@ -4571,7 +4571,7 @@
 		log(("Sweeping Singe: %d spins, walked clear %d times, inside the fire as it lit %d times"):format(spins, walks, burnsInside))
 	end
 
-	-- Train Trouble (em-159). USER 14 Dec 08:05: "move to the left right or center depending on
+	-- Train Trouble (em-160). USER 14 Dec 08:05: "move to the left right or center depending on
 	-- where the things are" ... "for the train minigame".
 	-- From the recorder's snapshots of four maps and a live look: you stand on the roof of a
 	-- train that does not move; the scenery slides past it, and with it come models named
@@ -4730,7 +4730,7 @@
 		log(("Train Trouble: %d posts, moved aside %d times, under one as it passed %d times; sideways walking only"):format(handled, moved, crossed))
 	end
 
-	-- Hard-Pressed (em-159). USER 14 Dec 08:14: "make a handler for this that moves out of the way
+	-- Hard-Pressed (em-160). USER 14 Dec 08:14: "make a handler for this that moves out of the way
 	-- of the crusher" (the round before: out after 36 s with no handler).
 	-- From the recorder's snapshots of three maps: you stand on a conveyor under a row of five
 	-- presses (`map.presses.press1..5`, 12 studs apart). Each press has a plate `a` (11 x 11,
@@ -4871,7 +4871,7 @@
 		log(("Hard-Pressed: moved out from under a press %d times, walked back against the conveyor %d times, still under one as it arrived %d times; walking only"):format(dodges, drifts, under))
 	end
 
-	-- Laser Cutting (em-159). USER 14 Dec 08:19: "make a handler for this. avoid the lasers and jump
+	-- Laser Cutting (em-160). USER 14 Dec 08:19: "make a handler for this. avoid the lasers and jump
 	-- over the ones that come on the ground."
 	-- Watched live for ten seconds: every few seconds a model named ldoorN appears at one end of the
 	-- corridor and slides along it at about 9 studs a second. It is a wall of red laser pieces that
@@ -5059,6 +5059,144 @@
 			runService.Heartbeat:Wait()
 		end
 		log(("Laser Cutting: %d doors, changed lane %d times, jumped %d low bars, an upright in my lane as a door passed %d times"):format(doors, moved, jumps, hits))
+	end
+
+	-- Dizzying Decisions (em-160). USER 14 Dec 08:29: "make a handler for this that esps the correct
+	-- platform and once they stop it walks onto it."
+	-- Watched live through one cycle: four platforms (`map.plats.plat1..4`, 30 x 30) ring a round
+	-- centre piece. Each has two values the server sets, `dohighlight` and `down`, and the script
+	-- `rotateplats` has `spinspeed`. A cycle: one platform gets dohighlight = true (the safe one,
+	-- shown to everybody for a moment), the ring spins (spinspeed away from 0), it stops
+	-- (spinspeed back to 0), about seven seconds later the other three get down = true and drop,
+	-- four seconds after that they come back and the next platform is highlighted.
+	-- The highlighted platform is the same model all through the spin, so it only has to be
+	-- remembered. It is outlined for you from the moment it is named until the others have
+	-- dropped. While the ring spins you are left where you are, except that if you are standing
+	-- on one of the other platforms you are walked to the centre piece once, to be within reach of
+	-- any of them. When the ring stops you are walked onto the safe one and left there.
+	EM.handlers["Dizzying Decisions"] = function(round)
+		local model = round.model
+		local map = model:WaitForChild("map", 8)
+		local ring = map and map:WaitForChild("plats", 8)
+		local spinner = model:WaitForChild("rotateplats", 8)
+		local spin = spinner and spinner:WaitForChild("spinspeed", 8)
+		local middle = ring and ring:FindFirstChild("middle")
+		if not (ring and spin and middle) then
+			log("Dizzying Decisions: the platforms were not found; left to you.")
+			return
+		end
+		local holder = Instance.new("Folder")
+		holder.Name = "PotentDizzy"
+		holder.Parent = (gethui and gethui()) or game:GetService("CoreGui")
+		local glow = Instance.new("Highlight")
+		glow.FillColor, glow.OutlineColor = Color3.fromRGB(60, 255, 120), Color3.fromRGB(255, 255, 255)
+		glow.FillTransparency, glow.OutlineTransparency = 0.45, 0
+		glow.DepthMode = Enum.HighlightDepthMode.AlwaysOnTop
+		glow.Enabled = false
+		glow.Parent = holder
+		local safe, spun, stoppedAt, cycles, walked, late = nil, false, nil, 0, 0, 0
+		local judged, walking = false, false
+		local connections = {}
+		local function top(plat)
+			local slab = plat:FindFirstChild("Union") or plat:FindFirstChildWhichIsA("BasePart")
+			return slab and (slab.Position + Vector3.new(0, slab.Size.Y / 2, 0)), slab
+		end
+		local function name(plat)
+			if safe ~= plat then
+				safe, spun, stoppedAt = plat, false, nil
+				judged, walking = false, false
+				cycles += 1
+				local _, slab = top(plat)
+				glow.Adornee = slab
+				glow.Enabled = true
+				log(("Dizzying Decisions: cycle %d: %s is the safe one; outlined"):format(cycles, plat.Name))
+			end
+		end
+		for _, plat in ipairs(ring:GetChildren()) do
+			local flag, down = plat:FindFirstChild("dohighlight"), plat:FindFirstChild("down")
+			if plat:IsA("Model") and flag and flag:IsA("BoolValue") then
+				if flag.Value then
+					name(plat)
+				end
+				table.insert(connections, flag.Changed:Connect(function(value)
+					if value then
+						name(plat)
+					end
+				end))
+				if down and down:IsA("BoolValue") then
+					table.insert(connections, down.Changed:Connect(function(value)
+						if value and safe and plat ~= safe and not judged then
+							judged = true
+							local was = safe
+							-- the others are dropping: were you on the safe one?
+							local part = root()
+							local place = top(safe)
+							local off = part and place and Vector3.new(part.Position.X - place.X, 0, part.Position.Z - place.Z).Magnitude or -1
+							if off > 15 then
+								late += 1
+								log(("Dizzying Decisions: the others dropped with you %.0f studs from the middle of the safe platform"):format(off))
+							end
+							task.delay(1.5, function()
+								if safe == was then
+									safe = nil
+									glow.Enabled = false
+								end
+							end)
+						end
+					end))
+				end
+			end
+		end
+		while round.live() do
+			local part, human = root(), humanoid()
+			if math.abs(spin.Value) > 0.001 then
+				spun, stoppedAt = true, nil
+			elseif spun and not stoppedAt then
+				stoppedAt = os.clock()
+			end
+			if part and human and human.Health > 0 and safe and safe.Parent then
+				local place = top(safe)
+				local centre = middle.Position
+				local fromCentre = Vector3.new(part.Position.X - centre.X, 0, part.Position.Z - centre.Z).Magnitude
+				local toSafe = place and Vector3.new(part.Position.X - place.X, 0, part.Position.Z - place.Z).Magnitude or math.huge
+				if stoppedAt then
+					if toSafe > 8 then
+						-- from another platform the straight line crosses the gap: by the centre piece first
+						local targetFromCentre = Vector3.new(place.X - centre.X, 0, place.Z - centre.Z)
+						local along = Vector3.new(part.Position.X - centre.X, 0, part.Position.Z - centre.Z):Dot(targetFromCentre.Unit)
+						if fromCentre > 24 and along < fromCentre * 0.9 and toSafe > 22 then
+							Move.to(Vector3.new(centre.X, part.Position.Y, centre.Z) + targetFromCentre.Unit * 12)
+						else
+							Move.to(Vector3.new(place.X, part.Position.Y, place.Z))
+						end
+						if not walking then
+							walking = true
+							walked += 1
+						end
+						round.detail = ("the ring stopped: walking onto %s (%.0f studs)"):format(safe.Name, toSafe)
+					else
+						round.detail = ("on %s, the safe one"):format(safe.Name)
+					end
+				elseif spun then
+					if toSafe > 16 and fromCentre > 24 then
+						Move.to(Vector3.new(centre.X, part.Position.Y, centre.Z))
+						round.detail = "spinning: you are on another platform, walking to the centre"
+					else
+						round.detail = ("spinning: %s is outlined, waiting for the ring to stop"):format(safe.Name)
+					end
+				else
+					round.detail = ("%s is the safe one; waiting for the spin"):format(safe.Name)
+				end
+			elseif not safe then
+				round.detail = "waiting for the next safe platform to be shown"
+			end
+			runService.Heartbeat:Wait()
+		end
+		for _, connection in ipairs(connections) do
+			connection:Disconnect()
+		end
+		holder:Destroy()
+		log(("Dizzying Decisions: %d cycles, walked onto the safe platform %d times, off it as the others dropped %d times; walking only"):format(cycles, walked, late))
 	end
 
 	-- Avalanche. USER: "make a handler for that last minigame to jump over the avalanche
@@ -8640,7 +8778,7 @@
 							-- crossing to the second is tight at this speed, the whip is rested
 							-- (the horse falls back towards 60 studs a second, which doubles the
 							-- time to cross) until it is through.
-							-- em-159. USER: "it missed grabbing two power ups." That round's log: three
+							-- em-160. USER: "it missed grabbing two power ups." That round's log: three
 							-- missed, each "being steered for" from over 400 studs out, and each
 							-- passed 0.10 to 0.15 to one side of its middle (0.54 passed at 0.44,
 							-- 0.52 at 0.62, 0.23 at 0.38). That is this line's doing: it ran the
