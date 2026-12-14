@@ -418,8 +418,54 @@
 		end
 		return os.clock() - Move.lastKey < 1.2
 	end
+	---True while the game itself is not letting players move, so nothing here should either.
+	---USER 14 Dec 08:36: "it shouldn't move when other people aren't allowed to move. or just in
+	---general when the game doesn't actually let you move." A walk asked of the Humanoid still
+	---works while the game has only switched the player's CONTROLS off, which is how it would
+	---hold everybody at a start line. The signs looked for: movement mode set to Scriptable
+	---(the game's own way of taking the keys away), the control module switched off, the
+	---character anchored or sat down, or walk speed at zero.
+	function Move.held()
+		local human, part = humanoid(), root()
+		if not (human and part) then
+			return true, "no character"
+		end
+		if localPlayer.DevComputerMovementMode == Enum.DevComputerMovementMode.Scriptable then
+			return true, "the game has taken the movement keys away"
+		end
+		if Move.controls == nil then
+			Move.controls = false
+			pcall(function()
+				local identity = getthreadidentity and getthreadidentity() or 8
+				setthreadidentity(2)
+				local ok, controls = pcall(function()
+					return require(localPlayer.PlayerScripts.PlayerModule):GetControls()
+				end)
+				setthreadidentity(identity)
+				if ok and type(controls) == "table" then
+					Move.controls = controls
+				end
+			end)
+		end
+		if Move.controls and rawget(Move.controls, "controlsEnabled") == false then
+			return true, "the game has switched the controls off"
+		end
+		if part.Anchored then
+			return true, "the game is holding you in place"
+		end
+		return false
+	end
 	function Move.to(position)
 		local human = humanoid()
+		local held, why = Move.held()
+		if held then
+			if Move.heldWhy ~= why then
+				Move.heldWhy = why
+				log("Not moving: " .. tostring(why))
+			end
+			return false
+		end
+		Move.heldWhy = nil
 		if human and human.Health > 0 and not Move.yours() then
 			human:MoveTo(position)
 			return true
@@ -432,7 +478,7 @@
 	---Input + 1). Minigames that read left/right off the humanoid (the horse race, the line)
 	---see it as if you were holding the key.
 	function Move.steer(direction)
-		Move.held = direction
+		Move.heldWay = direction
 		if not Move.bound then
 			Move.bound = true
 			-- (A copy of this script that was replaced leaves its own binding behind.)
@@ -442,8 +488,8 @@
 			pcall(function()
 				runService:BindToRenderStep("EpicMinigamesSteer", Enum.RenderPriority.Input.Value + 1, function()
 					local human = humanoid()
-					if Move.held and human and not Move.yours() then
-						human:Move(Move.held, false)
+					if Move.heldWay and human and not Move.yours() and not Move.held() then
+						human:Move(Move.heldWay, false)
 						Move.wasHeld = true
 					elseif Move.wasHeld and human and not Move.yours() then
 						Move.wasHeld = false
@@ -2208,8 +2254,68 @@
 		local target, since, brought, points = nil, 0, 0, 0
 		local lost = 0
 		local wasIn = {}
+		-- em-161. USER 14 Dec 08:36: "and go around the hay bails when getting chickens". The bales
+		-- are the models named Haybale in Parts (3 x 3 x 6, solid, often two side by side). When the
+		-- straight line to where you are going passes through one, you go to a point beside it
+		-- first, on the side the line already leans to.
+		local bales = {}
+		for _, object in ipairs(parts and parts:GetChildren() or {}) do
+			if object.Name:lower():find("hay") then
+				local at, size
+				if object:IsA("Model") then
+					local frame, box = object:GetBoundingBox()
+					at, size = frame.Position, box
+				elseif object:IsA("BasePart") then
+					at, size = object.Position, object.Size
+				end
+				if at then
+					table.insert(bales, { at = flatten(at), reach = math.max(size.X, size.Z) / 2 + 2.6 })
+				end
+			end
+		end
+		local detours = 0
+		local lastBale
+		local function around(from, to)
+			local span = flatten(to - from)
+			local length = span.Magnitude
+			if length < 1 then
+				return to
+			end
+			local way = span / length
+			local best, bestAlong, bestOff
+			for _, bale in ipairs(bales) do
+				local offset = bale.at - from
+				local along = offset:Dot(way)
+				if along > -bale.reach and along < length then
+					local off = offset - way * along
+					if off.Magnitude < bale.reach and (not bestAlong or along < bestAlong) then
+						best, bestAlong, bestOff = bale, along, off
+					end
+				end
+			end
+			if not best then
+				lastBale = nil
+				return to
+			end
+			if lastBale ~= best then
+				lastBale = best
+				detours += 1
+			end
+			local sideways = Vector3.new(-way.Z, 0, way.X)
+			local sign = bestOff:Dot(sideways) > 0 and -1 or 1
+			return best.at + sideways * sign * (best.reach + 1.5) + way * 1.5
+		end
+		local runningValue, timeUp = model:FindFirstChild("running"), model:FindFirstChild("timereached")
+		local waits = 0
 		while round.live() do
 			local part = root()
+			-- (em-161: the minigame's own `running` is false before the start and `timereached` true
+			-- once the clock is out; nobody may move then, so neither does this.)
+			if (runningValue and runningValue.Value == false) or (timeUp and timeUp.Value == true) or Move.held() then
+				round.detail = "the game is not letting anybody move yet: waiting"
+				waits += 1
+				part = nil
+			end
 			if part then
 				local me = flatten(part.Position)
 				-- Count the ones that have gone into my pen.
@@ -2298,6 +2404,7 @@
 						go = behind
 						round.detail = ("pushing a %shen %d studs from the pen (%d in the pen, %d points)"):format(target.Name == "dhen" and "diamond " or "", (hen - mouth).Magnitude, brought, points)
 					end
+					go = around(me, go)
 					Move.to(Vector3.new(go.X, part.Position.Y, go.Z))
 				else
 					if marker then
@@ -4268,7 +4375,7 @@
 		log(("Lava Forecast: %d blobs landed, the nearest %.1f studs from me (it reaches about 9.5); changed spot %d times"):format(landed, nearest == math.huge and -1 or nearest, moves))
 	end
 
-	-- Treacherous Tiles (em-160). USER 14 Dec 07:51: "make a handler for this minigame that walks
+	-- Treacherous Tiles (em-161). USER 14 Dec 07:51: "make a handler for this minigame that walks
 	-- off platforms that are about to sink and onto safe ones."
 	-- From the game's client module (em-src/rec_TreacherousTiles_client.lua) and the live model:
 	-- the floor is `Tiles`, 17 models named 1..17, each a 25 x 25 tile with a Vector3Value
@@ -4430,7 +4537,7 @@
 		log(("Treacherous Tiles: %d warnings, %d moves to another tile, on a tile as it sank %d times; walking only"):format(warnings, moves, caught))
 	end
 
-	-- Sweeping Singe (em-160). USER 14 Dec 07:54: "for this minigame have it move me to a spot where
+	-- Sweeping Singe (em-161). USER 14 Dec 07:54: "for this minigame have it move me to a spot where
 	-- the floor isn't heating up. don't move 24/7 just calculate where it's going to end up or move
 	-- after it stops or is about to stop."
 	-- From the game's own client scripts (em-src/rec_SweepingSinge_*.lua) and the recorder's
@@ -4571,7 +4678,7 @@
 		log(("Sweeping Singe: %d spins, walked clear %d times, inside the fire as it lit %d times"):format(spins, walks, burnsInside))
 	end
 
-	-- Train Trouble (em-160). USER 14 Dec 08:05: "move to the left right or center depending on
+	-- Train Trouble (em-161). USER 14 Dec 08:05: "move to the left right or center depending on
 	-- where the things are" ... "for the train minigame".
 	-- From the recorder's snapshots of four maps and a live look: you stand on the roof of a
 	-- train that does not move; the scenery slides past it, and with it come models named
@@ -4730,7 +4837,7 @@
 		log(("Train Trouble: %d posts, moved aside %d times, under one as it passed %d times; sideways walking only"):format(handled, moved, crossed))
 	end
 
-	-- Hard-Pressed (em-160). USER 14 Dec 08:14: "make a handler for this that moves out of the way
+	-- Hard-Pressed (em-161). USER 14 Dec 08:14: "make a handler for this that moves out of the way
 	-- of the crusher" (the round before: out after 36 s with no handler).
 	-- From the recorder's snapshots of three maps: you stand on a conveyor under a row of five
 	-- presses (`map.presses.press1..5`, 12 studs apart). Each press has a plate `a` (11 x 11,
@@ -4871,7 +4978,7 @@
 		log(("Hard-Pressed: moved out from under a press %d times, walked back against the conveyor %d times, still under one as it arrived %d times; walking only"):format(dodges, drifts, under))
 	end
 
-	-- Laser Cutting (em-160). USER 14 Dec 08:19: "make a handler for this. avoid the lasers and jump
+	-- Laser Cutting (em-161). USER 14 Dec 08:19: "make a handler for this. avoid the lasers and jump
 	-- over the ones that come on the ground."
 	-- Watched live for ten seconds: every few seconds a model named ldoorN appears at one end of the
 	-- corridor and slides along it at about 9 studs a second. It is a wall of red laser pieces that
@@ -5061,7 +5168,7 @@
 		log(("Laser Cutting: %d doors, changed lane %d times, jumped %d low bars, an upright in my lane as a door passed %d times"):format(doors, moved, jumps, hits))
 	end
 
-	-- Dizzying Decisions (em-160). USER 14 Dec 08:29: "make a handler for this that esps the correct
+	-- Dizzying Decisions (em-161). USER 14 Dec 08:29: "make a handler for this that esps the correct
 	-- platform and once they stop it walks onto it."
 	-- Watched live through one cycle: four platforms (`map.plats.plat1..4`, 30 x 30) ring a round
 	-- centre piece. Each has two values the server sets, `dohighlight` and `down`, and the script
@@ -8778,7 +8885,7 @@
 							-- crossing to the second is tight at this speed, the whip is rested
 							-- (the horse falls back towards 60 studs a second, which doubles the
 							-- time to cross) until it is through.
-							-- em-160. USER: "it missed grabbing two power ups." That round's log: three
+							-- em-161. USER: "it missed grabbing two power ups." That round's log: three
 							-- missed, each "being steered for" from over 400 studs out, and each
 							-- passed 0.10 to 0.15 to one side of its middle (0.54 passed at 0.44,
 							-- 0.52 at 0.62, 0.23 at 0.38). That is this line's doing: it ran the
