@@ -7785,7 +7785,7 @@
 									missed += 1
 									log(("Stallion Stampede: MISSED a %s power-up: it was at %.2f across, the horse passed at %.2f (reach %.2f); %s; speed %d; %s (%.1fs after a jump, %.1f studs above it); first seen %d studs ahead; whip %s"):format(
 										seen.kind ~= "" and seen.kind or "?", seen.lane, seen.haveAtPass or -1, seen.slack,
-										seen.targeted and "it was being steered for" or (seen.skipped and "judged out of reach and skipped" or "never the one being steered for"),
+										seen.targeted and "it was being steered for" .. (seen.wantAtPass and (" (aiming at %.2f)"):format(seen.wantAtPass) or "") or (seen.skipped and "judged out of reach and skipped" or "never the one being steered for"),
 										seen.speedAtPass or 0, seen.air and "in the air" or "on the ground", seen.sinceJump or -1, seen.height or 0, seen.firstGap or -1, seen.rested and "was rested for it" or "not rested"))
 									watch[power] = nil
 								end
@@ -7847,19 +7847,32 @@
 							-- crossing to the second is tight at this speed, the whip is rested
 							-- (the horse falls back towards 60 studs a second, which doubles the
 							-- time to cross) until it is through.
-							tight = math.abs(second.lane - first.lane) > between * 0.8 + first.slack + second.slack
-							want = math.clamp(second.lane, first.lane - first.slack, first.lane + first.slack)
+							-- em-154. USER: "it missed grabbing two power ups." That round's log: three
+							-- missed, each "being steered for" from over 400 studs out, and each
+							-- passed 0.10 to 0.15 to one side of its middle (0.54 passed at 0.44,
+							-- 0.52 at 0.62, 0.23 at 0.38). That is this line's doing: it ran the
+							-- horse through the first one at the very EDGE of what was guessed to
+							-- be its reach, on the side of the next one, to save crossing later;
+							-- the guess (0.07) is too generous and any drift put it outside. The
+							-- first one is now taken through its middle: only a sliver (0.02) of
+							-- lean towards the next while it is still far off, and none at all in
+							-- the last 0.45 s. Whether the next can still be reached is judged from
+							-- the middle too, with only half the guessed reach counted on.
+							tight = math.abs(second.lane - first.lane) > between * 0.8 + (first.slack + second.slack) * 0.5
+							local lean = first.gap / math.max(speed, 1) > 0.45 and 0.02 or 0
+							want = math.clamp(second.lane, first.lane - lean, first.lane + lean)
 						end
-						if math.abs(first.lane - have) > first.gap / speed * 0.8 + first.slack then
+						if math.abs(first.lane - have) > first.gap / speed * 0.8 + first.slack * 0.5 then
 							tight = true
 						end
 						restWhip = tight
 						watch[first.power].targeted = true
+						watch[first.power].wantAtPass = want
 						if tight then
 							watch[first.power].rested = true
 						end
 						round.detail = ("going for %s in %d studs%s"):format(first.kind ~= "" and first.kind or "a power-up", first.gap, second and (", then " .. (second.kind ~= "" and second.kind or "the next")) or "")
-						if math.abs(want - have) > 0.02 then
+						if math.abs(want - have) > 0.012 then
 							-- More "across" is the node's +Z; the game reads left/right off the
 							-- camera, so push along the camera's right when that points the same way.
 							local right = flat(workspace.CurrentCamera.CFrame.RightVector)
