@@ -5693,9 +5693,11 @@
 	-- Each press moves it 0.05 + power x 0.55 studs, power goes up 0.15 a press and drains by 1
 	-- a second (bonus round: 0.9, 0.2 and 2 a second). The metres on screen are the block's
 	-- studs from the start block (`model.Block`).
-	-- This presses A and D itself (real key presses, about 10 a second, faster only when the
-	-- clock says that is too slow) until the block is headed for a spot picked between 153
-	-- and 167, then stops, lets the block settle and tops up if it came to rest short of 150.
+	-- USER, a minute later: "scratch that. 160-170m and don't get there instantly time it so
+	-- that by the time the time for the minigame runs out i end up there".
+	-- This presses A and D itself (real key presses) at whatever pace keeps the block on a
+	-- straight line from the start to a spot picked between 163.5 and 166.5 m, arriving as
+	-- the game's countdown runs out.
 	EM.handlers["Nudge and Budge"] = function(round)
 		local model = round.model
 		local running = model:WaitForChild("running", 10)
@@ -5708,9 +5710,9 @@
 		local values = workspace:FindFirstChild("WorkspaceVals")
 		local bonus = values and values:FindFirstChild("isbonus") and values.isbonus.Value
 		local PER, GAIN, DRAIN = bonus and 0.9 or 0.6, bonus and 0.2 or 0.15, bonus and 2 or 1
-		local goal = 153 + math.random() * 14
+		local goal = 163.5 + math.random() * 3
 		while round.live() and not running.Value do
-			round.detail = ("waiting for the start; going for %.0f m"):format(goal)
+			round.detail = ("waiting for the start; going for %.0f m at the end"):format(goal)
 			task.wait(0.05)
 		end
 		local lane
@@ -5733,50 +5735,55 @@
 			return tonumber(seconds)
 		end
 		local tally, power, lastAt, presses, key = 0, 0, os.clock(), 0, Enum.KeyCode.A
-		local settleAt, topUps = nil, 0
 		local startedAt = os.clock()
+		local endAt, lastShown
+		local corrected = 0
 		while round.live() and running.Value do
 			local now = os.clock()
 			power = math.max(0, power - (now - lastAt) * DRAIN)
 			lastAt = now
 			local reached = metres()
-			local remaining = left()
-			-- (Your own presses are not in my count, so the block itself is watched too.)
-			local headed = math.max(tally, reached)
-			if headed < goal and not settleAt then
+			-- The countdown only shows whole seconds: the moment it ticks over is the exact one.
+			local shown = left()
+			if shown and shown ~= lastShown then
+				local guess = now + shown
+				endAt = (lastShown and guess) or (endAt and math.min(endAt, guess)) or guess + 0.5
+				lastShown = shown
+			end
+			-- Where the block should be by now to arrive as the time runs out. The block trails
+			-- what has been pressed by about a third of a second and stops dead at the end, so
+			-- the pressing is planned to finish 0.9 s early.
+			local due
+			if endAt then
+				local span = math.max(endAt - 0.9 - startedAt, 1)
+				due = goal * math.clamp((now - startedAt) / span, 0, 1)
+			else
+				due = math.min(goal, (now - startedAt) * 5.5)
+			end
+			-- (Presses that did not count, or yours on top of mine: go by the block itself.)
+			if tally - reached > 9 then
+				tally = reached + 3
+				corrected += 1
+			elseif reached > tally then
+				tally = reached
+			end
+			if tally < due and tally < goal then
 				Move.key(key, 0.03)
 				key = key == Enum.KeyCode.A and Enum.KeyCode.D or Enum.KeyCode.A
 				tally += 0.05 + power * (PER - 0.05)
 				power = math.min(1, power + GAIN)
 				presses += 1
-				local gap = 0.085 + math.random() * 0.03
-				if remaining and remaining > 1.5 then
-					-- Presses still needed at full power, in the time left less 1.5 s to settle.
-					local needed = (goal - headed) / PER
-					gap = math.clamp(math.min(gap, (remaining - 1.5) / math.max(needed, 1)), 0.04, 0.115)
-				elseif remaining then
-					gap = 0.04
-				end
-				round.detail = ("pushing: %.0f m of %.0f, %d presses%s"):format(reached, goal, presses, remaining and (", %ds left"):format(remaining) or "")
-				task.wait(gap)
+				round.detail = ("pushing: %.0f m, due %.0f of %.0f%s"):format(reached, due, goal, endAt and (", %.0fs left"):format(math.max(endAt - now, 0)) or "")
+				-- Further behind = faster, never faster than 25 a second.
+				task.wait(math.clamp(0.11 - (due - tally) * 0.03, 0.04, 0.11) + math.random() * 0.015)
 			else
-				-- Enough pressed: let the block catch up, then look where it stopped.
-				settleAt = settleAt or now
-				round.detail = ("stopped pressing at %.0f m; the block is at %.0f"):format(goal, reached)
-				if now - settleAt > 1.6 then
-					if reached < 150.5 and (not remaining or remaining > 1) then
-						-- Some presses did not count: carry on from where the block really is.
-						tally = reached
-						topUps += 1
-					end
-					settleAt = reached < 150.5 and nil or now
-				end
-				task.wait(0.05)
+				round.detail = ("on pace: %.0f m, due %.0f of %.0f"):format(reached, due, goal)
+				task.wait(0.02)
 			end
 		end
 		task.wait(0.3)
 		local final = metres()
-		log(("Nudge and Budge: block at %.1f m (wanted 150 to 170, aimed for %.0f), %d presses in %.0fs, topped up %d times%s"):format(final, goal, presses, os.clock() - startedAt, topUps, (final < 150 or final > 170) and " - OUTSIDE the range" or ""))
+		log(("Nudge and Budge: block at %.1f m (wanted 160 to 170, aimed for %.0f), %d presses in %.0fs, count put right %d times%s%s"):format(final, goal, presses, os.clock() - startedAt, corrected, endAt and "" or "; the countdown was never read", (final < 160 or final > 170) and " - OUTSIDE the range" or ""))
 	end
 
 	-- Avalanche. USER: "make a handler for that last minigame to jump over the avalanche
