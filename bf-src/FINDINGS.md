@@ -12,3 +12,12 @@ Sources: bf-src/game-decompiles (decompiled live). CokeBoys was only observed (G
 - **Basic attack**: `Net:RemoteEvent("RegisterAttack"):FireServer(swingLength, comboIndex)` then hits via `Global.SendHitsToServer(firstPart, {{character, part}, ...})` (the game's own coroutine adds its id and fires RegisterHit). Guns: `ShootGunEvent`.
 - **Players**: `Data.Level/Race/DevilFruit/Fragments/Beli`, `leaderstats["Bounty/Honor"]`, attributes `InSafeZone`, `KenActive`, `CurrentLocation`; characters live in workspace.Characters, NPCs in workspace.Enemies.
 - **Sky**: CokeBoys "Flaming Sunset" = Sky with faces 415688378/193/242/310/274/354.
+
+## 13 Dec (bf-17/18)
+- Cooldowns: `<Key><BloxFruit|Melee|Sword|Gun>Cooldown` on the character = server time (workspace:GetServerTimeNow) when ready. `GunXCooldown`-style names stay 0.
+- V4: `Backpack.Awakening.RemoteFunction:InvokeServer(true)`; needs `Character.RaceEnergy.Value >= 1` (NumberValue), `RaceTransformed` false, Stun 0, Busy false, `Util.IsTransformed(char,false,false)` false.
+- Held skills stop on Stun rise / health drop unless char attribute `UnbreakableAll` (or `Unbreakable<Kind>` within 2 s).
+- Skill keys are refused client-side while `Stun.Value > 0` or `Busy`.
+- Items: `ItemReplicationService:GetItems()` entries {ItemId, Key, Value, NetworkedUID}; `ItemConfig.tryGet(id):unwrap()` -> Index.IdType (Moveset/Accessory/Skin/Title...), Inventory.Brackets[1] (Swords/Guns/Gear/Accessories/Trinkets), Inventory.Groups (Wardrobe/Stash).
+- Player attrs: LastDamageTakenAt / LastDamageTick on the character.
+- CokeBoys "Anti Combo" is "Portal X Escape - Uses Portal X to escape combos when available" (re-read 13 Dec). It has no option named Smart Observation and none for Skull Guitar X.

@@ -6,7 +6,7 @@
 -- feature switched on (B.bf.yield), so the two never both act at once.
 ;(function()
 	local B = BeyRivals
-	B.VERSION = "bf-16"
+	B.VERSION = "bf-18"
 	B.errors = B.errors or {}
 	local BF = { log = {}, state = {}, tested = {} }
 	B.bf = BF
@@ -94,7 +94,7 @@
 	local COKE = {
 		BfAutoBuso = "AutoBuso", BfAutoKen = "AutoObservation", BfDash = "DashBoost", BfSpeed = "SpeedBoost", BfJump = "JumpBoost",
 		BfWaterWalk = "WalkOnWater", BfAim = "SkillAimbot", BfFastAttack = "FastAttack", BfEsp = { "ESP", "Enabled" }, BfSky = "SkyChangerEnabled",
-		BfHitbox = "HitboxExpander", BfAutoV3 = "AutoV3", BfCamLockOn = "PermanentCamLockMode",
+		BfHitbox = "HitboxExpander", BfAutoV3 = "AutoV3", BfAutoV4 = "AutoV4", BfSmartV4 = "SmartV4", BfAntiCombo = "AntiCombo", BfAntiStun = "AntiStun", BfUnbreakable = "UnbreakableSkills", BfSafeMode = "SafeModeEnabled", BfCamLockOn = "PermanentCamLockMode",
 	}
 	function BF.cokeLoaded()
 		local settings = getgenv().CokeboysSettings
@@ -655,8 +655,11 @@
 		---Is that skill off cooldown, as far as the character's own attributes say?
 		function BF.ready(kind, keyName)
 			local body = character()
-			local value = body and body:GetAttribute(kind .. keyName .. "Cooldown")
-			return not value or value <= 0
+			-- (seen live 13 Dec: casting Gun X moved XGunCooldown to the server time at which it
+			-- is ready again; GunXCooldown stayed 0 throughout and says nothing)
+			local NAMES = { Fruit = "BloxFruit", Melee = "Melee", Sword = "Sword", Gun = "Gun" }
+			local value = body and body:GetAttribute(keyName .. (NAMES[kind] or kind) .. "Cooldown")
+			return type(value) ~= "number" or value <= workspace:GetServerTimeNow()
 		end
 		---Take the weapon out if needed and press the skill key. Returns false when there is no such weapon.
 		function BF.cast(kind, keyName, hold)
@@ -937,6 +940,7 @@
 				task.delay(0.6, function()
 					if firstLife.Parent and firstLife.Health < healthBefore - 0.5 then
 						BF.state.fastDamaged = (BF.state.fastDamaged or 0) + 1
+						BF.state.lastDealt = os.clock()
 						-- (only when it was the one thing in reach is the distance a clean reading)
 						if #hits == 0 then
 							BF.state.fastFurthestHit = math.max(BF.state.fastFurthestHit or 0, gap)
@@ -947,28 +951,298 @@
 		end)
 	end
 
-	-- ── Race ability ────────────────────────────────────────────────────────────────────
-	-- The game's RaceAbility script sends CommE("ActivateAbility") on T. Auto V3 sends the same
-	-- every few seconds; with "Only in a fight" (CokeBoys' Smart V3, as far as its one line of
-	-- description goes) it waits until the game marks you as in combat.
+	-- ── Race abilities and defence (bf-18) ──────────────────────────────────────────────
+	-- USER 13 Dec 20:12: "Auto V4, Smart V4, Smart Observation, and automatic Gun X are
+	-- particularly important to me ... uses Soul Guitar X when I am being attacked or comboed."
+	-- What the game's own code says (read 13 Dec):
+	--   V3: the RaceAbility script sends CommE("ActivateAbility") on T.
+	--   V4: the Awakening tool calls its own RemoteFunction:InvokeServer(true), and only when
+	--       Stun is 0, Busy is off, RaceEnergy >= 1, RaceTransformed is off and no fruit
+	--       transformation is on (Util.IsTransformed). The same checks are made here first.
+	--   Skills held through a hit: MovesetClientRunner stops a held skill when Stun rises or
+	--       health drops unless the character's UnbreakableAll attribute is set.
+	--   A skill key is refused by the game while Stun > 0 or Busy.
+	-- CokeBoys' lines for these are one sentence each and its code is closed, so the timing
+	-- rules below are this script's own; each is written next to its switch in the menu.
 	do
-		local lastAt = 0
-		supervise("race", 0.5, function()
+		local function inCombat(body)
+			local value = body:GetAttribute("InCombat")
+			return value ~= nil and value ~= false
+		end
+		---Nearest player who can be fought (PvP on, outside a safe zone), and how far.
+		local function nearestEnemy()
+			local me = root()
+			local best, bestGap
+			if me then
+				for _, player in ipairs(playersService:GetPlayers()) do
+					local part = player ~= localPlayer and player.Character and player.Character:FindFirstChild("HumanoidRootPart")
+					local life = part and player.Character:FindFirstChildOfClass("Humanoid")
+					if part and life and life.Health > 0 and Aim.playerOpen(player) then
+						local gap = (part.Position - me.Position).Magnitude
+						if not bestGap or gap < bestGap then
+							best, bestGap = player, gap
+						end
+					end
+				end
+			end
+			return best, bestGap
+		end
+		BF.nearestEnemy = nearestEnemy
+		local lastHurt, lastHealth, hurtBy = 0, nil, 0
+		local function hurtRecently(seconds)
+			return os.clock() - lastHurt < seconds
+		end
+		-- health watch: when it dropped, and by how much over the last moments
+		supervise("hurt", 0.05, function()
+			local life = humanoid()
+			if not life then
+				lastHealth = nil
+				return
+			end
+			if lastHealth and life.Health < lastHealth - 1 then
+				hurtBy = (hurtRecently(1.5) and hurtBy or 0) + (lastHealth - life.Health)
+				lastHurt = os.clock()
+			end
+			lastHealth = life.Health
+		end)
+
+		-- V3. Plain: whenever it can. Smart: by what the race's ability is for.
+		local V3_USE = { Human = "attack", Mink = "fight", Fishman = "hurt", Skypiea = "fight", Ghoul = "attack", Cyborg = "hurt", Draco = "attack" }
+		local lastV3 = 0
+		supervise("race", 0.25, function()
 			if not on("BfAutoV3") then
 				return
 			end
 			local body, life = character(), humanoid()
-			if not (body and life and life.Health > 0) or os.clock() - lastAt < 4 then
+			if not (body and life and life.Health > 0) or os.clock() - lastV3 < 4 then
 				return
 			end
-			if Config.BfSmartV3 and body:GetAttribute("InCombat") ~= true then
-				return
+			if Config.BfSmartV3 then
+				local data = localPlayer:FindFirstChild("Data")
+				local use = V3_USE[data and data:FindFirstChild("Race") and data.Race.Value or ""] or "fight"
+				local _, gap = nearestEnemy()
+				local okNow = false
+				if use == "hurt" then
+					okNow = hurtRecently(1.5)
+				elseif use == "attack" then
+					okNow = inCombat(body) and gap ~= nil and gap < 120
+				else
+					okNow = inCombat(body)
+				end
+				if not okNow then
+					return
+				end
 			end
 			local remote = replicatedStorage:FindFirstChild("Remotes") and replicatedStorage.Remotes:FindFirstChild("CommE")
 			if remote then
-				lastAt = os.clock()
+				lastV3 = os.clock()
 				remote:FireServer("ActivateAbility")
 				BF.state.v3Calls = (BF.state.v3Calls or 0) + 1
+			end
+		end)
+
+		-- V4.
+		local isTransformed
+		local lastV4 = 0
+		local function v4Free(body)
+			local stun, busy = body:FindFirstChild("Stun"), body:FindFirstChild("Busy")
+			local energy, transformed = body:FindFirstChild("RaceEnergy"), body:FindFirstChild("RaceTransformed")
+			if not (energy and transformed) or energy.Value < 1 or transformed.Value then
+				return false, "meter"
+			end
+			if (stun and stun.Value > 0) or (busy and busy.Value) then
+				return false, "busy"
+			end
+			if isTransformed == nil then
+				local ok, fn = pcall(gameRequire, replicatedStorage.Util.IsTransformed)
+				isTransformed = ok and type(fn) == "function" and fn or false
+			end
+			if isTransformed then
+				local ok, yes = pcall(isTransformed, body, false, false)
+				if ok and yes then
+					return false, "form"
+				end
+			end
+			return true
+		end
+		function BF.v4Now()
+			local body = character()
+			local tool = (body and body:FindFirstChild("Awakening")) or (localPlayer:FindFirstChild("Backpack") and localPlayer.Backpack:FindFirstChild("Awakening"))
+			local call = tool and tool:FindFirstChild("RemoteFunction")
+			if not (body and call) then
+				return false, "no V4"
+			end
+			local free, why = v4Free(body)
+			if not free then
+				return false, why
+			end
+			lastV4 = os.clock()
+			BF.state.v4Calls = (BF.state.v4Calls or 0) + 1
+			task.spawn(function()
+				local ok, result = pcall(call.InvokeServer, call, true)
+				BF.state.v4Last = tostring(ok) .. " " .. tostring(result)
+				log("V4 asked for" .. (Config.BfSmartV4 and " (smart)" or "") .. ": " .. tostring(result))
+			end)
+			return true
+		end
+		supervise("v4", 0.2, function()
+			if not (on("BfAutoV4") or on("BfSmartV4")) or os.clock() - lastV4 < 3 then
+				return
+			end
+			local body, life = character(), humanoid()
+			if not (body and life and life.Health > 0) then
+				return
+			end
+			if Config.BfSmartV4 then
+				-- a fight that is really on: marked in combat, somebody fightable close, and
+				-- either blows are being traded or health is already below three quarters
+				local _, gap = nearestEnemy()
+				if not (inCombat(body) and gap and gap < (tonumber(Config.BfSmartV4Range) or 200)) then
+					return
+				end
+				if not (hurtRecently(3) or life.Health < life.MaxHealth * 0.75 or (BF.state.lastDealt and os.clock() - BF.state.lastDealt < 3)) then
+					return
+				end
+			end
+			BF.v4Now()
+		end)
+
+		-- Unbreakable skills and anti stun.
+		local setUnbreakable = false
+		supervise("defence", 0.1, function()
+			local body = character()
+			if not body then
+				return
+			end
+			if on("BfUnbreakable") then
+				if body:GetAttribute("UnbreakableAll") ~= true then
+					body:SetAttribute("UnbreakableAll", true)
+				end
+				setUnbreakable = true
+			elseif setUnbreakable then
+				setUnbreakable = false
+				body:SetAttribute("UnbreakableAll", false)
+			end
+		end)
+		local stunWatched, stunConnection
+		supervise("antistun", 0.25, function()
+			local body = character()
+			local stun = body and body:FindFirstChild("Stun")
+			if stun ~= stunWatched then
+				if stunConnection then
+					stunConnection:Disconnect()
+				end
+				stunWatched = stun
+				stunConnection = stun and stun:GetPropertyChangedSignal("Value"):Connect(function()
+					if stun.Value > 0 then
+						BF.state.stuns = (BF.state.stuns or 0) + 1
+						BF.state.lastStun = os.clock()
+						if on("BfAntiStun") then
+							stun.Value = 0
+							BF.state.stunsCleared = (BF.state.stunsCleared or 0) + 1
+						end
+					end
+				end)
+				if stunConnection then
+					table.insert(B.connections, stunConnection)
+				end
+			end
+		end)
+
+		-- Combo escape. "Being comboed" = the game has you stunned by somebody else (Stun up
+		-- while you are not in a move of your own), or health has fallen fast (three hits'
+		-- worth inside 1.5 s) with a fightable player close. The escape is the first of your
+		-- chosen skills that is on you and off cooldown. The stun is lifted on your side for
+		-- the key press, because the game refuses skill keys while Stun is up.
+		local ESCAPES = {
+			{ key = "BfEscapeGuitar", kind = "Gun", skill = "X", name = "Skull Guitar", label = "Skull Guitar X" },
+			{ key = "BfEscapePortal", kind = "Fruit", skill = "X", name = "Portal-Portal", label = "Portal X" },
+		}
+		local lastEscape = 0
+		function BF.escapeNow(why)
+			local body, life = character(), humanoid()
+			if not (body and life and life.Health > 0) then
+				return false, "down"
+			end
+			for _, escape in ipairs(ESCAPES) do
+				if Config[escape.key] then
+					local tool, held = BF.findTool(escape.kind)
+					if tool and tool.Name == escape.name and BF.ready(escape.kind, escape.skill) then
+						lastEscape = os.clock()
+						BF.state.escapes = (BF.state.escapes or 0) + 1
+						local stun, busy = body:FindFirstChild("Stun"), body:FindFirstChild("Busy")
+						local was = held and tool or body:FindFirstChildOfClass("Tool")
+						if stun and stun.Value > 0 then
+							stun.Value = 0
+						end
+						if not held then
+							life:EquipTool(tool)
+							task.wait(0.06)
+						end
+						if stun and stun.Value > 0 then
+							stun.Value = 0
+						end
+						Aim.forceUntil = os.clock() + 0.3
+						BF.press(escape.skill, 0.06)
+						log(("Escape: %s (%s)%s"):format(escape.label, tostring(why), busy and busy.Value and ", busy at the time" or ""))
+						-- back to what was in hand
+						if Config.BfEscapeReturn and was and was ~= tool and was.Parent then
+							task.delay(1.2, function()
+								local now = humanoid()
+								if now and was.Parent == localPlayer:FindFirstChild("Backpack") then
+									now:EquipTool(was)
+								end
+							end)
+						end
+						return true, escape.label
+					end
+				end
+			end
+			return false, "nothing ready"
+		end
+		supervise("escape", 0.05, function()
+			if not on("BfAntiCombo") or os.clock() - lastEscape < 1 then
+				return
+			end
+			local body = character()
+			local stun, busy = body and body:FindFirstChild("Stun"), body and body:FindFirstChild("Busy")
+			if not stun then
+				return
+			end
+			local _, gap = nearestEnemy()
+			local near = gap and gap < 250
+			local stunned = (stun.Value > 0 or (BF.state.lastStun and os.clock() - BF.state.lastStun < 0.4)) and hurtRecently(1.5)
+			local life = humanoid()
+			local burst = life and hurtRecently(0.5) and hurtBy >= life.MaxHealth * (tonumber(Config.BfEscapeBurst) or 12) / 100
+			if near and (stunned or burst) then
+				BF.escapeNow(stunned and "stunned" or "fast damage")
+			end
+		end)
+
+		-- Safe mode (CokeBoys: "Automatically escape when health falls below your threshold").
+		-- Here: the same escape skills, once, when health goes under the line in a fight.
+		local safeArmed = true
+		supervise("safe", 0.1, function()
+			local life = humanoid()
+			if not (life and on("BfSafeMode")) then
+				return
+			end
+			local line = tonumber(Config.BfSafeHealth) or 5000
+			if life.Health > line * 1.3 then
+				safeArmed = true
+			elseif life.Health > 0 and life.Health < line and safeArmed and hurtRecently(3) then
+				safeArmed = false
+				local ok, what = BF.escapeNow("health under " .. line)
+				log("Safe mode: health " .. math.floor(life.Health) .. (ok and "" or (", but " .. tostring(what))))
+			end
+		end)
+		task.spawn(function()
+			while B.alive do
+				task.wait(0.5)
+			end
+			local body = character()
+			if body and setUnbreakable then
+				body:SetAttribute("UnbreakableAll", false)
 			end
 		end)
 	end
@@ -1297,6 +1571,15 @@
 			UI.toast(name, Config[key] and "On" or "Off", 2)
 		end
 		local ACTIONS = {
+			BfKeyV4 = function()
+				flip("BfAutoV4", "Auto V4")
+			end,
+			BfKeyEscape = function()
+				local ok, what = BF.escapeNow("key")
+				if not ok then
+					UI.toast("Escape", tostring(what), 2)
+				end
+			end,
 			BfKeyAim = function()
 				flip("BfAim", "Skill aim")
 			end,

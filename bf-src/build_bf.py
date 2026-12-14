@@ -17,6 +17,22 @@ local function setStatus(text)
 end
 '''
 legacy='\n'.join(['-- ── Blox Fruits: the earlier Potent tools (logic only, from Potent/bloxfruits.lua) ──',';(function()',_L(8,141),_L(142,292),_L(293,776),_stubs,_L(1877,2674),_L(2756,3053),open(D+'bf_legacy_tail.lua').read()])
+# bf-17: every sword, gun and accessory you own is listed (the old script listed only the ones
+# starred in the game's inventory, and the user has none starred there: "Gear page displays zero").
+_t="""			if not favorited[itemId] then
+				continue
+			end
+
+			local item = { id = itemId, uid = uids[itemId], name = index.StorageKey, bracket = bracket }"""
+assert legacy.count(_t)==1
+legacy=legacy.replace(_t,"""			if not favorited[itemId] and not owned[itemId] then
+				continue
+			end
+
+			local item = { id = itemId, uid = uids[itemId], name = index.StorageKey, bracket = bracket, gameFav = favorited[itemId] == true }""")
+_t='elseif table.find(groups, "Wardrobe") then'
+assert legacy.count(_t)==1
+legacy=legacy.replace(_t,'elseif table.find(groups, "Wardrobe") and (favorited[itemId] or index.IdType == "Accessory") then')
 version=re.search(r'B\.VERSION = "([^"]+)"',game).group(1)
 # Defaults: the user's CokeBoys configuration of 13 Dec 2026 (baseline/bf_CokeboysConfig_v1.json).
 DEFAULTS={
@@ -33,7 +49,7 @@ DEFAULTS={
  'BfSky':True,'BfSkyPreset':'Flaming Sunset',
  'BfKeyAim':'G','BfKeyLock':'L','BfKeySwap':'K','BfKeyCamLock':'N','BfKeyFast':'H','BfKeySoru':'P','BfKeyRagdoll':'B','BfKeySangZ':'J','BfKeyMacro':'F6',
  'UNoFog':True,'UFpsCapOn':True,'UFpsCap':240,
- 'BfGunAim':True,'BfEspInfo':False,'BfQuick':False,'BfQuickX':-1,'BfQuickY':-1,'BfKeyQuick':'Delete',
+ 'BfGunAim':True,'BfEspInfo':False,'BfAutoV4':False,'BfSmartV4':False,'BfSmartV4Range':200,'BfUnbreakable':False,'BfAntiStun':False,'BfAntiCombo':True,'BfEscapeGuitar':True,'BfEscapePortal':True,'BfEscapeReturn':True,'BfEscapeBurst':12,'BfSafeMode':False,'BfSafeHealth':5000,'BfKeyV4':'None','BfKeyEscape':'None','BfQuick':False,'BfQuickFruits':True,'BfQuickHaki':False,'BfQuickSwords':False,'BfQuickGuns':False,'BfQuickWear':False,'BfQuickTab':'Fruits','BfGearFav':'{}','BfMigrated':0,'BfQuickX':-1,'BfQuickY':-1,'BfKeyQuick':'Delete',
  'BfToolRepair':False,'BfToolBoat':False,'BfToolBoatSpeed':200,'BfToolWeather':False,'BfToolInstant':False,'BfToolFish':'Off',
 }
 def lua(v):

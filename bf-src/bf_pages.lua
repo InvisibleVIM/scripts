@@ -62,9 +62,44 @@
 		heading(page, "Haki", "left")
 		toggle(page, "Auto Buso", "BfAutoBuso", "Switches armament haki back on whenever it is off.")
 		toggle(page, "Auto observation", "BfAutoKen", "Switches observation haki back on whenever it is off. After the game forces it off it waits out the game's own five seconds.")
-		heading(page, "Race", "left")
+		heading(page, "Race V3", "left")
 		toggle(page, "Auto V3", "BfAutoV3", "Uses your race ability (the T key) whenever it can.")
-		toggle(page, "Only in a fight", "BfSmartV3", "Waits until the game marks you as in combat.")
+		toggle(page, "Smart V3", "BfSmartV3", "Waits for the moment the ability is for. Human, Ghoul, Draco: in a fight with somebody within 120 studs. Fishman, Cyborg: right after you are hit. Mink, Skypiea: as soon as you are in combat.")
+		heading(page, "Race V4", "left", "The game's own Awakening call, made only when the game itself would allow it: meter full, not stunned, not mid-move, not transformed.")
+		toggle(page, "Auto V4", "BfAutoV4", "Transforms the moment the meter is full and you are free.")
+		toggle(page, "Smart V4", "BfSmartV4", "Holds the full meter until a real fight: you are in combat, a player who can be fought is within range, and blows are being traded or your health is under three quarters. Waits for a fruit transformation to end.")
+		UI.slider(page, "Smart V4 range", "BfSmartV4Range", 50, 600, 10, plain)
+		local v4 = UI.kv(page, "V4 meter")
+		UI.button(page, "Transform now", function()
+			local ok, why = BF.v4Now()
+			if not ok then
+				UI.toast("V4", ({ meter = "The meter is not full, or you are transformed already.", busy = "Stunned or in a move.", form = "A fruit transformation is on." })[why] or tostring(why), 3)
+			end
+		end)
+		live(function()
+			local body = localPlayer.Character
+			local energy, changed = body and body:FindFirstChild("RaceEnergy"), body and body:FindFirstChild("RaceTransformed")
+			v4.Text = energy and ((changed and changed.Value) and "transformed" or ("%d%%"):format(math.floor(energy.Value * 100 + 0.5))) or "no V4"
+		end)
+		heading(page, "Defence", "right")
+		toggle(page, "Unbreakable skills", "BfUnbreakable", "A skill you are holding is not cut short when you are hit or stunned (the game's own UnbreakableAll mark, kept on).")
+		toggle(page, "Anti stun", "BfAntiStun", "Clears a stun on your side the moment it lands. Your own moves' locks are left alone.")
+		heading(page, "Combo escape", "right", "When you are stunned by somebody or losing health fast with a player close, it casts an escape skill for you. In CokeBoys this was Anti Combo, which you had on.")
+		toggle(page, "Escape combos", "BfAntiCombo")
+		toggle(page, "Use Skull Guitar X", "BfEscapeGuitar", "Takes the guitar out and presses X when it is off cooldown.")
+		toggle(page, "Use Portal X", "BfEscapePortal", "Only while Portal is the fruit you have eaten.")
+		toggle(page, "Back to what I held", "BfEscapeReturn")
+		UI.slider(page, "Fast damage means", "BfEscapeBurst", 5, 40, 1, function(v)
+			return v .. "% of health in 1.5 s"
+		end)
+		UI.keybind(page, "Escape now", "BfKeyEscape")
+		heading(page, "Safe mode", "right", "The same escape, once, when health falls under the line in a fight.")
+		toggle(page, "Safe mode", "BfSafeMode")
+		UI.slider(page, "Health line", "BfSafeHealth", 1000, 10000, 250, plain)
+		local seen = UI.kv(page, "Stuns / escapes this session")
+		live(function()
+			seen.Text = ("%d / %d"):format(BF.state.stuns or 0, BF.state.escapes or 0)
+		end)
 		heading(page, "Energy", "right")
 		toggle(page, "Keep energy full", "BfEnergy", "Holds the energy that dashes and sky jumps spend at its top, on your side.")
 		heading(page, "Sea", "right")
@@ -266,6 +301,7 @@
 		UI.keybind(page, "Fast attack on / off", "BfKeyFast")
 		UI.keybind(page, "Soru to the target", "BfKeySoru")
 		heading(page, "Kept for later", "right", "Set in CokeBoys; the features behind them are not in this menu yet.")
+		UI.keybind(page, "Auto V4 on / off", "BfKeyV4")
 		UI.keybind(page, "Ragdoll after skill", "BfKeyRagdoll")
 		UI.keybind(page, "Sanguine Z boost", "BfKeySangZ")
 		UI.keybind(page, "Run the macro", "BfKeyMacro")
@@ -343,8 +379,14 @@
 			UI.button(page, "Read my fruits and items again", function()
 				T.refresh()
 			end)
-			toggle(page, "Small fruit panel", "BfQuick", "A small window of its own with your fruits: click one to switch. It stays up with this menu closed, can be dragged anywhere, and wears the menu's theme.")
-			UI.keybind(page, "Key for the small panel", "BfKeyQuick")
+			heading(page, "Quick switch panel", "left", "A small window of its own: click a row to switch, click its star to keep it on top. It stays up with this menu closed, drags by its top, and wears the menu's theme.")
+			toggle(page, "Show the panel", "BfQuick")
+			UI.keybind(page, "Key for the panel", "BfKeyQuick")
+			toggle(page, "Fruits on it", "BfQuickFruits")
+			toggle(page, "Haki colours on it", "BfQuickHaki")
+			toggle(page, "Swords on it", "BfQuickSwords")
+			toggle(page, "Guns on it", "BfQuickGuns")
+			toggle(page, "Accessories on it", "BfQuickWear")
 			statusLine(page)
 			heading(page, "Roll a fruit", "right", "The game's own random fruit for Beli. Nothing here costs Robux.")
 			local timer = UI.kv(page, "Next roll")
@@ -372,31 +414,158 @@
 			end)
 		end
 
-		-- The small fruit panel (bf-15). USER: "Restore the small standalone fruit-switching panel
-		-- from the previous Potent Blox Fruits script ... independently toggleable from the main
-		-- Potent menu ... remain accessible while the main menu is closed ... automatically
-		-- inherits my selected theme ... draggable and remember its position, visibility".
-		-- It sits beside the menu's window in the same ScreenGui, so hiding the menu leaves it.
-		-- Click a fruit to switch to it; right-click stars it (starred ones come first). Its
-		-- colours and typeface are taken from the menu's on every theme change.
+		-- The quick switcher (bf-17). USER 13 Dec 20:12: "Make the standalone switcher panel slightly
+		-- larger ... larger, filled star icon ... subtle accent-colored background or border ...
+		-- Expand the panel beyond fruit switching ... Fruits. Haki colors. Swords. Guns. Accessories.
+		-- Allow me to independently choose which categories appear ... automatically updates when my
+		-- inventory changes and clearly indicates which item is currently equipped."
+		-- One list per kind, picked by the strip under the title. A star on every row: starred rows
+		-- sit on top with a tinted background. The row you have on wears a bar down its left edge.
+		-- Swords, guns and accessories: stars start from the game's own favourites and are then yours
+		-- (kept in BfGearFav). Fruit and haki stars are the earlier script's own lists.
+		local CATS = {
+			{ id = "Fruits", key = "BfQuickFruits", title = "Fruits", old = "Fruits" },
+			{ id = "Haki", key = "BfQuickHaki", title = "Haki", old = "Haki" },
+			{ id = "Swords", key = "BfQuickSwords", title = "Swords", old = "Sword" },
+			{ id = "Guns", key = "BfQuickGuns", title = "Guns", old = "Gun" },
+			{ id = "Wear", key = "BfQuickWear", title = "Wear", old = "Wardrobe" },
+		}
+		-- the files as they were before this version first touched anything
+		pcall(function()
+			if not isfolder("BloxFruits/backups") then
+				makefolder("BloxFruits/backups")
+			end
+			for _, path in ipairs({ "Potent/FruitSwitcher.json", "Potent/FruitFavorites.json", "BloxFruits/settings.json", "CokeboysConfig_v1.json", "CokeboysProfiles_v1.json" }) do
+				local copy = "BloxFruits/backups/" .. path:gsub("/", "_") .. ".before-bf17"
+				if isfile(path) and not isfile(copy) then
+					writefile(copy, readfile(path))
+				end
+			end
+		end)
+		-- first start of this version: the panel shows the kinds the earlier script had pinned
+		if Config.BfMigrated ~= 17 then
+			if type(S.quickSections) == "table" and (tonumber(Config.BfMigrated) or 0) < 17 then
+				for _, cat in ipairs(CATS) do
+					Config[cat.key] = table.find(S.quickSections, cat.old) ~= nil
+				end
+				if not (Config.BfQuickFruits or Config.BfQuickHaki or Config.BfQuickSwords or Config.BfQuickGuns or Config.BfQuickWear) then
+					Config.BfQuickFruits = true
+				end
+			end
+			Config.BfMigrated = 17
+		end
+		local function gearStarred(item)
+			local own = BF.table("BfGearFav")[tostring(item.id)]
+			if own ~= nil then
+				return own == true
+			end
+			return item.gameFav == true
+		end
+		local function gearStar(item)
+			local set = BF.table("BfGearFav")
+			set[tostring(item.id)] = not gearStarred(item)
+			BF.setTable("BfGearFav", set)
+		end
+		local GEAR_LIST = { Swords = "swords", Guns = "guns", Wear = "wardrobe" }
+		---Rows for one kind: { key, label, starred, current(), pick(), star() }, starred first.
+		local function entriesFor(id)
+			local rows = {}
+			if id == "Fruits" then
+				for _, entry in ipairs(T.fruits()) do
+					table.insert(rows, {
+						key = entry.key, label = entry.label, starred = T.fruitFavorites[entry.key] == true,
+						current = function()
+							return T.isCurrent(entry) == true
+						end,
+						pick = function()
+							T.switchFruit(entry)
+						end,
+						star = function()
+							T.fruitFavorites[entry.key] = not T.fruitFavorites[entry.key] or nil
+							T.save()
+						end,
+					})
+				end
+			elseif id == "Haki" then
+				for _, item in ipairs(T.inventory.haki or {}) do
+					local key = tostring(item.id)
+					table.insert(rows, {
+						key = key, label = tostring(item.name), starred = T.hakiFavorites[key] == true,
+						current = function()
+							return S.lastHaki == item.id
+						end,
+						pick = function()
+							T.equipHaki(item)
+						end,
+						star = function()
+							T.hakiFavorites[key] = not T.hakiFavorites[key] or nil
+							T.save()
+						end,
+					})
+				end
+			else
+				for _, item in ipairs(T.inventory[GEAR_LIST[id]] or {}) do
+					table.insert(rows, {
+						key = tostring(item.id), label = tostring(item.name), starred = gearStarred(item),
+						current = function()
+							return T.inventory.equipped[item.id] == true
+						end,
+						pick = function()
+							T.equipItem(item)
+						end,
+						star = function()
+							gearStar(item)
+						end,
+					})
+				end
+			end
+			for index, row in ipairs(rows) do
+				row.index = index
+			end
+			table.sort(rows, function(a, b)
+				if a.starred ~= b.starred then
+					return a.starred
+				end
+				return a.index < b.index
+			end)
+			return rows
+		end
+		BF.quick = { cats = CATS, entriesFor = entriesFor }
+
 		do
-			local frame = create("Frame", { Name = "QuickFruits", Size = UDim2.fromOffset(236, 318), BorderSizePixel = 0, Active = true, Visible = Config.BfQuick == true, ZIndex = 5, Parent = B.gui })
+			local W, H = 280, 404
+			local STAR_FACE = Font.new("rbxasset://fonts/families/GothamSSm.json", Enum.FontWeight.Bold)
+			local frame = create("Frame", { Name = "QuickFruits", Size = UDim2.fromOffset(W, H), BorderSizePixel = 0, Active = true, Visible = Config.BfQuick == true, ZIndex = 5, Parent = B.gui })
 			create("UICorner", { CornerRadius = UDim.new(0, 10), Parent = frame })
 			local ring = create("UIStroke", { Thickness = 1, Parent = frame })
-			local title = create("TextLabel", { BackgroundTransparency = 1, Position = UDim2.fromOffset(12, 8), Size = UDim2.new(1, -44, 0, 18), Text = "Fruits", TextXAlignment = Enum.TextXAlignment.Left, TextSize = 15, ZIndex = 6, Parent = frame })
-			local now = create("TextLabel", { BackgroundTransparency = 1, Position = UDim2.fromOffset(12, 27), Size = UDim2.new(1, -24, 0, 14), Text = "", TextXAlignment = Enum.TextXAlignment.Left, TextSize = 12, TextTruncate = Enum.TextTruncate.AtEnd, ZIndex = 6, Parent = frame })
-			local close = create("TextButton", { BackgroundTransparency = 1, AnchorPoint = Vector2.new(1, 0), Position = UDim2.new(1, -6, 0, 6), Size = UDim2.fromOffset(24, 22), Text = "x", TextSize = 14, ZIndex = 7, Parent = frame })
-			local list = create("ScrollingFrame", { BackgroundTransparency = 1, BorderSizePixel = 0, Position = UDim2.fromOffset(8, 48), Size = UDim2.new(1, -16, 1, -92), CanvasSize = UDim2.new(), AutomaticCanvasSize = Enum.AutomaticSize.Y, ScrollBarThickness = 3, ScrollingDirection = Enum.ScrollingDirection.Y, ZIndex = 6, Parent = frame }, {
-				create("UIListLayout", { SortOrder = Enum.SortOrder.LayoutOrder, Padding = UDim.new(0, 3) }),
+			local title = create("TextLabel", { BackgroundTransparency = 1, Position = UDim2.fromOffset(14, 9), Size = UDim2.new(1, -100, 0, 20), Text = "Quick switch", TextXAlignment = Enum.TextXAlignment.Left, TextSize = 17, ZIndex = 6, Parent = frame })
+			local now = create("TextLabel", { BackgroundTransparency = 1, Position = UDim2.fromOffset(14, 30), Size = UDim2.new(1, -28, 0, 16), Text = "", TextXAlignment = Enum.TextXAlignment.Left, TextSize = 13, TextTruncate = Enum.TextTruncate.AtEnd, ZIndex = 6, Parent = frame })
+			local close = create("TextButton", { BackgroundTransparency = 1, AnchorPoint = Vector2.new(1, 0), Position = UDim2.new(1, -6, 0, 7), Size = UDim2.fromOffset(26, 24), Text = "x", TextSize = 16, ZIndex = 7, Parent = frame })
+			local edit = create("TextButton", { AnchorPoint = Vector2.new(1, 0), Position = UDim2.new(1, -36, 0, 9), Size = UDim2.fromOffset(46, 20), BorderSizePixel = 0, Text = "Lists", TextSize = 12, AutoButtonColor = false, ZIndex = 7, Parent = frame })
+			create("UICorner", { CornerRadius = UDim.new(0, 6), Parent = edit })
+			local strip = create("Frame", { BackgroundTransparency = 1, Position = UDim2.fromOffset(10, 52), Size = UDim2.new(1, -20, 0, 26), ZIndex = 6, Parent = frame }, {
+				create("UIListLayout", { FillDirection = Enum.FillDirection.Horizontal, SortOrder = Enum.SortOrder.LayoutOrder, Padding = UDim.new(0, 4) }),
 			})
-			local roll = create("TextButton", { AnchorPoint = Vector2.new(0, 1), Position = UDim2.new(0, 8, 1, -8), Size = UDim2.new(0.5, -12, 0, 28), BorderSizePixel = 0, Text = "Roll", TextSize = 13, AutoButtonColor = false, ZIndex = 6, Parent = frame })
-			local again = create("TextButton", { AnchorPoint = Vector2.new(1, 1), Position = UDim2.new(1, -8, 1, -8), Size = UDim2.new(0.5, -12, 0, 28), BorderSizePixel = 0, Text = "Refresh", TextSize = 13, AutoButtonColor = false, ZIndex = 6, Parent = frame })
+			local list = create("ScrollingFrame", { BackgroundTransparency = 1, BorderSizePixel = 0, Position = UDim2.fromOffset(10, 84), Size = UDim2.new(1, -20, 1, -84 - 46), CanvasSize = UDim2.new(), AutomaticCanvasSize = Enum.AutomaticSize.Y, ScrollBarThickness = 3, ScrollingDirection = Enum.ScrollingDirection.Y, ZIndex = 6, Parent = frame }, {
+				create("UIListLayout", { SortOrder = Enum.SortOrder.LayoutOrder, Padding = UDim.new(0, 4) }),
+			})
+			local roll = create("TextButton", { AnchorPoint = Vector2.new(0, 1), Position = UDim2.new(0, 10, 1, -10), Size = UDim2.new(0.5, -14, 0, 30), BorderSizePixel = 0, Text = "Roll", TextSize = 14, AutoButtonColor = false, ZIndex = 6, Parent = frame })
+			local again = create("TextButton", { AnchorPoint = Vector2.new(1, 1), Position = UDim2.new(1, -10, 1, -10), Size = UDim2.new(0.5, -14, 0, 30), BorderSizePixel = 0, Text = "Refresh", TextSize = 14, AutoButtonColor = false, ZIndex = 6, Parent = frame })
 			create("UICorner", { CornerRadius = UDim.new(0, 7), Parent = roll })
 			create("UICorner", { CornerRadius = UDim.new(0, 7), Parent = again })
-			for _, object in ipairs({ frame, title, now, close, list, roll, again, ring }) do
+			for _, object in ipairs({ frame, title, now, close, edit, list, roll, again, ring }) do
 				object:SetAttribute("NoTheme", true)
 			end
-			local rows = {}
+			local rows, tabs, choosing = {}, {}, false
+			local function shown()
+				local on = {}
+				for _, cat in ipairs(CATS) do
+					if Config[cat.key] == true then
+						table.insert(on, cat)
+					end
+				end
+				return on
+			end
 			local function paint()
 				local roles = UI.roles
 				local face = UI.statusLabel and UI.statusLabel.FontFace
@@ -405,27 +574,81 @@
 				list.ScrollBarImageColor3 = roles.Muted
 				roll.BackgroundColor3, roll.TextColor3 = roles.Accent, UI.onAccent()
 				again.BackgroundColor3, again.TextColor3 = roles.Control, roles.Font
-				for _, label in ipairs({ title, now, close, roll, again }) do
+				edit.BackgroundColor3 = choosing and roles.Accent or roles.Control
+				edit.TextColor3 = choosing and UI.onAccent() or roles.Muted
+				for _, label in ipairs({ title, now, close, edit, roll, again }) do
 					if face then
 						label.FontFace = face
 					end
 				end
-				for _, row in ipairs(rows) do
-					local current = T.isCurrent(row.entry)
-					row.button.BackgroundColor3 = current and roles.Raised or roles.Control
-					row.button.TextColor3 = current and roles.Accent or roles.Font
-					row.stroke.Color = current and roles.Accent or roles.Outline
+				for _, tab in ipairs(tabs) do
+					local on = tab.id == Config.BfQuickTab
+					tab.button.BackgroundColor3 = on and roles.Accent or roles.Control
+					tab.button.TextColor3 = on and UI.onAccent() or roles.Muted
 					if face then
-						row.button.FontFace = face
+						tab.button.FontFace = face
+					end
+				end
+				for _, row in ipairs(rows) do
+					if row.switch then
+						local on = Config[row.switch] == true
+						row.button.BackgroundColor3 = on and roles.Control:Lerp(roles.Accent, 0.16) or roles.Control
+						row.stroke.Color, row.stroke.Transparency = on and roles.Accent or roles.Outline, on and 0.45 or 0
+						row.name.TextColor3 = on and roles.Font or roles.Muted
+						row.star.Text, row.star.TextColor3, row.star.TextTransparency = on and "On" or "Off", on and roles.Accent or roles.Muted, 0
+						row.bar.Visible = false
+						if face then
+							row.star.FontFace = face
+						end
+					else
+						local current = row.entry.current()
+						local starred = row.entry.starred
+						row.button.BackgroundColor3 = starred and roles.Control:Lerp(roles.Accent, current and 0.26 or 0.16) or (current and roles.Raised or roles.Control)
+						row.stroke.Color, row.stroke.Transparency = (starred or current) and roles.Accent or roles.Outline, current and 0 or (starred and 0.45 or 0)
+						row.name.TextColor3 = current and roles.Accent or roles.Font
+						row.bar.Visible, row.bar.BackgroundColor3 = current, roles.Accent
+						row.star.TextColor3 = starred and roles.Accent or roles.Muted
+						row.star.TextTransparency = starred and 0 or 0.55
+					end
+					if face then
+						row.name.FontFace = face
 					end
 				end
 			end
+			local function makeRow(order, text)
+				local button = create("TextButton", { Size = UDim2.new(1, -6, 0, 30), BorderSizePixel = 0, Text = "", AutoButtonColor = false, LayoutOrder = order, ZIndex = 6, ClipsDescendants = true, Parent = list })
+				button:SetAttribute("NoTheme", true)
+				create("UICorner", { CornerRadius = UDim.new(0, 6), Parent = button })
+				local stroke = create("UIStroke", { Thickness = 1, ApplyStrokeMode = Enum.ApplyStrokeMode.Border, Parent = button })
+				local bar = create("Frame", { Size = UDim2.new(0, 4, 1, 0), BorderSizePixel = 0, Visible = false, ZIndex = 7, Parent = button })
+				local name = create("TextLabel", { BackgroundTransparency = 1, Position = UDim2.fromOffset(12, 0), Size = UDim2.new(1, -50, 1, 0), Text = text, TextXAlignment = Enum.TextXAlignment.Left, TextSize = 14, TextTruncate = Enum.TextTruncate.AtEnd, ZIndex = 7, Parent = button })
+				local star = create("TextButton", { BackgroundTransparency = 1, AnchorPoint = Vector2.new(1, 0), Position = UDim2.new(1, 0, 0, 0), Size = UDim2.new(0, 36, 1, 0), Text = "", TextSize = 20, FontFace = STAR_FACE, ZIndex = 8, Parent = button })
+				for _, object in ipairs({ stroke, bar, name, star }) do
+					object:SetAttribute("NoTheme", true)
+				end
+				local row = { button = button, stroke = stroke, bar = bar, name = name, star = star }
+				table.insert(rows, row)
+				return row
+			end
 			local builtFor
 			local function rebuild()
-				local fruits = T.fruits()
-				local signature = {}
-				for _, entry in ipairs(fruits) do
-					table.insert(signature, entry.key .. (T.fruitFavorites[entry.key] and "*" or ""))
+				local on = shown()
+				if #on > 0 then
+					local keep = false
+					for _, cat in ipairs(on) do
+						keep = keep or cat.id == Config.BfQuickTab
+					end
+					if not keep then
+						Config.BfQuickTab = on[1].id
+					end
+				end
+				local entries = (not choosing and #on > 0) and entriesFor(Config.BfQuickTab) or {}
+				local signature = { choosing and "choose" or tostring(Config.BfQuickTab) }
+				for _, cat in ipairs(on) do
+					table.insert(signature, cat.id)
+				end
+				for _, entry in ipairs(entries) do
+					table.insert(signature, entry.key .. (entry.starred and "*" or ""))
 				end
 				signature = table.concat(signature, ",")
 				if signature ~= builtFor then
@@ -433,29 +656,62 @@
 					for _, row in ipairs(rows) do
 						row.button:Destroy()
 					end
-					rows = {}
-					for order, entry in ipairs(fruits) do
-						local button = create("TextButton", { Size = UDim2.new(1, -6, 0, 26), BorderSizePixel = 0, Text = (T.fruitFavorites[entry.key] and "*  " or "   ") .. entry.label, TextXAlignment = Enum.TextXAlignment.Left, TextSize = 13, AutoButtonColor = false, LayoutOrder = order, ZIndex = 6, Parent = list })
-						button:SetAttribute("NoTheme", true)
-						create("UICorner", { CornerRadius = UDim.new(0, 6), Parent = button })
-						create("UIPadding", { PaddingLeft = UDim.new(0, 8), Parent = button })
-						local stroke = create("UIStroke", { Thickness = 1, ApplyStrokeMode = Enum.ApplyStrokeMode.Border, Parent = button })
-						stroke:SetAttribute("NoTheme", true)
-						button.MouseButton1Click:Connect(function()
-							T.switchFruit(entry)
-						end)
-						button.MouseButton2Click:Connect(function()
-							T.fruitFavorites[entry.key] = not T.fruitFavorites[entry.key] or nil
-							T.save()
-						end)
-						table.insert(rows, { button = button, stroke = stroke, entry = entry })
+					for _, tab in ipairs(tabs) do
+						tab.button:Destroy()
+					end
+					rows, tabs = {}, {}
+					-- the strip is only there when there is something to choose between
+					local many = #on > 1 and not choosing
+					strip.Visible = many
+					list.Position = UDim2.fromOffset(10, many and 84 or 52)
+					list.Size = UDim2.new(1, -20, 1, -(many and 84 or 52) - 46)
+					if many then
+						for order, cat in ipairs(on) do
+							local button = create("TextButton", { Size = UDim2.new(1 / #on, -4 * (#on - 1) / #on, 1, 0), BorderSizePixel = 0, Text = cat.title, TextSize = 13, AutoButtonColor = false, LayoutOrder = order, ZIndex = 7, Parent = strip })
+							button:SetAttribute("NoTheme", true)
+							create("UICorner", { CornerRadius = UDim.new(0, 6), Parent = button })
+							button.MouseButton1Click:Connect(function()
+								Config.BfQuickTab = cat.id
+								list.CanvasPosition = Vector2.zero
+							end)
+							table.insert(tabs, { id = cat.id, button = button })
+						end
+					end
+					if choosing then
+						for order, cat in ipairs(CATS) do
+							local row = makeRow(order, cat.id == "Wear" and "Accessories" or cat.title)
+							row.switch = cat.key
+							local function flip()
+								Config[cat.key] = not Config[cat.key]
+							end
+							row.button.MouseButton1Click:Connect(flip)
+							row.star.MouseButton1Click:Connect(flip)
+						end
+					elseif #on == 0 then
+						makeRow(1, "No lists chosen. Press Lists.").star.Visible = false
+						rows[1].entry = { current = function() return false end, starred = false }
+					else
+						for order, entry in ipairs(entries) do
+							local row = makeRow(order, entry.label)
+							row.entry = entry
+							row.star.Text = entry.starred and "\u{2605}" or "\u{2606}"
+							row.button.MouseButton1Click:Connect(entry.pick)
+							row.button.MouseButton2Click:Connect(entry.star)
+							row.star.MouseButton1Click:Connect(entry.star)
+						end
 					end
 				end
 				paint()
 			end
+			BF.quick.rebuild = rebuild
+			BF.quick.frame = frame
 			table.insert(UI.colorRefreshers, paint)
 			close.MouseButton1Click:Connect(function()
 				Config.BfQuick = false
+			end)
+			edit.MouseButton1Click:Connect(function()
+				choosing = not choosing
+				rebuild()
 			end)
 			roll.MouseButton1Click:Connect(function()
 				T.roll()
@@ -466,14 +722,14 @@
 			-- where it was left; dragged by its top strip
 			local function place()
 				local view = workspace.CurrentCamera.ViewportSize
-				local x = (tonumber(Config.BfQuickX) or -1) >= 0 and Config.BfQuickX or view.X - 260
-				local y = (tonumber(Config.BfQuickY) or -1) >= 0 and Config.BfQuickY or view.Y * 0.5 - 160
-				frame.Position = UDim2.fromOffset(math.clamp(x, 0, math.max(view.X - 236, 0)), math.clamp(y, 0, math.max(view.Y - 60, 0)))
+				local x = (tonumber(Config.BfQuickX) or -1) >= 0 and Config.BfQuickX or view.X - W - 24
+				local y = (tonumber(Config.BfQuickY) or -1) >= 0 and Config.BfQuickY or view.Y * 0.5 - H / 2
+				frame.Position = UDim2.fromOffset(math.clamp(x, 0, math.max(view.X - W, 0)), math.clamp(y, 0, math.max(view.Y - H - 8, 0)))
 			end
 			place()
 			local dragFrom, startAt
 			table.insert(B.connections, frame.InputBegan:Connect(function(input)
-				if input.UserInputType == Enum.UserInputType.MouseButton1 and input.Position.Y - frame.AbsolutePosition.Y < 46 then
+				if input.UserInputType == Enum.UserInputType.MouseButton1 and input.Position.Y - frame.AbsolutePosition.Y < 50 then
 					dragFrom, startAt = input.Position, frame.Position
 				end
 			end))
@@ -495,8 +751,19 @@
 					pcall(refresh)
 				end
 			end
+			-- what you own is read again every two seconds from the game's own item list (no
+			-- request leaves the PC for it), so a new sword or a changed fruit shows by itself
+			local lastItems, lastFruits = 0, os.clock()
 			live(function()
 				frame.Visible = Config.BfQuick == true
+				if os.clock() - lastItems >= 2 then
+					lastItems = os.clock()
+					T.refreshItems()
+				end
+				if os.clock() - lastFruits >= 45 and not T.busy() then
+					lastFruits = os.clock()
+					T.refreshFruits()
+				end
 				if frame.Visible then
 					rebuild()
 					local left = T.rollIn()
@@ -508,35 +775,43 @@
 
 		do
 			local page = makePage("Gear", "Haki colour, swords, guns and what you wear.", "Tools")
-			local function picker(title, listKey, equip, side)
-				heading(page, title, side)
+			local function picker(title, id, side, note)
+				heading(page, title, side, note)
 				local chosen
 				UI.dropdown(page, "Choose", function()
 					local names = {}
-					for _, item in ipairs(T.inventory[listKey] or {}) do
-						table.insert(names, (T.inventory.equipped[item.id] and "> " or "") .. tostring(item.name))
+					for _, entry in ipairs(entriesFor(id)) do
+						table.insert(names, (entry.current() and "> " or "") .. (entry.starred and "* " or "") .. entry.label)
 					end
 					return names
 				end, function()
-					return chosen and chosen.name or "Choose"
+					return chosen or "Choose"
 				end, function(value)
-					local name = tostring(value):gsub("^> ", "")
-					for _, item in ipairs(T.inventory[listKey] or {}) do
-						if item.name == name then
-							chosen = item
+					chosen = tostring(value):gsub("^> ", ""):gsub("^%* ", "")
+				end)
+				local function find()
+					for _, entry in ipairs(entriesFor(id)) do
+						if entry.label == chosen then
+							return entry
 						end
 					end
-				end)
-				UI.button(page, "Equip", function()
-					if chosen then
-						equip(chosen)
+				end
+				UI.buttonPair(page, "Equip", function()
+					local entry = find()
+					if entry then
+						entry.pick()
+					end
+				end, "Star / unstar", function()
+					local entry = find()
+					if entry then
+						entry.star()
 					end
 				end)
 			end
-			picker("Haki colour", "haki", T.equipHaki, "left")
-			picker("Sword", "swords", T.equipItem, "left")
-			picker("Gun", "guns", T.equipItem, "right")
-			picker("Wearing", "wardrobe", T.equipItem, "right")
+			picker("Haki colour", "Haki", "left", "> is the one you have on, * is starred.")
+			picker("Sword", "Swords", "left", "Every sword you own. Starred ones come first.")
+			picker("Gun", "Guns", "right", "Every gun you own.")
+			picker("Accessory", "Wear", "right", "Every accessory you own. Equipping one you have on takes it off.")
 			statusLine(page)
 		end
 

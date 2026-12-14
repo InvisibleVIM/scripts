@@ -1,4 +1,4 @@
-# Potent Blox Fruits vs CokeBoys: where each feature stands (bf-16, 13 Dec 2026)
+# Potent Blox Fruits vs CokeBoys: where each feature stands (bf-18, 13 Dec 2026)
 
 Levels: **verified** = seen doing its job live; **checked** = its mechanism was exercised live but not in real play; **built** = written from the game's code, not yet run for real (CokeBoys was loaded and doing the same job, so ours stood back); **not built**.
 
@@ -20,9 +20,11 @@ Levels: **verified** = seen doing its job live; **checked** = its mechanism was 
 | Keybinds G L K N H | Keys | built (left to CokeBoys while it is loaded) |
 | Soru -> skill chain (you have this ON: Fruit X) | Soru | verified to fire once per server-confirmed flash step and not on failed presses; the Fruit X landing itself not yet seen outside a safe zone |
 | Soru aimbot (key P, aim normal Soru) | Soru | built |
-| Auto V3 / Smart V3 | Haki | built (Smart = only while in combat; CokeBoys' race-specific timing is unknown) |
-| Auto V4 / Smart V4 | - | not built |
-| Unbreakable skills, anti stun, anti combo (Portal X) | - | not built |
+| Auto V3 / Smart V3 | Haki | built; Smart now times by race (attack races: in combat with a player within 120; Fishman/Cyborg: right after a hit; Mink/Skypiea: in combat). CokeBoys' own timing is closed code. Not seen in a fight |
+| Auto V4 / Smart V4 | Haki | built from the Awakening tool's own code (RemoteFunction:InvokeServer(true) with the game's own checks). "Transform now" answered "meter" with an empty meter (checked). No transformation seen yet: meter was 0 |
+| Unbreakable skills | Haki | checked (UnbreakableAll goes on and back off; the game reads it in MovesetClientRunner). Not seen holding a skill through a hit |
+| Anti stun | Haki | checked (a stun value put on the character was cleared at once). Not seen against a real stun |
+| Anti combo (CokeBoys: Portal X Escape; user had it ON) | Haki: Combo escape | checked: escape cast Skull Guitar X for real (XGunCooldown moved 12.6 s ahead, a second call refused as "nothing ready"). The trigger (stunned by a player / fast damage) has NOT been seen in a real combo. Portal X path built, untested (Lightning eaten) |
 | Infinite air jump, hold-space air jump, super jump | - | not built (Universal has infinite jump) |
 | Glitches: Skull Guitar momentum, Diamond M1, Sanguine Z boost, ragdoll after skill / fruit M1 | - | not built |
 | Buddy Sword / Spider C accuracy, ability range check | - | not built |
@@ -34,9 +36,20 @@ Levels: **verified** = seen doing its job live; **checked** = its mechanism was 
 | Shop: Ghoul/Cyborg switch, auto roll + auto store | - | not built |
 | Client: fake Korblox/headless, game font, wide view, stretched resolution | - | not built (Universal has field of view) |
 | Server hop (region, minimum bounty), team join, auto load after teleport | hub re-runs after teleport | hop and team not built |
-| Safe mode (escape at low health) | - | not built |
+| Safe mode (escape at low health) | Haki | built (same escape skills, once under the line); not seen |
 | Session info, active feature list, status overlay, streamer mode, FPS/ping | Universal has FPS/ping | rest not built |
 | FFlags editor, config profiles/share codes, languages, inventory hotbar order | settings autosave only | not built |
 | FPS booster, hide Control / V4 effects, walk on lava, no camera shake, no music | Universal has no shadows/particles/steady camera | rest not built |
 
 Kept from the earlier Potent script (CokeBoys has none of these): fruit switcher with variants, quick panel, auto repair minigame, perfect fishing, bait crafting, boat speed, weather suppression. They are pages of the menu now (Fruits, Gear, Fishing, Ship & Sea) and keep their old settings file; loops start without error, none exercised at sea yet.
+
+## Earlier Potent script (bf-17/18)
+
+| Earlier feature / setting | Now | Level |
+|---|---|---|
+| Fruit favourites (13) and haki favourites (5) from Potent/FruitSwitcher.json | same file, same lists | verified (panel shows them starred on top; haki: Dragon, Kitsune, Pure Red, Snow White, Winter Sky) |
+| Swords / guns / wardrobe lists (old: only items starred in the game's inventory) | every owned sword (40), gun (14), accessory (77); game stars carried as stars (8 accessories) | verified by count; equip from the panel not yet clicked |
+| Quick panel sections (quickSections = Fruits) | BfQuick* switches, first value from that file | verified (Fruits on, rest off) |
+| Quick panel key Delete, position, hidden | BfKeyQuick / BfQuickX,Y / BfQuick | carried |
+| autoRepair, boatSpeed 250 + on, disableWeather, fishMode Assist, instantCatch, autoBuyBait Basic Bait, lastHaki | read from and written to the same file | verified values at load (bf-9) |
+| Backups | BloxFruits/backups/*.before-bf17 (both Potent files, BloxFruits settings, both CokeBoys configs) | verified present |

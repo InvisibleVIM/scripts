@@ -78,6 +78,14 @@ BeyRivals.bf.tools = {
 	rollIn = function()
 		return rollCooldownKnown and (rollCooldownEnds - serverNow()) or nil
 	end,
+	refreshItems = function()
+		pcall(fetchInventory)
+	end,
+	refreshFruits = function()
+		task.spawn(function()
+			pcall(fetchOwnedFruits)
+		end)
+	end,
 	busy = function()
 		return busy
 	end,

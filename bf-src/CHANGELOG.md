@@ -60,3 +60,14 @@ USER: "I tested both NPC aimbot and fast attack in actual combat, and neither wo
 - Keys: G aim, L lock, K next target, N camera lock, H fast attack (P, B, J, F6 kept for features not built yet).
 - Everything CokeBoys also does stands back while CokeBoys is loaded with that feature on; its keys are left to it.
 - Hub: Blox Fruits added to Potent/PotentHub.lua (game id 994732206; the hub as it was is PotentHub.bf.bak). `Potent/bloxfruits.lua` now starts the new script; the earlier one opens from the Tools page.
+
+## bf-17 (13 Dec 2026)
+- Quick switch panel rebuilt: 280x404, 14 px rows of 30 px, filled star per row (click it or right-click the row), starred rows tinted and on top, the row in use wears an accent bar. Lists: Fruits, Haki, Swords, Guns, Accessories, each switchable ("Lists" on the panel, or Tools > Fruits). Kept on screen whole (the old saved spot hung off the bottom edge).
+- Gear: every owned sword/gun/accessory listed (the earlier script listed only game-starred ones; the user has none starred, hence "0 swords and guns"). Stars for these: BfGearFav, starting from the game's stars.
+- Inventory re-read every 2 s from the game's local item list; fruits every 45 s.
+- First-run migration from Potent/FruitSwitcher.json (panel sections) and backups in BloxFruits/backups.
+
+## bf-18 (13 Dec 2026)
+- Auto V4 / Smart V4, Smart V3 by race, unbreakable skills, anti stun, combo escape (Skull Guitar X, Portal X), safe mode. Keys: Auto V4 on/off, Escape now.
+- BF.ready fixed: the cooldown attribute is "<Key><Tool>Cooldown" holding the server time it is ready (XGunCooldown), not "GunXCooldown". The Soru chain's "only if ready" check was passing everything before this.
+- InCombat is false or a number, never true: the old Smart V3 check (`~= true`) could never pass.
