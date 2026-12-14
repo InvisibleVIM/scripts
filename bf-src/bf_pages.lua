@@ -365,6 +365,7 @@
 		toggle(page, "Aim my normal Soru too", "BfSoruAimNormal", "Your own R press goes to the target as well. Needs Soru aim on.")
 		heading(page, "Soru, then skills", "right", "After a flash step of yours these are cast in order, each only if it is off cooldown.")
 		toggle(page, "Cast after Soru", "BfSoruChainOn")
+		toggle(page, "Only with an aimbot target", "BfSoruNeedTarget", "The cast after a flash step only goes out while skill aim is on and has somebody targeted. A flash step used just to move casts nothing.")
 		UI.slider(page, "Wait after the flash step", "BfSoruDelay", 0, 1, 0.05, function(v)
 			return ("%.2f s"):format(v)
 		end)

@@ -6,7 +6,7 @@
 -- feature switched on (B.bf.yield), so the two never both act at once.
 ;(function()
 	local B = BeyRivals
-	B.VERSION = "bf-22"
+	B.VERSION = "bf-23"
 	B.errors = B.errors or {}
 	local BF = { log = {}, state = {}, tested = {} }
 	B.bf = BF
@@ -724,6 +724,12 @@
 			end
 			BF.state.soruSeen = (BF.state.soruSeen or 0) + 1
 			if not Config.BfSoruChainOn or running or BF.cokeLoaded() then
+				return
+			end
+			-- bf-23. USER 14 Dec 07:39: "it shouldn't use fruit x unless i'm actually aimbotting someone."
+			-- A flash step with no aimbot target (aim off, or nobody picked) is just travel: no cast.
+			if Config.BfSoruNeedTarget ~= false and not (Config.BfAim and Aim.target) then
+				BF.state.soruNoTarget = (BF.state.soruNoTarget or 0) + 1
 				return
 			end
 			running = true

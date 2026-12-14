@@ -15,7 +15,7 @@ if not shared then
 end
 loadstring("getfenv().LPH_NO_VIRTUALIZE = function(...) return ... end")()
 
-local BeyRivals = { connections = {}, toggleRefreshers = {}, segmentRefreshers = {}, VERSION = "bf-22", alive = true }
+local BeyRivals = { connections = {}, toggleRefreshers = {}, segmentRefreshers = {}, VERSION = "bf-23", alive = true }
 if shared.BloxFruits then
 	pcall(shared.BloxFruits.detach)
 end
@@ -2411,7 +2411,7 @@ for key, value in pairs(PotentUniversal.DEFAULTS) do
 	Config[key] = value
 end
 -- Blox Fruits settings (first values: the CokeBoys configuration of 13 Dec 2026).
-for key, value in pairs({ BfAutoBuso = true, BfAutoKen = true, BfAutoV3 = false, BfSmartV3 = true, BfEnergy = false, BfWaterWalk = true, BfDash = true, BfDashLength = 20, BfSpeed = false, BfSpeedValue = 2, BfJump = false, BfJumpValue = 50, BfAim = true, BfAimMode = "Players", BfAimPriority = "Closest", BfAimDistance = 900, BfAimSwitchDelay = 1, BfAimSafeZone = true, BfIgnoreLowLevel = false, BfAim360 = false, BfAimFov = 350, BfAimFovCursor = false, BfAimShowFov = false, BfPrediction = 550, BfAutoPrediction = true, BfCamLockOn = false, BfSoruAim = false, BfSoruAimNormal = false, BfSoruChainOn = true, BfSoruDelay = 0.1, BfSoruChain = [==[[{"Weapon":"Fruit","Key":"X"}]]==], BfIndicator = "Line", BfIndicatorColor = "Gold", BfIndicatorThickness = 3, BfBlacklist = [==[{"Fruit|F":true}]==], BfExclude = "{}", BfHitbox = false, BfHitboxSize = 10, BfHitboxNpcs = false, BfHitboxShow = false, BfFastAttack = true, BfFastDelay = 0.02, BfFastReach = 60, BfFastAura = true, BfFastRev = 0, BfEsp = true, BfEspName = true, BfEspLevel = true, BfEspBounty = true, BfEspBountyColors = true, BfEspHealthBar = true, BfEspHealthText = true, BfEspRace = true, BfEspKen = true, BfEspDistance = true, BfEspPvp = true, BfEspTextSize = 12, BfEspOffset = 4, BfEspBarWidth = 120, BfEspLimit = false, BfEspMax = 2500, BfSky = true, BfSkyPreset = "Flaming Sunset", BfKeyAim = "G", BfKeyLock = "L", BfKeySwap = "K", BfKeyCamLock = "N", BfKeyFast = "H", BfKeySoru = "P", BfKeyRagdoll = "B", BfKeySangZ = "J", BfKeyMacro = "F6", UNoFog = true, UFpsCapOn = true, UFpsCap = 240, BfGunAim = true, BfEspInfo = false, BfAutoV4 = false, BfSmartV4 = false, BfSmartV4Range = 200, BfUnbreakable = false, BfAntiStun = false, BfAntiCombo = true, BfEscapeGuitar = true, BfEscapePortal = true, BfEscapeReturn = true, BfEscapeBurst = 12, BfSafeMode = false, BfSafeHealth = 5000, BfKeyV4 = "None", BfKeyEscape = "None", BfMacros = "{}", BfMacroSlot = 1, BfMacroStep = 1, BfMacroNeedTarget = false, BfMacroStopDead = false, BfSkillCam = false, BfSkillCamTime = 1.5, BfSkillCamKeys = "{}", BfSmartKen = true, BfKenRange = 300, BfKenWindow = 1.2, BfQuick = false, BfQuickFruits = true, BfQuickHaki = false, BfQuickSwords = false, BfQuickGuns = false, BfQuickWear = false, BfQuickTab = "Fruits", BfGearFav = "{}", BfMigrated = 0, BfQuickX = -1, BfQuickY = -1, BfKeyQuick = "Delete", BfToolRepair = false, BfToolBoat = false, BfToolBoatSpeed = 200, BfToolWeather = false, BfToolInstant = false, BfToolFish = "Off" }) do
+for key, value in pairs({ BfAutoBuso = true, BfAutoKen = true, BfAutoV3 = false, BfSmartV3 = true, BfEnergy = false, BfWaterWalk = true, BfDash = true, BfDashLength = 20, BfSpeed = false, BfSpeedValue = 2, BfJump = false, BfJumpValue = 50, BfAim = true, BfAimMode = "Players", BfAimPriority = "Closest", BfAimDistance = 900, BfAimSwitchDelay = 1, BfAimSafeZone = true, BfIgnoreLowLevel = false, BfAim360 = false, BfAimFov = 350, BfAimFovCursor = false, BfAimShowFov = false, BfPrediction = 550, BfAutoPrediction = true, BfCamLockOn = false, BfSoruAim = false, BfSoruAimNormal = false, BfSoruChainOn = true, BfSoruDelay = 0.1, BfSoruChain = [==[[{"Weapon":"Fruit","Key":"X"}]]==], BfIndicator = "Line", BfIndicatorColor = "Gold", BfIndicatorThickness = 3, BfBlacklist = [==[{"Fruit|F":true}]==], BfExclude = "{}", BfHitbox = false, BfHitboxSize = 10, BfHitboxNpcs = false, BfHitboxShow = false, BfFastAttack = true, BfFastDelay = 0.02, BfFastReach = 60, BfFastAura = true, BfFastRev = 0, BfEsp = true, BfEspName = true, BfEspLevel = true, BfEspBounty = true, BfEspBountyColors = true, BfEspHealthBar = true, BfEspHealthText = true, BfEspRace = true, BfEspKen = true, BfEspDistance = true, BfEspPvp = true, BfEspTextSize = 12, BfEspOffset = 4, BfEspBarWidth = 120, BfEspLimit = false, BfEspMax = 2500, BfSky = true, BfSkyPreset = "Flaming Sunset", BfKeyAim = "G", BfKeyLock = "L", BfKeySwap = "K", BfKeyCamLock = "N", BfKeyFast = "H", BfKeySoru = "P", BfKeyRagdoll = "B", BfKeySangZ = "J", BfKeyMacro = "F6", UNoFog = true, UFpsCapOn = true, UFpsCap = 240, BfGunAim = true, BfEspInfo = false, BfAutoV4 = false, BfSmartV4 = false, BfSmartV4Range = 200, BfUnbreakable = false, BfAntiStun = false, BfAntiCombo = true, BfEscapeGuitar = true, BfEscapePortal = true, BfEscapeReturn = true, BfEscapeBurst = 12, BfSafeMode = false, BfSafeHealth = 5000, BfKeyV4 = "None", BfKeyEscape = "None", BfMacros = "{}", BfMacroSlot = 1, BfMacroStep = 1, BfMacroNeedTarget = false, BfMacroStopDead = false, BfSkillCam = false, BfSkillCamTime = 1.5, BfSkillCamKeys = "{}", BfSmartKen = true, BfKenRange = 300, BfKenWindow = 1.2, BfSoruNeedTarget = true, BfQuick = false, BfQuickFruits = true, BfQuickHaki = false, BfQuickSwords = false, BfQuickGuns = false, BfQuickWear = false, BfQuickTab = "Fruits", BfGearFav = "{}", BfMigrated = 0, BfQuickX = -1, BfQuickY = -1, BfKeyQuick = "Delete", BfToolRepair = false, BfToolBoat = false, BfToolBoatSpeed = 200, BfToolWeather = false, BfToolInstant = false, BfToolFish = "Off" }) do
 	Config[key] = value
 end
 Config.AntiAfk = false
@@ -5425,7 +5425,7 @@ local create, statusLabel, panel, nextOrder, makePage, rowBase, rowLabel, headin
 -- feature switched on (B.bf.yield), so the two never both act at once.
 ;(function()
 	local B = BeyRivals
-	B.VERSION = "bf-22"
+	B.VERSION = "bf-23"
 	B.errors = B.errors or {}
 	local BF = { log = {}, state = {}, tested = {} }
 	B.bf = BF
@@ -6143,6 +6143,12 @@ local create, statusLabel, panel, nextOrder, makePage, rowBase, rowLabel, headin
 			end
 			BF.state.soruSeen = (BF.state.soruSeen or 0) + 1
 			if not Config.BfSoruChainOn or running or BF.cokeLoaded() then
+				return
+			end
+			-- bf-23. USER 14 Dec 07:39: "it shouldn't use fruit x unless i'm actually aimbotting someone."
+			-- A flash step with no aimbot target (aim off, or nobody picked) is just travel: no cast.
+			if Config.BfSoruNeedTarget ~= false and not (Config.BfAim and Aim.target) then
+				BF.state.soruNoTarget = (BF.state.soruNoTarget or 0) + 1
 				return
 			end
 			running = true
@@ -9811,6 +9817,7 @@ end)()
 		toggle(page, "Aim my normal Soru too", "BfSoruAimNormal", "Your own R press goes to the target as well. Needs Soru aim on.")
 		heading(page, "Soru, then skills", "right", "After a flash step of yours these are cast in order, each only if it is off cooldown.")
 		toggle(page, "Cast after Soru", "BfSoruChainOn")
+		toggle(page, "Only with an aimbot target", "BfSoruNeedTarget", "The cast after a flash step only goes out while skill aim is on and has somebody targeted. A flash step used just to move casts nothing.")
 		UI.slider(page, "Wait after the flash step", "BfSoruDelay", 0, 1, 0.05, function(v)
 			return ("%.2f s"):format(v)
 		end)

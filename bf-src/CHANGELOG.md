@@ -86,3 +86,6 @@ USER: "I tested both NPC aimbot and fast attack in actual combat, and neither wo
 ## bf-22 (13 Dec 2026)
 - Smart observation rebuilt as prediction (bf-21's toggle-after-dodge and off-after-damage removed; that misread "ken trick"). Enemy casts are identified from their replicated `<Key><Tool>Cooldown` attributes + tool name, and later from learnt cast animations; only moves marked "break" switch observation off (for 1.2 s, extended by further breakers), unknown/dodge moves leave it on. Move table BloxFruits/ken_moves.json: you / wiki / seen. Learns from DisableKen (break) and spent dodges (dodge).
 - NOT yet seen working: in 115 s after deploy none of the 3 other players cast anything, so no cast was detected and no switch-off happened. Evidence for the signal: an earlier snapshot showed two players 18,000 studs away with cooldown attributes in the future; own casts set the attribute 0.12 s (Buddy Sword Z) and 0.31 s (Buddy Sword X) after the key.
+
+## bf-23 (14 Dec 2026)
+- Soru chain only casts while skill aim is on and has a target (BfSoruNeedTarget, on). USER: "it should not use fruit x unless i am actually aimbotting someone."
