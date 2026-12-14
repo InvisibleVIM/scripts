@@ -75,3 +75,7 @@ USER: "I tested both NPC aimbot and fast attack in actual combat, and neither wo
 ## bf-19 (13 Dec 2026)
 - Macro page: 5 slots x 10 steps (weapon+key, Soru, M1, V3, V4), hold, wait, backup skill, copy/paste, F6 start/stop. Steps on cooldown are skipped.
 - Camera lock for chosen skills (weapon+key chips, follow time).
+
+## bf-20 (13 Dec 2026)
+- Smart V3 runs by itself (Auto V3 no longer has to be on). USER: "since smart v3 is on it should just use smart v3 anyways?"
+- Smart observation (own feature, off to start): on in combat or with a fightable player within range, off after 10 calm seconds. Seen live: off with nobody within 9,000 studs, back on 5.6 s after the switch was turned off again.

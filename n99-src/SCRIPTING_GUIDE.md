@@ -2409,3 +2409,4 @@ LESSON: read where the reward is actually paid before copying a farm loop: the u
 - The user may describe a CokeBoys feature differently from its label (he said "Soul Guitar X when attacked"; CokeBoys' Anti Combo says Portal X). Build what he describes, keep CokeBoys' version too, and tell him the difference.
 - A dump script that prints a whole settings table can flood context: filter macro/slot tables first.
 - CokeBoys pages build only while their sidebar page is showing: fire the sidebar button (parent "ScrollingFrame", text with emoji) with getconnections(...):Fire(), then its TopTab buttons. Unload: SettingsShortcut -> "Unload Cokeboys" -> "Unload".
+- bf-20: a "Smart X" switch must work on its own; never require the plain "Auto X" switch beside it. USER asked for Smart Observation though CokeBoys has none: built as an own feature (on near a fightable player / in combat, off after 10 calm s), default off.

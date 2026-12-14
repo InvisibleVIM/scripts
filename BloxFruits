@@ -15,7 +15,7 @@ if not shared then
 end
 loadstring("getfenv().LPH_NO_VIRTUALIZE = function(...) return ... end")()
 
-local BeyRivals = { connections = {}, toggleRefreshers = {}, segmentRefreshers = {}, VERSION = "bf-19", alive = true }
+local BeyRivals = { connections = {}, toggleRefreshers = {}, segmentRefreshers = {}, VERSION = "bf-20", alive = true }
 if shared.BloxFruits then
 	pcall(shared.BloxFruits.detach)
 end
@@ -2411,7 +2411,7 @@ for key, value in pairs(PotentUniversal.DEFAULTS) do
 	Config[key] = value
 end
 -- Blox Fruits settings (first values: the CokeBoys configuration of 13 Dec 2026).
-for key, value in pairs({ BfAutoBuso = true, BfAutoKen = true, BfAutoV3 = false, BfSmartV3 = true, BfEnergy = false, BfWaterWalk = true, BfDash = true, BfDashLength = 20, BfSpeed = false, BfSpeedValue = 2, BfJump = false, BfJumpValue = 50, BfAim = true, BfAimMode = "Players", BfAimPriority = "Closest", BfAimDistance = 900, BfAimSwitchDelay = 1, BfAimSafeZone = true, BfIgnoreLowLevel = false, BfAim360 = false, BfAimFov = 350, BfAimFovCursor = false, BfAimShowFov = false, BfPrediction = 550, BfAutoPrediction = true, BfCamLockOn = false, BfSoruAim = false, BfSoruAimNormal = false, BfSoruChainOn = true, BfSoruDelay = 0.1, BfSoruChain = [==[[{"Weapon":"Fruit","Key":"X"}]]==], BfIndicator = "Line", BfIndicatorColor = "Gold", BfIndicatorThickness = 3, BfBlacklist = [==[{"Fruit|F":true}]==], BfExclude = "{}", BfHitbox = false, BfHitboxSize = 10, BfHitboxNpcs = false, BfHitboxShow = false, BfFastAttack = true, BfFastDelay = 0.02, BfFastReach = 60, BfFastAura = true, BfFastRev = 0, BfEsp = true, BfEspName = true, BfEspLevel = true, BfEspBounty = true, BfEspBountyColors = true, BfEspHealthBar = true, BfEspHealthText = true, BfEspRace = true, BfEspKen = true, BfEspDistance = true, BfEspPvp = true, BfEspTextSize = 12, BfEspOffset = 4, BfEspBarWidth = 120, BfEspLimit = false, BfEspMax = 2500, BfSky = true, BfSkyPreset = "Flaming Sunset", BfKeyAim = "G", BfKeyLock = "L", BfKeySwap = "K", BfKeyCamLock = "N", BfKeyFast = "H", BfKeySoru = "P", BfKeyRagdoll = "B", BfKeySangZ = "J", BfKeyMacro = "F6", UNoFog = true, UFpsCapOn = true, UFpsCap = 240, BfGunAim = true, BfEspInfo = false, BfAutoV4 = false, BfSmartV4 = false, BfSmartV4Range = 200, BfUnbreakable = false, BfAntiStun = false, BfAntiCombo = true, BfEscapeGuitar = true, BfEscapePortal = true, BfEscapeReturn = true, BfEscapeBurst = 12, BfSafeMode = false, BfSafeHealth = 5000, BfKeyV4 = "None", BfKeyEscape = "None", BfMacros = "{}", BfMacroSlot = 1, BfMacroStep = 1, BfMacroNeedTarget = false, BfMacroStopDead = false, BfSkillCam = false, BfSkillCamTime = 1.5, BfSkillCamKeys = "{}", BfQuick = false, BfQuickFruits = true, BfQuickHaki = false, BfQuickSwords = false, BfQuickGuns = false, BfQuickWear = false, BfQuickTab = "Fruits", BfGearFav = "{}", BfMigrated = 0, BfQuickX = -1, BfQuickY = -1, BfKeyQuick = "Delete", BfToolRepair = false, BfToolBoat = false, BfToolBoatSpeed = 200, BfToolWeather = false, BfToolInstant = false, BfToolFish = "Off" }) do
+for key, value in pairs({ BfAutoBuso = true, BfAutoKen = true, BfAutoV3 = false, BfSmartV3 = true, BfEnergy = false, BfWaterWalk = true, BfDash = true, BfDashLength = 20, BfSpeed = false, BfSpeedValue = 2, BfJump = false, BfJumpValue = 50, BfAim = true, BfAimMode = "Players", BfAimPriority = "Closest", BfAimDistance = 900, BfAimSwitchDelay = 1, BfAimSafeZone = true, BfIgnoreLowLevel = false, BfAim360 = false, BfAimFov = 350, BfAimFovCursor = false, BfAimShowFov = false, BfPrediction = 550, BfAutoPrediction = true, BfCamLockOn = false, BfSoruAim = false, BfSoruAimNormal = false, BfSoruChainOn = true, BfSoruDelay = 0.1, BfSoruChain = [==[[{"Weapon":"Fruit","Key":"X"}]]==], BfIndicator = "Line", BfIndicatorColor = "Gold", BfIndicatorThickness = 3, BfBlacklist = [==[{"Fruit|F":true}]==], BfExclude = "{}", BfHitbox = false, BfHitboxSize = 10, BfHitboxNpcs = false, BfHitboxShow = false, BfFastAttack = true, BfFastDelay = 0.02, BfFastReach = 60, BfFastAura = true, BfFastRev = 0, BfEsp = true, BfEspName = true, BfEspLevel = true, BfEspBounty = true, BfEspBountyColors = true, BfEspHealthBar = true, BfEspHealthText = true, BfEspRace = true, BfEspKen = true, BfEspDistance = true, BfEspPvp = true, BfEspTextSize = 12, BfEspOffset = 4, BfEspBarWidth = 120, BfEspLimit = false, BfEspMax = 2500, BfSky = true, BfSkyPreset = "Flaming Sunset", BfKeyAim = "G", BfKeyLock = "L", BfKeySwap = "K", BfKeyCamLock = "N", BfKeyFast = "H", BfKeySoru = "P", BfKeyRagdoll = "B", BfKeySangZ = "J", BfKeyMacro = "F6", UNoFog = true, UFpsCapOn = true, UFpsCap = 240, BfGunAim = true, BfEspInfo = false, BfAutoV4 = false, BfSmartV4 = false, BfSmartV4Range = 200, BfUnbreakable = false, BfAntiStun = false, BfAntiCombo = true, BfEscapeGuitar = true, BfEscapePortal = true, BfEscapeReturn = true, BfEscapeBurst = 12, BfSafeMode = false, BfSafeHealth = 5000, BfKeyV4 = "None", BfKeyEscape = "None", BfMacros = "{}", BfMacroSlot = 1, BfMacroStep = 1, BfMacroNeedTarget = false, BfMacroStopDead = false, BfSkillCam = false, BfSkillCamTime = 1.5, BfSkillCamKeys = "{}", BfSmartKen = false, BfSmartKenRange = 300, BfQuick = false, BfQuickFruits = true, BfQuickHaki = false, BfQuickSwords = false, BfQuickGuns = false, BfQuickWear = false, BfQuickTab = "Fruits", BfGearFav = "{}", BfMigrated = 0, BfQuickX = -1, BfQuickY = -1, BfKeyQuick = "Delete", BfToolRepair = false, BfToolBoat = false, BfToolBoatSpeed = 200, BfToolWeather = false, BfToolInstant = false, BfToolFish = "Off" }) do
 	Config[key] = value
 end
 Config.AntiAfk = false
@@ -5425,7 +5425,7 @@ local create, statusLabel, panel, nextOrder, makePage, rowBase, rowLabel, headin
 -- feature switched on (B.bf.yield), so the two never both act at once.
 ;(function()
 	local B = BeyRivals
-	B.VERSION = "bf-19"
+	B.VERSION = "bf-20"
 	B.errors = B.errors or {}
 	local BF = { log = {}, state = {}, tested = {} }
 	B.bf = BF
@@ -5576,7 +5576,33 @@ local create, statusLabel, panel, nextOrder, makePage, rowBase, rowLabel, headin
 				kenOffAt = now
 			end
 			wasKen = ken
-			if on("BfAutoKen") and not ken and collectionService:HasTag(body, "Ken") and not body:FindFirstChild("KenDisabled") and now - kenOffAt > 5.6 and now - lastKen > 3 then
+			-- Smart observation (bf-20, this script's own; CokeBoys has only Auto Observation).
+			-- USER 13 Dec 20:35: "where is smart observation?" On only while it can matter: you
+			-- are in combat or a player who can be fought is within range. After ten calm
+			-- seconds it is switched off again, the way the game's own key does it.
+			local smart = Config.BfSmartKen == true and not BF.cokeLoaded()
+			local wanted = true
+			if smart then
+				local fight = body:GetAttribute("InCombat")
+				local _, gap = BF.nearestEnemy and BF.nearestEnemy()
+				wanted = (fight ~= nil and fight ~= false) or (gap ~= nil and gap < (tonumber(Config.BfSmartKenRange) or 300))
+				if wanted then
+					BF.state.kenWantedAt = now
+				elseif ken and now - (BF.state.kenWantedAt or 0) > 10 and now - lastKen > 3 then
+					lastKen = now
+					local global = gameRequire(replicatedStorage:FindFirstChild("Global"))
+					local manager = global and global.OM
+					local remote = replicatedStorage:FindFirstChild("Remotes") and replicatedStorage.Remotes:FindFirstChild("CommE")
+					if manager and remote and manager.active then
+						pcall(function()
+							manager:setActive(false)
+						end)
+						remote:FireServer("Ken", false)
+						BF.state.kenOffCalls = (BF.state.kenOffCalls or 0) + 1
+					end
+				end
+			end
+			if (on("BfAutoKen") or smart) and wanted and not ken and collectionService:HasTag(body, "Ken") and not body:FindFirstChild("KenDisabled") and now - kenOffAt > 5.6 and now - lastKen > 3 then
 				lastKen = now
 				local global = gameRequire(replicatedStorage:FindFirstChild("Global"))
 				local manager = global and global.OM
@@ -6437,7 +6463,9 @@ local create, statusLabel, panel, nextOrder, makePage, rowBase, rowLabel, headin
 		local V3_USE = { Human = "attack", Mink = "fight", Fishman = "hurt", Skypiea = "fight", Ghoul = "attack", Cyborg = "hurt", Draco = "attack" }
 		local lastV3 = 0
 		supervise("race", 0.25, function()
-			if not on("BfAutoV3") then
+			-- (bf-20. USER: "since smart v3 is on it should just use smart v3 anyways? auto v3
+			-- doesn't need to be on too?" Either switch runs it; Smart decides the timing.)
+			if not (on("BfAutoV3") or (Config.BfSmartV3 and not BF.cokeLoaded())) then
 				return
 			end
 			local body, life = character(), humanoid()
@@ -9241,9 +9269,11 @@ end)()
 		heading(page, "Haki", "left")
 		toggle(page, "Auto Buso", "BfAutoBuso", "Switches armament haki back on whenever it is off.")
 		toggle(page, "Auto observation", "BfAutoKen", "Switches observation haki back on whenever it is off. After the game forces it off it waits out the game's own five seconds.")
+		toggle(page, "Smart observation", "BfSmartKen", "Works by itself, Auto observation does not need to be on. Observation is switched on when you are in combat or a player who can be fought comes within range, and off again after ten calm seconds. With Auto observation on and this off, it is simply kept on all the time.")
+		UI.slider(page, "Smart observation range", "BfSmartKenRange", 100, 1000, 25, plain)
 		heading(page, "Race V3", "left")
-		toggle(page, "Auto V3", "BfAutoV3", "Uses your race ability (the T key) whenever it can.")
-		toggle(page, "Smart V3", "BfSmartV3", "Waits for the moment the ability is for. Human, Ghoul, Draco: in a fight with somebody within 120 studs. Fishman, Cyborg: right after you are hit. Mink, Skypiea: as soon as you are in combat.")
+		toggle(page, "Auto V3", "BfAutoV3", "Uses your race ability (the T key) whenever it can. With Smart V3 on as well, Smart decides when.")
+		toggle(page, "Smart V3", "BfSmartV3", "Works by itself, Auto V3 does not need to be on. Waits for the moment the ability is for. Human, Ghoul, Draco: in a fight with somebody within 120 studs. Fishman, Cyborg: right after you are hit. Mink, Skypiea: as soon as you are in combat.")
 		heading(page, "Race V4", "left", "The game's own Awakening call, made only when the game itself would allow it: meter full, not stunned, not mid-move, not transformed.")
 		toggle(page, "Auto V4", "BfAutoV4", "Transforms the moment the meter is full and you are free.")
 		toggle(page, "Smart V4", "BfSmartV4", "Holds the full meter until a real fight: you are in combat, a player who can be fought is within range, and blows are being traded or your health is under three quarters. Waits for a fruit transformation to end.")

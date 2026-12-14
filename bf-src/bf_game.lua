@@ -6,7 +6,7 @@
 -- feature switched on (B.bf.yield), so the two never both act at once.
 ;(function()
 	local B = BeyRivals
-	B.VERSION = "bf-19"
+	B.VERSION = "bf-20"
 	B.errors = B.errors or {}
 	local BF = { log = {}, state = {}, tested = {} }
 	B.bf = BF
@@ -157,7 +157,33 @@
 				kenOffAt = now
 			end
 			wasKen = ken
-			if on("BfAutoKen") and not ken and collectionService:HasTag(body, "Ken") and not body:FindFirstChild("KenDisabled") and now - kenOffAt > 5.6 and now - lastKen > 3 then
+			-- Smart observation (bf-20, this script's own; CokeBoys has only Auto Observation).
+			-- USER 13 Dec 20:35: "where is smart observation?" On only while it can matter: you
+			-- are in combat or a player who can be fought is within range. After ten calm
+			-- seconds it is switched off again, the way the game's own key does it.
+			local smart = Config.BfSmartKen == true and not BF.cokeLoaded()
+			local wanted = true
+			if smart then
+				local fight = body:GetAttribute("InCombat")
+				local _, gap = BF.nearestEnemy and BF.nearestEnemy()
+				wanted = (fight ~= nil and fight ~= false) or (gap ~= nil and gap < (tonumber(Config.BfSmartKenRange) or 300))
+				if wanted then
+					BF.state.kenWantedAt = now
+				elseif ken and now - (BF.state.kenWantedAt or 0) > 10 and now - lastKen > 3 then
+					lastKen = now
+					local global = gameRequire(replicatedStorage:FindFirstChild("Global"))
+					local manager = global and global.OM
+					local remote = replicatedStorage:FindFirstChild("Remotes") and replicatedStorage.Remotes:FindFirstChild("CommE")
+					if manager and remote and manager.active then
+						pcall(function()
+							manager:setActive(false)
+						end)
+						remote:FireServer("Ken", false)
+						BF.state.kenOffCalls = (BF.state.kenOffCalls or 0) + 1
+					end
+				end
+			end
+			if (on("BfAutoKen") or smart) and wanted and not ken and collectionService:HasTag(body, "Ken") and not body:FindFirstChild("KenDisabled") and now - kenOffAt > 5.6 and now - lastKen > 3 then
 				lastKen = now
 				local global = gameRequire(replicatedStorage:FindFirstChild("Global"))
 				local manager = global and global.OM
@@ -1018,7 +1044,9 @@
 		local V3_USE = { Human = "attack", Mink = "fight", Fishman = "hurt", Skypiea = "fight", Ghoul = "attack", Cyborg = "hurt", Draco = "attack" }
 		local lastV3 = 0
 		supervise("race", 0.25, function()
-			if not on("BfAutoV3") then
+			-- (bf-20. USER: "since smart v3 is on it should just use smart v3 anyways? auto v3
+			-- doesn't need to be on too?" Either switch runs it; Smart decides the timing.)
+			if not (on("BfAutoV3") or (Config.BfSmartV3 and not BF.cokeLoaded())) then
 				return
 			end
 			local body, life = character(), humanoid()
