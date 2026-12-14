@@ -2254,7 +2254,7 @@
 		local target, since, brought, points = nil, 0, 0, 0
 		local lost = 0
 		local wasIn = {}
-		-- em-164. USER 14 Dec 08:36: "and go around the hay bails when getting chickens". The bales
+		-- em-165. USER 14 Dec 08:36: "and go around the hay bails when getting chickens". The bales
 		-- are the models named Haybale in Parts (3 x 3 x 6, solid, often two side by side). When the
 		-- straight line to where you are going passes through one, you go to a point beside it
 		-- first, on the side the line already leans to.
@@ -2309,7 +2309,7 @@
 		local waits = 0
 		while round.live() do
 			local part = root()
-			-- (em-164: the minigame's own `running` is false before the start and `timereached` true
+			-- (em-165: the minigame's own `running` is false before the start and `timereached` true
 			-- once the clock is out; nobody may move then, so neither does this.)
 			if (runningValue and runningValue.Value == false) or (timeUp and timeUp.Value == true) or Move.held() then
 				round.detail = "the game is not letting anybody move yet: waiting"
@@ -2957,7 +2957,7 @@
 				end
 			end)
 		end
-		-- em-164: a turn that ends with no press at all (5 s ran out). Whether the game then
+		-- em-165: a turn that ends with no press at all (5 s ran out). Whether the game then
 		-- puts that player out, presses for them or just moves on is not in the client's code,
 		-- so it is written down: if not pressing costs nothing, that beats any pick.
 		local function ended(map, state, gone, began, offered)
@@ -4424,7 +4424,7 @@
 		log(("Lava Forecast: %d blobs landed, the nearest %.1f studs from me (it reaches about 9.5); changed spot %d times"):format(landed, nearest == math.huge and -1 or nearest, moves))
 	end
 
-	-- Treacherous Tiles (em-164). USER 14 Dec 07:51: "make a handler for this minigame that walks
+	-- Treacherous Tiles (em-165). USER 14 Dec 07:51: "make a handler for this minigame that walks
 	-- off platforms that are about to sink and onto safe ones."
 	-- From the game's client module (em-src/rec_TreacherousTiles_client.lua) and the live model:
 	-- the floor is `Tiles`, 17 models named 1..17, each a 25 x 25 tile with a Vector3Value
@@ -4586,7 +4586,7 @@
 		log(("Treacherous Tiles: %d warnings, %d moves to another tile, on a tile as it sank %d times; walking only"):format(warnings, moves, caught))
 	end
 
-	-- Sweeping Singe (em-164). USER 14 Dec 07:54: "for this minigame have it move me to a spot where
+	-- Sweeping Singe (em-165). USER 14 Dec 07:54: "for this minigame have it move me to a spot where
 	-- the floor isn't heating up. don't move 24/7 just calculate where it's going to end up or move
 	-- after it stops or is about to stop."
 	-- From the game's own client scripts (em-src/rec_SweepingSinge_*.lua) and the recorder's
@@ -4727,7 +4727,7 @@
 		log(("Sweeping Singe: %d spins, walked clear %d times, inside the fire as it lit %d times"):format(spins, walks, burnsInside))
 	end
 
-	-- Train Trouble (em-164). USER 14 Dec 08:05: "move to the left right or center depending on
+	-- Train Trouble (em-165). USER 14 Dec 08:05: "move to the left right or center depending on
 	-- where the things are" ... "for the train minigame".
 	-- From the recorder's snapshots of four maps and a live look: you stand on the roof of a
 	-- train that does not move; the scenery slides past it, and with it come models named
@@ -4886,7 +4886,7 @@
 		log(("Train Trouble: %d posts, moved aside %d times, under one as it passed %d times; sideways walking only"):format(handled, moved, crossed))
 	end
 
-	-- Hard-Pressed (em-164). USER 14 Dec 08:14: "make a handler for this that moves out of the way
+	-- Hard-Pressed (em-165). USER 14 Dec 08:14: "make a handler for this that moves out of the way
 	-- of the crusher" (the round before: out after 36 s with no handler).
 	-- From the recorder's snapshots of three maps: you stand on a conveyor under a row of five
 	-- presses (`map.presses.press1..5`, 12 studs apart). Each press has a plate `a` (11 x 11,
@@ -5027,7 +5027,7 @@
 		log(("Hard-Pressed: moved out from under a press %d times, walked back against the conveyor %d times, still under one as it arrived %d times; walking only"):format(dodges, drifts, under))
 	end
 
-	-- Laser Cutting (em-164). USER 14 Dec 08:19: "make a handler for this. avoid the lasers and jump
+	-- Laser Cutting (em-165). USER 14 Dec 08:19: "make a handler for this. avoid the lasers and jump
 	-- over the ones that come on the ground."
 	-- Watched live for ten seconds: every few seconds a model named ldoorN appears at one end of the
 	-- corridor and slides along it at about 9 studs a second. It is a wall of red laser pieces that
@@ -5217,7 +5217,7 @@
 		log(("Laser Cutting: %d doors, changed lane %d times, jumped %d low bars, an upright in my lane as a door passed %d times"):format(doors, moved, jumps, hits))
 	end
 
-	-- Dizzying Decisions (em-164). USER 14 Dec 08:29: "make a handler for this that esps the correct
+	-- Dizzying Decisions (em-165). USER 14 Dec 08:29: "make a handler for this that esps the correct
 	-- platform and once they stop it walks onto it."
 	-- Watched live through one cycle: four platforms (`map.plats.plat1..4`, 30 x 30) ring a round
 	-- centre piece. Each has two values the server sets, `dohighlight` and `down`, and the script
@@ -5353,6 +5353,338 @@
 		end
 		holder:Destroy()
 		log(("Dizzying Decisions: %d cycles, walked onto the safe platform %d times, off it as the others dropped %d times; walking only"):format(cycles, walked, late))
+	end
+
+	-- Lights On (em-165). USER 14 Dec 09:31: "jump over and move out of the way of the white
+	-- lines". From the game's client module: a screen of tiles `tiles["<column>/<row>"]`, 14
+	-- columns by 14 rows; rows 1-3 are the floor you stand on, rows 4-14 run up the back wall.
+	-- A lit tile is Neon, and touching one while it is lit is a hit. `schedule` lists the
+	-- patterns and when each starts; one step is 0.15 s:
+	--  * wideswipedown: one whole row at a time comes down the wall and across the floor.
+	--  * swipeacross: one whole column at a time crosses from one side (`info1`).
+	--  * lotsdown: single lit tiles run down random columns.
+	--  * interpattern: bands 6 tiles long come down every other column, then the columns
+	--    between, 9 steps later.
+	--  * cover: 8 columns from one side light one by one and stay lit for 5 s.
+	-- Everything that comes down the wall shows what will reach the floor up to 11 steps
+	-- (1.7 s) ahead, so:
+	--  * a line one tile deep is jumped as it reaches the tile next to you;
+	--  * a band too long to jump is side-stepped: you wait on the edge of your column next to
+	--    the neighbouring one and hop across as that one clears;
+	--  * before a cover you are walked to the side that stays dark;
+	--  * the two end columns, where a crossing line starts with no warning, are never used.
+	EM.handlers["Lights On"] = function(round)
+		local model = round.model
+		local tiles = model:WaitForChild("tiles", 8)
+		local schedule = model:WaitForChild("schedule", 8)
+		if not (tiles and schedule) then
+			log("Lights On: no tiles or schedule in this map; left to you")
+			return
+		end
+		local grid = {}
+		local function tile(column, row)
+			local key = column * 16 + row
+			local found = grid[key]
+			if found == nil then
+				found = tiles:FindFirstChild(column .. "/" .. row) or false
+				grid[key] = found
+			end
+			return found or nil
+		end
+		local function lit(column, row)
+			local found = tile(column, row)
+			return found ~= nil and found.Material == Enum.Material.Neon
+		end
+		local deadline = os.clock() + 8
+		while round.live() and not (tile(1, 1) and tile(14, 1) and tile(1, 3)) and os.clock() < deadline do
+			table.clear(grid)
+			task.wait(0.2)
+		end
+		if not (tile(1, 1) and tile(14, 1) and tile(1, 3)) then
+			log("Lights On: the floor tiles were not found; left to you")
+			return
+		end
+		local values = workspace:FindFirstChild("WorkspaceVals")
+		local bonus = values and values:FindFirstChild("isbonus")
+		local scale = bonus and bonus.Value and 0.8 or 1
+		local STEP, AIR = 0.16 * scale, 0.45
+		local origin = tile(1, 1).Position
+		local columnStep = (tile(14, 1).Position - origin) / 13
+		local rowStep = (tile(1, 3).Position - origin) / 2
+		local pitch, rowPitch = columnStep.Magnitude, rowStep.Magnitude
+		local columnWay, rowWay = columnStep.Unit, rowStep.Unit
+		local function place(column, row, along)
+			return origin + columnStep * (column - 1) + rowStep * (row - 1) + columnWay * (along or 0)
+		end
+		-- When the show started, for the covers.
+		local base
+		local firstAt = math.huge
+		local covers = {}
+		for _, entry in ipairs(schedule:GetChildren()) do
+			if entry:IsA("NumberValue") then
+				firstAt = math.min(firstAt, entry.Value)
+				if entry.Name == "cover" then
+					local side = entry:FindFirstChild("info1")
+					table.insert(covers, { at = entry.Value, left = not side or side.Value == "left" })
+				end
+			end
+		end
+		local link = schedule:GetPropertyChangedSignal("Value"):Connect(function()
+			if schedule.Value == true then
+				base = os.clock()
+			end
+		end)
+		local jumps, hops, hits, lastHit, coverMoves = 0, 0, 0, 0, 0
+		local stand, pairLow = 7, 7
+		local fullSince = {}
+		local lastSide
+		while round.live() do
+			local part, human = root(), humanoid()
+			if part and human then
+				local now = os.clock()
+				local offset = part.Position - origin
+				local atColumn = offset:Dot(columnWay) / pitch + 1
+				local atRow = offset:Dot(rowWay) / rowPitch + 1
+				local column = math.clamp(math.floor(atColumn + 0.5), 1, 14)
+				local row = math.clamp(math.floor(atRow + 0.5), 1, 3)
+				local mine = { column }
+				local aside = (atColumn - column) * pitch
+				if math.abs(aside) > pitch - 5 - 1.7 then
+					table.insert(mine, math.clamp(column + (aside > 0 and 1 or -1), 1, 14))
+				end
+				local grounded = human.FloorMaterial ~= Enum.Material.Air
+				-- Whole columns that are lit: a crossing line, or a cover once it has stayed.
+				local full, covered, anyLit = {}, {}, false
+				for index = 1, 14 do
+					local count = 0
+					for line = 1, 14 do
+						if lit(index, line) then
+							count += 1
+						end
+					end
+					anyLit = anyLit or count > 0
+					if count >= 12 then
+						full[index] = true
+						fullSince[index] = fullSince[index] or now
+						covered[index] = now - fullSince[index] > 0.5
+					else
+						fullSince[index] = nil
+					end
+				end
+				if not base and anyLit and firstAt < math.huge then
+					base = now - firstAt
+				end
+				-- Which side a cover takes, from the clock (3 s early) or from what is lit.
+				local side
+				if base then
+					for _, cover in ipairs(covers) do
+						local into = now - base - cover.at
+						if into > -3 and into < (8 * 0.45 + 8 * 0.15) * scale + 5.6 then
+							side = cover.left and "left" or "right"
+						end
+					end
+				end
+				if not side then
+					if covered[1] or covered[2] or covered[3] then
+						side = "left"
+					elseif covered[14] or covered[13] or covered[12] then
+						side = "right"
+					end
+				end
+				local low = side == "left" and 11 or (side == "right" and 3 or 7)
+				if low ~= pairLow then
+					pairLow = low
+					stand = math.abs(column - low) <= math.abs(column - (low + 1)) and low or low + 1
+					if side then
+						coverMoves += 1
+					end
+				end
+				if side ~= lastSide then
+					lastSide = side
+				end
+				local other = stand == pairLow and pairLow + 1 or pairLow
+				---The next lit stretch coming down a column onto a row: steps until it arrives
+				---and how many tiles deep it is.
+				local function coming(index, line)
+					for ahead = 1, 11 do
+						if line + ahead > 14 then
+							break
+						end
+						if lit(index, line + ahead) then
+							local deep = 0
+							while line + ahead + deep <= 14 and lit(index, line + ahead + deep) do
+								deep += 1
+							end
+							return ahead, deep
+						end
+					end
+					return nil, 0
+				end
+				local wantJump = false
+				-- A crossing line next to me, or on me.
+				for _, index in ipairs(mine) do
+					if (full[index] and not covered[index]) or (full[index - 1] and not covered[index - 1]) or (full[index + 1] and not covered[index + 1]) then
+						wantJump = true
+					end
+				end
+				-- What is coming down onto where I am.
+				local soonest, deepest
+				for _, index in ipairs(mine) do
+					local ahead, deep = coming(index, row)
+					if ahead and (not soonest or ahead < soonest) then
+						soonest, deepest = ahead, deep
+					end
+				end
+				if soonest and soonest <= 1 then
+					wantJump = true
+				end
+				local goal
+				local onPair = column == pairLow or column == pairLow + 1
+				local inset = pitch / 2 - 2.1
+				if not onPair then
+					goal = place(stand, 2, stand == pairLow and inset or -inset)
+					round.detail = side and ("cover coming from the %s: walking to the dark side"):format(side) or "walking to my spot"
+				else
+					local ahead, deep = coming(stand, 2)
+					if ahead and deep >= 2 and column == stand then
+						-- A band too deep to jump: step to the other column when it is, or is
+						-- about to be, clear.
+						local remaining = 0
+						while 2 + remaining <= 14 and lit(other, 2 + remaining) do
+							remaining += 1
+						end
+						local otherAhead = coming(other, 2)
+						if remaining == 0 and (not otherAhead or otherAhead > ahead + 4) then
+							stand, other = other, stand
+							hops += 1
+						elseif remaining > 0 and remaining * STEP <= AIR - 0.12 and ahead * STEP > 0.05 and grounded then
+							stand, other = other, stand
+							hops += 1
+							wantJump = true
+						end
+						round.detail = ("a band %d deep is %d steps off; the next column clears in %d"):format(deep, ahead, remaining)
+					else
+						round.detail = soonest and ("a line is %d steps off"):format(soonest) or "clear"
+					end
+					goal = place(stand, 2, stand == pairLow and inset or -inset)
+				end
+				if wantJump and grounded then
+					Move.jump()
+					jumps += 1
+				end
+				if goal and flat(goal - part.Position).Magnitude > 0.6 then
+					Move.to(Vector3.new(goal.X, part.Position.Y, goal.Z))
+				end
+				-- (For the log: standing on a lit tile.)
+				if grounded and atRow < 3.6 and now - lastHit > 1 then
+					for _, index in ipairs(mine) do
+						if lit(index, row) then
+							hits += 1
+							lastHit = now
+							log(("Lights On: on a lit tile at column %d row %d (%s; %s)"):format(index, row, full[index] and "a whole column was lit" or "a line or band from the wall", side and ("cover from the " .. side) or "no cover"))
+							break
+						end
+					end
+				end
+			end
+			runService.Heartbeat:Wait()
+		end
+		link:Disconnect()
+		log(("Lights On: %d jumps, %d side steps, %d walks away from a cover, on a lit tile %d times%s"):format(jumps, hops, coverMoves, hits, base and "" or "; the show's start was never seen"))
+	end
+
+	-- Shock Absorbers (em-165). USER 14 Dec 09:34: "for this minigame move to the button that
+	-- glows. jump if i need to hit the one above me." Everyone stands in a box
+	-- (`map.boxes.box<n>`, yours is the one whose `plat.pname` is your name) with a
+	-- `leftbutton`, a `rightbutton` and a `topbutton` overhead. The recordings show the button
+	-- to press is the only one that can be touched at that moment (it carries the
+	-- TouchTransmitter, and loses it once pressed), the same one in every box. So: walk into
+	-- the side button that is live, or stand under the top one and jump, then go back to the
+	-- middle. Walking and jumping only.
+	EM.handlers["Shock Absorbers"] = function(round)
+		local model = round.model
+		local map = model:WaitForChild("map", 8)
+		local boxes = map and map:WaitForChild("boxes", 8)
+		if not boxes then
+			log("Shock Absorbers: no boxes in this map; left to you")
+			return
+		end
+		local box
+		local presses, slowest, total, missed = 0, 0, 0, 0
+		local live, liveAt, counted
+		local NAMES = { "leftbutton", "rightbutton", "topbutton" }
+		while round.live() do
+			local part, human = root(), humanoid()
+			if not (box and box.Parent) then
+				box = nil
+				for _, candidate in ipairs(boxes:GetChildren()) do
+					local plat = candidate:FindFirstChild("plat")
+					local owner = plat and plat:FindFirstChild("pname")
+					if owner and owner.Value == localPlayer.Name then
+						box = candidate
+						break
+					end
+				end
+				if not box then
+					round.detail = "waiting to be put in a box"
+				end
+			end
+			if box and part and human then
+				local now = os.clock()
+				local wanted
+				for _, name in ipairs(NAMES) do
+					local button = box:FindFirstChild(name)
+					if button and button:IsA("BasePart") and button:FindFirstChildOfClass("TouchTransmitter") then
+						wanted = button
+						break
+					end
+				end
+				if wanted ~= live then
+					if live and liveAt then
+						-- The last one went dead: pressed (or timed out).
+						local took = now - liveAt
+						presses += 1
+						total += took
+						slowest = math.max(slowest, took)
+					end
+					live, liveAt, counted = wanted, wanted and now or nil, false
+				end
+				local plat = box:FindFirstChild("plat")
+				local grounded = human.FloorMaterial ~= Enum.Material.Air
+				if wanted then
+					local gap = flat(wanted.Position - part.Position).Magnitude
+					local waited = now - liveAt
+					if wanted.Name == "topbutton" then
+						round.detail = ("the top button is live: under it and jumping (%.1fs)"):format(waited)
+						if gap > 0.8 then
+							Move.to(Vector3.new(wanted.Position.X, part.Position.Y, wanted.Position.Z))
+						end
+						if gap < 2.5 and grounded then
+							Move.jump()
+						end
+					else
+						round.detail = ("the %s button is live: walking into it (%.1fs)"):format(wanted.Name == "leftbutton" and "left" or "right", waited)
+						Move.to(Vector3.new(wanted.Position.X, part.Position.Y, wanted.Position.Z))
+						-- (Not pressed by walking into it: it may sit a little high or low.)
+						if waited > 1.2 and gap < 4 and grounded then
+							Move.jump()
+						end
+					end
+					if waited > 3 and not counted then
+						counted = true
+						missed += 1
+						log(("Shock Absorbers: %s still not pressed after 3s; I am %.1f studs from it (%.1f higher than me)"):format(wanted.Name, gap, wanted.Position.Y - part.Position.Y))
+					end
+				elseif plat then
+					round.detail = ("no button live; %d pressed so far"):format(presses)
+					if flat(plat.Position - part.Position).Magnitude > 1 then
+						Move.to(Vector3.new(plat.Position.X, part.Position.Y, plat.Position.Z))
+					end
+				end
+			end
+			runService.Heartbeat:Wait()
+		end
+		log(("Shock Absorbers: %d buttons pressed, %.1fs each on average, slowest %.1fs, %d took over 3s%s"):format(presses, presses > 0 and total / presses or 0, slowest, missed, box and "" or "; never found my box"))
 	end
 
 	-- Avalanche. USER: "make a handler for that last minigame to jump over the avalanche
@@ -7392,7 +7724,7 @@
 	-- the other three are back up it waits on the edge nearest the middle of the row (never
 	-- more than a platform and a bit from any of them); when a colour is called it heads for
 	-- the nearest edge of that platform, 3 studs in, and jumps as it crosses onto it.
-	-- em-164. USER 14 Dec 08:47: "fix the handler for the last minigame. i randomly die still."
+	-- em-165. USER 14 Dec 08:47: "fix the handler for the last minigame. i randomly die still."
 	-- The log: every round since em-45 ended at the first sink (out after 10.6, 10.6, 11.8 s)
 	-- with you standing ON the called platform, 2.8 studs in from its edge, and the platforms
 	-- only sink on your own screen, so it is the server that decides who was on it. The first
@@ -8269,7 +8601,7 @@
 		end
 		log(("%s: reach %d studs with the %s, %d touches sent, %d times someone beyond arm's length lost health"):format(round.name or "Melee", tonumber(Config.EmFistReach) or 0, toolName or round.reachTool or "tool in hand", touches, landed))
 	end
-	-- Destroy the Statue (em-164). USER 14 Dec 08:44: "make sure i have increased range in this
+	-- Destroy the Statue (em-165). USER 14 Dec 08:44: "make sure i have increased range in this
 	-- minigame."
 	-- From the sword's own script (rec: Destroy_the_Statue__late__dtsSword_Sword.lua): every touch
 	-- of the sword's Handle on the other team's hit plate (`bhit` if you are red, `rhit` if you
@@ -9064,7 +9396,7 @@
 							-- crossing to the second is tight at this speed, the whip is rested
 							-- (the horse falls back towards 60 studs a second, which doubles the
 							-- time to cross) until it is through.
-							-- em-164. USER: "it missed grabbing two power ups." That round's log: three
+							-- em-165. USER: "it missed grabbing two power ups." That round's log: three
 							-- missed, each "being steered for" from over 400 studs out, and each
 							-- passed 0.10 to 0.15 to one side of its middle (0.54 passed at 0.44,
 							-- 0.52 at 0.62, 0.23 at 0.38). That is this line's doing: it ran the
@@ -9514,7 +9846,7 @@
 						local arrive = away / pace
 						-- The next few seconds matter most; what comes after can be dealt with then.
 						local clear = clearance(point, arrive, arrive + 2.5)
-						-- (em-164: a spot further off than the look-ahead made this window run backwards
+						-- (em-165: a spot further off than the look-ahead made this window run backwards
 						-- and the handler stopped with an error for the rest of the round.)
 						local later = clearance(point, arrive + 2.5, math.max(HORIZON, arrive + 2.5))
 						-- The way there has to be clear too: three points along it, each at the
@@ -12006,7 +12338,7 @@
 		if brain then
 			task.spawn(function()
 				-- (The round starts with everyone frozen on their start pad.)
-				-- (em-164: an error used to end the handler for the rest of the round; now it is
+				-- (em-165: an error used to end the handler for the rest of the round; now it is
 				-- started again, up to three times, while the round is still on.)
 				for attempt = 1, 4 do
 					local ok, err = pcall(brain, round)
