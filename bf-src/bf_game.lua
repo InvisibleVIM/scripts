@@ -6,7 +6,7 @@
 -- feature switched on (B.bf.yield), so the two never both act at once.
 ;(function()
 	local B = BeyRivals
-	B.VERSION = "bf-8"
+	B.VERSION = "bf-9"
 	B.errors = B.errors or {}
 	local BF = { log = {}, state = {}, tested = {} }
 	B.bf = BF
@@ -803,6 +803,94 @@
 		end)
 	end
 
+	-- ── Race ability ────────────────────────────────────────────────────────────────────
+	-- The game's RaceAbility script sends CommE("ActivateAbility") on T. Auto V3 sends the same
+	-- every few seconds; with "Only in a fight" (CokeBoys' Smart V3, as far as its one line of
+	-- description goes) it waits until the game marks you as in combat.
+	do
+		local lastAt = 0
+		supervise("race", 0.5, function()
+			if not on("BfAutoV3") then
+				return
+			end
+			local body, life = character(), humanoid()
+			if not (body and life and life.Health > 0) or os.clock() - lastAt < 4 then
+				return
+			end
+			if Config.BfSmartV3 and body:GetAttribute("InCombat") ~= true then
+				return
+			end
+			local remote = replicatedStorage:FindFirstChild("Remotes") and replicatedStorage.Remotes:FindFirstChild("CommE")
+			if remote then
+				lastAt = os.clock()
+				remote:FireServer("ActivateAbility")
+				BF.state.v3Calls = (BF.state.v3Calls or 0) + 1
+			end
+		end)
+	end
+
+	-- ── Hitboxes ────────────────────────────────────────────────────────────────────────
+	-- For gun shots: other players' root parts are made bigger on your side (and put back),
+	-- so a shot that passes near still meets one. Only the root part, which nothing stands on.
+	do
+		local grown = {}
+		local function shrink(part)
+			local record = grown[part]
+			if record then
+				if part.Parent then
+					part.Size, part.Transparency, part.CanCollide = record.size, record.transparency, record.collide
+				end
+				grown[part] = nil
+			end
+		end
+		supervise("hitboxes", 0.25, function()
+			local want = on("BfHitbox")
+			local size = tonumber(Config.BfHitboxSize) or 10
+			local seen = {}
+			if want then
+				local excluded = BF.table("BfExclude")
+				local bodies = {}
+				for _, player in ipairs(playersService:GetPlayers()) do
+					if player ~= localPlayer and player.Character and not excluded[player.Name] then
+						table.insert(bodies, player.Character)
+					end
+				end
+				if Config.BfHitboxNpcs then
+					local enemies = workspace:FindFirstChild("Enemies")
+					for _, body in ipairs(enemies and enemies:GetChildren() or {}) do
+						table.insert(bodies, body)
+					end
+				end
+				for _, body in ipairs(bodies) do
+					local part = body:FindFirstChild("HumanoidRootPart")
+					local life = body:FindFirstChildOfClass("Humanoid")
+					if part and life and life.Health > 0 then
+						if not grown[part] then
+							grown[part] = { size = part.Size, transparency = part.Transparency, collide = part.CanCollide }
+						end
+						seen[part] = true
+						local wanted = Vector3.new(size, size, size)
+						if part.Size ~= wanted then
+							part.Size = wanted
+						end
+						part.CanCollide = false
+						part.Transparency = Config.BfHitboxShow and 0.75 or grown[part].transparency
+					end
+				end
+			end
+			for part in pairs(grown) do
+				if not seen[part] then
+					shrink(part)
+				end
+			end
+		end)
+		BF.releaseHitboxes = function()
+			for part in pairs(grown) do
+				shrink(part)
+			end
+		end
+	end
+
 	-- ── Player ESP ──────────────────────────────────────────────────────────────────────
 	do
 		local holder = Instance.new("Folder")
@@ -1079,6 +1167,7 @@
 		pcall(BF.releaseDrawings)
 		pcall(BF.releaseEsp)
 		pcall(BF.releaseSky)
+		pcall(BF.releaseHitboxes)
 	end)
 	-- What ran, once a minute, for reading back after a fight.
 	task.spawn(function()

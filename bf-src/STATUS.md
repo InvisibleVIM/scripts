@@ -1,4 +1,4 @@
-# Potent Blox Fruits vs CokeBoys: where each feature stands (bf-8, 13 Dec 2026)
+# Potent Blox Fruits vs CokeBoys: where each feature stands (bf-9, 13 Dec 2026)
 
 Levels: **verified** = seen doing its job live; **checked** = its mechanism was exercised live but not in real play; **built** = written from the game's code, not yet run for real (CokeBoys was loaded and doing the same job, so ours stood back); **not built**.
 
@@ -20,12 +20,13 @@ Levels: **verified** = seen doing its job live; **checked** = its mechanism was 
 | Keybinds G L K N H | Keys | built (left to CokeBoys while it is loaded) |
 | Soru -> skill chain (you have this ON: Fruit X) | Soru | checked (weapon out + key pressed after a flash step; skill not seen landing: safe zone) |
 | Soru aimbot (key P, aim normal Soru) | Soru | built |
-| Auto V3 / Smart V3 (you have Smart V3 on), Auto V4 / Smart V4 | - | not built |
+| Auto V3 / Smart V3 | Haki | built (Smart = only while in combat; CokeBoys' race-specific timing is unknown) |
+| Auto V4 / Smart V4 | - | not built |
 | Unbreakable skills, anti stun, anti combo (Portal X) | - | not built |
 | Infinite air jump, hold-space air jump, super jump | - | not built (Universal has infinite jump) |
 | Glitches: Skull Guitar momentum, Diamond M1, Sanguine Z boost, ragdoll after skill / fruit M1 | - | not built |
 | Buddy Sword / Spider C accuracy, ability range check | - | not built |
-| Hitbox expander (gun M1) | - | not built |
+| Hitbox expander (size, NPCs, show) | Combat | checked (a player's root seen grown and restored; no shot fired) |
 | Smart macro builder (5 slots, blocks, backup skills, triggers, import/export) | - | not built |
 | On-screen buttons (mobile), button colours | - | not built (PC only for now) |
 | Skin changer (effect recolour) | - | not built |

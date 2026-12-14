@@ -2,6 +2,10 @@
 
 Rollback copies of every build are kept as BloxFruits_deploy_bf<N>.lua (outputs) and in git history. The script before this work is `Potent/bloxfruits_legacy.lua` on the PC and `bf-src/baseline/bf_potent_bloxfruits.lua` here.
 
+## bf-9
+- Auto V3 with "Only in a fight" (Haki page). Not seen firing.
+- Bigger hitboxes for gun shots (size, NPCs too, show them). Seen live: another player's root part went to 10 x 10 x 10 and back to its own size when switched off.
+
 ## bf-8 (13 Dec 2026, CokeBoys unloaded)
 - The earlier Potent tools are now pages of this menu (group "Tools"): Fruits (switcher with stars, roll, stat refund, race reroll), Gear (haki colour, swords, guns, wardrobe), Fishing (Off / Assist / Auto, instant catch, bait stock and crafting), Ship & Sea (auto repair, boat speed, calm weather). Their logic is lifted whole from the old script at build time (bf_legacy_tail.lua + line ranges in build_bf.py); their settings file Potent/FruitSwitcher.json is still used, so the old choices carried over (seen: repair on, boat 250, weather on, fishing Assist, Basic Bait, instant catch; 26 fruits, 22 haki colours read).
 - A line in the log once a minute with what ran (aim answers, fast attacks, Soru chains, haki calls).
