@@ -8,7 +8,7 @@ def lua(v):
     if isinstance(v,bool): return 'true' if v else 'false'
     if isinstance(v,(int,float)): return repr(v)
     return '"'+str(v)+'"'
-DEFAULTS={'BwFishPlay':True,'BwFishCatch':True,'BwFishAim':40,'BwLaserJump':True,'BwLaserEarly':0,'BwColorEsp':True,'BwJumpMiddle':0,'BwRescueColor':True,'BwRescueFading':True,'BwSnowFinish':True,'BwSnowDelay':0,'BwKeySnowFinish':'None','BwThirdPerson':True,'BwZoom':40}
+DEFAULTS={'BwFishPlay':True,'BwFishCatch':True,'BwFishAim':40,'BwLaserJump':True,'BwLaserEarly':0,'BwColorEsp':True,'BwJumpMiddle':0,'BwRescueColor':True,'BwRescueFading':True,'BwSnowFinish':True,'BwSnowDelay':0,'BwKeySnowFinish':'None','BwLaserFloat':True,'BwFloatHeight':4,'BwFloatBefore':0.6,'BwThirdPerson':True,'BwZoom':40}
 row=', '.join('%s = %s'%(k,lua(v)) for k,v in DEFAULTS.items())
 merge='-- BedWars settings.\nfor key, value in pairs({ '+row+' }) do\n\tConfig[key] = value\nend\n'
 assert pre.count('--@BF_DEFAULTS@\n')==1

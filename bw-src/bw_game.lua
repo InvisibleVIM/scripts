@@ -17,7 +17,7 @@
 -- Ice fishing spots carry a "Catch Fish" prompt (range 10): pressing it when you stand in range is optional.
 ;(function()
 	local B = BeyRivals
-	B.VERSION = "bw-8"
+	B.VERSION = "bw-9"
 	B.errors = B.errors or {}
 	local BW = { log = {}, state = { rounds = 0, won = 0, lost = 0, presses = 0, insideFrames = 0, frames = 0 } }
 	B.bw = BW
@@ -325,6 +325,41 @@
 			end
 		end
 		Lasers.eta = soonest
+		-- bw-9 float. USER 14 Dec 06:54: "i just died to the lasers a minute ago. if i'm going to die just have me
+		-- float over the lasers and drop down if i'm not over any". (The log of that round, 06:53:25-06:53:56:
+		-- 17 jumps for 17 beams, every beam under the feet on this screen, none late - and the server still
+		-- counted hits. So what the server sees of a jump cannot be trusted to line up, whatever the lead.)
+		-- Floating does not depend on timing: from a little before a beam reaches you until a little after it
+		-- has gone, you are held above it; with no beam near, nothing holds you and you drop.
+		if Config.BwLaserFloat then
+			local ping = me:GetNetworkPing()
+			local before, after = (tonumber(Config.BwFloatBefore) or 0.6) + ping, 0.35 + ping
+			local floorY
+			for _, laser in ipairs(tagged) do
+				local origin, direction, cross, speed, half, travel = readLaser(laser, now)
+				if origin and travel < 64 + speed * after then
+					local offset = root.Position - origin
+					if math.abs(offset:Dot(cross)) <= half + 3 then
+						local eta = (offset:Dot(direction) - travel) / speed
+						if eta <= before and eta >= -after then
+							floorY = math.max(floorY or -math.huge, origin.Y)
+						end
+					end
+				end
+			end
+			if floorY then
+				local targetY = floorY + 1.7 + (tonumber(Config.BwFloatHeight) or 4) + life.HipHeight + root.Size.Y / 2
+				local velocity = root.AssemblyLinearVelocity
+				root.AssemblyLinearVelocity = Vector3.new(velocity.X, math.clamp((targetY - root.Position.Y) * 14, -12, 50), velocity.Z)
+				if not Lasers.floating then
+					Lasers.floating = true
+					BW.state.laserFloats = (BW.state.laserFloats or 0) + 1
+				end
+			elseif Lasers.floating then
+				Lasers.floating = false
+			end
+			return
+		end
 		if soonest and soonest <= lead and os.clock() - Lasers.lastJump > 0.3 and life.FloorMaterial ~= Enum.Material.Air then
 			Lasers.lastJump = os.clock()
 			Lasers.pending[soonestLaser] = true

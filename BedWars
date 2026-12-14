@@ -15,7 +15,7 @@ if not shared then
 end
 loadstring("getfenv().LPH_NO_VIRTUALIZE = function(...) return ... end")()
 
-local BeyRivals = { connections = {}, toggleRefreshers = {}, segmentRefreshers = {}, VERSION = "bw-8", alive = true }
+local BeyRivals = { connections = {}, toggleRefreshers = {}, segmentRefreshers = {}, VERSION = "bw-9", alive = true }
 if shared.BedWars then
 	pcall(shared.BedWars.detach)
 end
@@ -2411,7 +2411,7 @@ for key, value in pairs(PotentUniversal.DEFAULTS) do
 	Config[key] = value
 end
 -- BedWars settings.
-for key, value in pairs({ BwFishPlay = true, BwFishCatch = true, BwFishAim = 40, BwLaserJump = true, BwLaserEarly = 0, BwColorEsp = true, BwJumpMiddle = 0, BwRescueColor = true, BwRescueFading = true, BwSnowFinish = true, BwSnowDelay = 0, BwKeySnowFinish = "None", BwThirdPerson = true, BwZoom = 40 }) do
+for key, value in pairs({ BwFishPlay = true, BwFishCatch = true, BwFishAim = 40, BwLaserJump = true, BwLaserEarly = 0, BwColorEsp = true, BwJumpMiddle = 0, BwRescueColor = true, BwRescueFading = true, BwSnowFinish = true, BwSnowDelay = 0, BwKeySnowFinish = "None", BwLaserFloat = true, BwFloatHeight = 4, BwFloatBefore = 0.6, BwThirdPerson = true, BwZoom = 40 }) do
 	Config[key] = value
 end
 Config.AntiAfk = false
@@ -5420,7 +5420,7 @@ local create, statusLabel, panel, nextOrder, makePage, rowBase, rowLabel, headin
 -- Ice fishing spots carry a "Catch Fish" prompt (range 10): pressing it when you stand in range is optional.
 ;(function()
 	local B = BeyRivals
-	B.VERSION = "bw-8"
+	B.VERSION = "bw-9"
 	B.errors = B.errors or {}
 	local BW = { log = {}, state = { rounds = 0, won = 0, lost = 0, presses = 0, insideFrames = 0, frames = 0 } }
 	B.bw = BW
@@ -5728,6 +5728,41 @@ local create, statusLabel, panel, nextOrder, makePage, rowBase, rowLabel, headin
 			end
 		end
 		Lasers.eta = soonest
+		-- bw-9 float. USER 14 Dec 06:54: "i just died to the lasers a minute ago. if i'm going to die just have me
+		-- float over the lasers and drop down if i'm not over any". (The log of that round, 06:53:25-06:53:56:
+		-- 17 jumps for 17 beams, every beam under the feet on this screen, none late - and the server still
+		-- counted hits. So what the server sees of a jump cannot be trusted to line up, whatever the lead.)
+		-- Floating does not depend on timing: from a little before a beam reaches you until a little after it
+		-- has gone, you are held above it; with no beam near, nothing holds you and you drop.
+		if Config.BwLaserFloat then
+			local ping = me:GetNetworkPing()
+			local before, after = (tonumber(Config.BwFloatBefore) or 0.6) + ping, 0.35 + ping
+			local floorY
+			for _, laser in ipairs(tagged) do
+				local origin, direction, cross, speed, half, travel = readLaser(laser, now)
+				if origin and travel < 64 + speed * after then
+					local offset = root.Position - origin
+					if math.abs(offset:Dot(cross)) <= half + 3 then
+						local eta = (offset:Dot(direction) - travel) / speed
+						if eta <= before and eta >= -after then
+							floorY = math.max(floorY or -math.huge, origin.Y)
+						end
+					end
+				end
+			end
+			if floorY then
+				local targetY = floorY + 1.7 + (tonumber(Config.BwFloatHeight) or 4) + life.HipHeight + root.Size.Y / 2
+				local velocity = root.AssemblyLinearVelocity
+				root.AssemblyLinearVelocity = Vector3.new(velocity.X, math.clamp((targetY - root.Position.Y) * 14, -12, 50), velocity.Z)
+				if not Lasers.floating then
+					Lasers.floating = true
+					BW.state.laserFloats = (BW.state.laserFloats or 0) + 1
+				end
+			elseif Lasers.floating then
+				Lasers.floating = false
+			end
+			return
+		end
 		if soonest and soonest <= lead and os.clock() - Lasers.lastJump > 0.3 and life.FloorMaterial ~= Enum.Material.Air then
 			Lasers.lastJump = os.clock()
 			Lasers.pending[soonestLaser] = true
@@ -6290,10 +6325,17 @@ end)()
 		end)
 		heading(page, "Lasers", "left", "Every laser's path and speed is in the game's own data, so the moment it reaches you is known ahead of time.")
 		toggle(page, "Jump over lasers", "BwLaserJump", "Presses Space so you are at the top of your jump as the beam passes under you. You can still walk around; it only jumps.")
+		toggle(page, "Float instead of jumping", "BwLaserFloat", "Holds you above each beam from just before it reaches you until just after it has gone, and lets you drop when no beam is near. Use this when jumps still get hit.")
+		UI.slider(page, "Float above the beam by", "BwFloatHeight", 2, 12, 0.5, function(v)
+			return v .. " studs"
+		end)
+		UI.slider(page, "Rise this long before a beam", "BwFloatBefore", 0.3, 1.5, 0.1, function(v)
+			return v .. " s"
+		end)
 		UI.slider(page, "Jump earlier by", "BwLaserEarly", -100, 200, 10, function(v)
 			return v .. " ms"
 		end)
-		local lasers = UI.kv(page, "Jumps / beams passed / too low")
+		local lasers = UI.kv(page, "Jumps or floats / beams passed / too low")
 		local nextLaser = UI.kv(page, "Next beam in")
 		UI.button(page, "Practice laser", function()
 			if not BW.practiceLaser(30) then
@@ -6331,7 +6373,7 @@ end)()
 		end)
 		local colour = UI.infoLine(page, 54)
 		live(function()
-			lasers.Text = ("%d / %d / %d"):format(BW.state.laserJumps or 0, BW.state.laserPassed or 0, BW.state.laserLow or 0)
+			lasers.Text = ("%d / %d / %d"):format((BW.state.laserJumps or 0) + (BW.state.laserFloats or 0), BW.state.laserPassed or 0, BW.state.laserLow or 0)
 			nextLaser.Text = BW.lasers.eta and (("%.1f s"):format(BW.lasers.eta)) or "no lasers"
 			local c = BW.color
 			local floors = 0

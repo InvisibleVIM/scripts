@@ -48,10 +48,17 @@
 		end)
 		heading(page, "Lasers", "left", "Every laser's path and speed is in the game's own data, so the moment it reaches you is known ahead of time.")
 		toggle(page, "Jump over lasers", "BwLaserJump", "Presses Space so you are at the top of your jump as the beam passes under you. You can still walk around; it only jumps.")
+		toggle(page, "Float instead of jumping", "BwLaserFloat", "Holds you above each beam from just before it reaches you until just after it has gone, and lets you drop when no beam is near. Use this when jumps still get hit.")
+		UI.slider(page, "Float above the beam by", "BwFloatHeight", 2, 12, 0.5, function(v)
+			return v .. " studs"
+		end)
+		UI.slider(page, "Rise this long before a beam", "BwFloatBefore", 0.3, 1.5, 0.1, function(v)
+			return v .. " s"
+		end)
 		UI.slider(page, "Jump earlier by", "BwLaserEarly", -100, 200, 10, function(v)
 			return v .. " ms"
 		end)
-		local lasers = UI.kv(page, "Jumps / beams passed / too low")
+		local lasers = UI.kv(page, "Jumps or floats / beams passed / too low")
 		local nextLaser = UI.kv(page, "Next beam in")
 		UI.button(page, "Practice laser", function()
 			if not BW.practiceLaser(30) then
@@ -89,7 +96,7 @@
 		end)
 		local colour = UI.infoLine(page, 54)
 		live(function()
-			lasers.Text = ("%d / %d / %d"):format(BW.state.laserJumps or 0, BW.state.laserPassed or 0, BW.state.laserLow or 0)
+			lasers.Text = ("%d / %d / %d"):format((BW.state.laserJumps or 0) + (BW.state.laserFloats or 0), BW.state.laserPassed or 0, BW.state.laserLow or 0)
 			nextLaser.Text = BW.lasers.eta and (("%.1f s"):format(BW.lasers.eta)) or "no lasers"
 			local c = BW.color
 			local floors = 0
