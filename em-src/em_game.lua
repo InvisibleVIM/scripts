@@ -2254,7 +2254,7 @@
 		local target, since, brought, points = nil, 0, 0, 0
 		local lost = 0
 		local wasIn = {}
-		-- em-163. USER 14 Dec 08:36: "and go around the hay bails when getting chickens". The bales
+		-- em-164. USER 14 Dec 08:36: "and go around the hay bails when getting chickens". The bales
 		-- are the models named Haybale in Parts (3 x 3 x 6, solid, often two side by side). When the
 		-- straight line to where you are going passes through one, you go to a point beside it
 		-- first, on the side the line already leans to.
@@ -2309,7 +2309,7 @@
 		local waits = 0
 		while round.live() do
 			local part = root()
-			-- (em-163: the minigame's own `running` is false before the start and `timereached` true
+			-- (em-164: the minigame's own `running` is false before the start and `timereached` true
 			-- once the clock is out; nobody may move then, so neither does this.)
 			if (runningValue and runningValue.Value == false) or (timeUp and timeUp.Value == true) or Move.held() then
 				round.detail = "the game is not letting anybody move yet: waiting"
@@ -2947,12 +2947,44 @@
 			local value = item:FindFirstChild(name)
 			return value ~= nil and value.Value == true
 		end
+		local noPress, noPressOut = 0, 0
+		local function record(line)
+			pcall(function()
+				if isfile and isfile(FILE) then
+					appendfile(FILE, line)
+				else
+					writefile(FILE, "time,group,player,offered,lit when pressed,press number since last bang,result,pressed\n" .. line)
+				end
+			end)
+		end
+		-- em-164: a turn that ends with no press at all (5 s ran out). Whether the game then
+		-- puts that player out, presses for them or just moves on is not in the client's code,
+		-- so it is written down: if not pressing costs nothing, that beats any pick.
+		local function ended(map, state, gone, began, offered)
+			task.delay(1.5, function()
+				if (state.bombAt or 0) >= began or not gone.Parent then
+					return
+				end
+				task.wait(2.5)
+				local inFlag = gone:FindFirstChild("inround")
+				local still = inFlag ~= nil and inFlag.Value == true
+				noPress += 1
+				if not still then
+					noPressOut += 1
+				end
+				record(("%s,%s,%s,%s,0,%d,%s,0\n"):format(os.date("%Y-%m-%d %H:%M:%S"), map.Name, gone.Name, offered, state.presses, still and "no press: still in" or "no press: out"))
+			end)
+		end
 		local function note(map)
 			local state = maps[map]
 			local who = map.Chooser.Value
 			if who and who ~= state.chooser then
+				if state.chooser then
+					ended(map, state, state.chooser, state.turnAt or 0, state.offered)
+				end
 				-- A new turn: what is on offer now.
 				state.chooser = who
+				state.turnAt = os.clock()
 				state.lit = 0
 				local offered = {}
 				for _, entry in ipairs(detonators(map)) do
@@ -2961,7 +2993,8 @@
 					end
 				end
 				state.offered = table.concat(offered, " ")
-			elseif not who then
+			elseif not who and state.chooser then
+				ended(map, state, state.chooser, state.turnAt or 0, state.offered)
 				state.chooserGone = state.chooser
 				state.chooser = nil
 			end
@@ -2983,15 +3016,30 @@
 				return
 			end
 			state.presses += 1
+			state.bombAt = os.clock()
 			local who = state.chooser or state.chooserGone
-			local line = ("%s,%s,%s,%s,%d,%d,%s\n"):format(os.date("%Y-%m-%d %H:%M:%S"), map.Name, who and who.Name or "?", state.offered, state.lit, state.presses, data.t and "BOOM" or "safe")
-			pcall(function()
-				if isfile and isfile(FILE) then
-					appendfile(FILE, line)
-				else
-					writefile(FILE, "time,group,player,offered,lit when pressed,press number since last bang,result\n" .. line)
+			-- (Which one it was: the game walks the chooser to the pad `Cs.C<n>` in front of the
+			-- detonator they have lit, so the nearest pad says which was pressed.)
+			local pressed = 0
+			local body = who and who.Character
+			local standingAt = body and body:FindFirstChild("HumanoidRootPart")
+			local pads = map:FindFirstChild("Cs")
+			if standingAt and pads then
+				local gap = 5
+				for _, pad in ipairs(pads:GetChildren()) do
+					local index = tonumber(pad.Name:match("^C(%d+)$"))
+					if index and pad:IsA("BasePart") then
+						local away = flat(pad.Position - standingAt.Position).Magnitude
+						if away < gap then
+							pressed, gap = index, away
+						end
+					end
 				end
-			end)
+			end
+			if who == localPlayer and state.lit > 0 then
+				pressed = state.lit
+			end
+			record(("%s,%s,%s,%s,%d,%d,%s,%d\n"):format(os.date("%Y-%m-%d %H:%M:%S"), map.Name, who and who.Name or "?", state.offered, state.lit, state.presses, data.t and "BOOM" or "safe", pressed))
 			written += 1
 			if data.t then
 				blew += 1
@@ -3100,6 +3148,7 @@
 		if connection then
 			connection:Disconnect()
 		end
+		log(("Big Bomb Boom: %d turns ended with no press, %d of those players were out afterwards"):format(noPress, noPressOut))
 		log(("Big Bomb Boom: %d presses recorded to bigbomb.csv (%d bangs); my turns %d, picked for you %d; D goes %s"):format(written, blew, turns, picked, keyOf[1] == Enum.KeyCode.D and "up the numbers" or keyOf[-1] == Enum.KeyCode.D and "down the numbers" or "unknown"))
 	end
 
@@ -4375,7 +4424,7 @@
 		log(("Lava Forecast: %d blobs landed, the nearest %.1f studs from me (it reaches about 9.5); changed spot %d times"):format(landed, nearest == math.huge and -1 or nearest, moves))
 	end
 
-	-- Treacherous Tiles (em-163). USER 14 Dec 07:51: "make a handler for this minigame that walks
+	-- Treacherous Tiles (em-164). USER 14 Dec 07:51: "make a handler for this minigame that walks
 	-- off platforms that are about to sink and onto safe ones."
 	-- From the game's client module (em-src/rec_TreacherousTiles_client.lua) and the live model:
 	-- the floor is `Tiles`, 17 models named 1..17, each a 25 x 25 tile with a Vector3Value
@@ -4537,7 +4586,7 @@
 		log(("Treacherous Tiles: %d warnings, %d moves to another tile, on a tile as it sank %d times; walking only"):format(warnings, moves, caught))
 	end
 
-	-- Sweeping Singe (em-163). USER 14 Dec 07:54: "for this minigame have it move me to a spot where
+	-- Sweeping Singe (em-164). USER 14 Dec 07:54: "for this minigame have it move me to a spot where
 	-- the floor isn't heating up. don't move 24/7 just calculate where it's going to end up or move
 	-- after it stops or is about to stop."
 	-- From the game's own client scripts (em-src/rec_SweepingSinge_*.lua) and the recorder's
@@ -4678,7 +4727,7 @@
 		log(("Sweeping Singe: %d spins, walked clear %d times, inside the fire as it lit %d times"):format(spins, walks, burnsInside))
 	end
 
-	-- Train Trouble (em-163). USER 14 Dec 08:05: "move to the left right or center depending on
+	-- Train Trouble (em-164). USER 14 Dec 08:05: "move to the left right or center depending on
 	-- where the things are" ... "for the train minigame".
 	-- From the recorder's snapshots of four maps and a live look: you stand on the roof of a
 	-- train that does not move; the scenery slides past it, and with it come models named
@@ -4837,7 +4886,7 @@
 		log(("Train Trouble: %d posts, moved aside %d times, under one as it passed %d times; sideways walking only"):format(handled, moved, crossed))
 	end
 
-	-- Hard-Pressed (em-163). USER 14 Dec 08:14: "make a handler for this that moves out of the way
+	-- Hard-Pressed (em-164). USER 14 Dec 08:14: "make a handler for this that moves out of the way
 	-- of the crusher" (the round before: out after 36 s with no handler).
 	-- From the recorder's snapshots of three maps: you stand on a conveyor under a row of five
 	-- presses (`map.presses.press1..5`, 12 studs apart). Each press has a plate `a` (11 x 11,
@@ -4978,7 +5027,7 @@
 		log(("Hard-Pressed: moved out from under a press %d times, walked back against the conveyor %d times, still under one as it arrived %d times; walking only"):format(dodges, drifts, under))
 	end
 
-	-- Laser Cutting (em-163). USER 14 Dec 08:19: "make a handler for this. avoid the lasers and jump
+	-- Laser Cutting (em-164). USER 14 Dec 08:19: "make a handler for this. avoid the lasers and jump
 	-- over the ones that come on the ground."
 	-- Watched live for ten seconds: every few seconds a model named ldoorN appears at one end of the
 	-- corridor and slides along it at about 9 studs a second. It is a wall of red laser pieces that
@@ -5168,7 +5217,7 @@
 		log(("Laser Cutting: %d doors, changed lane %d times, jumped %d low bars, an upright in my lane as a door passed %d times"):format(doors, moved, jumps, hits))
 	end
 
-	-- Dizzying Decisions (em-163). USER 14 Dec 08:29: "make a handler for this that esps the correct
+	-- Dizzying Decisions (em-164). USER 14 Dec 08:29: "make a handler for this that esps the correct
 	-- platform and once they stop it walks onto it."
 	-- Watched live through one cycle: four platforms (`map.plats.plat1..4`, 30 x 30) ring a round
 	-- centre piece. Each has two values the server sets, `dohighlight` and `down`, and the script
@@ -7343,7 +7392,7 @@
 	-- the other three are back up it waits on the edge nearest the middle of the row (never
 	-- more than a platform and a bit from any of them); when a colour is called it heads for
 	-- the nearest edge of that platform, 3 studs in, and jumps as it crosses onto it.
-	-- em-163. USER 14 Dec 08:47: "fix the handler for the last minigame. i randomly die still."
+	-- em-164. USER 14 Dec 08:47: "fix the handler for the last minigame. i randomly die still."
 	-- The log: every round since em-45 ended at the first sink (out after 10.6, 10.6, 11.8 s)
 	-- with you standing ON the called platform, 2.8 studs in from its edge, and the platforms
 	-- only sink on your own screen, so it is the server that decides who was on it. The first
@@ -8220,7 +8269,7 @@
 		end
 		log(("%s: reach %d studs with the %s, %d touches sent, %d times someone beyond arm's length lost health"):format(round.name or "Melee", tonumber(Config.EmFistReach) or 0, toolName or round.reachTool or "tool in hand", touches, landed))
 	end
-	-- Destroy the Statue (em-163). USER 14 Dec 08:44: "make sure i have increased range in this
+	-- Destroy the Statue (em-164). USER 14 Dec 08:44: "make sure i have increased range in this
 	-- minigame."
 	-- From the sword's own script (rec: Destroy_the_Statue__late__dtsSword_Sword.lua): every touch
 	-- of the sword's Handle on the other team's hit plate (`bhit` if you are red, `rhit` if you
@@ -9015,7 +9064,7 @@
 							-- crossing to the second is tight at this speed, the whip is rested
 							-- (the horse falls back towards 60 studs a second, which doubles the
 							-- time to cross) until it is through.
-							-- em-163. USER: "it missed grabbing two power ups." That round's log: three
+							-- em-164. USER: "it missed grabbing two power ups." That round's log: three
 							-- missed, each "being steered for" from over 400 studs out, and each
 							-- passed 0.10 to 0.15 to one side of its middle (0.54 passed at 0.44,
 							-- 0.52 at 0.62, 0.23 at 0.38). That is this line's doing: it ran the
@@ -9439,7 +9488,7 @@
 					local best = math.huge
 					for _, bullet in ipairs(bullets) do
 						local offset = bullet.position + bullet.velocity * from - point
-						local span = to - from
+						local span = math.max(to - from, 0)
 						local along = 0
 						local vv = bullet.velocity:Dot(bullet.velocity)
 						if vv > 0.01 then
@@ -9465,7 +9514,9 @@
 						local arrive = away / pace
 						-- The next few seconds matter most; what comes after can be dealt with then.
 						local clear = clearance(point, arrive, arrive + 2.5)
-						local later = clearance(point, arrive + 2.5, HORIZON)
+						-- (em-164: a spot further off than the look-ahead made this window run backwards
+						-- and the handler stopped with an error for the rest of the round.)
+						local later = clearance(point, arrive + 2.5, math.max(HORIZON, arrive + 2.5))
 						-- The way there has to be clear too: three points along it, each at the
 						-- moment you would be passing.
 						if clear > HIT - 2 and away > 3 then
@@ -11955,11 +12006,20 @@
 		if brain then
 			task.spawn(function()
 				-- (The round starts with everyone frozen on their start pad.)
-				local ok, err = pcall(brain, round)
-				pcall(setthreadidentity, 8)
-				if not ok then
+				-- (em-164: an error used to end the handler for the rest of the round; now it is
+				-- started again, up to three times, while the round is still on.)
+				for attempt = 1, 4 do
+					local ok, err = pcall(brain, round)
+					pcall(setthreadidentity, 8)
+					if ok then
+						break
+					end
 					EM.errors["brain " .. name] = tostring(err)
-					log("brain error in " .. name .. ": " .. tostring(err))
+					log("brain error in " .. name .. ": " .. tostring(err) .. (attempt < 4 and "; starting it again" or "; giving up"))
+					task.wait(0.3)
+					if attempt == 4 or not (EM.alive and EM.round == round and round.live and round.live()) then
+						break
+					end
 				end
 			end)
 		end
