@@ -30,6 +30,7 @@ Also inside `bedwars.luau` and NOT features: their menu library ("dropdown" UI, 
 - 18 Dec: bw-11: Reach got the hit-registration step; first match test (solo queue via `QueueController:joinQueue("bedwars_to1")`). Sprint, Velocity, Reach seen working; NoSlow, KeepSprint ran without error but their trigger did not come up.
 - 18 Dec: bw-12..14: AutoClicker, TriggerBot, SilentAura seen working in matches; AimAssist ran, effect unmeasured; HitregAdjuster deferred (needs their timing library read); SilentAim moved to the projectile batch. Lobby AutoQueue (Utility, Lobby) works: used for every test match.
 - 18 Dec: bw-15/16: Speed, Fly, FastBreak, CannonSpeed, AntiVoidFlag built; test driver `BW.drive.toEnemy(gap, seconds)` flies to the nearest enemy (USER 13:17: make test conditions happen). Fly seen working; the others partly (see each).
+- 18 Dec: bw-17: HighJump, InfiniteJump, HitBoxes; `BW.buy(itemType)` (the shop's own `BedwarsPurchaseItem` call) and `BW.drive.toPoint`. AntiFall and InfiniteFly are next (not read yet).
 - Counted by script: 202 entries (114 features + 87 kit handlers + AutoKit itself), 960 options.
 
 ## Order of work (next first)
@@ -262,20 +263,22 @@ Also inside `bedwars.luau` and NOT features: their menu library ("dropdown" UI, 
   - TP Down: toggle, default on
   - Show Progressbar: toggle, default on — Shows a bar counting down to the next TP Down while you have no balloons
 
-### [ ] HighJump
+### [x] HighJump
 - What: Lets you jump higher
-- Method: _to be written when rebuilt_
-- Ours: not built · Test: —
+- Method: Velocity: jump state + root Y velocity = value. Impulse: jump state + `ApplyImpulse((value - vy) * mass)`. CFrame / Instant: the root is lifted along the arc of a jump of that speed (per frame / at once). Auto disable: one jump, then off; otherwise every Space press on the ground.
+- Ours: bw-17 `BwHighJump*`
+- Test: MATCH 18 Dec: Velocity 50 gave a peak of +6.3 studs (50² / (2 × 196.2) = 6.4) and the switch turned itself off. Impulse, CFrame, Instant not tried
 - Options:
   - Mode: dropdown {'Impulse','Velocity','CFrame', 'Instant'}, default Impulse — Impulse - Pushes you upward with a force Velocity - Sets your upward speed directly CFrame - Moves you up over a few frames Instant - Puts you at the top of the jump right away
   - Velocity: slider 1–150 studs, default 50
   - Auto disable: toggle, default on — Jumps once and turns itself off, otherwise every jump is boosted while you hold space
 
-### [ ] HitBoxes
+### [~] HitBoxes
 - What: Makes enemies easier to hit with your own swings
 - Uses: `Controllers.SwordController`, `Controllers.SwordController.swingSwordInRegion`, `Storage.RemoteHooks.SwordHit`, `Storage.SwordDistance`, `HitBox`, `SelectionBox`, `WeldConstraint`
-- Method: _to be written when rebuilt_
-- Ours: not built · Test: —
+- Method: Sword: `debug.setconstant` on `SwordController.swingSwordInRegion`, the 3.8 constant becomes Expand / 3. Player: a non-solid Part `HitBox` of (3,6,3) + Expand × 0.2 welded to each enemy root (optionally shown).
+- Ours: bw-17 `BwHitBoxes*`. NOT built: their `Set('HitBoxes', on)` call into the hit-registration helper (ours applies that step whenever Reach is on)
+- Test: MATCH 18 Dec: Sword mode constant 3.8 -> 4.8 -> 3.8; Player mode put boxes on 7 enemies. No hit landed through either yet (I died on the way to the enemy)
 - Options:
   - Expand: slider 0–14.4 studs, default 14.4
   - Show box: toggle, default off — Draws the bigger hitbox on every enemy so you can see it
@@ -289,11 +292,12 @@ Also inside `bedwars.luau` and NOT features: their menu library ("dropdown" UI, 
   - Vertical Speed: slider 1–150 studs, default 50
   - Show distance: toggle, default on
 
-### [ ] InfiniteJump
+### [~] InfiniteJump
 - What: Lets you jump again while in the air
 - Uses: `Storage.AirTime`, `Storage.Desyncing`
-- Method: _to be written when rebuilt_
-- Ours: not built · Test: —
+- Method: `UserInputService.JumpRequest`: Jump mode = `Humanoid:ChangeState(Jumping)` on every press; Velocity mode = every second press sets Y velocity to sqrt(2 g JumpHeight). TP down as in Fly (1.7 s).
+- Ours: bw-17 `BwInfJump*`
+- Test: MATCH 18 Dec: 3 jump requests (fired with firesignal) were counted, but the top was only +6.2 studs, i.e. no higher than one jump: either the air jumps add nothing here or firing the signal is not a fair test. Needs real Space presses in the air
 - Options:
   - Mode: dropdown {'Velocity','Jump'}, default Jump — Jump - Every jump press jumps again Velocity - Every second press gives you a normal jump's worth of upward speed
   - TP down: toggle, default off — After 1.7 seconds in the air, touches the ground for a moment and returns, so you don't get flagged for floating

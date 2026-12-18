@@ -1034,6 +1034,237 @@
 		end)
 	end)
 
+	-- ── Blatant: HighJump ──
+	-- A bigger jump while Space is held on the ground (or one jump and off, with Auto disable).
+	local function highJump(still)
+		local _, root, life = body()
+		if not root then
+			return
+		end
+		local power, mode = tonumber(Config.BwHighJumpVelocity) or 50, Config.BwHighJumpMode
+		BW.state.highJumps = (BW.state.highJumps or 0) + 1
+		if mode == "Velocity" then
+			life:ChangeState(Enum.HumanoidStateType.Jumping)
+			local velocity = root.AssemblyLinearVelocity
+			root.AssemblyLinearVelocity = Vector3.new(velocity.X, power, velocity.Z)
+		elseif mode == "Impulse" then
+			life:ChangeState(Enum.HumanoidStateType.Jumping)
+			task.defer(function()
+				if root.Parent then
+					root:ApplyImpulse(Vector3.new(0, (power - root.AssemblyLinearVelocity.Y) * root.AssemblyMass, 0))
+				end
+			end)
+		else
+			-- CFrame: lifted over a few frames along the arc a jump of that speed would take. Instant: all at once.
+			local rise = math.max(power - life.JumpHeight, 0)
+			repeat
+				root.CFrame += Vector3.new(0, rise * 0.016, 0)
+				rise -= workspace.Gravity * 0.016
+				if mode == "CFrame" then
+					task.wait()
+				end
+			until rise <= 0 or not root.Parent or not still()
+		end
+	end
+	feature("BwHighJump", "HighJump", function(undo, entry)
+		if Config.BwHighJumpOnce then
+			task.spawn(highJump, function()
+				return true
+			end)
+			task.defer(function()
+				Config.BwHighJump = false
+			end)
+			return
+		end
+		local busy, last = false, 0
+		local connection = runService.RenderStepped:Connect(function()
+			local _, root, life = body()
+			if busy or not root then
+				return
+			end
+			if tick() - last > 0.2 and life.FloorMaterial ~= Enum.Material.Air and not inputService:GetFocusedTextBox() and inputService:IsKeyDown(Enum.KeyCode.Space) then
+				busy, last = true, tick()
+				task.spawn(function()
+					highJump(function()
+						return entry.on
+					end)
+					busy = false
+				end)
+			end
+		end)
+		undo(function()
+			connection:Disconnect()
+		end)
+	end)
+
+	-- ── Blatant: InfiniteJump ──
+	-- Every jump press jumps again in the air ("Jump"), or every second press gives one jump's worth of upward
+	-- speed ("Velocity"). TP down is the same ground touch Fly uses.
+	feature("BwInfJump", "InfiniteJump", function(undo, entry)
+		local presses = 0
+		local connection = inputService.JumpRequest:Connect(function()
+			local _, root, life = body()
+			if not root then
+				presses = 0
+				return
+			end
+			presses += 1
+			if Config.BwInfJumpMode == "Velocity" then
+				if presses > 1 then
+					local velocity = root.AssemblyLinearVelocity
+					root.AssemblyLinearVelocity = Vector3.new(velocity.X, math.sqrt(2 * workspace.Gravity * life.JumpHeight), velocity.Z)
+					presses = 0
+					BW.state.airJumps = (BW.state.airJumps or 0) + 1
+				end
+			else
+				life:ChangeState(Enum.HumanoidStateType.Jumping)
+				BW.state.airJumps = (BW.state.airJumps or 0) + 1
+			end
+		end)
+		undo(function()
+			connection:Disconnect()
+		end)
+		task.spawn(function()
+			local airSince = os.clock()
+			while entry.on and B.alive do
+				local character, root, life = body()
+				if root and life.FloorMaterial ~= Enum.Material.Air then
+					airSince = os.clock()
+				end
+				if root and Config.BwInfJumpTpDown and os.clock() - airSince > FLY_AIR_TIME then
+					moveParams.FilterDescendantsInstances = { character, workspace.CurrentCamera }
+					local ground = workspace:Raycast(root.Position, Vector3.new(0, -1000, 0), moveParams)
+					if ground then
+						local height = root.Position.Y
+						local standing = life.HipHeight + root.Size.Y * 0.5 + (life.RigType == Enum.HumanoidRigType.R6 and 2 or 0)
+						root.CFrame = CFrame.lookAlong(Vector3.new(root.Position.X, ground.Position.Y + standing, root.Position.Z), root.CFrame.LookVector)
+						task.wait(0.1)
+						if entry.on and root.Parent then
+							root.CFrame = CFrame.lookAlong(Vector3.new(root.Position.X, height, root.Position.Z), root.CFrame.LookVector)
+						end
+						airSince = os.clock()
+					end
+				end
+				task.wait(0.1)
+			end
+		end)
+	end)
+
+	-- ── Blatant: HitBoxes ──
+	-- Sword: the swing checks a region in front of you whose reach is the constant 3.8 inside
+	-- SwordController.swingSwordInRegion; it becomes Expand / 3. Player: a bigger, non-solid part welded to every
+	-- enemy's root, which the game's own sword ray then hits.
+	feature("BwHitBoxes", "HitBoxes", function(undo, entry)
+		if Config.BwHitBoxesMode ~= "Player" then
+			local sword = assert(Game.controller("SwordController"), "no SwordController")
+			local swing = sword.swingSwordInRegion
+			assert(type(swing) == "function" and islclosure(swing), "swingSwordInRegion cannot be edited here")
+			local slot
+			for index, value in pairs(debug.getconstants(swing)) do
+				if value == 3.8 then
+					slot = index
+					break
+				end
+			end
+			assert(slot, "the swing range (3.8) is no longer in swingSwordInRegion")
+			undo(function()
+				debug.setconstant(swing, slot, 3.8)
+			end)
+			task.spawn(function()
+				while entry.on and B.alive and Config.BwHitBoxesMode ~= "Player" do
+					local wanted = (tonumber(Config.BwHitBoxesExpand) or 14.4) / 3
+					if debug.getconstant(swing, slot) ~= wanted then
+						debug.setconstant(swing, slot, wanted)
+					end
+					task.wait(0.2)
+				end
+				if entry.on then
+					-- The mode was changed while on: start again in the new mode.
+					Config.BwHitBoxes = false
+					task.delay(0.4, function()
+						Config.BwHitBoxes = true
+					end)
+				end
+			end)
+			return
+		end
+		local boxes = {}
+		undo(function()
+			for _, box in pairs(boxes) do
+				box:Destroy()
+			end
+		end)
+		task.spawn(function()
+			while entry.on and B.alive and Config.BwHitBoxesMode == "Player" do
+				local size = Vector3.new(3, 6, 3) + Vector3.one * ((tonumber(Config.BwHitBoxesExpand) or 14.4) * 0.2)
+				local show = Config.BwHitBoxesShow == true
+				for _, target in ipairs((targets(5000, false))) do
+					local box = boxes[target.model]
+					if not (box and box.Parent) then
+						box = Instance.new("Part")
+						box.Name = "HitBox"
+						box.CanCollide, box.CanTouch, box.Massless, box.CastShadow, box.Archivable = false, false, true, false, false
+						box.Material = Enum.Material.SmoothPlastic
+						box.Color = Color3.fromRGB(255, 60, 60)
+						box.CFrame = target.part.CFrame
+						local weld = Instance.new("WeldConstraint")
+						weld.Part0, weld.Part1 = target.part, box
+						weld.Parent = box
+						box.Parent = target.model
+						boxes[target.model] = box
+					end
+					box.Size = size
+					box.Transparency = show and 0.75 or 1
+				end
+				for model, box in pairs(boxes) do
+					local life = model:FindFirstChildOfClass("Humanoid")
+					if not model.Parent or not box.Parent or (life and life.Health <= 0) then
+						box:Destroy()
+						boxes[model] = nil
+					end
+				end
+				task.wait(0.25)
+			end
+			if entry.on then
+				Config.BwHitBoxes = false
+				task.delay(0.4, function()
+					Config.BwHitBoxes = true
+				end)
+			end
+		end)
+	end)
+
+	-- ── Buying (the item shop's own call) ──
+	-- The shop's Buy button ends in Client:Get("BedwarsPurchaseItem"):CallServerAsync({itemType, shopId}); shopId
+	-- is the name of a shopkeeper part (tag BedwarsItemShop) within 20 studs of you.
+	function BW.nearestShop()
+		local _, root = body()
+		local best, bestGap
+		for _, part in ipairs(game:GetService("CollectionService"):GetTagged("BedwarsItemShop")) do
+			if part:IsA("BasePart") then
+				local gap = root and (part.Position - root.Position).Magnitude or 0
+				if not bestGap or gap < bestGap then
+					best, bestGap = part, gap
+				end
+			end
+		end
+		return best, bestGap
+	end
+	function BW.buy(itemType)
+		local shop, gap = BW.nearestShop()
+		if not shop then
+			return false, "no shop found"
+		end
+		if gap > 20 then
+			return false, ("shop is %.0f studs away (20 needed)"):format(gap)
+		end
+		local ok, result = pcall(function()
+			return Game.remotes():Get("BedwarsPurchaseItem"):CallServerAsync({ itemType = itemType, shopId = shop.Name }):expect()
+		end)
+		log(("Buy %s at %s: %s"):format(tostring(itemType), shop.Name, ok and tostring(result ~= nil and result ~= false) or tostring(result)))
+		return ok and result ~= nil and result ~= false, result
+	end
+
 	-- ── Test driver (not a feature: used to make test conditions happen) ──
 	-- USER 18 Dec 13:17: "don't wait for things to happen, make them happen ... Walk, bridge or fly to the nearest
 	-- enemy and test on them." Flies (Fly + Speed switches are turned on for the trip) toward the nearest enemy
@@ -1043,6 +1274,40 @@
 	function Drive.stop()
 		Drive.on = false
 		BW.steer, BW.flyVertical = nil, 0
+	end
+	--- Flies to a point and lands there.
+	function Drive.toPoint(point, seconds)
+		Drive.stop()
+		Drive.on = true
+		local token = {}
+		Drive.token = token
+		Config.BwFly = true
+		task.spawn(function()
+			local deadline = os.clock() + (seconds or 40)
+			while Drive.on and Drive.token == token and B.alive and os.clock() < deadline do
+				local _, root = body()
+				if not root then
+					Drive.note = "I am dead"
+					break
+				end
+				local offset = point - root.Position
+				local flat = Vector3.new(offset.X, 0, offset.Z)
+				Drive.distance = offset.Magnitude
+				if flat.Magnitude <= 3 then
+					Drive.note = "arrived"
+					break
+				end
+				BW.steer = flat.Unit
+				BW.flyVertical = math.clamp((offset.Y + 5) / 8, -1, 1)
+				Drive.note = "flying"
+				task.wait(0.05)
+			end
+			if Drive.token == token then
+				BW.steer, BW.flyVertical = nil, 0
+				Drive.on = false
+				Config.BwFly = false
+			end
+		end)
 	end
 	function Drive.toEnemy(gap, seconds)
 		Drive.stop()

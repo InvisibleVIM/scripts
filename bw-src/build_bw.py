@@ -18,6 +18,7 @@ DEFAULTS={'BwFishPlay':True,'BwFishCatch':True,'BwFishAim':40,'BwLaserJump':True
  'BwSpeed':False,'BwSpeedMode':'Blatant','BwSpeedValue':23,'BwSpeedWall':True,'BwSpeedJump':False,'BwSpeedAlwaysJump':False,
  'BwFly':False,'BwFlySpeed':23,'BwFlyVertical':50,'BwFlyWall':True,'BwFlyTpDown':True,
  'BwFastBreak':False,'BwFastBreakSpeed':0.25,'BwFastBreakBed':False,'BwFastBreakHive':False,'BwCannon':False,'BwCannonSpeed':200,'BwAntiVoidFlag':False,
+ 'BwHighJump':False,'BwHighJumpMode':'Impulse','BwHighJumpVelocity':50,'BwHighJumpOnce':True,'BwInfJump':False,'BwInfJumpMode':'Jump','BwInfJumpTpDown':False,'BwHitBoxes':False,'BwHitBoxesMode':'Sword','BwHitBoxesExpand':14.4,'BwHitBoxesShow':False,
  'BwAutoQueue':False,'BwAutoQueueMode':'bedwars_to1','BwAutoQueueDelay':3}
 row=', '.join('%s = %s'%(k,lua(v)) for k,v in DEFAULTS.items())
 merge='-- BedWars settings.\nfor key, value in pairs({ '+row+' }) do\n\tConfig[key] = value\nend\n'
