@@ -34,6 +34,9 @@ DEFAULTS={'BwFishPlay':True,'BwFishCatch':True,'BwFishAim':40,'BwLaserJump':True
  'BwAutoBuy':False,'BwAutoBuySword':False,'BwAutoBuyArmor':True,'BwAutoBuyAxe':False,'BwAutoBuyPickaxe':False,'BwAutoBuyUpgrades':True,'BwAutoBuyUpgradeList':'ARMOR,DAMAGE','BwAutoBuyOnlyBedwars':True,'BwAutoBuyGui':False,'BwAutoBuySmart':True,'BwAutoBuyItems':'',
  'BwArmorSwitch':False,'BwArmorSwitchMode':'Toggle','BwArmorSwitchRange':30,'BwArmorSwitchNpcs':True,
  'BwAutoTool':False,'BwAutoToolMode':'Break','BwAutoToolBack':False,
+ 'BwAutoBank':False,'BwAutoBankItems':'emerald,diamond,iron','BwAutoBankRange':19,'BwAutoBankDisplay':True,'BwAutoBankWithdraw':False,
+ 'BwAutoHotbar':False,'BwAutoHotbarMode':'Toggle','BwAutoHotbarClear':False,'BwAutoHotbarLayout':'',
+ 'BwNuker':False,'BwNukerBeds':True,'BwNukerTesla':True,'BwNukerBeehive':True,'BwNukerOre':True,'BwNukerBlocks':'','BwNukerRange':30,'BwNukerDelay':0.25,'BwNukerCrosshair':False,'BwNukerOwn':False,'BwNukerLegit':True,'BwNukerAngle':60,'BwNukerTools':False,
  'BwAutoQueue':False,'BwAutoQueueMode':'bedwars_to1','BwAutoQueueDelay':3}
 row=', '.join('%s = %s'%(k,lua(v)) for k,v in DEFAULTS.items())
 merge='-- BedWars settings.\nfor key, value in pairs({ '+row+' }) do\n\tConfig[key] = value\nend\n'

@@ -38,6 +38,7 @@ Also inside `bedwars.luau` and NOT features: their menu library ("dropdown" UI, 
 - 18 Dec: bw-34: FastProxPrompt, PromptExtender (seen working), PhasePlace, PhaseMine, FastConsume; PickUpRange and AutoVoidDrop seen working in the private match.
 - 18 Dec: bw-35/36: ChestSteal, AutoChestSplit (seen working).
 - 18 Dec: bw-37..40: AutoBuy, AutoTool (seen working), ArmorSwitch (off only), AutoSteal, AutoConsume (built).
+- 18 Dec: bw-43..47: AutoBank, AutoHotbar, Nuker (seen working); ArmorSwitch fixed (bw-42).
 - Counted by script: 202 entries (114 features + 87 kit handlers + AutoKit itself), 960 options.
 
 ## Order of work (next first)
@@ -1088,11 +1089,12 @@ Also inside `bedwars.luau` and NOT features: their menu library ("dropdown" UI, 
   - Beekeeper: toggle, default on — Tells you when someone picks up a bee
   - Fisherman: toggle, default on — Tells you what someone fished up
 
-### [ ] Nuker
+### [x] Nuker
 - What: Break blocks around you automatically
 - Uses: `Controllers.BlockController`, `Controllers.GameQueryUtil`, `Storage.Hand.Tool`, `Storage.Map`, `BasePart`, `BedShieldEndTime`, `BillboardGui`, `BoxHandleAdornment`, `ImageLabel`, `LuckyBlock`, `NoHealthbar`, `PlacedByUserId`, `TextLabel`, `tesla-trap`
-- Method: _to be written when rebuilt_
-- Ours: not built · Test: —
+- Method: Candidates: beds, tesla traps, beehives, iron ore, custom names; skipped: my team's (`Team<N>NoBreak`), my own blocks (unless Own blocks), team-mates' blocks, shielded beds. Target = lowest health / nearest (or nearest the crosshair); Legit mode breaks the blocks covering a bed (their own path search) and only inside View angle. Each hit: right tool put in hand (`SetInvItem`), then `BlockEngineRemotes.Client:Get('DamageBlock'):CallServerAsync{blockRef={blockPosition}, hitPosition=blockPosition*3, hitNormal=up}` -> 'damaged' / 'destroyed' / 'cancelled'; Break delay between hits.
+- Ours: bw-47 `BwNuker*`. Simpler than theirs: Legit mode takes the first block a straight line from my head to the bed meets (no path search); sort is by distance only. NOT built: Player check, Legit switch + Switch delay, healthbar / effects / target box / animation, Update rate
+- Test: PRIVATE MATCH 18 Dec, Legit off: my own team's bed 14 studs away -> 0 hits; after moving myself to another team -> bed destroyed in 4.4 s (12 hits). Custom block list (bw-44): own wool untouched with Own blocks off, broken with it on. Tesla traps, beehives, iron ore and Legit mode on a covered bed not exercised
 - Options:
   - Beds: toggle, default on
   - Tesla traps: toggle, default on
@@ -1138,10 +1140,11 @@ Also inside `bedwars.luau` and NOT features: their menu library ("dropdown" UI, 
   - (unnamed): targets picker (Players true, NPCs true)
   - Range: slider 1–30 studs, default 30
 
-### [ ] AutoBank
+### [x] AutoBank
 - Uses: `Controllers.AppController`, `Controllers.BedwarsShop.getShopItem`, `Controllers.BedwarsShopController`, `Controllers.ClientScript`, `Controllers.Store`, `Storage.Inventory.inventory.items`, `Storage.MatchState`, `BasePart`, `BedwarsItemShop`, `BedwarsItemShopApp`, `BedwarsPurchaseItem`, `CallServer`, `CallServerAsync`, `ChestApp`, `ChestGetItem`, `ChestGiveItem`, `GuiObject`, `HotbarHealthbarContainer`, `ImageLabel`
-- Method: _to be written when rebuilt_
-- Ours: not built · Test: —
+- Method: Loop 0.1 s, within Range of a `personal-chest`, match running: every whitelisted stack (wool = any wool colour) -> `Inventory/ChestGiveItem(personalFolder, tool)` unless a shop / chest menu is open; a type whose banked amount went down (you took it out) is left alone 6 s. Withdraw at shop: near a shop, `ChestGetItem` for every whitelisted banked item. Purchases: the `BedwarsPurchaseItem` call (and team upgrades) is wrapped: when pocket < price <= pocket + bank, the currency is withdrawn first. Display resources: banked counts above the hotbar. Keybind 'Withdraw now'.
+- Ours: bw-44 `BwAutoBank*` (whitelist is a comma list; display is one text line, not icons; team-upgrade purchases are not covered from the bank; no 'Withdraw now' key)
+- Test: PRIVATE MATCH 18 Dec, 14 studs from my chest: 54 iron + 8 emeralds banked in 0.4 s, line showed 'Bank: emerald 8 · diamond 0 · iron 54'; then with 0 iron in my pocket a wool purchase went through (iron pulled from the bank, 16 wool received). Withdraw at shop not exercised
 - Options:
   - Whitelist: text list, default {'emerald','diamond', 'iron'} — Items to store in your personal chest, wool covers every wool color
   - Range: slider 1–20 studs, default 19 — Max distance to a personal chest; the server rejects chest remotes past 20 studs
@@ -1214,11 +1217,12 @@ Also inside `bedwars.luau` and NOT features: their menu library ("dropdown" UI, 
   - Cast delay: range slider 0–5, default 0.3–1.2
   - GUI Check: toggle, default off — Waits while a game menu like the shop or ur inventory is open before casting or playing the minigame
 
-### [ ] AutoHotbar
+### [x] AutoHotbar
 - What: Automatically arranges your hotbar
 - Uses: `Controllers.Store`, `Events.InventoryChanged`, `Storage.Inventory.hotbar`, `Storage.Inventory.inventory.items`, `Storage.Tools.Sword`, `Storage.Tools.stone`, `Storage.Tools.wood`, `ImageButton`, `ImageLabel`, `ScrollingFrame`, `TextBox`, `TextButton`, `TextLabel`, `UIGridLayout`
-- Method: _to be written when rebuilt_
-- Ours: not built · Test: —
+- Method: On inventory change (Toggle) or once (On Key): for each slot of the chosen layout, the wanted item (diamond_sword / diamond_pickaxe / diamond_axe / wood_bow / wool_white stand for best sword / pickaxe / axe / bow / smallest block stack) is found in the slot list and moved with `swap_hotbar{slot, target={container='hotbar', index}}`; Clear Hotbar: `quick_move` everything else off the hotbar. Layouts are edited in their own hotbar editor.
+- Ours: bw-44 `BwAutoHotbar*`; the layout is the setting `BwAutoHotbarLayout` ("1=diamond_sword,2=wool_white,..."), no editor window and only one layout
+- Test: PRIVATE MATCH 18 Dec, On Key, layout 1=block 2=sword 3=pickaxe: [sword pickaxe wool] -> [wool sword pickaxe], 3 moves. Toggle mode and Clear Hotbar not exercised
 - Options:
   - Activation: dropdown {'Toggle','On Key'}, default first entry
   - Clear Hotbar: toggle, default off — Moves everything that is not in your hotbar list out of the hotbar

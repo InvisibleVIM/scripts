@@ -2865,6 +2865,518 @@
 		end))
 	end)
 
+	-- ── Inventory: AutoBank, AutoHotbar · World: Nuker ──
+	local function sendMove(transaction)
+		local dragging = Game.dragging()
+		if not dragging then
+			return false
+		end
+		local ok, result = pcall(function()
+			return dragging:sendTransaction(transaction, nil):expect()
+		end)
+		setthreadidentity(8)
+		return ok and result == true
+	end
+	local function listed(text, name)
+		local wanted = "," .. tostring(text or ""):gsub("%s", "") .. ","
+		return wanted:find("," .. name .. ",", 1, true) ~= nil
+	end
+	--- "wool_blue" -> "wool": one whitelist word covers every wool colour.
+	local function bankName(itemType)
+		return itemType:find("wool_", 1, true) and "wool" or itemType
+	end
+
+	-- AutoBank: near my personal chest every whitelisted stack goes in (ChestGiveItem); what I take out myself
+	-- stays out for 6 s. "Withdraw at shop": near a shop within chest range everything whitelisted comes back
+	-- out (ChestGetItem). A purchase that my pockets cannot pay but pockets + bank can is paid from the bank
+	-- (the purchase call waits for the withdrawal).
+	feature("BwAutoBank", "AutoBank", function(undo, entry)
+		local hold, sending, lastBank = {}, {}, {}
+		local function banked(folder, itemType)
+			local list, total = {}, 0
+			for _, item in ipairs(folder:GetChildren()) do
+				if item.Name == itemType then
+					table.insert(list, item)
+					total += item:GetAttribute("Amount") or 1
+				end
+			end
+			return list, total
+		end
+		local function range()
+			return tonumber(Config.BwAutoBankRange) or 19
+		end
+		local function withdraw(folder, itemType, seconds)
+			hold[itemType] = os.clock() + seconds
+			for _, item in ipairs((banked(folder, itemType))) do
+				pcall(function()
+					inventoryRemote("ChestGetItem"):CallServer(folder, item)
+				end)
+				BW.state.bankOut = (BW.state.bankOut or 0) + 1
+			end
+		end
+		--- Called before a purchase: pulls `currency` from the bank when that makes the price payable.
+		local function cover(currency, price)
+			local _, held = carried(currency)
+			local folder = personalFolder()
+			if held >= price or not folder or not nearTagged("personal-chest", range()) then
+				return
+			end
+			local _, inBank = banked(folder, currency)
+			if held + inBank < price then
+				return
+			end
+			withdraw(folder, currency, 5)
+			local limit = os.clock() + 1.5
+			repeat
+				task.wait()
+			until select(2, carried(currency)) >= price or os.clock() > limit
+		end
+		BW.bankCover = cover
+		undo(function()
+			BW.bankCover = nil
+		end)
+		-- The game's own shop buttons: wrap the purchase call so it first pulls the price from the bank.
+		pcall(function()
+			local remote = Game.remotes():Get("BedwarsPurchaseItem")
+			local meta = getmetatable(remote)
+			local promise = gameRequire(replicatedStorage.rbxts_include.RuntimeLib).Promise
+			if type(meta) ~= "table" or type(rawget(meta, "CallServerAsync")) ~= "function" or not promise then
+				return
+			end
+			swap(undo, meta, "CallServerAsync", function(original)
+				return function(self, payload, ...)
+					local extra = table.pack(...)
+					if not entry.on or type(self) ~= "table" or rawget(self, "name") ~= "BedwarsPurchaseItem" or type(payload) ~= "table" or type(payload.itemType) ~= "string" then
+						return original(self, payload, ...)
+					end
+					return promise.new(function(resolve)
+						pcall(function()
+							setthreadidentity(2)
+							local ok, shopItem = pcall(Game.shop().getShopItem, payload.itemType, me)
+							setthreadidentity(8)
+							if ok and shopItem and shopItem.currency and shopItem.price then
+								cover(shopItem.currency, shopItem.price)
+							end
+						end)
+						resolve(original(self, payload, table.unpack(extra, 1, extra.n)))
+					end)
+				end
+			end)
+		end)
+		-- Counts above the hotbar.
+		local label
+		pcall(function()
+			local gui = Instance.new("ScreenGui")
+			gui.Name = "BwBank"
+			gui.ResetOnSpawn = false
+			gui.DisplayOrder = 5
+			label = Instance.new("TextLabel")
+			label.AnchorPoint = Vector2.new(0.5, 1)
+			label.Position = UDim2.new(0.5, 0, 1, -135)
+			label.Size = UDim2.fromOffset(420, 20)
+			label.BackgroundTransparency = 1
+			label.TextColor3 = Color3.new(1, 1, 1)
+			label.TextStrokeTransparency = 0.3
+			label.Font = Enum.Font.Arial
+			label.TextSize = 15
+			label.Text = ""
+			label.Parent = gui
+			gui.Parent = gethui and gethui() or game:GetService("CoreGui")
+			undo(gui)
+		end)
+		task.spawn(function()
+			while entry.on and B.alive do
+				task.wait(0.1)
+				local _, root = body()
+				local folder = personalFolder()
+				if label then
+					label.Visible = Config.BwAutoBankDisplay == true
+					if folder and label.Visible then
+						local counts, parts = {}, {}
+						for _, item in ipairs(folder:GetChildren()) do
+							local name = bankName(item.Name)
+							counts[name] = (counts[name] or 0) + (item:GetAttribute("Amount") or 1)
+						end
+						for name in tostring(Config.BwAutoBankItems or ""):gmatch("[^,%s]+") do
+							table.insert(parts, name .. " " .. (counts[name] or 0))
+						end
+						label.Text = "Bank: " .. table.concat(parts, "  ·  ")
+					end
+				end
+				local _, _, state = inventoryState()
+				if not root or not folder or not state.Game or state.Game.matchState == 0 or not nearTagged("personal-chest", range()) then
+					continue
+				end
+				-- Something I took out stays out for 6 s.
+				local now = {}
+				for _, item in ipairs(folder:GetChildren()) do
+					now[item.Name] = (now[item.Name] or 0) + (item:GetAttribute("Amount") or 1)
+				end
+				for name, amount in pairs(lastBank) do
+					if (now[name] or 0) < amount then
+						hold[name] = math.max(hold[name] or 0, os.clock() + 6)
+					end
+				end
+				lastBank = now
+				local shopping = screenOpen("BedwarsItemShopApp") or screenOpen("TeamUpgradeApp")
+				local atShop = Config.BwAutoBankWithdraw and (nearTagged("BedwarsItemShop", 20) or nearTagged("TeamUpgradeShopkeeper", 20))
+				if atShop then
+					for _, item in ipairs(folder:GetChildren()) do
+						if listed(Config.BwAutoBankItems, bankName(item.Name)) and (hold[item.Name] or 0) < os.clock() then
+							task.spawn(withdraw, folder, item.Name, 3)
+						end
+					end
+				elseif not shopping and not screenOpen("ChestApp") then
+					for _, item in ipairs(inventoryItems()) do
+						local tool = item.tool
+						if tool and not sending[tool] and listed(Config.BwAutoBankItems, bankName(item.itemType)) and (hold[item.itemType] or 0) < os.clock() then
+							sending[tool] = true
+							task.spawn(function()
+								local ok, result = pcall(function()
+									return inventoryRemote("ChestGiveItem"):CallServer(folder, tool)
+								end)
+								sending[tool] = nil
+								if ok and result then
+									BW.state.bankIn = (BW.state.bankIn or 0) + 1
+								else
+									hold[item.itemType] = os.clock() + 0.75
+								end
+							end)
+						end
+					end
+				end
+			end
+		end)
+	end)
+
+	-- AutoHotbar: puts items on the hotbar slots you list ("1=diamond_sword,2=wool_white,..."). The names
+	-- diamond_sword / diamond_pickaxe / diamond_axe / wood_bow / wool_white mean "my best sword / pickaxe /
+	-- axe / bow / my smallest block stack". Moves are the game's swap_hotbar; Clear Hotbar shift-clicks the rest out.
+	feature("BwAutoHotbar", "AutoHotbar", function(undo, entry)
+		local function best(ladder, fallback)
+			local have = {}
+			for _, item in ipairs(inventoryItems()) do
+				have[item.itemType] = true
+			end
+			local found = fallback
+			for _, itemType in ipairs(ladder) do
+				if have[itemType] then
+					found = itemType
+				end
+			end
+			return found
+		end
+		local function resolve(name)
+			if name == "diamond_sword" then
+				return best(SWORDS, "wood_sword")
+			elseif name == "diamond_pickaxe" then
+				return best(PICKAXES, "wood_pickaxe")
+			elseif name == "diamond_axe" then
+				return best(AXES, "wood_axe")
+			elseif name == "wood_bow" then
+				local list = launchers()
+				return list[1] and list[1].item.itemType or "wood_bow"
+			elseif name == "wool_white" then
+				local metas, smallest, count = Game.items() or {}, nil, math.huge
+				for _, item in ipairs(inventoryItems()) do
+					local block = metas[item.itemType] and metas[item.itemType].block
+					if block and not block.seeThrough and (item.amount or 0) < count then
+						smallest, count = item.itemType, item.amount or 0
+					end
+				end
+				return smallest or name
+			end
+			return name
+		end
+		local function slots()
+			local _, _, state = inventoryState()
+			local snapshot = state.Inventory and state.Inventory.slotSnapshot and state.Inventory.slotSnapshot.player
+			return snapshot and snapshot.slots or {}
+		end
+		local function arrange()
+			local want, wantedTypes = {}, {}
+			for index, name in tostring(Config.BwAutoHotbarLayout or ""):gsub("%s", ""):gmatch("(%d)=([%w_]+)") do
+				local slot = tonumber(index)
+				if slot >= 1 and slot <= 9 then
+					want[slot] = resolve(name)
+					wantedTypes[want[slot]] = true
+				end
+			end
+			local placed = {}
+			for _, slot in ipairs(slots()) do
+				if slot.container == "hotbar" and want[slot.index + 1] == slot.itemType then
+					placed[slot.index] = true
+				end
+			end
+			for index = 1, 9 do
+				local itemType = want[index]
+				if itemType and not placed[index - 1] and entry.on then
+					local from
+					for _, slot in ipairs(slots()) do
+						if slot.itemType == itemType and slot.container ~= "armor" and not (slot.container == "hotbar" and placed[slot.index]) then
+							from = slot
+							break
+						end
+					end
+					if from and sendMove({ operation = "swap_hotbar", slot = { container = from.container, index = from.index }, target = { container = "hotbar", index = index - 1 } }) then
+						placed[index - 1] = true
+						BW.state.hotbarMoves = (BW.state.hotbarMoves or 0) + 1
+						task.wait(0.15)
+					end
+				end
+			end
+			if Config.BwAutoHotbarClear then
+				for _, slot in ipairs(table.clone(slots())) do
+					if slot.container == "hotbar" and not wantedTypes[slot.itemType] and entry.on then
+						sendMove({ operation = "quick_move", slot = { container = "hotbar", index = slot.index } })
+					end
+				end
+			end
+		end
+		task.spawn(function()
+			if Config.BwAutoHotbarMode == "On Key" then
+				pcall(arrange)
+				Config.BwAutoHotbar = false
+				return
+			end
+			local seen
+			while entry.on and B.alive do
+				-- Re-arranges when what I carry changes.
+				local parts = {}
+				for _, slot in ipairs(slots()) do
+					table.insert(parts, slot.itemType .. slot.container .. slot.index)
+				end
+				table.sort(parts)
+				local now = table.concat(parts, "|") .. tostring(Config.BwAutoHotbarLayout)
+				if now ~= seen and body() then
+					pcall(arrange)
+					seen = nil
+					task.wait(0.3)
+					parts = {}
+					for _, slot in ipairs(slots()) do
+						table.insert(parts, slot.itemType .. slot.container .. slot.index)
+					end
+					table.sort(parts)
+					seen = table.concat(parts, "|") .. tostring(Config.BwAutoHotbarLayout)
+				end
+				task.wait(0.25)
+			end
+		end)
+	end)
+
+	-- Breaking a block the way the game does: BlockEngineRemotes DamageBlock{blockRef = {blockPosition},
+	-- hitPosition, hitNormal}; the right tool is put in hand on the server first (SetInvItem).
+	function Game.blockRemotes()
+		return cached("BlockEngineRemotes", function()
+			return gameRequire(replicatedStorage.rbxts_include.node_modules["@easy-games"]["block-engine"].out.shared.remotes).BlockEngineRemotes.Client
+		end)
+	end
+	local function breakTool(blockName)
+		local metas = Game.items() or {}
+		local block = metas[blockName] and metas[blockName].block
+		local kind = block and block.breakType
+		local best, power
+		for _, item in ipairs(inventoryItems()) do
+			local breaks = metas[item.itemType] and metas[item.itemType].breakBlock
+			local value = breaks and (breaks[kind or "stone"] or breaks.stone)
+			if value and item.tool and (not power or value > power) then
+				best, power = item.tool, value
+			end
+		end
+		return best
+	end
+	--- One hit on the block at `part`. Returns the server's answer ("destroyed", "cancelled", ...) or nil.
+	local function hitBlock(part, serverHand)
+		local engine = Game.blockEngine()
+		local character, root = body()
+		if not engine or not root or me:GetAttribute("DenyBlockBreak") then
+			return nil, "not allowed to break"
+		end
+		local cell = engine:getBlockPosition(part.Position)
+		local okBreakable, breakable = pcall(function()
+			return engine:isBlockBreakable({ blockPosition = cell }, me)
+		end)
+		setthreadidentity(8)
+		if not okBreakable or not breakable then
+			return nil, "game says not breakable"
+		end
+		local tool = breakTool(part.Name)
+		local holder = character:FindFirstChild("HandInvItem")
+		if tool and holder and holder.Value ~= tool then
+			local ok, result = pcall(function()
+				return Game.remotes():Get("SetInvItem"):CallServerAsync({ hand = tool }):expect()
+			end)
+			setthreadidentity(8)
+			if not ok or result == false then
+				return nil, "tool switch refused: " .. tostring(result)
+			end
+			BW.state.nukerSwaps = (BW.state.nukerSwaps or 0) + 1
+		end
+		local ok, result = pcall(function()
+			return Game.blockRemotes():Get("DamageBlock"):CallServerAsync({ blockRef = { blockPosition = cell }, hitPosition = cell * 3, hitNormal = Vector3.new(0, 1, 0) }):expect()
+		end)
+		setthreadidentity(8)
+		if not ok then
+			return nil, "call failed: " .. tostring(result)
+		end
+		return result, nil
+	end
+	BW.hitBlock = hitBlock
+
+	-- Nuker: breaks beds / tesla traps / beehives / iron ore / listed blocks around you. Legit mode (their
+	-- default) breaks what covers a bed first (the first block a line from your head to the bed meets) and only
+	-- inside the view angle.
+	feature("BwNuker", "Nuker", function(undo, entry)
+		local collection = game:GetService("CollectionService")
+		local params = RaycastParams.new()
+		params.FilterType = Enum.RaycastFilterType.Exclude
+		-- The map has tens of thousands of tagged blocks (LIVE: one pass took ~3.7 s), so the wanted ones are
+		-- collected once in slices and then kept up to date from the tag's added / removed signals.
+		local pool, poolKey = {}, nil
+		local skip = setmetatable({}, { __mode = "k" })
+		local function wantedNames()
+			local wanted = {}
+			if Config.BwNukerTesla then
+				wanted.tesla_trap = true
+			end
+			if Config.BwNukerBeehive then
+				wanted.beehive = true
+			end
+			if Config.BwNukerOre then
+				wanted.iron_ore = true
+			end
+			for name in tostring(Config.BwNukerBlocks or ""):gmatch("[^,%s]+") do
+				wanted[name] = true
+			end
+			return wanted
+		end
+		local poolWanted = {}
+		undo(collection:GetInstanceAddedSignal("block"):Connect(function(block)
+			if poolWanted[block.Name] then
+				pool[block] = true
+			end
+		end))
+		undo(collection:GetInstanceRemovedSignal("block"):Connect(function(block)
+			pool[block] = nil
+		end))
+		task.spawn(function()
+			while entry.on and B.alive do
+				local key = table.concat({ tostring(Config.BwNukerTesla), tostring(Config.BwNukerBeehive), tostring(Config.BwNukerOre), tostring(Config.BwNukerBlocks) }, "|")
+				if key ~= poolKey then
+					poolKey = key
+					poolWanted = wantedNames()
+					local fresh = {}
+					if next(poolWanted) then
+						for index, block in ipairs(collection:GetTagged("block")) do
+							if poolWanted[block.Name] then
+								fresh[block] = true
+							end
+							if index % 4000 == 0 then
+								task.wait()
+							end
+						end
+					end
+					pool = fresh
+				end
+				task.wait(0.5)
+			end
+		end)
+		task.spawn(function()
+			while entry.on and B.alive do
+				task.wait(math.max(tonumber(Config.BwNukerDelay) or 0.25, 0.03))
+				local character, root = body()
+				local camera = workspace.CurrentCamera
+				if not root or not camera then
+					continue
+				end
+				if Config.BwNukerTools then
+					local _, meta = hand()
+					if not (meta and meta.breakBlock) then
+						continue
+					end
+				end
+				local range = tonumber(Config.BwNukerRange) or 30
+				local noBreak = "Team" .. tostring(me:GetAttribute("Team") or -1) .. "NoBreak"
+				local head = character:FindFirstChild("Head")
+				local eye = head and head.Position or root.Position
+				local look = camera.CFrame.LookVector
+				local legit = Config.BwNukerLegit
+				local cosine = math.cos(math.rad(tonumber(Config.BwNukerAngle) or 60))
+				local now = workspace:GetServerTimeNow()
+				local best, bestScore
+				local function consider(block)
+					if not block:IsA("BasePart") or block:GetAttribute(noBreak) or block:GetAttribute("NoBreak") == true or (block:GetAttribute("BedShieldEndTime") or 0) > now or (skip[block] or 0) > os.clock() then
+						return
+					end
+					local placer = block:GetAttribute("PlacedByUserId")
+					if placer == me.UserId and not Config.BwNukerOwn then
+						return
+					end
+					local owner = placer and players:GetPlayerByUserId(placer)
+					if owner and owner ~= me and team(owner) == team(me) then
+						return
+					end
+					local offset = block.Position - root.Position
+					if offset.Magnitude > range then
+						return
+					end
+					if legit and (tonumber(Config.BwNukerAngle) or 60) < 180 and (block.Position - eye).Unit:Dot(look) < cosine then
+						return
+					end
+					local score = offset.Magnitude
+					if Config.BwNukerCrosshair then
+						score = 1 - (block.Position - eye).Unit:Dot(look)
+					end
+					if not bestScore or score < bestScore then
+						best, bestScore = block, score
+					end
+				end
+				if Config.BwNukerBeds then
+					for _, bed in ipairs(collection:GetTagged("bed")) do
+						consider(bed)
+					end
+				end
+				local size = 0
+				for _ in pairs(pool) do
+					size += 1
+				end
+				BW.state.nukerPool = size
+				for block in pairs(pool) do
+					if block.Parent then
+						consider(block)
+					else
+						pool[block] = nil
+					end
+				end
+				if not best then
+					continue
+				end
+				local target = best
+				if legit and collection:HasTag(best, "bed") then
+					-- What covers the bed goes first.
+					params.FilterDescendantsInstances = { character }
+					local hit = workspace:Raycast(eye, best.Position - eye, params)
+					if hit and hit.Instance ~= best and not hit.Instance:IsDescendantOf(best) and collection:HasTag(hit.Instance, "block") then
+						target = hit.Instance
+					end
+				end
+				local result, why = hitBlock(target)
+				BW.state.nukerTarget = target.Name .. (why and (" (" .. why .. ")") or "")
+				if not result or result == "cancelled" then
+					-- Not breakable right now (protected, too far for the server): look at the others for 3 s.
+					skip[target] = os.clock() + 3
+				end
+				if result then
+					BW.state.nukerHits = (BW.state.nukerHits or 0) + 1
+					BW.state.nukerLast = target.Name .. ": " .. tostring(result)
+					if result == "destroyed" then
+						BW.state.nukerBroken = (BW.state.nukerBroken or 0) + 1
+					end
+				end
+			end
+		end)
+	end)
+
 	-- ── Private-match host helpers (test rig; the host panel's own calls) ──
 	--- Keep Inventory on Death on, team / emerald / diamond generators at `multiplier`.
 	function BW.customHost(multiplier)

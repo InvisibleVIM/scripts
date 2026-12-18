@@ -271,7 +271,24 @@
 		UI.slider(page, "Split delay", "BwChestSplitDelay", 0, 5, 0.1, function(v)
 			return v .. " s"
 		end)
-		failures(page, { "BwFastPrompt", "BwPromptReach", "BwPhasePlace", "BwPhaseMine", "BwFastConsume", "BwChestSteal", "BwChestSplit" })
+		heading(page, "Nuker", "left")
+		toggle(page, "Nuker", "BwNuker", "Breaks blocks around you by itself.")
+		toggle(page, "Beds", "BwNukerBeds")
+		toggle(page, "Tesla traps", "BwNukerTesla")
+		toggle(page, "Beehives", "BwNukerBeehive")
+		toggle(page, "Iron ore", "BwNukerOre")
+		UI.slider(page, "Nuker range", "BwNukerRange", 1, 30, 1, studs)
+		UI.slider(page, "Break delay", "BwNukerDelay", 0, 0.3, 0.01, function(v)
+			return v .. " s"
+		end, "Wait after each hit before the next one.")
+		toggle(page, "Closest to crosshair", "BwNukerCrosshair")
+		toggle(page, "Own blocks", "BwNukerOwn", "Also breaks blocks you placed yourself.")
+		toggle(page, "Legit mode", "BwNukerLegit", "Breaks what covers a bed before the bed, and only what you look at.")
+		UI.slider(page, "View angle", "BwNukerAngle", 5, 180, 5, function(v)
+			return v .. " deg"
+		end)
+		toggle(page, "Limit to tools", "BwNukerTools", "Only breaks while you hold a tool.")
+		failures(page, { "BwFastPrompt", "BwPromptReach", "BwPhasePlace", "BwPhaseMine", "BwFastConsume", "BwChestSteal", "BwChestSplit", "BwNuker" })
 	end
 	do
 		local page = makePage("Inventory", "Buying, eating, armour and chests.", "Match")
@@ -303,7 +320,15 @@
 		toggle(page, "AutoTool", "BwAutoTool", "Holds the right tool for the block you break.")
 		UI.segmented(page, "Tool mode", "BwAutoToolMode", { "Look", "Break" })
 		toggle(page, "Switch back", "BwAutoToolBack", "Look mode: puts back what you held once you look away.")
-		failures(page, { "BwAutoBuy", "BwAutoConsume", "BwArmorSwitch", "BwAutoSteal", "BwAutoTool" })
+		heading(page, "Bank and hotbar", "left")
+		toggle(page, "AutoBank", "BwAutoBank", "Stores emeralds, diamonds and iron in your personal chest and pays shop prices from it.")
+		UI.slider(page, "Bank range", "BwAutoBankRange", 1, 20, 1, studs)
+		toggle(page, "Display resources", "BwAutoBankDisplay", "Shows what is in your personal chest above the hotbar.")
+		toggle(page, "Withdraw at shop", "BwAutoBankWithdraw", "Takes the banked items out again near a shop.")
+		toggle(page, "AutoHotbar", "BwAutoHotbar", "Arranges your hotbar from the layout in the settings file.")
+		UI.segmented(page, "Activation", "BwAutoHotbarMode", { "Toggle", "On Key" })
+		toggle(page, "Clear Hotbar", "BwAutoHotbarClear", "Moves everything that is not in your layout off the hotbar.")
+		failures(page, { "BwAutoBuy", "BwAutoConsume", "BwArmorSwitch", "BwAutoSteal", "BwAutoTool", "BwAutoBank", "BwAutoHotbar" })
 	end
 	do
 		local page = makePage("Utility", "Building and match helpers.", "Match")
