@@ -57,6 +57,8 @@ DEFAULTS={'BwFishPlay':True,'BwFishCatch':True,'BwFishAim':40,'BwLaserJump':True
  'BwBedPlates':False,'BwBedPlatesBackground':True,'BwBedPlatesLayers':True,'BwBedPlatesScale':1,'BwBedPlatesHideOwn':False,'BwCropEsp':False,'BwCropEspAlpha':0.5,'BwCropEspScale':1,
  'BwHeadBlock':False,'BwHeadBlockRange':5,'BwHeadBlockHeight':4,'BwHeadBlockMargin':True,'BwHeadBlockCeiling':True,
  'BwFpsBooster':False,'BwFpsAccessories':False,'BwFpsClouds':True,'BwFpsQuality':True,'BwFpsShadows':True,'BwFpsLights':True,'BwFpsPost':True,'BwFpsWater':True,'BwFpsGrass':True,'BwFpsReflections':True,'BwFpsParticles':True,'BwFpsExplosions':True,
+ 'BwClock':False,'BwClockDate':True,'BwCompass':False,'BwCoords':False,'BwCoordsType':'Horizontal','BwFps':False,'BwPing':False,'BwMemory':False,'BwSpeedmeter':False,'BwKeystrokes':False,'BwKeystrokesStyle':'Keyboard','BwKeystrokesSpace':True,'BwKeystrokesCpsOnly':False,
+ 'BwFpsUnlocker':False,'BwFov':False,'BwFovValue':90,'BwTimeChanger':False,'BwTimeChangerTime':12,'BwCrossHair':False,'BwCrossHairMouse':False,'BwCrossHairLength':8,'BwCrossHairGap':4,'BwCrossHairRotation':0,'BwCrossHairDot':0,'BwCrossHairT':False,'BwCrossHairOutline':True,'BwNoClickDelay':False,'BwNoClickDelayCps':20,'BwNoClickDelayLock':False,'BwNoClickDelayDrill':True,
  'BwAutoQueue':False,'BwAutoQueueMode':'bedwars_to1','BwAutoQueueDelay':3}
 row=', '.join('%s = %s'%(k,lua(v)) for k,v in DEFAULTS.items())
 merge='-- BedWars settings.\nfor key, value in pairs({ '+row+' }) do\n\tConfig[key] = value\nend\n'

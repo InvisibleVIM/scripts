@@ -46,6 +46,7 @@ Also inside `bedwars.luau` and NOT features: their menu library ("dropdown" UI, 
 - 18 Dec: bw-51: MatchHistoryViewer, SetEmote (seen working), CheatDetector (partly), AutoMatchDodge (skipped, reason noted).
 - 18 Dec: bw-52/53: Render page: ESP, Chams, BedESP, ItemESP, StorageESP (seen working, simplified), StaffDetector (built).
 - 18 Dec: bw-54: BedPlates, HeadBlockESP, FPSBooster (seen working), CropESP (no crops to show).
+- 18 Dec: bw-55..57: Legit page: 8 readouts, FPSUnlocker, FOV, TimeChanger, CrossHair, NoClickDelay (seen working). bw-57 fixes features not fully switching off.
 - Counted by script: 202 entries (114 features + 87 kit handlers + AutoKit itself), 960 options.
 
 ## Order of work (next first)
@@ -1284,31 +1285,34 @@ Also inside `bedwars.luau` and NOT features: their menu library ("dropdown" UI, 
 
 ## Legit (Match)
 
-### [ ] Clock
+### [x] Clock
 - What: Draws a clock with the current real-world time
 - Uses: `Events.Died`, `BasePart`, `BoxHandleAdornment`, `ForceField`, `HandInvItem`, `HttpService`, `HumanoidRootPart`, `ImageLabel`, `InflatedBalloons`, `InventoryAddToHotbar`, `InventoryFolder`, `InventorySelectHotbarSlot`, `ItemDrop`
-- Method: _to be written when rebuilt_
-- Ours: not built · Test: —
+- Method: A draggable widget with an analog or digital clock of the real time and the date.
+- Ours: `BwClock`: digital only, one text line in our readout column at the top left (bw-55); their draggable widget, background and colour options are NOT built
+- Test: PRIVATE MATCH 18 Dec: '16:06:01  Fri 18 Dec'
 - Options:
   - Clock Type: dropdown {'Analog', 'Digital'}, default first entry
   - Show date: toggle, default on
   - Render background: toggle, default on
   - Background Color: colour, hue 0.8333, sat 0.0385, value 0.102, opacity 0.4
 
-### [ ] Compass
+### [x] Compass
 - What: Shows a compass indicating your direction
 - Uses: `ImageLabel`, `TextLabel`
-- Method: _to be written when rebuilt_
-- Ours: not built · Test: —
+- Method: A widget showing the direction the camera faces.
+- Ours: `BwCompass`: one text line in our readout column at the top left (bw-55); their draggable widget, background and colour options are NOT built
+- Test: PRIVATE MATCH 18 Dec: 'Compass  N  0°'
 - Options:
   - Render background: toggle, default on
   - Background Color: colour, hue 0.8333, sat 0.0385, value 0.102, opacity 0.4
 
-### [ ] Coords
+### [x] Coords
 - What: Shows your current XYZ coordinates
 - Uses: `TextLabel`
-- Method: _to be written when rebuilt_
-- Ours: not built · Test: —
+- Method: A widget with your X Y Z, horizontal or vertical.
+- Ours: `BwCoords` + Display Type: one text line in our readout column at the top left (bw-55); their draggable widget, background and colour options are NOT built
+- Test: PRIVATE MATCH 18 Dec: 'XYZ  104, 40, 360'
 - Options:
   - Display Type: dropdown {'Horizontal','Vertical'}, default first entry
   - Render background: toggle, default on
@@ -1324,32 +1328,36 @@ Also inside `bedwars.luau` and NOT features: their menu library ("dropdown" UI, 
   - Export to file: button
   - Reset: button
 
-### [ ] FPS
+### [x] FPS
 - What: Shows the current framerate
 - Uses: `TextLabel`
-- Method: _to be written when rebuilt_
-- Ours: not built · Test: —
+- Method: A label with the framerate.
+- Ours: `BwFps`: one text line in our readout column at the top left (bw-55); their draggable widget, background and colour options are NOT built (font option too)
+- Test: PRIVATE MATCH 18 Dec: '60 FPS'
 - Options:
   - Font: font picker
 
-### [ ] FPSUnlocker
-- Method: _to be written when rebuilt_
-- Ours: not built · Test: —
+### [x] FPSUnlocker
+- Method: `setfpscap(9999)`, the old cap put back when switched off.
+- Ours: bw-55 `BwFpsUnlocker`
+- Test: PRIVATE MATCH 18 Dec: cap 239 -> 9999 -> restored to 239
 
-### [ ] Keystrokes
+### [x] Keystrokes
 - What: Shows when your movement keys or mouse buttons are pressed, as well as mouse clicks per second
 - Uses: `ImageLabel`, `MouseIcons`, `TextLabel`
-- Method: _to be written when rebuilt_
-- Ours: not built · Test: —
+- Method: A widget of W A S D (or arrows), space bar, both mouse buttons and clicks per second.
+- Ours: `BwKeystrokes*`: a text line ([W] when held, LMB / RMB clicks per second): one text line in our readout column at the top left (bw-55); their draggable widget, background and colour options are NOT built
+- Test: PRIVATE MATCH 18 Dec: ' W  A  S  D  SPACE   LMB 0  RMB 0' (no key was held during the read)
 - Options:
   - Key Style: dropdown {'Keyboard','Arrow'}, default first entry
   - Show Spacebar: toggle, default on
   - Show CPS Only: toggle, default off
 
-### [ ] Memory
+### [x] Memory
 - What: A label showing the memory currently used by roblox
-- Method: _to be written when rebuilt_
-- Ours: not built · Test: —
+- Method: A label with Roblox's memory use.
+- Ours: `BwMemory`: one text line in our readout column at the top left (bw-55); their draggable widget, background and colour options are NOT built
+- Test: PRIVATE MATCH 18 Dec: '3791 MB'
 
 ### [ ] MotionBlur
 - What: Adds smooth camera motion blur when turning
@@ -1363,15 +1371,17 @@ Also inside `bedwars.luau` and NOT features: their menu library ("dropdown" UI, 
   - Max blur: slider 2–30, default 14 — Caps blur size during fast flicks
   - Smoothness: slider 2–120, default 100 — How closely the blur follows the camera, lower lets it trail behind
 
-### [ ] Ping
+### [x] Ping
 - What: Shows the current connection speed to the game server
-- Method: _to be written when rebuilt_
-- Ours: not built · Test: —
+- Method: A label with the ping.
+- Ours: `BwPing`: one text line in our readout column at the top left (bw-55); their draggable widget, background and colour options are NOT built
+- Test: PRIVATE MATCH 18 Dec: '33 ms'
 
-### [ ] Speedmeter
+### [x] Speedmeter
 - What: A label showing the average velocity in studs
-- Method: _to be written when rebuilt_
-- Ours: not built · Test: —
+- Method: A label with your average speed in studs.
+- Ours: `BwSpeedmeter`: one text line in our readout column at the top left (bw-55); their draggable widget, background and colour options are NOT built
+- Test: PRIVATE MATCH 18 Dec: '0.0 studs/s' standing still (moving value not read)
 
 ### [ ] TexturePacks
 - What: Gives you custom looks for items and uis
@@ -1412,11 +1422,12 @@ Also inside `bedwars.luau` and NOT features: their menu library ("dropdown" UI, 
   - Thickness: slider 0.01–0.2, default 0.04
   - Animate: toggle, default on — Glides the overlay onto the next block instead of snapping to it
 
-### [ ] CrossHair
+### [x] CrossHair
 - What: Swaps the first person crosshair for a game image or one you build yourself
 - Uses: `Controllers.ViewmodelController`, `CanvasGroup`, `OverrideMouseIconBehavior`
-- Method: _to be written when rebuilt_
-- Ours: not built · Test: —
+- Method: Custom: four lines + dot built from Length / Gap / Rotation / Dot / T Style / Outline; Image: a game image or an image id; Mouse: also replaces the mouse pointer.
+- Ours: bw-57 `BwCrossHair*`: Custom mode. NOT built: Image mode (+ Image, Image ID), outline colour
+- Test: PRIVATE MATCH 18 Dec: 4 lines + dot drawn at the screen centre; gone after off
 - Options:
   - Mode: dropdown {'Custom', 'Image'}, default Custom — Custom - Draws your own crosshair from the options below Image - Uses one of the game's crosshairs or any image id
   - Mouse: toggle, default off — Uses the crosshair as your mouse too, in third person and menus
@@ -1440,11 +1451,12 @@ Also inside `bedwars.luau` and NOT features: their menu library ("dropdown" UI, 
   - Size: slider 8–64 px, default 28
   - Outline: toggle, default on
 
-### [ ] FOV
+### [x] FOV
 - What: Changes how wide your camera sees
 - Uses: `Controllers.FovController`, `Controllers.Store`, `FieldOfView`
-- Method: _to be written when rebuilt_
-- Ours: not built · Test: —
+- Method: Keeps the camera's FieldOfView at the slider value.
+- Ours: bw-57 `BwFov`, `BwFovValue`
+- Test: PRIVATE MATCH 18 Dec: 77 -> 110 -> 77 after off
 - Options:
   - FOV: slider 30–120 degrees, default 90
 
@@ -1461,11 +1473,12 @@ Also inside `bedwars.luau` and NOT features: their menu library ("dropdown" UI, 
 - Method: _to be written when rebuilt_
 - Ours: not built · Test: —
 
-### [ ] NoClickDelay
+### [x] NoClickDelay
 - What: Removes the 9 clicks a second cap the client puts on swinging
 - Uses: `Controllers.DrillTabletController`, `Controllers.DrillTabletController.isClickingTooFast`, `Controllers.SwordController`
-- Method: _to be written when rebuilt_
-- Ours: not built · Test: —
+- Method: Replaces `SwordController.isClickingTooFast` with a check against your own clicks-per-second limit; Swing lock makes `getSwordSwingDisabled` answer false; Drill does the same for the drill tablet.
+- Ours: bw-55 `BwNoClickDelay*`
+- Test: PRIVATE MATCH 18 Dec: of 30 swing checks in one second the game allowed 10 normally, 17 with it on (limit 20), 10 again after off. Swing lock / Drill not exercised
 - Options:
   - Delay: slider 1–30 CPS, default 20 — Highest clicks per second a swing still goes through at
   - Swing lock: toggle, default off — Also lets you swing while a kit ability has swinging turned off, like sigrid on her elk
@@ -1487,11 +1500,12 @@ Also inside `bedwars.luau` and NOT features: their menu library ("dropdown" UI, 
 - Method: _to be written when rebuilt_
 - Ours: not built · Test: —
 
-### [ ] TimeChanger
+### [x] TimeChanger
 - What: Changes the time of day in your world
 - Uses: `Controllers.LightingController`
-- Method: _to be written when rebuilt_
-- Ours: not built · Test: —
+- Method: Keeps Lighting.ClockTime at the slider value.
+- Ours: bw-57 `BwTimeChanger*`
+- Test: PRIVATE MATCH 18 Dec: clock 14.0 -> 0.0 -> 14.0 after off
 - Options:
   - Time: slider 0–24, default 12
 

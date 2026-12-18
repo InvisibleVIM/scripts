@@ -133,7 +133,18 @@
 	local function stop(entry)
 		entry.on = false
 		for index = #entry.undo, 1, -1 do
-			local ok, problem = pcall(entry.undo[index])
+			-- An undo item is a function, a connection (disconnected) or an Instance (destroyed).
+			local item = entry.undo[index]
+			local ok, problem = pcall(function()
+				local kind = typeof(item)
+				if kind == "function" then
+					item()
+				elseif kind == "RBXScriptConnection" then
+					item:Disconnect()
+				elseif kind == "Instance" then
+					item:Destroy()
+				end
+			end)
 			if not ok then
 				log("ERROR undoing " .. entry.name .. ": " .. tostring(problem))
 			end
@@ -5418,6 +5429,294 @@
 				visit(object)
 			end
 		end))
+	end)
+
+	-- ── Legit: on-screen readouts (Clock, Compass, Coords, FPS, Ping, Memory, Speedmeter, Keystrokes) ──
+	-- One small column of text lines at the top left; each readout adds its own line while it is on.
+	local Hud = { lines = 0 }
+	local function hudLine(undo, order, update)
+		if not Hud.gui or not Hud.gui.Parent then
+			local gui = Instance.new("ScreenGui")
+			gui.Name = "BwHud"
+			gui.ResetOnSpawn = false
+			gui.IgnoreGuiInset = false
+			local frame = Instance.new("Frame")
+			frame.Position = UDim2.fromOffset(12, 150)
+			frame.Size = UDim2.fromOffset(260, 0)
+			frame.AutomaticSize = Enum.AutomaticSize.Y
+			frame.BackgroundTransparency = 1
+			frame.Parent = gui
+			local layout = Instance.new("UIListLayout")
+			layout.SortOrder = Enum.SortOrder.LayoutOrder
+			layout.Padding = UDim.new(0, 2)
+			layout.Parent = frame
+			gui.Parent = guiRoot
+			Hud.gui, Hud.frame = gui, frame
+		end
+		local label = Instance.new("TextLabel")
+		label.LayoutOrder = order
+		label.Size = UDim2.fromOffset(260, 18)
+		label.BackgroundTransparency = 1
+		label.TextXAlignment = Enum.TextXAlignment.Left
+		label.TextColor3 = Color3.new(1, 1, 1)
+		label.TextStrokeTransparency = 0.4
+		label.Font = Enum.Font.GothamMedium
+		label.TextSize = 14
+		label.Text = ""
+		label.Parent = Hud.frame
+		Hud.lines += 1
+		local alive = true
+		task.spawn(function()
+			while alive and B.alive do
+				local ok, text = pcall(update)
+				if ok and text then
+					label.Text = text
+					BW.state["hud" .. order] = text
+				end
+				task.wait(0.25)
+			end
+		end)
+		undo(function()
+			alive = false
+			label:Destroy()
+			Hud.lines -= 1
+			if Hud.lines <= 0 and Hud.gui then
+				Hud.gui:Destroy()
+				Hud.gui = nil
+			end
+		end)
+		return label
+	end
+	feature("BwClock", "Clock", function(undo)
+		hudLine(undo, 1, function()
+			return os.date(Config.BwClockDate and "%H:%M:%S  %a %d %b" or "%H:%M:%S")
+		end)
+	end)
+	feature("BwCompass", "Compass", function(undo)
+		local names = { "N", "NE", "E", "SE", "S", "SW", "W", "NW" }
+		hudLine(undo, 2, function()
+			local look = workspace.CurrentCamera.CFrame.LookVector
+			local degrees = (math.deg(math.atan2(look.X, -look.Z)) + 360) % 360
+			return ("Compass  %s  %d°"):format(names[math.floor((degrees + 22.5) / 45) % 8 + 1], degrees)
+		end)
+	end)
+	feature("BwCoords", "Coords", function(undo)
+		hudLine(undo, 3, function()
+			local _, root = body()
+			local position = root and root.Position or workspace.CurrentCamera.CFrame.Position
+			if Config.BwCoordsType == "Vertical" then
+				return ("X %d\nY %d\nZ %d"):format(position.X, position.Y, position.Z)
+			end
+			return ("XYZ  %d, %d, %d"):format(position.X, position.Y, position.Z)
+		end).Size = UDim2.fromOffset(260, Config.BwCoordsType == "Vertical" and 50 or 18)
+	end)
+	feature("BwFps", "FPS", function(undo)
+		local frames, last, shown = 0, os.clock(), 0
+		undo(runService.RenderStepped:Connect(function()
+			frames += 1
+			local now = os.clock()
+			if now - last >= 0.5 then
+				shown = math.floor(frames / (now - last) + 0.5)
+				frames, last = 0, now
+			end
+		end))
+		hudLine(undo, 4, function()
+			return shown .. " FPS"
+		end)
+	end)
+	feature("BwPing", "Ping", function(undo)
+		hudLine(undo, 5, function()
+			return ("%d ms"):format(me:GetNetworkPing() * 1000)
+		end)
+	end)
+	feature("BwMemory", "Memory", function(undo)
+		hudLine(undo, 6, function()
+			return ("%d MB"):format(game:GetService("Stats"):GetTotalMemoryUsageMb())
+		end)
+	end)
+	feature("BwSpeedmeter", "Speedmeter", function(undo)
+		local samples = {}
+		hudLine(undo, 7, function()
+			local _, root = body()
+			local velocity = root and root.AssemblyLinearVelocity or Vector3.zero
+			table.insert(samples, Vector3.new(velocity.X, 0, velocity.Z).Magnitude)
+			if #samples > 8 then
+				table.remove(samples, 1)
+			end
+			local total = 0
+			for _, value in ipairs(samples) do
+				total += value
+			end
+			return ("%.1f studs/s"):format(total / #samples)
+		end)
+	end)
+	feature("BwKeystrokes", "Keystrokes", function(undo)
+		local userInput = game:GetService("UserInputService")
+		local clicks = { {}, {} }
+		undo(userInput.InputBegan:Connect(function(input)
+			local index = input.UserInputType == Enum.UserInputType.MouseButton1 and 1 or input.UserInputType == Enum.UserInputType.MouseButton2 and 2 or nil
+			if index then
+				table.insert(clicks[index], os.clock())
+			end
+		end))
+		local function cps(list)
+			local now = os.clock()
+			while list[1] and now - list[1] > 1 do
+				table.remove(list, 1)
+			end
+			return #list
+		end
+		hudLine(undo, 8, function()
+			local left, right = cps(clicks[1]), cps(clicks[2])
+			if Config.BwKeystrokesCpsOnly then
+				return ("LMB %d  RMB %d"):format(left, right)
+			end
+			local function key(code, text)
+				return userInput:IsKeyDown(code) and ("[" .. text .. "]") or (" " .. text .. " ")
+			end
+			local arrows = Config.BwKeystrokesStyle == "Arrow"
+			local line = key(Enum.KeyCode.W, arrows and "^" or "W") .. key(Enum.KeyCode.A, arrows and "<" or "A") .. key(Enum.KeyCode.S, arrows and "v" or "S") .. key(Enum.KeyCode.D, arrows and ">" or "D")
+			if Config.BwKeystrokesSpace then
+				line = line .. key(Enum.KeyCode.Space, "SPACE")
+			end
+			return ("%s  LMB %d  RMB %d"):format(line, left, right)
+		end)
+	end)
+
+	-- ── Legit: FPSUnlocker, FOV, TimeChanger, CrossHair, NoClickDelay ──
+	feature("BwFpsUnlocker", "FPSUnlocker", function(undo)
+		if type(setfpscap) ~= "function" then
+			error("this executor does not support setfpscap")
+		end
+		local before = type(getfpscap) == "function" and select(2, pcall(getfpscap)) or nil
+		setfpscap(9999)
+		BW.state.fpsCap = "9999 (was " .. tostring(before) .. ")"
+		undo(function()
+			pcall(setfpscap, type(before) == "number" and before or 60)
+			BW.state.fpsCap = "restored to " .. tostring(type(before) == "number" and before or 60)
+		end)
+	end)
+	feature("BwFov", "FOV", function(undo, entry)
+		local camera = workspace.CurrentCamera
+		local before = camera.FieldOfView
+		local connection = runService.RenderStepped:Connect(function()
+			local view = workspace.CurrentCamera
+			local wanted = tonumber(Config.BwFovValue) or 90
+			if view and view.FieldOfView ~= wanted then
+				view.FieldOfView = wanted
+			end
+		end)
+		undo(function()
+			connection:Disconnect()
+			workspace.CurrentCamera.FieldOfView = before
+		end)
+	end)
+	feature("BwTimeChanger", "TimeChanger", function(undo, entry)
+		local lighting = game:GetService("Lighting")
+		local before = lighting.ClockTime
+		local connection = runService.Heartbeat:Connect(function()
+			local wanted = tonumber(Config.BwTimeChangerTime) or 12
+			if math.abs(lighting.ClockTime - wanted) > 0.01 then
+				lighting.ClockTime = wanted
+			end
+		end)
+		undo(function()
+			connection:Disconnect()
+			lighting.ClockTime = before
+		end)
+	end)
+	-- CrossHair: draws your own crosshair (four lines + dot) at the screen centre and hides the mouse icon.
+	feature("BwCrossHair", "CrossHair", function(undo, entry)
+		local userInput = game:GetService("UserInputService")
+		local gui = Instance.new("ScreenGui")
+		gui.Name = "BwCrossHair"
+		gui.IgnoreGuiInset = true
+		gui.ResetOnSpawn = false
+		gui.DisplayOrder = 20
+		local holder = Instance.new("Frame")
+		holder.AnchorPoint = Vector2.new(0.5, 0.5)
+		holder.Position = UDim2.fromScale(0.5, 0.5)
+		holder.Size = UDim2.fromOffset(2, 2)
+		holder.BackgroundTransparency = 1
+		holder.Parent = gui
+		local parts = {}
+		for index = 1, 5 do
+			local line = Instance.new("Frame")
+			line.AnchorPoint = Vector2.new(0.5, 0.5)
+			line.BorderSizePixel = 0
+			line.BackgroundColor3 = Color3.new(1, 1, 1)
+			local stroke = Instance.new("UIStroke")
+			stroke.Color = Color3.new(0, 0, 0)
+			stroke.Parent = line
+			line.Parent = holder
+			parts[index] = { line = line, stroke = stroke }
+		end
+		gui.Parent = guiRoot
+		undo(gui)
+		local iconBefore = userInput.MouseIconEnabled
+		undo(function()
+			userInput.MouseIconEnabled = iconBefore
+		end)
+		undo(runService.RenderStepped:Connect(function()
+			local length, gap = tonumber(Config.BwCrossHairLength) or 8, tonumber(Config.BwCrossHairGap) or 4
+			local dot = tonumber(Config.BwCrossHairDot) or 0
+			holder.Rotation = tonumber(Config.BwCrossHairRotation) or 0
+			local reach = gap + length / 2
+			local spots = { { 0, -reach, 2, length }, { 0, reach, 2, length }, { -reach, 0, length, 2 }, { reach, 0, length, 2 } }
+			for index = 1, 4 do
+				local spot, part = spots[index], parts[index]
+				part.line.Visible = length > 0 and not (index == 1 and Config.BwCrossHairT)
+				part.line.Position = UDim2.new(0.5, spot[1], 0.5, spot[2])
+				part.line.Size = UDim2.fromOffset(spot[3], spot[4])
+				part.stroke.Enabled = Config.BwCrossHairOutline == true
+			end
+			parts[5].line.Visible = dot > 0
+			parts[5].line.Position = UDim2.fromScale(0.5, 0.5)
+			parts[5].line.Size = UDim2.fromOffset(dot, dot)
+			parts[5].stroke.Enabled = Config.BwCrossHairOutline == true
+			-- In first person (mouse locked) the game's own crosshair is the mouse icon.
+			if userInput.MouseBehavior == Enum.MouseBehavior.LockCenter or Config.BwCrossHairMouse then
+				userInput.MouseIconEnabled = false
+			else
+				userInput.MouseIconEnabled = iconBefore
+			end
+		end))
+	end)
+	-- NoClickDelay: the game refuses swings faster than about 9 a second (SwordController.isClickingTooFast);
+	-- this replaces that check with your own limit, and optionally the "swinging is off" and drill checks.
+	feature("BwNoClickDelay", "NoClickDelay", function(undo, entry)
+		local sword = Game.controller("SwordController")
+		if type(sword) ~= "table" or type(sword.isClickingTooFast) ~= "function" then
+			error("the game's sword controller was not found")
+		end
+		local last = 0
+		swap(undo, sword, "isClickingTooFast", function()
+			return function(self)
+				local now = os.clock()
+				if now - last < 1 / (tonumber(Config.BwNoClickDelayCps) or 20) then
+					return true
+				end
+				last = now
+				self.lastSwing = now
+				BW.state.swingsAllowed = (BW.state.swingsAllowed or 0) + 1
+				return false
+			end
+		end)
+		if Config.BwNoClickDelayLock and type(sword.getSwordSwingDisabled) == "function" then
+			swap(undo, sword, "getSwordSwingDisabled", function()
+				return function()
+					return false
+				end
+			end)
+		end
+		local drill = Config.BwNoClickDelayDrill and Game.controller("DrillTabletController")
+		if type(drill) == "table" and type(drill.isClickingTooFast) == "function" then
+			swap(undo, drill, "isClickingTooFast", function()
+				return function()
+					return false
+				end
+			end)
+		end
 	end)
 
 	-- ── Private-match host helpers (test rig; the host panel's own calls) ──
