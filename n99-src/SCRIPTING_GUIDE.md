@@ -2603,3 +2603,8 @@ LESSON: read where the reward is actually paid before copying a farm loop: the u
   - Bed tests without losing the match: switch team, keep "Mine bed" off, switch back.
   - NEXT: World: KitSpy, Freecam; Utility: AutoPearl, AutoPearlAggro, AutoShoot, CheatDetector, Clutch, DeviceSpoofer, KitExtender, NickHider, StunDisabler, FakeLag, StaffDetector, AutoMatchDodge, MatchHistoryViewer, SetEmote. Then Render, Legit, kits, lobby.
 - USER 18 Dec 15:35: "leave all kit autos for last. those i'll specify which to build and get the kits for." -> Do NOT build any of the 87 kit handlers (or kit-only features like AutoFish / AutoConsume food) on my own. Finish everything else first, then stop and ask the user which kits to build; he will get those kits.
+- bw-49 (18 Dec 23:20): DeviceSpoofer `[x]`, Freecam `[x]`, Clutch `[x]` (catches 18 studs down), AutoPearl `[~]`, KitSpy `[~]` (nobody to watch).
+  - Test hooks added: `BW.freecamPush = Vector3` moves the freecam without keys.
+  - telepearl = 2 emeralds, no kit. Emerald island can sit higher than the bridge: finish with InfiniteJump + real Space presses (VirtualInputManager) while steering; got 4 emeralds.
+  - Edge finder for fall tests: from near the bed, scan 16 directions for clear 7-stud rays and the nearest spot with no floor; walk there, then steer off for 0.9 s.
+  - NEXT: AutoShoot, CheatDetector, NickHider, StunDisabler, FakeLag, StaffDetector, AutoMatchDodge, MatchHistoryViewer, SetEmote; then Render and Legit tabs, lobby tab. Kits: wait for the user.

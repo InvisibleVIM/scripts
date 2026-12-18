@@ -41,6 +41,9 @@ DEFAULTS={'BwFishPlay':True,'BwFishCatch':True,'BwFishAim':40,'BwLaserJump':True
  'BwBlockIn':False,'BwBlockInMode':'On bind','BwBlockInBedCheck':False,'BwBlockInPatch':False,'BwBlockInPlacement':'Legit','BwBlockInCenter':True,'BwBlockInPriority':'Lowest cost','BwBlockInWool':False,'BwBlockInBlacklist':'cannon,siege_tnt,tnt',
  'BwCrosshairPlace':False,'BwCrosshairPlacePreview':True,'BwCrosshairPlaceFallback':False,
  'BwBedAssist':False,'BwBedAssistMode':'Camera','BwBedAssistSpeed':7,'BwBedAssistRange':18,'BwBedAssistAngle':60,'BwBedAssistMine':True,'BwBedAssistBed':True,'BwBedAssistTools':True,'BwBedAssistPath':True,
+ 'BwDeviceSpoofer':False,'BwDeviceSpooferDevice':'Mobile','BwFreecam':False,'BwFreecamSpeed':50,'BwKitSpy':False,'BwKitSpyDetector':True,'BwKitSpyBees':True,'BwKitSpyFisher':True,
+ 'BwAutoPearl':False,'BwAutoPearlCheck':True,'BwAutoPearlHeld':False,'BwAutoPearlDelayLow':0,'BwAutoPearlDelayHigh':0,'BwAutoPearlBack':True,'BwAutoPearlBackLow':0.1,'BwAutoPearlBackHigh':0.2,
+ 'BwClutch':False,'BwClutchLethal':True,'BwClutchFar':False,'BwClutchBlocks':5,'BwClutchLimit':False,'BwClutchMax':4,'BwClutchHeld':False,'BwClutchFail':100,
  'BwAutoQueue':False,'BwAutoQueueMode':'bedwars_to1','BwAutoQueueDelay':3}
 row=', '.join('%s = %s'%(k,lua(v)) for k,v in DEFAULTS.items())
 merge='-- BedWars settings.\nfor key, value in pairs({ '+row+' }) do\n\tConfig[key] = value\nend\n'

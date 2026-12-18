@@ -15,7 +15,7 @@ if not shared then
 end
 loadstring("getfenv().LPH_NO_VIRTUALIZE = function(...) return ... end")()
 
-local BeyRivals = { connections = {}, toggleRefreshers = {}, segmentRefreshers = {}, VERSION = "bw-48", alive = true }
+local BeyRivals = { connections = {}, toggleRefreshers = {}, segmentRefreshers = {}, VERSION = "bw-49", alive = true }
 if shared.BedWars then
 	pcall(shared.BedWars.detach)
 end
@@ -2411,7 +2411,7 @@ for key, value in pairs(PotentUniversal.DEFAULTS) do
 	Config[key] = value
 end
 -- BedWars settings.
-for key, value in pairs({ BwFishPlay = true, BwFishCatch = true, BwFishAim = 40, BwLaserJump = true, BwLaserEarly = 0, BwColorEsp = true, BwJumpMiddle = 0, BwRescueColor = true, BwRescueFading = true, BwSnowFinish = true, BwSnowDelay = 0, BwKeySnowFinish = "None", BwLaserFloat = true, BwFloatHeight = 4, BwFloatBefore = 0.6, BwThirdPerson = true, BwZoom = 40, BwSprint = false, BwVelocity = false, BwVelocityHorizontal = 0, BwVelocityVertical = 0, BwVelocityChanceMin = 100, BwVelocityChanceMax = 100, BwVelocityTargeting = false, BwVelocityAfk = false, BwVelocityAfkTime = 10, BwReach = false, BwReachSword = true, BwReachAttack = 18, BwReachAirMin = 100, BwReachAirMax = 100, BwReachBreak = true, BwReachBreakRange = 18, BwReachPlace = true, BwReachPlaceRange = 24, BwNoSlow = false, BwKeepSprint = false, BwClicker = false, BwClickerSword = true, BwClickerSwingMin = 20, BwClickerSwingMax = 20, BwClickerShop = false, BwClickerBlacklist = "", BwClickerShopDelay = 0.05, BwClickerBuyMin = 20, BwClickerBuyMax = 40, BwClickerPlace = true, BwClickerWool = false, BwClickerPlaceMin = 20, BwClickerPlaceMax = 20, BwTrigger = false, BwTriggerNpcs = true, BwTriggerRange = 18, BwTriggerAngle = 0, BwTriggerCpsMin = 7, BwTriggerCpsMax = 7, BwTriggerItems = true, BwTriggerContinue = false, BwTriggerContinueTime = 0.4, BwTriggerMouse = false, BwTriggerFirstHit = false, BwTriggerAfk = false, BwTriggerShow = false, BwAim = false, BwAimClick = true, BwAimMouse = false, BwAimStrafe = false, BwAimSpeedMin = 6, BwAimSpeedMax = 6, BwAimSmooth = 1, BwAimDistance = 30, BwAimShake = 0, BwAimAngle = 70, BwAimTarget = "Angle", BwAimArea = "Center", BwAura = false, BwAuraNpcs = true, BwAuraSwing = 0.42, BwAuraExtra = 3, BwAuraAngle = 180, BwAuraAirMin = 100, BwAuraAirMax = 100, BwAuraTarget = "Health", BwAuraMouse = false, BwAuraSwingOnly = false, BwAuraShow = true, BwAuraItems = false, BwSpeed = false, BwSpeedMode = "Blatant", BwSpeedValue = 23, BwSpeedWall = true, BwSpeedJump = false, BwSpeedAlwaysJump = false, BwFly = false, BwFlySpeed = 23, BwFlyVertical = 50, BwFlyWall = true, BwFlyTpDown = true, BwFastBreak = false, BwFastBreakSpeed = 0.25, BwFastBreakBed = false, BwFastBreakHive = false, BwCannon = false, BwCannonSpeed = 200, BwAntiVoidFlag = false, BwHighJump = false, BwHighJumpMode = "Impulse", BwHighJumpVelocity = 50, BwHighJumpOnce = true, BwInfJump = false, BwInfJumpMode = "Jump", BwInfJumpTpDown = false, BwHitBoxes = false, BwHitBoxesMode = "Sword", BwHitBoxesExpand = 14.4, BwHitBoxesShow = false, BwSpider = false, BwSpiderMode = "Velocity", BwSpiderSpeed = 30, BwSpiderClimb = false, BwNoFall = false, BwScaffold = false, BwScaffoldExpand = 1, BwScaffoldTower = true, BwScaffoldDown = true, BwScaffoldDiagonal = true, BwScaffoldItems = false, BwScaffoldMouse = false, BwAntiFall = false, BwAntiFallMode = "Teleport", BwProjAura = false, BwProjAuraRange = 50, BwProjAuraPart = "Root", BwProjAuraWalls = true, BwProjAuraAfk = false, BwProjAuraDelayMin = 0.1, BwProjAuraDelayMax = 0.2, BwProjAim = false, BwProjAimFov = 1000, BwProjAimRange = 1000, BwProjAimPart = "Root", BwKillaura = false, BwKillauraNpcs = true, BwKillauraSwing = 40, BwKillauraAttack = 19, BwKillauraAngle = 360, BwKillauraAirMin = 100, BwKillauraAirMax = 100, BwKillauraSwingMin = 0.11, BwKillauraSwingMax = 0.11, BwKillauraSpeed = 0, BwKillauraTarget = "Distance", BwKillauraMouse = false, BwKillauraAfk = false, BwKillauraNoSwing = false, BwKillauraFace = false, BwKillauraItems = false, BwKillauraSwingOnly = false, BwKillauraShow = true, BwAntiSuffocate = false, BwVoidDrop = false, BwVoidDropOwl = true, BwVoidDropReset = false, BwVoidDropPearl = false, BwPickUp = false, BwPickUpRange = 10, BwPickUpFeet = false, BwAntiAfk = false, BwKrystal = false, BwKrystalKit = true, BwCustomNext = "", BwCustomMap = "", BwFastPrompt = false, BwFastPromptMode = "Signal", BwFastPromptModifier = 50, BwPromptReach = false, BwPromptReachExtra = 5, BwPhasePlace = false, BwPhaseMine = false, BwFastConsume = false, BwFastConsumeTicks = 20, BwChestSteal = false, BwChestStealRange = 18, BwChestStealTeam = true, BwChestStealSkywars = true, BwChestSplit = false, BwChestSplitItems = "diamond,emerald", BwChestSplitRange = 18, BwChestSplitMinimum = 1, BwChestSplitEnemy = true, BwChestSplitDelay = 0.5, BwAutoSteal = false, BwAutoStealRange = 18, BwAutoStealDelay = 0, BwAutoStealGui = false, BwAutoConsume = false, BwAutoConsumeHealth = 70, BwAutoConsumeSpeed = true, BwAutoConsumeApple = true, BwAutoConsumeShield = true, BwAutoConsumeMushrooms = false, BwAutoConsumeMushroomSpeed = true, BwAutoConsumeMushroomHeal = true, BwAutoConsumeMushroomShield = true, BwAutoConsumeMushroomDizzy = false, BwAutoConsumeMushroomRange = 10, BwAutoConsumeMushroomDelay = 0.1, BwAutoBuy = false, BwAutoBuySword = false, BwAutoBuyArmor = true, BwAutoBuyAxe = false, BwAutoBuyPickaxe = false, BwAutoBuyUpgrades = true, BwAutoBuyUpgradeList = "ARMOR,DAMAGE", BwAutoBuyOnlyBedwars = true, BwAutoBuyGui = false, BwAutoBuySmart = true, BwAutoBuyItems = "", BwArmorSwitch = false, BwArmorSwitchMode = "Toggle", BwArmorSwitchRange = 30, BwArmorSwitchNpcs = true, BwAutoTool = false, BwAutoToolMode = "Break", BwAutoToolBack = false, BwAutoBank = false, BwAutoBankItems = "emerald,diamond,iron", BwAutoBankRange = 19, BwAutoBankDisplay = true, BwAutoBankWithdraw = false, BwAutoHotbar = false, BwAutoHotbarMode = "Toggle", BwAutoHotbarClear = false, BwAutoHotbarLayout = "", BwNuker = false, BwNukerBeds = true, BwNukerTesla = true, BwNukerBeehive = true, BwNukerOre = true, BwNukerBlocks = "", BwNukerRange = 30, BwNukerDelay = 0.25, BwNukerCrosshair = false, BwNukerOwn = false, BwNukerLegit = true, BwNukerAngle = 60, BwNukerTools = false, BwBedProtector = false, BwBedProtectorTrigger = "Toggle", BwBedProtectorRange = 15, BwBedProtectorWool = false, BwBedProtectorStrongest = false, BwBedProtectorBlacklist = "siege_tnt,tnt", BwBedProtectorLayers = 2, BwBlockIn = false, BwBlockInMode = "On bind", BwBlockInBedCheck = false, BwBlockInPatch = false, BwBlockInPlacement = "Legit", BwBlockInCenter = true, BwBlockInPriority = "Lowest cost", BwBlockInWool = false, BwBlockInBlacklist = "cannon,siege_tnt,tnt", BwCrosshairPlace = false, BwCrosshairPlacePreview = true, BwCrosshairPlaceFallback = false, BwBedAssist = false, BwBedAssistMode = "Camera", BwBedAssistSpeed = 7, BwBedAssistRange = 18, BwBedAssistAngle = 60, BwBedAssistMine = true, BwBedAssistBed = true, BwBedAssistTools = true, BwBedAssistPath = true, BwAutoQueue = false, BwAutoQueueMode = "bedwars_to1", BwAutoQueueDelay = 3 }) do
+for key, value in pairs({ BwFishPlay = true, BwFishCatch = true, BwFishAim = 40, BwLaserJump = true, BwLaserEarly = 0, BwColorEsp = true, BwJumpMiddle = 0, BwRescueColor = true, BwRescueFading = true, BwSnowFinish = true, BwSnowDelay = 0, BwKeySnowFinish = "None", BwLaserFloat = true, BwFloatHeight = 4, BwFloatBefore = 0.6, BwThirdPerson = true, BwZoom = 40, BwSprint = false, BwVelocity = false, BwVelocityHorizontal = 0, BwVelocityVertical = 0, BwVelocityChanceMin = 100, BwVelocityChanceMax = 100, BwVelocityTargeting = false, BwVelocityAfk = false, BwVelocityAfkTime = 10, BwReach = false, BwReachSword = true, BwReachAttack = 18, BwReachAirMin = 100, BwReachAirMax = 100, BwReachBreak = true, BwReachBreakRange = 18, BwReachPlace = true, BwReachPlaceRange = 24, BwNoSlow = false, BwKeepSprint = false, BwClicker = false, BwClickerSword = true, BwClickerSwingMin = 20, BwClickerSwingMax = 20, BwClickerShop = false, BwClickerBlacklist = "", BwClickerShopDelay = 0.05, BwClickerBuyMin = 20, BwClickerBuyMax = 40, BwClickerPlace = true, BwClickerWool = false, BwClickerPlaceMin = 20, BwClickerPlaceMax = 20, BwTrigger = false, BwTriggerNpcs = true, BwTriggerRange = 18, BwTriggerAngle = 0, BwTriggerCpsMin = 7, BwTriggerCpsMax = 7, BwTriggerItems = true, BwTriggerContinue = false, BwTriggerContinueTime = 0.4, BwTriggerMouse = false, BwTriggerFirstHit = false, BwTriggerAfk = false, BwTriggerShow = false, BwAim = false, BwAimClick = true, BwAimMouse = false, BwAimStrafe = false, BwAimSpeedMin = 6, BwAimSpeedMax = 6, BwAimSmooth = 1, BwAimDistance = 30, BwAimShake = 0, BwAimAngle = 70, BwAimTarget = "Angle", BwAimArea = "Center", BwAura = false, BwAuraNpcs = true, BwAuraSwing = 0.42, BwAuraExtra = 3, BwAuraAngle = 180, BwAuraAirMin = 100, BwAuraAirMax = 100, BwAuraTarget = "Health", BwAuraMouse = false, BwAuraSwingOnly = false, BwAuraShow = true, BwAuraItems = false, BwSpeed = false, BwSpeedMode = "Blatant", BwSpeedValue = 23, BwSpeedWall = true, BwSpeedJump = false, BwSpeedAlwaysJump = false, BwFly = false, BwFlySpeed = 23, BwFlyVertical = 50, BwFlyWall = true, BwFlyTpDown = true, BwFastBreak = false, BwFastBreakSpeed = 0.25, BwFastBreakBed = false, BwFastBreakHive = false, BwCannon = false, BwCannonSpeed = 200, BwAntiVoidFlag = false, BwHighJump = false, BwHighJumpMode = "Impulse", BwHighJumpVelocity = 50, BwHighJumpOnce = true, BwInfJump = false, BwInfJumpMode = "Jump", BwInfJumpTpDown = false, BwHitBoxes = false, BwHitBoxesMode = "Sword", BwHitBoxesExpand = 14.4, BwHitBoxesShow = false, BwSpider = false, BwSpiderMode = "Velocity", BwSpiderSpeed = 30, BwSpiderClimb = false, BwNoFall = false, BwScaffold = false, BwScaffoldExpand = 1, BwScaffoldTower = true, BwScaffoldDown = true, BwScaffoldDiagonal = true, BwScaffoldItems = false, BwScaffoldMouse = false, BwAntiFall = false, BwAntiFallMode = "Teleport", BwProjAura = false, BwProjAuraRange = 50, BwProjAuraPart = "Root", BwProjAuraWalls = true, BwProjAuraAfk = false, BwProjAuraDelayMin = 0.1, BwProjAuraDelayMax = 0.2, BwProjAim = false, BwProjAimFov = 1000, BwProjAimRange = 1000, BwProjAimPart = "Root", BwKillaura = false, BwKillauraNpcs = true, BwKillauraSwing = 40, BwKillauraAttack = 19, BwKillauraAngle = 360, BwKillauraAirMin = 100, BwKillauraAirMax = 100, BwKillauraSwingMin = 0.11, BwKillauraSwingMax = 0.11, BwKillauraSpeed = 0, BwKillauraTarget = "Distance", BwKillauraMouse = false, BwKillauraAfk = false, BwKillauraNoSwing = false, BwKillauraFace = false, BwKillauraItems = false, BwKillauraSwingOnly = false, BwKillauraShow = true, BwAntiSuffocate = false, BwVoidDrop = false, BwVoidDropOwl = true, BwVoidDropReset = false, BwVoidDropPearl = false, BwPickUp = false, BwPickUpRange = 10, BwPickUpFeet = false, BwAntiAfk = false, BwKrystal = false, BwKrystalKit = true, BwCustomNext = "", BwCustomMap = "", BwFastPrompt = false, BwFastPromptMode = "Signal", BwFastPromptModifier = 50, BwPromptReach = false, BwPromptReachExtra = 5, BwPhasePlace = false, BwPhaseMine = false, BwFastConsume = false, BwFastConsumeTicks = 20, BwChestSteal = false, BwChestStealRange = 18, BwChestStealTeam = true, BwChestStealSkywars = true, BwChestSplit = false, BwChestSplitItems = "diamond,emerald", BwChestSplitRange = 18, BwChestSplitMinimum = 1, BwChestSplitEnemy = true, BwChestSplitDelay = 0.5, BwAutoSteal = false, BwAutoStealRange = 18, BwAutoStealDelay = 0, BwAutoStealGui = false, BwAutoConsume = false, BwAutoConsumeHealth = 70, BwAutoConsumeSpeed = true, BwAutoConsumeApple = true, BwAutoConsumeShield = true, BwAutoConsumeMushrooms = false, BwAutoConsumeMushroomSpeed = true, BwAutoConsumeMushroomHeal = true, BwAutoConsumeMushroomShield = true, BwAutoConsumeMushroomDizzy = false, BwAutoConsumeMushroomRange = 10, BwAutoConsumeMushroomDelay = 0.1, BwAutoBuy = false, BwAutoBuySword = false, BwAutoBuyArmor = true, BwAutoBuyAxe = false, BwAutoBuyPickaxe = false, BwAutoBuyUpgrades = true, BwAutoBuyUpgradeList = "ARMOR,DAMAGE", BwAutoBuyOnlyBedwars = true, BwAutoBuyGui = false, BwAutoBuySmart = true, BwAutoBuyItems = "", BwArmorSwitch = false, BwArmorSwitchMode = "Toggle", BwArmorSwitchRange = 30, BwArmorSwitchNpcs = true, BwAutoTool = false, BwAutoToolMode = "Break", BwAutoToolBack = false, BwAutoBank = false, BwAutoBankItems = "emerald,diamond,iron", BwAutoBankRange = 19, BwAutoBankDisplay = true, BwAutoBankWithdraw = false, BwAutoHotbar = false, BwAutoHotbarMode = "Toggle", BwAutoHotbarClear = false, BwAutoHotbarLayout = "", BwNuker = false, BwNukerBeds = true, BwNukerTesla = true, BwNukerBeehive = true, BwNukerOre = true, BwNukerBlocks = "", BwNukerRange = 30, BwNukerDelay = 0.25, BwNukerCrosshair = false, BwNukerOwn = false, BwNukerLegit = true, BwNukerAngle = 60, BwNukerTools = false, BwBedProtector = false, BwBedProtectorTrigger = "Toggle", BwBedProtectorRange = 15, BwBedProtectorWool = false, BwBedProtectorStrongest = false, BwBedProtectorBlacklist = "siege_tnt,tnt", BwBedProtectorLayers = 2, BwBlockIn = false, BwBlockInMode = "On bind", BwBlockInBedCheck = false, BwBlockInPatch = false, BwBlockInPlacement = "Legit", BwBlockInCenter = true, BwBlockInPriority = "Lowest cost", BwBlockInWool = false, BwBlockInBlacklist = "cannon,siege_tnt,tnt", BwCrosshairPlace = false, BwCrosshairPlacePreview = true, BwCrosshairPlaceFallback = false, BwBedAssist = false, BwBedAssistMode = "Camera", BwBedAssistSpeed = 7, BwBedAssistRange = 18, BwBedAssistAngle = 60, BwBedAssistMine = true, BwBedAssistBed = true, BwBedAssistTools = true, BwBedAssistPath = true, BwDeviceSpoofer = false, BwDeviceSpooferDevice = "Mobile", BwFreecam = false, BwFreecamSpeed = 50, BwKitSpy = false, BwKitSpyDetector = true, BwKitSpyBees = true, BwKitSpyFisher = true, BwAutoPearl = false, BwAutoPearlCheck = true, BwAutoPearlHeld = false, BwAutoPearlDelayLow = 0, BwAutoPearlDelayHigh = 0, BwAutoPearlBack = true, BwAutoPearlBackLow = 0.1, BwAutoPearlBackHigh = 0.2, BwClutch = false, BwClutchLethal = true, BwClutchFar = false, BwClutchBlocks = 5, BwClutchLimit = false, BwClutchMax = 4, BwClutchHeld = false, BwClutchFail = 100, BwAutoQueue = false, BwAutoQueueMode = "bedwars_to1", BwAutoQueueDelay = 3 }) do
 	Config[key] = value
 end
 Config.AntiAfk = false
@@ -5420,7 +5420,7 @@ local create, statusLabel, panel, nextOrder, makePage, rowBase, rowLabel, headin
 -- Ice fishing spots carry a "Catch Fish" prompt (range 10): pressing it when you stand in range is optional.
 ;(function()
 	local B = BeyRivals
-	B.VERSION = "bw-48"
+	B.VERSION = "bw-49"
 	B.errors = B.errors or {}
 	local BW = { log = {}, state = { rounds = 0, won = 0, lost = 0, presses = 0, insideFrames = 0, frames = 0 } }
 	B.bw = BW
@@ -9956,6 +9956,371 @@ end)()
 		end)
 	end)
 
+	-- ── Utility: DeviceSpoofer, AutoPearl, Clutch · World: Freecam, KitSpy ──
+	local function toast(title, text, seconds)
+		log(title .. ": " .. text)
+		pcall(function()
+			UI.toast(title, text, seconds or 5)
+		end)
+	end
+
+	-- DeviceSpoofer: tells the server I play on another device (SendUserInputType) and makes the game's own
+	-- "what device is this" answer match.
+	feature("BwDeviceSpoofer", "DeviceSpoofer", function(undo, entry)
+		local controller = Game.controller("UserInputController")
+		if type(controller) ~= "table" or type(controller.getUserInputType) ~= "function" then
+			error("the game's input controller was not found")
+		end
+		local real = controller:getUserInputType()
+		local function send(device)
+			pcall(function()
+				Game.remotes():Get("SendUserInputType"):SendToServer({ userInputType = device })
+			end)
+			setthreadidentity(8)
+		end
+		local sent
+		swap(undo, controller, "getUserInputType", function()
+			return function()
+				return string.upper(tostring(Config.BwDeviceSpooferDevice or "Mobile"))
+			end
+		end)
+		undo(function()
+			send(real)
+		end)
+		task.spawn(function()
+			while entry.on and B.alive do
+				local device = string.upper(tostring(Config.BwDeviceSpooferDevice or "Mobile"))
+				if device ~= sent then
+					sent = device
+					send(device)
+					BW.state.deviceSent = device
+				end
+				task.wait(0.5)
+			end
+		end)
+	end)
+
+	-- Freecam: the game's camera keeps orbiting, but around a point I move with WASD / E / Q instead of around
+	-- my character (the camera controller's GetSubjectPosition is wrapped). The character stays where it is.
+	feature("BwFreecam", "Freecam", function(undo, entry)
+		local camera = workspace.CurrentCamera
+		local holder
+		for _, connection in ipairs(getconnections(camera:GetPropertyChangedSignal("CameraType"))) do
+			if type(connection.Function) == "function" then
+				local ok, value = pcall(debug.getupvalue, connection.Function, 1)
+				if ok and type(value) == "table" and value.activeCameraController then
+					holder = value
+					break
+				end
+			end
+		end
+		local controller = holder and holder.activeCameraController
+		if not controller then
+			error("could not find the game camera controller")
+		end
+		local original = controller.GetSubjectPosition
+		local point = original(controller) or Vector3.zero
+		BW.state.freecamStart = point
+		swap(undo, controller, "GetSubjectPosition", function()
+			return function()
+				return point
+			end
+		end)
+		local userInput = game:GetService("UserInputService")
+		local actions = game:GetService("ContextActionService")
+		local name = "BwFreecam" .. tostring(math.random(1, 1e6))
+		actions:BindActionAtPriority(name, function()
+			return Enum.ContextActionResult.Sink
+		end, false, Enum.ContextActionPriority.High.Value, Enum.KeyCode.W, Enum.KeyCode.A, Enum.KeyCode.S, Enum.KeyCode.D, Enum.KeyCode.E, Enum.KeyCode.Q, Enum.KeyCode.Up, Enum.KeyCode.Down)
+		undo(function()
+			actions:UnbindAction(name)
+		end)
+		undo(runService.PreSimulation:Connect(function(delta)
+			if userInput:GetFocusedTextBox() then
+				return
+			end
+			local forward = (userInput:IsKeyDown(Enum.KeyCode.W) and 1 or 0) - (userInput:IsKeyDown(Enum.KeyCode.S) and 1 or 0)
+			local right = (userInput:IsKeyDown(Enum.KeyCode.D) and 1 or 0) - (userInput:IsKeyDown(Enum.KeyCode.A) and 1 or 0)
+			local up = (userInput:IsKeyDown(Enum.KeyCode.E) and 1 or 0) - (userInput:IsKeyDown(Enum.KeyCode.Q) and 1 or 0)
+			local push = BW.freecamPush
+			if push then
+				forward, right, up = forward + push.Z, right + push.X, up + push.Y
+			end
+			local view = workspace.CurrentCamera
+			if (forward == 0 and right == 0 and up == 0) or not view then
+				return
+			end
+			local step = (tonumber(Config.BwFreecamSpeed) or 50) * delta * (userInput:IsKeyDown(Enum.KeyCode.LeftShift) and 0.25 or 1)
+			local frame = CFrame.lookAlong(point, view.CFrame.LookVector)
+			point += (frame.RightVector * right + frame.UpVector * up + frame.LookVector * forward) * step
+			BW.state.freecamPoint = point
+		end))
+	end)
+
+	-- KitSpy: tells you what enemies do with their kits: metal-detector digs (their dig animation, then what
+	-- landed in their backpack in the last 3 s), bee pick-ups (BeeRemoved), fisherman catches (FishCaught).
+	feature("BwKitSpy", "KitSpy", function(undo, entry)
+		local function watched(player)
+			if not player or not player:IsA("Player") or player == me or team(player) == team(me) then
+				return nil
+			end
+			return player.DisplayName
+		end
+		local digAnimation
+		pcall(function()
+			local animationUtil = gameRequire(replicatedStorage.TS.animation["animation-util"]).GameAnimationUtil
+			local types = gameRequire(replicatedStorage.TS.animation["animation-type"]).AnimationType
+			setthreadidentity(2)
+			digAnimation = animationUtil:getAssetId(types.SHOVEL_DIG)
+			setthreadidentity(8)
+		end)
+		setthreadidentity(8)
+		BW.state.kitSpyDig = tostring(digAnimation)
+		local function loot(player)
+			local ok, inventory = pcall(function()
+				local util = gameRequire(replicatedStorage.TS.inventory["inventory-util"]).InventoryUtil
+				return util.getInventory(player)
+			end)
+			setthreadidentity(8)
+			local names, metas, now = {}, Game.items() or {}, workspace:GetServerTimeNow()
+			for _, item in ipairs(ok and type(inventory) == "table" and inventory.items or {}) do
+				if now - (item.addedToBackpackTime or 0) <= 3 then
+					local meta = metas[item.itemType]
+					table.insert(names, ((item.amount or 1) > 1 and (item.amount .. "x ") or "") .. (meta and meta.displayName or item.itemType))
+				end
+			end
+			return table.concat(names, ", ")
+		end
+		local function watch(player)
+			local function load(character)
+				local humanoid = character:WaitForChild("Humanoid", 10)
+				local animator = humanoid and humanoid:WaitForChild("Animator", 10)
+				if not animator or not entry.on then
+					return
+				end
+				undo(animator.AnimationPlayed:Connect(function(track)
+					if not Config.BwKitSpyDetector or not digAnimation or not track.Animation or track.Animation.AnimationId ~= digAnimation then
+						return
+					end
+					task.delay(0.5, function()
+						local name = watched(player)
+						local found = name and entry.on and loot(player) or ""
+						if found ~= "" then
+							toast("KitSpy", name .. " dug up " .. found, 6)
+						end
+					end)
+				end))
+			end
+			undo(player.CharacterAdded:Connect(load))
+			if player.Character then
+				task.spawn(load, player.Character)
+			end
+		end
+		for _, player in ipairs(players:GetPlayers()) do
+			watch(player)
+		end
+		undo(players.PlayerAdded:Connect(watch))
+		local beeSpots = {}
+		undo(game:GetService("CollectionService"):GetInstanceRemovedSignal("bee"):Connect(function(bee)
+			local id = bee:GetAttribute("BeeId")
+			if id ~= nil and Config.BwKitSpyBees then
+				beeSpots[id] = bee:IsA("Model") and bee:GetPivot().Position or (bee:IsA("BasePart") and bee.Position) or nil
+			end
+		end))
+		undo(Game.remotes():Get("BeeRemoved"):Connect(function(data)
+			task.wait()
+			local spot = type(data) == "table" and beeSpots[data.beeId]
+			if not spot or not Config.BwKitSpyBees then
+				return
+			end
+			beeSpots[data.beeId] = nil
+			local nearest, gap
+			for _, player in ipairs(players:GetPlayers()) do
+				local root = player.Character and player.Character.PrimaryPart
+				local distance = root and (root.Position - spot).Magnitude
+				if distance and distance <= 20 and (not gap or distance < gap) then
+					nearest, gap = player, distance
+				end
+			end
+			local name = watched(nearest)
+			if name then
+				toast("KitSpy", name .. " picked up a bee", 5)
+			end
+		end))
+		undo(Game.remotes():Get("FishCaught"):Connect(function(data)
+			if not Config.BwKitSpyFisher or type(data) ~= "table" then
+				return
+			end
+			local name = watched(data.catchingPlayer)
+			local drops = name and data.dropData and data.dropData.drops
+			if not drops then
+				return
+			end
+			local names, metas = {}, Game.items() or {}
+			for _, drop in ipairs(drops) do
+				local meta = metas[drop.itemType]
+				table.insert(names, ((drop.amount or 1) > 1 and (drop.amount .. "x ") or "") .. (meta and meta.displayName or drop.itemType))
+			end
+			if #names > 0 then
+				toast("KitSpy", name .. " fished up " .. table.concat(names, ", "), 6)
+			end
+		end))
+	end)
+
+	--- Am I falling with nothing under me? Returns "void", "lethal", "far" or nil, and the last ground spot.
+	local lastGround
+	local function falling()
+		local character, root, life = body()
+		if not root then
+			return nil
+		end
+		local humanoid = character:FindFirstChildOfClass("Humanoid")
+		if humanoid and humanoid.FloorMaterial ~= Enum.Material.Air then
+			lastGround = root.Position
+			return nil
+		end
+		if not lastGround or root.Position.Y > lastGround.Y - 1 then
+			return nil
+		end
+		local params = RaycastParams.new()
+		params.FilterType = Enum.RaycastFilterType.Exclude
+		params.FilterDescendantsInstances = { character }
+		local below = workspace:Raycast(root.Position, Vector3.new(0, -1000, 0), params)
+		if not below then
+			return "void", lastGround
+		end
+		local drop = lastGround.Y - below.Position.Y
+		local health = character:GetAttribute("Health") or 100
+		if (drop - 10) * 1.25 >= health then
+			return "lethal", lastGround, drop
+		end
+		return "far", lastGround, lastGround.Y - root.Position.Y
+	end
+
+	-- AutoPearl: when I fall into the void and carry a telepearl, it is thrown onto ground near where I last
+	-- stood (ProjectileFire, the pearl put in hand on the server first).
+	feature("BwAutoPearl", "AutoPearl", function(undo, entry)
+		local flying = {}
+		for _, child in ipairs(workspace:GetChildren()) do
+			if child.Name == "telepearl" then
+				flying[child] = true
+			end
+		end
+		undo(workspace.ChildAdded:Connect(function(child)
+			if child.Name == "telepearl" then
+				flying[child] = true
+			end
+		end))
+		undo(workspace.ChildRemoved:Connect(function(child)
+			flying[child] = nil
+		end))
+		local function mineFlying()
+			for pearl in pairs(flying) do
+				if pearl.Parent == workspace and pearl:GetAttribute("ProjectileShooter") == me.UserId then
+					return true
+				end
+			end
+			return false
+		end
+		local function landing(origin, ground)
+			local params = RaycastParams.new()
+			params.FilterType = Enum.RaycastFilterType.Exclude
+			params.FilterDescendantsInstances = { me.Character }
+			local meta = Game.projectileMeta().telepearl
+			local speed, gravity = meta.launchVelocity, meta.gravitationalAcceleration or 196.2
+			for radius = 0, 36, 6 do
+				for step = 1, radius > 0 and 8 or 1 do
+					local angle = step * math.pi / 4
+					local probe = Vector3.new(origin.X + math.cos(angle) * radius, ground.Y + 3, origin.Z + math.sin(angle) * radius)
+					local hit = workspace:Raycast(probe, Vector3.new(0, -300, 0), params)
+					if hit then
+						local direction = ballistic(origin, hit.Position, Vector3.zero, speed, gravity)
+						if direction then
+							return direction * speed
+						end
+					end
+				end
+			end
+			-- Nothing under the ring around me: aim back at where I stood.
+			local direction = ballistic(origin, ground, Vector3.zero, speed, gravity)
+			return direction and direction * speed or nil
+		end
+		task.spawn(function()
+			local since, thrown
+			while entry.on and B.alive do
+				task.wait()
+				local state, ground = falling()
+				local character, root = body()
+				local busy = Config.BwFly or Config.BwInfiniteJump or (Config.BwAntiFall and Config.BwAntiFallMode ~= "Teleport")
+				if state ~= "void" or not root or busy then
+					since, thrown = nil, false
+					continue
+				end
+				since = since or os.clock()
+				local pearl = carried("telepearl")
+				local held = hand()
+				if thrown or not pearl or not pearl.tool or os.clock() - since < between("BwAutoPearlDelayLow", "BwAutoPearlDelayHigh") or (Config.BwAutoPearlCheck and mineFlying()) or (Config.BwAutoPearlHeld and (not held or held.Name ~= "telepearl")) then
+					continue
+				end
+				local velocity = landing(root.Position, ground)
+				if not velocity then
+					continue
+				end
+				thrown = true
+				local before = held
+				local client = Game.remotes()
+				local ok, result = pcall(function()
+					if held ~= pearl.tool then
+						client:Get("SetInvItem"):CallServerAsync({ hand = pearl.tool }):await()
+					end
+					return client:Get("ProjectileFire"):CallServer(pearl.tool, "telepearl", "telepearl", root.Position, root.Position, velocity, Game.idUtil().generateId(8), { shotId = Game.idUtil().generateId(8), drawDurationSec = 1 }, workspace:GetServerTimeNow() - me:GetNetworkPing() * 0.1)
+				end)
+				setthreadidentity(8)
+				BW.state.pearls = (BW.state.pearls or 0) + 1
+				BW.state.pearlResult = tostring(ok) .. " " .. tostring(result)
+				if Config.BwAutoPearlBack and before and before.Parent then
+					task.wait(between("BwAutoPearlBackLow", "BwAutoPearlBackHigh"))
+					pcall(function()
+						client:Get("SetInvItem"):CallServerAsync({ hand = before })
+					end)
+					setthreadidentity(8)
+				end
+			end
+		end)
+	end)
+
+	-- Clutch: puts a block under you when you fall into the void, when the fall would kill you, or after
+	-- falling more than x blocks.
+	feature("BwClutch", "Clutch", function(undo, entry)
+		local used, failUntil = 0, 0
+		undo(runService.PreSimulation:Connect(function()
+			local state, ground, amount = falling()
+			local _, root = body()
+			if not state or not root then
+				used = 0
+				return
+			end
+			local go = state == "void" or (state == "lethal" and Config.BwClutchLethal) or (Config.BwClutchFar and lastGround and lastGround.Y - root.Position.Y > (tonumber(Config.BwClutchBlocks) or 5) * 3)
+			if not go or os.clock() < failUntil or Config.BwFly or (Config.BwClutchLimit and used >= (tonumber(Config.BwClutchMax) or 4)) then
+				return
+			end
+			local item = blockItem(Config.BwClutchHeld)
+			if not item then
+				return
+			end
+			-- Under my feet, a little ahead of where I am falling to.
+			local velocity = root.AssemblyLinearVelocity
+			local spot = root.Position + Vector3.new(velocity.X, velocity.Y, velocity.Z) * 0.08 - Vector3.new(0, 4.5, 0)
+			if BW.placeAt(spot, item) then
+				used += 1
+				BW.state.clutchPlaced = (BW.state.clutchPlaced or 0) + 1
+				failUntil = os.clock() + 0.05
+			else
+				failUntil = os.clock() + (tonumber(Config.BwClutchFail) or 100) / 1000
+			end
+		end))
+	end)
+
 	-- ── Private-match host helpers (test rig; the host panel's own calls) ──
 	--- Keep Inventory on Death on, team / emerald / diamond generators at `multiplier`.
 	function BW.customHost(multiplier)
@@ -10683,7 +11048,31 @@ end)()
 		toggle(page, "Kit check", "BwKrystalKit", "Only while you play Krystal.")
 		heading(page, "Queue", "right")
 		toggle(page, "AutoQueue", "BwAutoQueue", "In the lobby: joins the queue for the chosen mode.")
-		failures(page, { "BwScaffold", "BwAutoQueue", "BwPickUp", "BwVoidDrop", "BwAntiSuffocate", "BwAntiAfk", "BwKrystal" })
+		heading(page, "Saves", "left")
+		toggle(page, "Clutch", "BwClutch", "Places a block under you when you fall into the void or from a deadly height.")
+		toggle(page, "On lethal fall", "BwClutchLethal")
+		toggle(page, "On more than x blocks", "BwClutchFar")
+		UI.slider(page, "Blocks", "BwClutchBlocks", 1, 20, 1, tostring)
+		toggle(page, "Limit blocks", "BwClutchLimit")
+		UI.slider(page, "Max blocks", "BwClutchMax", 1, 16, 1, tostring)
+		toggle(page, "Held whitelist", "BwClutchHeld", "Only while you already hold a block.")
+		toggle(page, "AutoPearl", "BwAutoPearl", "Throws a pearl back onto ground when you fall into the void.")
+		toggle(page, "Pearl check", "BwAutoPearlCheck", "Not while one of your pearls is still flying.")
+		toggle(page, "Limit to item", "BwAutoPearlHeld", "Only while you hold a pearl.")
+		UI.slider(page, "Throw delay from", "BwAutoPearlDelayLow", 0, 1, 0.01, function(v)
+			return v .. " s"
+		end)
+		UI.slider(page, "Throw delay to", "BwAutoPearlDelayHigh", 0, 1, 0.01, function(v)
+			return v .. " s"
+		end)
+		toggle(page, "Switch back", "BwAutoPearlBack")
+		heading(page, "Other", "left")
+		toggle(page, "DeviceSpoofer", "BwDeviceSpoofer", "Shows you to the server as playing on another device.")
+		UI.segmented(page, "Device", "BwDeviceSpooferDevice", { "Mobile", "PC", "Gamepad" })
+		toggle(page, "Freecam", "BwFreecam", "Flies your camera around without moving you. WASD, E / Q up and down, Shift slow.")
+		UI.slider(page, "Freecam speed", "BwFreecamSpeed", 1, 150, 1, studs)
+		toggle(page, "KitSpy", "BwKitSpy", "Tells you when enemies dig something up, pick up a bee or catch a fish.")
+		failures(page, { "BwScaffold", "BwAutoQueue", "BwPickUp", "BwVoidDrop", "BwAntiSuffocate", "BwAntiAfk", "BwKrystal", "BwClutch", "BwAutoPearl", "BwDeviceSpoofer", "BwFreecam", "BwKitSpy" })
 	end
 	do
 		local page = makePage("Fishing", "Plays the fishing bar for you.", "Play")

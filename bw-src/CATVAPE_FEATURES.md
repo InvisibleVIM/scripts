@@ -41,6 +41,7 @@ Also inside `bedwars.luau` and NOT features: their menu library ("dropdown" UI, 
 - 18 Dec: bw-43..47: AutoBank, AutoHotbar, Nuker (seen working); ArmorSwitch fixed (bw-42).
 - 18 Dec: bw-48: BedAssist, BedProtector, Block-In (seen working), CrosshairPlace (phone feature, wraps run), AutoFish (kit not owned).
 - USER 18 Dec 15:35: kit handlers go LAST and only the ones the user names (he will get those kits). Do not build them unasked.
+- 18 Dec: bw-49: DeviceSpoofer, Freecam, Clutch (seen working), AutoPearl, KitSpy (built).
 - Counted by script: 202 entries (114 features + 87 kit handlers + AutoKit itself), 960 options.
 
 ## Order of work (next first)
@@ -756,11 +757,12 @@ Also inside `bedwars.luau` and NOT features: their menu library ("dropdown" UI, 
   - Player check: toggle, default off — Dodges when your team has fewer players than an enemy team
   - Players whitelist: text list — Players that will be on your team if they are in the server
 
-### [ ] AutoPearl
+### [~] AutoPearl
 - What: Automatically throws a pearl onto nearby ground after falling a certain distance.
 - Uses: `Controllers.Store`, `Storage.CannonFlight`, `Storage.ClutchUntil`, `Storage.Desyncing`, `Storage.Hand.Tool`, `Storage.Inventory.hotbarSlot`, `Storage.Map`, `Storage.Pearling`, `InflatedBalloons`, `InventorySelectHotbarSlot`, `ProjectileShooter`
-- Method: _to be written when rebuilt_
-- Ours: not built · Test: —
+- Method: Loop: falling below the last ground spot with no ground under you (or falling fast with nothing within 60 studs), not while Fly / LongJump / AntiFall / InfiniteJump / Clutch are handling it: after Throw delay the telepearl is put in hand and fired (their projectile helper) at ground found on rings 0..36 studs around you, re-thrown if it fails; Pearl check blocks a second throw while yours flies; then Switch back (delay / wait for landing).
+- Ours: bw-49 `BwAutoPearl*` (pearl put in hand on the server with SetInvItem; no path-clear check on the throw). NOT built: Legit switch, Wait for landing
+- Test: PRIVATE MATCH 18 Dec (2 pearls bought, 2 emeralds each): walked off the island edge at y 31 -> one throw accepted by the server, 0.6 s later standing at y 28, 11 studs from the edge, same life. NOT CLEAN: both pearls were gone after one counted throw, and the landing spot was only 3 studs lower, so the pearl was not clearly what saved me. Re-test over a real void drop
 - Options:
   - Pearl check: toggle, default on — Won't throw another pearl while one of yours is still flying
   - Limit to item: toggle, default off — Only throws while you're holding a pearl
@@ -829,11 +831,12 @@ Also inside `bedwars.luau` and NOT features: their menu library ("dropdown" UI, 
   - Strictness: dropdown {'Lenient','Balanced','Strict'}, default first entry — Lenient never guesses, Strict catches more but can flag a laggy player
   - cK: toggle, default on — cK=='Device'and'Flags players whose device is set to console'or nil
 
-### [ ] Clutch
+### [x] Clutch
 - What: Automatically places blocks to save you from the void or fatal falls.
 - Uses: `Controllers.BlockController`, `Controllers.BlockCpsController.lastPlaceTimestamp`, `Controllers.BlockPlacementController`, `Controllers.Store`, `Storage.BlockPlacer`, `Storage.CannonFlight`, `Storage.ClutchUntil`, `Storage.Desyncing`, `Storage.Hand`, `Storage.Hand.Tool`, `Storage.Inventory.`, `Storage.Inventory.hotbar`, `Storage.Inventory.hotbarSlot`, `Storage.Inventory.inventory.items`, `AutoPearl`, `ClutchBlockCount`, `DenyBlockPlace`, `InflatedBalloons`, `InventoryAddToHotbar`, `InventorySelectHotbarSlot`, `IsCasting`, `ProjectileShooter`, `TextLabel`
-- Method: _to be written when rebuilt_
-- Ours: not built · Test: —
+- Method: While falling: void under you / the fall would kill / fallen more than x blocks -> aims (silently or by turning the camera) at the cell under your feet and places blocks until you stand; can staircase back up, limit blocks per save, return to the last slot, damp your slide.
+- Ours: bw-49 `BwClutch*`: places the block under the feet directly (no aiming). NOT built: camera aim (Silent aim off, Speed, Reset angle), Return to last slot, Clutch move delay, Allow staircase up, Show block count
+- Test: PRIVATE MATCH 18 Dec: walked off the island edge at y 31 with NoFall off -> caught on my own wool at y 13 (18 studs lower), 1 wool used, health still 100. It catches late; lethal-fall and x-blocks triggers not exercised
 - Options:
   - On lethal fall: toggle, default on — Clutches when a fall onto solid ground would kill you
   - On more than x blocks: toggle, default off — Triggers once you have fallen more than the configured number of blocks
@@ -852,11 +855,12 @@ Also inside `bedwars.luau` and NOT features: their menu library ("dropdown" UI, 
   - Max blocks: slider 1–16 BlockSuffix, default 4
   - Held whitelist: toggle, default off — Only clutches while you are already holding a usable block
 
-### [ ] DeviceSpoofer
+### [x] DeviceSpoofer
 - What: Spoofs the device you show up as to the server
 - Uses: `Controllers.ClientScript`, `Controllers.UserInputController`, `SendUserInputType`
-- Method: _to be written when rebuilt_
-- Ours: not built · Test: —
+- Method: Wraps `UserInputController:getUserInputType()` to answer the chosen device and sends `SendUserInputType{userInputType='MOBILE'|'PC'|'GAMEPAD'}`; the real one is sent again when switched off.
+- Ours: bw-49 `BwDeviceSpoofer*`
+- Test: PRIVATE MATCH 18 Dec: the game's own device answer PC -> MOBILE -> PC after off, MOBILE sent to the server without error. What other players see was not checked (alone in the match)
 - Options:
   - Device: dropdown {'Mobile','PC','Gamepad'}, default first entry
 
@@ -964,11 +968,12 @@ Also inside `bedwars.luau` and NOT features: their menu library ("dropdown" UI, 
   - Mode: dropdown {'Signal' ,'Property'}, default Signal — Signal - Fires the prompt early and leaves it alone Property - Writes the shorter hold time onto the prompt
   - Modifier: slider 0–100 %, default 50
 
-### [ ] Freecam
+### [x] Freecam
 - What: Flies your camera around and through walls without moving your character WASD to move, E and Q for up and down, shift to slow down
 - Uses: `CameraType`, `ImageButton`, `ImageRectOffset`, `JumpButton`, `PlayerGui`, `PlayerModule`, `TouchControlFrame`, `TouchGui`
-- Method: _to be written when rebuilt_
-- Ours: not built · Test: —
+- Method: Finds the game's camera controller (upvalue of a CameraType-changed listener), wraps `activeCameraController.GetSubjectPosition` to return a point moved with WASD / E / Q (Shift = quarter speed); the movement keys are sunk with ContextActionService so the character stays put.
+- Ours: bw-49 `BwFreecam*` (touch jump-button handling for phones not built)
+- Test: PRIVATE MATCH 18 Dec, speed 50: 1 s of forward + up moved the camera 72 studs while the character moved 0.0; switched off -> camera back on the character
 - Options:
   - Speed: slider 1–150 studs, default 50
 
@@ -1086,10 +1091,11 @@ Also inside `bedwars.luau` and NOT features: their menu library ("dropdown" UI, 
   - Crosshair preview: toggle, default on — Moves the block placement outline to your crosshair on mobile
   - Auto bridge fallback: toggle, default false — Falls back to normal auto-bridging when your crosshair is not aiming at a block
 
-### [ ] KitSpy
+### [~] KitSpy
 - Uses: `Controllers.ClientScript`, `Controllers.InventoryUtil.getInventory`, `BasePart`, `BeeRemoved`, `FishCaught`
-- Method: _to be written when rebuilt_
-- Ours: not built · Test: —
+- Method: Metal Detector: an enemy's SHOVEL_DIG animation -> 0.5 s later lists what entered their backpack in the last 3 s. Beekeeper: a `bee` tag removed + `BeeRemoved` event -> nearest enemy within 20 studs 'picked up a bee'. Fisherman: `FishCaught{catchingPlayer, dropData.drops}`.
+- Ours: bw-49 `BwKitSpy*` (messages go to the hub's toast + log)
+- Test: PRIVATE MATCH 18 Dec: starts without error, dig animation id resolved (rbxassetid://9378575104). No enemy with those kits to watch: the three messages have not been seen
 - Options:
   - Metal Detector: toggle, default on — Tells you what they dug up when the dig animation plays
   - Beekeeper: toggle, default on — Tells you when someone picks up a bee
