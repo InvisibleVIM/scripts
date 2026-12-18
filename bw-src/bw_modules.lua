@@ -2303,6 +2303,556 @@
 		return ok and result ~= nil and result ~= false, result
 	end
 
+	-- ── Inventory: AutoSteal, AutoConsume, AutoBuy, ArmorSwitch · World: AutoTool ──
+	function Game.shop()
+		return cached("BedwarsShop", function()
+			return gameRequire(replicatedStorage.TS.games.bedwars.shop["bedwars-shop"]).BedwarsShop
+		end)
+	end
+	function Game.upgradeMeta()
+		return cached("TeamUpgradeMeta", function()
+			return gameRequire(replicatedStorage.TS.games.bedwars["team-upgrade"]["team-upgrade-meta"]).TeamUpgradeMeta
+		end)
+	end
+	--- The game's own slot mover (the thing behind shift-clicking an item): :transact{operation, slot}.
+	function Game.dragging()
+		return cached("InventoryDraggingController", function()
+			local flamework = gameRequire(replicatedStorage.rbxts_include.node_modules["@flamework"].core.out).Flamework
+			setthreadidentity(2)
+			local ok, controller = pcall(flamework.resolveDependency, "client/controllers/global/inventory/inventory-dragging-controller@InventoryDraggingController")
+			setthreadidentity(8)
+			return ok and controller or nil
+		end)
+	end
+	local function inventoryState()
+		local state = Game.store() and Game.store():getState()
+		local observed = state and state.Inventory and state.Inventory.observedInventory
+		return observed and observed.inventory or {}, observed or {}, state or {}
+	end
+	local function carried(itemType)
+		local first, total = nil, 0
+		for _, item in ipairs(inventoryItems()) do
+			if item.itemType == itemType then
+				first, total = first or item, total + (item.amount or 1)
+			end
+		end
+		return first, total
+	end
+	BW.carried = carried
+	--- Where an item sits: {container = "hotbar" | "inventory" | "armor", index} from the game's slot list.
+	local function slotOf(tool)
+		local _, _, state = inventoryState()
+		local snapshot = state.Inventory and state.Inventory.slotSnapshot and state.Inventory.slotSnapshot.player
+		for _, slot in ipairs(snapshot and snapshot.slots or {}) do
+			if slot.tool == tool then
+				return slot
+			end
+		end
+		return nil
+	end
+	local function quickMove(container, index)
+		local dragging = Game.dragging()
+		if not dragging then
+			return false
+		end
+		local ok = pcall(function()
+			dragging:transact({ operation = "quick_move", slot = { container = container, index = index } })
+		end)
+		setthreadidentity(8)
+		return ok
+	end
+	local function personalFolder()
+		local gui = me:FindFirstChildOfClass("PlayerGui")
+		local private = gui and gui:FindFirstChild("PrivateInventory")
+		local inventories = replicatedStorage:FindFirstChild("Inventories")
+		return (private and private:FindFirstChild(me.Name .. "_personal")) or (inventories and inventories:FindFirstChild(me.Name .. "_personal"))
+	end
+	local function nearTagged(tag, range, accept)
+		local _, root = body()
+		for _, object in ipairs(game:GetService("CollectionService"):GetTagged(tag)) do
+			local part = chestPart(object)
+			if root and part and (part.Position - root.Position).Magnitude <= range and (not accept or accept(object)) then
+				return object, part
+			end
+		end
+		return nil
+	end
+	local function screenOpen(name)
+		local gui = me:FindFirstChildOfClass("PlayerGui")
+		local screen = gui and gui:FindFirstChild(name, true)
+		return screen ~= nil
+	end
+
+	-- AutoSteal: empties enemy team crates in range (same two chest calls as ChestSteal), remembers what it
+	-- took for 5 s and puts those item types in my personal chest when one is in range.
+	feature("BwAutoSteal", "AutoSteal", function(undo, entry)
+		local collection = game:GetService("CollectionService")
+		local pending = {}
+		task.spawn(function()
+			local nextAt = 0
+			while entry.on and B.alive do
+				task.wait(0.1)
+				local character, root = body()
+				local _, _, state = inventoryState()
+				if not root or os.clock() < nextAt or not state.Game or state.Game.matchState == 0 then
+					continue
+				end
+				local open = not Config.BwAutoStealGui or screenOpen("ChestApp")
+				if not open and #pending == 0 then
+					continue
+				end
+				nextAt = os.clock() + (tonumber(Config.BwAutoStealDelay) or 0)
+				local range, mine = tonumber(Config.BwAutoStealRange) or 18, team(me)
+				if open then
+					for _, crate in ipairs(collection:GetTagged("team-crate")) do
+						local part = chestPart(crate)
+						local folderValue = crate:FindFirstChild("ChestFolderValue")
+						local folder = folderValue and folderValue.Value
+						if part and folder and tostring(crate:GetAttribute("Team")) ~= mine and (part.Position - root.Position).Magnitude <= range then
+							local observed = character:FindFirstChild("ObservedChestFolder")
+							local before = observed and observed.Value
+							local any = false
+							for _, item in ipairs(folder:GetChildren()) do
+								if item:IsA("Accessory") then
+									if not any then
+										any = true
+										pcall(function()
+											inventoryRemote("SetObservedChest"):SendToServer(folder)
+										end)
+									end
+									task.spawn(function()
+										local ok, result = pcall(function()
+											return inventoryRemote("ChestGetItem"):CallServer(folder, item)
+										end)
+										if ok and result and entry.on then
+											BW.state.stolen = (BW.state.stolen or 0) + 1
+											table.insert(pending, { type = item.Name, expire = os.clock() + 5 })
+										end
+									end)
+								end
+							end
+							if any then
+								pcall(function()
+									inventoryRemote("SetObservedChest"):SendToServer(before)
+								end)
+							end
+						end
+					end
+				end
+				local personal = #pending > 0 and nearTagged("personal-chest", range) and personalFolder()
+				if personal then
+					local list = pending
+					pending = {}
+					for _, taken in ipairs(list) do
+						local item = carried(taken.type)
+						if item and item.tool then
+							task.spawn(function()
+								local ok, result = pcall(function()
+									return inventoryRemote("ChestGiveItem"):CallServer(personal, item.tool)
+								end)
+								if ok and result then
+									BW.state.banked = (BW.state.banked or 0) + 1
+								elseif os.clock() < taken.expire and entry.on then
+									table.insert(pending, taken)
+								end
+							end)
+						elseif os.clock() < taken.expire then
+							table.insert(pending, taken)
+						end
+					end
+				end
+			end
+		end)
+	end)
+
+	-- AutoConsume: StartConsume{item}, the item's own eating time, then ConsumeItem{item}. Apples when health is
+	-- under the threshold, a speed potion when no speed effect runs, a shield potion when the shield is empty.
+	-- Mushrooms (forest plants) are collected with CollectCollectableEntity{id, collectableName}.
+	feature("BwAutoConsume", "AutoConsume", function(undo, entry)
+		local busy, picked = {}, {}
+		local function consume(item, tries)
+			if busy[item.itemType] then
+				return
+			end
+			busy[item.itemType] = true
+			local meta = Game.items() and Game.items()[item.itemType]
+			local eatTime = meta and meta.consumable and meta.consumable.consumeTime or 0
+			for _ = 1, tries do
+				local tool = item.tool
+				if not entry.on or not tool or not tool.Parent or not body() then
+					break
+				end
+				if not pcall(function()
+					Game.remotes():Get("StartConsume"):SendToServer({ item = tool })
+				end) then
+					break
+				end
+				task.wait(eatTime)
+				if not entry.on or not tool.Parent then
+					break
+				end
+				local ok, result = pcall(function()
+					return Game.remotes():Get("ConsumeItem"):CallServer({ item = tool })
+				end)
+				if ok and result then
+					BW.state.consumed = (BW.state.consumed or 0) + 1
+					break
+				end
+				if not ok then
+					break
+				end
+			end
+			busy[item.itemType] = nil
+		end
+		task.spawn(function()
+			local nextMushroom = 0
+			while entry.on and B.alive do
+				task.wait(0.15)
+				local character, root = body()
+				if not root then
+					continue
+				end
+				local health, most = character:GetAttribute("Health"), character:GetAttribute("MaxHealth")
+				local low = type(health) == "number" and type(most) == "number" and most > 0 and health / most <= (tonumber(Config.BwAutoConsumeHealth) or 70) / 100
+				if Config.BwAutoConsumeSpeed and not character:GetAttribute("StatusEffect_speed") then
+					local potion = carried("speed_potion")
+					if potion then
+						task.spawn(consume, potion, 4)
+					end
+				end
+				if Config.BwAutoConsumeApple and low then
+					local food = carried("orange") or (not character:GetAttribute("StatusEffect_golden_apple") and carried("golden_apple")) or carried("apple")
+					if food then
+						task.spawn(consume, food, 1)
+					end
+				end
+				if Config.BwAutoConsumeShield and (character:GetAttribute("Shield_POTION") or 0) == 0 then
+					local potion = carried("big_shield") or carried("mini_shield")
+					if potion then
+						task.spawn(consume, potion, 1)
+					end
+				end
+				if Config.BwAutoConsumeMushrooms and os.clock() >= nextMushroom then
+					nextMushroom = os.clock() + (tonumber(Config.BwAutoConsumeMushroomDelay) or 0.1)
+					local range = tonumber(Config.BwAutoConsumeMushroomRange) or 10
+					local hurt = type(health) == "number" and type(most) == "number" and health < most
+					for _, plant in ipairs(game:GetService("CollectionService"):GetTagged("forest_environment_plant")) do
+						local part = chestPart(plant)
+						local id, kind = plant:GetAttribute("Id"), plant:GetAttribute("MushroomType")
+						local wanted = (kind == 2 and Config.BwAutoConsumeMushroomSpeed) or (kind == 0 and Config.BwAutoConsumeMushroomHeal and hurt) or (kind == 1 and Config.BwAutoConsumeMushroomShield) or (kind == 3 and Config.BwAutoConsumeMushroomDizzy)
+						if part and id and wanted and (picked[plant] or 0) < os.clock() and (part.Position - root.Position).Magnitude <= range then
+							picked[plant] = os.clock() + 1
+							pcall(function()
+								Game.remotes():Get("CollectCollectableEntity"):SendToServer({ id = id, collectableName = plant.Name })
+							end)
+							BW.state.mushrooms = (BW.state.mushrooms or 0) + 1
+						end
+					end
+				end
+			end
+		end)
+	end)
+
+	-- AutoBuy: within 20 studs of an item shop / upgrade shopkeeper it buys the next tier of armour, sword,
+	-- axe and pickaxe (BedwarsPurchaseItem{itemType, shopId}), the chosen team upgrades
+	-- (RequestPurchaseTeamUpgrade(upgradeId)) and the "item/amount" entries of the Items list.
+	local SWORDS = { "wood_sword", "stone_sword", "iron_sword", "diamond_sword", "emerald_sword" }
+	local ARMOURS = { "none", "leather_chestplate", "iron_chestplate", "diamond_chestplate", "emerald_chestplate" }
+	local AXES = { "none", "wood_axe", "stone_axe", "iron_axe", "diamond_axe" }
+	local PICKAXES = { "none", "wood_pickaxe", "stone_pickaxe", "iron_pickaxe", "diamond_pickaxe" }
+	local function tierOf(ladder)
+		local best = ladder[1] == "none" and 1 or 0
+		local inventory = inventoryState()
+		local seen = {}
+		for _, item in ipairs(inventory.items or {}) do
+			seen[item.itemType] = true
+		end
+		for _, worn in ipairs(inventory.armor or {}) do
+			if type(worn) == "table" then
+				seen[worn.itemType] = true
+			end
+		end
+		for index, itemType in ipairs(ladder) do
+			if seen[itemType] then
+				best = index
+			end
+		end
+		return best
+	end
+	BW.tierOf = function(name)
+		return tierOf(({ sword = SWORDS, armour = ARMOURS, axe = AXES, pickaxe = PICKAXES })[name])
+	end
+	feature("BwAutoBuy", "AutoBuy", function(undo, entry)
+		local function purchase(shopItem, shopId, budget)
+			budget[shopItem.currency] -= shopItem.price
+			task.spawn(function()
+				local ok, result = pcall(function()
+					return Game.remotes():Get("BedwarsPurchaseItem"):CallServerAsync({ itemType = shopItem.itemType, shopId = shopId }):expect()
+				end)
+				if ok and result then
+					BW.state.bought = (BW.state.bought or 0) + 1
+					log("AutoBuy: bought " .. tostring(shopItem.itemType))
+				end
+			end)
+		end
+		local function affordable(shopItem, budget, count)
+			if budget[shopItem.currency] == nil then
+				local _, amount = carried(shopItem.currency)
+				budget[shopItem.currency] = amount
+			end
+			if shopItem.disabled or shopItem.lockedByForge then
+				return false
+			end
+			-- Kit-only items (LIVE: apple needs the baker kit; the server answers false without it).
+			if shopItem.requiresKit and #shopItem.requiresKit > 0 then
+				local mine = "," .. tostring(me:GetAttribute("PlayingAsKits") or "") .. ","
+				local has = false
+				for _, kit in ipairs(shopItem.requiresKit) do
+					has = has or mine:find("," .. tostring(kit) .. ",", 1, true) ~= nil
+				end
+				if not has then
+					return false
+				end
+			end
+			return budget[shopItem.currency] >= shopItem.price * (count or 1)
+		end
+		local function buyLadder(ladder, shopId, budget, isTool)
+			local shop = Game.shop()
+			local choice
+			for index = tierOf(ladder) + 1, #ladder do
+				local ok, shopItem = pcall(shop.getShopItem, ladder[index], me)
+				if ok and shopItem then
+					if affordable(shopItem, budget) then
+						-- Smart check: an iron axe / pickaxe or better waits for iron armour and a stone sword.
+						if Config.BwAutoBuySmart and isTool and index > 3 then
+							if Config.BwAutoBuyArmor and tierOf(ARMOURS) < 3 then
+								break
+							end
+							if Config.BwAutoBuySword and tierOf(SWORDS) < 2 then
+								break
+							end
+						end
+						choice = shopItem
+					end
+					if shopItem.nextTier then
+						break
+					end
+				end
+			end
+			if choice then
+				purchase(choice, shopId, budget)
+			end
+			return choice ~= nil
+		end
+		task.spawn(function()
+			local nextAt = 0
+			while entry.on and B.alive do
+				task.wait(0.1)
+				local _, root = body()
+				local _, _, state = inventoryState()
+				local queue = tostring(state.Game and state.Game.queueType or "")
+				if not root or os.clock() < nextAt or not state.Game or state.Game.matchState == 2 or queue == "" or (Config.BwAutoBuyOnlyBedwars and not queue:find("bedwars", 1, true)) then
+					continue
+				end
+				local shopPart = select(2, nearTagged("BedwarsItemShop", 20))
+				local upgrader = nearTagged("TeamUpgradeShopkeeper", 20)
+				local menu = screenOpen("BedwarsItemShopApp") or screenOpen("TeamUpgradeApp")
+				if not (shopPart or upgrader) or (Config.BwAutoBuyGui and not menu) or (not Config.BwAutoBuyGui and menu) then
+					continue
+				end
+				local budget, any = {}, false
+				if shopPart then
+					local shopId = shopPart.Name
+					if Config.BwAutoBuyArmor and buyLadder(ARMOURS, shopId, budget, false) then
+						any = true
+					end
+					if Config.BwAutoBuySword and buyLadder(SWORDS, shopId, budget, false) then
+						any = true
+					end
+					if Config.BwAutoBuyAxe and buyLadder(AXES, shopId, budget, true) then
+						any = true
+					end
+					if Config.BwAutoBuyPickaxe and buyLadder(PICKAXES, shopId, budget, true) then
+						any = true
+					end
+					-- Items list: "item/amount" entries, comma separated (theirs is priority/item/amount/after).
+					for text in tostring(Config.BwAutoBuyItems or ""):gmatch("[^,]+") do
+						local itemType, wanted = text:gsub("%s", ""):match("^([%w_]+)/(%d+)")
+						local ok, shopItem = pcall(Game.shop().getShopItem, itemType, me)
+						if itemType and ok and shopItem then
+							local have = itemType
+							if itemType == "wool_white" then
+								local okWool, wool = pcall(Game.shop().getTeamWoolById, me:GetAttribute("Team"))
+								have = okWool and wool or itemType
+							end
+							local _, amount = carried(have)
+							local count = math.floor((tonumber(wanted) - amount) / math.max(shopItem.amount or 1, 1))
+							if count > 0 and affordable(shopItem, budget, count) then
+								for _ = 1, math.min(count, 32) do
+									purchase(shopItem, shopId, budget)
+								end
+								any = true
+							end
+						end
+					end
+				end
+				if upgrader and Config.BwAutoBuyUpgrades then
+					local meta, mine = Game.upgradeMeta(), me:GetAttribute("Team")
+					local all = state.Bedwars and state.Bedwars.teamUpgrades
+					local owned = all and mine ~= nil and (all[mine] or all[tostring(mine)]) or {}
+					local wanted = "," .. tostring(Config.BwAutoBuyUpgradeList or "ARMOR,DAMAGE"):gsub("%s", ""):upper() .. ","
+					for id, upgrade in pairs(meta or {}) do
+						local blocked = upgrade.disabledInQueue and table.find(upgrade.disabledInQueue, queue)
+						if wanted:find("," .. tostring(id):upper() .. ",", 1, true) and not blocked then
+							for index = (owned[id] or 0) + 1, #upgrade.tiers do
+								local tier = upgrade.tiers[index]
+								if not tier.availableOnlyInQueue or table.find(tier.availableOnlyInQueue, queue) then
+									local price = { currency = tier.currency or "diamond", price = tier.cost }
+									if not affordable(price, budget) then
+										break
+									end
+									budget[price.currency] -= price.price
+									task.spawn(pcall, function()
+										Game.remotes():Get("RequestPurchaseTeamUpgrade"):CallServerAsync(id)
+									end)
+									BW.state.upgrades = (BW.state.upgrades or 0) + 1
+									any = true
+								end
+							end
+						end
+					end
+				end
+				nextAt = os.clock() + (any and 0.4 or 1)
+			end
+		end)
+	end)
+
+	-- ArmorSwitch: takes armour off with the game's own shift-click move (quick_move on the armour slot) and
+	-- puts the best pieces back on with the InventorySetArmorItem store action.
+	-- "Toggle": worn while an enemy is within Range, off otherwise. "On Key": flips once, then switches off.
+	feature("BwArmorSwitch", "ArmorSwitch", function(undo, entry)
+		local function bestPieces()
+			local best, strength = {}, { [0] = 0, [1] = 0, [2] = 0 }
+			local metas = Game.items() or {}
+			for _, item in ipairs(inventoryItems()) do
+				local armour = metas[item.itemType] and metas[item.itemType].armor
+				if armour and strength[armour.slot] and (armour.damageReductionMultiplier or 0) > strength[armour.slot] then
+					best[armour.slot], strength[armour.slot] = item, armour.damageReductionMultiplier or 0
+				end
+			end
+			return best
+		end
+		local function set(wear)
+			local inventory = inventoryState()
+			local worn = inventory.armor or {}
+			local best = wear and bestPieces() or {}
+			for slot = 0, 2 do
+				local empty = worn[slot + 1] == "empty" or worn[slot + 1] == nil
+				if wear and empty and best[slot] then
+					-- Their file wears a piece with the same quick_move on the piece's own slot. LIVE 18 Dec: the
+					-- server did not move it (slot list unchanged); InventorySetArmorItem only changes my own screen.
+					local where = slotOf(best[slot].tool)
+					if where and where.container ~= "armor" and quickMove(where.container, where.index) then
+						BW.state.armorMoves = (BW.state.armorMoves or 0) + 1
+					end
+				elseif not wear and not empty and quickMove("armor", slot) then
+					BW.state.armorMoves = (BW.state.armorMoves or 0) + 1
+				end
+			end
+		end
+		task.spawn(function()
+			if Config.BwArmorSwitchMode ~= "Toggle" then
+				local worn = inventoryState().armor or {}
+				local any = type(worn[1]) == "table" or type(worn[2]) == "table" or type(worn[3]) == "table"
+				set(not any)
+				Config.BwArmorSwitch = false
+				return
+			end
+			while entry.on and B.alive do
+				task.wait(0.1)
+				if body() then
+					local list = targets(tonumber(Config.BwArmorSwitchRange) or 30, Config.BwArmorSwitchNpcs)
+					set(#list > 0)
+				end
+			end
+		end)
+	end)
+
+	-- AutoTool: holds the right tool for the block you are breaking. The block's item-meta says what breaks
+	-- it (block.breakType); the best carried tool is the one with the highest breakBlock[breakType].
+	-- "Break": swaps while the mouse button is down on a block. "Look": swaps as soon as you aim at one.
+	feature("BwAutoTool", "AutoTool", function(undo, entry)
+		local userInput = game:GetService("UserInputService")
+		local previous
+		local function select(tool)
+			local _, observed = inventoryState()
+			for index, slot in ipairs(observed.hotbar or {}) do
+				if slot.item and slot.item.tool == tool then
+					if observed.hotbarSlot ~= index - 1 then
+						Game.store():dispatch({ type = "InventorySelectHotbarSlot", slot = index - 1 })
+						setthreadidentity(8)
+						BW.state.toolSwaps = (BW.state.toolSwaps or 0) + 1
+					end
+					return true
+				end
+			end
+			-- Not on the hotbar: put it in hand on the server.
+			local ok = pcall(function()
+				Game.remotes():Get("SetInvItem"):CallServerAsync({ hand = tool })
+			end)
+			BW.state.toolSwaps = (BW.state.toolSwaps or 0) + 1
+			return ok
+		end
+		local function toolFor(blockName)
+			local metas = Game.items() or {}
+			local block = metas[blockName] and metas[blockName].block
+			local kind = block and block.breakType
+			if not kind then
+				return nil
+			end
+			local best, power
+			for _, item in ipairs(inventoryItems()) do
+				local breaks = metas[item.itemType] and metas[item.itemType].breakBlock
+				local value = breaks and breaks[kind]
+				if value and item.tool and (not power or value > power) then
+					best, power = item.tool, value
+				end
+			end
+			return best
+		end
+		undo(runService.Heartbeat:Connect(function()
+			local character, root = body()
+			local camera = workspace.CurrentCamera
+			if not root or not camera then
+				return
+			end
+			local look = Config.BwAutoToolMode == "Look"
+			if not look and not userInput:IsMouseButtonPressed(Enum.UserInputType.MouseButton1) then
+				return
+			end
+			local params = RaycastParams.new()
+			params.FilterType = Enum.RaycastFilterType.Exclude
+			params.FilterDescendantsInstances = { character }
+			local mouse = userInput:GetMouseLocation()
+			local ray = camera:ViewportPointToRay(mouse.X, mouse.Y)
+			local hit = workspace:Raycast(ray.Origin, ray.Direction * 30, params)
+			local block = hit and hit.Instance and game:GetService("CollectionService"):HasTag(hit.Instance, "block") and hit.Instance
+			local tool = block and (block.Position - root.Position).Magnitude <= 30 and toolFor(block.Name)
+			local held = hand()
+			if tool and held ~= tool then
+				previous = previous or held
+				select(tool)
+			elseif not block and previous and look and Config.BwAutoToolBack then
+				if previous.Parent then
+					select(previous)
+				end
+				previous = nil
+			elseif not block then
+				previous = nil
+			end
+		end))
+	end)
+
 	-- ── Test driver (not a feature: used to make test conditions happen) ──
 	-- USER 18 Dec 13:17: "don't wait for things to happen, make them happen ... Walk, bridge or fly to the nearest
 	-- enemy and test on them." Flies (Fly + Speed switches are turned on for the trip) toward the nearest enemy

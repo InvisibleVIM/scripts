@@ -37,6 +37,7 @@ Also inside `bedwars.luau` and NOT features: their menu library ("dropdown" UI, 
 - 18 Dec 14:32: private custom match (USER showed the Custom > Create a Game menu) is now the no-opponent test place: `BW.customCreate` / `BW.customStart` (bw-32).
 - 18 Dec: bw-34: FastProxPrompt, PromptExtender (seen working), PhasePlace, PhaseMine, FastConsume; PickUpRange and AutoVoidDrop seen working in the private match.
 - 18 Dec: bw-35/36: ChestSteal, AutoChestSplit (seen working).
+- 18 Dec: bw-37..40: AutoBuy, AutoTool (seen working), ArmorSwitch (off only), AutoSteal, AutoConsume (built).
 - Counted by script: 202 entries (114 features + 87 kit handlers + AutoKit itself), 960 options.
 
 ## Order of work (next first)
@@ -991,10 +992,11 @@ Also inside `bedwars.luau` and NOT features: their menu library ("dropdown" UI, 
 - Ours: bw-31 `BwAntiAfk`
 - Test: Not exercised (the lobby probe returned before reaching it)
 
-### [ ] AutoTool
+### [x] AutoTool
 - Uses: `Controllers.AppController`, `Controllers.BlockBreakController`, `Controllers.BlockPlacementController`, `Controllers.BlockPlacementController.blockPlacer`, `Events.InventoryChanged`, `Storage.BlockPlacer`, `Storage.BreakCallbacks`, `Storage.Hand.Tool`, `BindableEvent`, `NoBreak`, `block-break`
-- Method: _to be written when rebuilt_
-- Ours: not built · Test: —
+- Method: When you start breaking (Break) or aim at (Look) a block: the block's item-meta gives `block.breakType`; the carried tool with the best `breakBlock[breakType]` is selected on the hotbar; Look can put the old item back when you look away.
+- Ours: bw-40 `BwAutoTool*` (ray from the mouse position, 30 studs; hotbar slot chosen with the store's InventorySelectHotbarSlot, SetInvItem if the tool is not on the hotbar)
+- Test: PRIVATE MATCH 18 Dec, Look mode: holding the stone sword and aiming at a marble pillar -> wood pickaxe in 0.02 s; aiming at nothing -> stone sword back in 0.02 s. Break mode (mouse held) not exercised
 - Options:
   - Mode: dropdown {'Look','Break'}, default Break — Look swaps while you are still aiming at the block, Break swaps on the first hit like it used to
   - Switch back: toggle, default off — Puts the item you were holding back once you look away
@@ -1125,11 +1127,12 @@ Also inside `bedwars.luau` and NOT features: their menu library ("dropdown" UI, 
 
 ## Inventory (Match)
 
-### [ ] ArmorSwitch
+### [~] ArmorSwitch
 - What: Puts on / takes off armor when toggled for baiting
 - Uses: `Storage.Inventory.inventory.armor`, `Storage.Inventory.inventory.items`
-- Method: _to be written when rebuilt_
-- Ours: not built · Test: —
+- Method: Toggle mode: every 0.1 s, armour on while a target is within Range, off otherwise; On Key: flips once. Off = `quick_move` transaction on the armour slot (`InventoryDraggingController:transact{operation='quick_move', slot={container='armor', index=0..2}}`); on = the same quick_move on the slot holding the best piece (highest damageReductionMultiplier per slot).
+- Ours: bw-40 `BwArmorSwitch*`
+- Test: PRIVATE MATCH 18 Dec: taking off works (server slot list: all three leather pieces moved armour -> inventory). PUTTING ON DOES NOT: quick_move on inventory slot 0/1/2 resolved true but the server left the pieces in the inventory; pickup + place on the armour slot answered false; the InventorySetArmorItem store action only changes my own screen. Come back: find the call the inventory screen makes when an armour piece is clicked
 - Options:
   - Mode: dropdown {'Toggle','On Key'}, default first entry
   - (unnamed): targets picker (Players true, NPCs true)
@@ -1145,11 +1148,12 @@ Also inside `bedwars.luau` and NOT features: their menu library ("dropdown" UI, 
   - Display resources: toggle, default on — Shows your personal chest resource counts above the hotbar
   - Withdraw at shop: toggle, default false — Withdraws banked items near a shop within chest range, useful with AutoBuy
 
-### [ ] AutoBuy
+### [x] AutoBuy
 - What: Automatically buys items when you go near the shop
 - Uses: `Controllers.AppController`, `Controllers.AudioManager`, `Controllers.BedwarsShop`, `Controllers.BedwarsShop.getShopItem`, `Controllers.BedwarsShop.getTeamWoolById`, `Controllers.BedwarsShopController`, `Controllers.BedwarsShopController.alreadyPurchasedMap`, `Controllers.ClientScript`, `Controllers.ShopOverride.getBedwarsShopOverrides`, `Controllers.Store`, `Events.InventoryChanged`, `Storage.EquippedKit`, `Storage.Inventory.inventory.armor`, `Storage.Inventory.inventory.items`, `BasePart`, `BedwarsAddItemPurchased`, `BedwarsItemShop`, `BedwarsItemShopApp`, `BedwarsPurchaseItem`, `PlayingAsKits`, `RequestPurchaseTeamUpgrade`, `TeamUpgradeApp`, `TeamUpgradeShopkeeper`
-- Method: _to be written when rebuilt_
-- Ours: not built · Test: —
+- Method: Loop: within 20 studs of a `BedwarsItemShop` part (its name is the shopId) / a `TeamUpgradeShopkeeper`, not while the round is over: for each ladder (armour leather>iron>diamond>emerald chestplate, sword wood>stone>iron>diamond>emerald (kit variants: dao, ice/infernal/light sword), axe, pickaxe) it takes the tier after the one you own from `BedwarsShop.getShopItem(type, player)` and, when the currency is enough, calls `BedwarsPurchaseItem{itemType, shopId}`. Smart check holds iron tools back until iron armour and a stone sword. Upgrades: `RequestPurchaseTeamUpgrade(id)` for each ticked upgrade while the tier's cost is affordable (owned tier from `state.Bedwars.teamUpgrades[team]`). Item list entries priority/item/amount/after buy up to an amount. GUI check: only with the shop menu open (off = pauses while it is open).
+- Ours: bw-40 `BwAutoBuy*`. Upgrades are one comma list (`BwAutoBuyUpgradeList`, default ARMOR,DAMAGE) instead of one switch each; Items is a comma list of item/amount without priority/after; kit sword ladders not built; kit-only shop items are skipped
+- Test: PRIVATE MATCH 18 Dec: next to the shop with 50 iron and Buy Sword on: wood sword -> stone sword, iron 50 -> 30, in 0.3 s. Armour, axe, pickaxe, upgrades and the item list were not exercised
 - Options:
   - Buy Sword: toggle, default off
   - Buy Axe: toggle, default off
@@ -1174,10 +1178,11 @@ Also inside `bedwars.luau` and NOT features: their menu library ("dropdown" UI, 
   - Enemy base only: toggle, default on — Only stores items at a chest in an enemy base, judged by whose crate is closest
   - Delay: slider 0–5 s, default 0.5
 
-### [ ] AutoConsume
+### [~] AutoConsume
 - Uses: `Controllers.ClientScript`, `Controllers.GameAnimationUtil`, `Controllers.ViewmodelController`, `Events.InventoryChanged`, `Storage.Inventory.inventory.items`, `BasePart`, `CollectCollectableEntity`, `ConsumeItem`, `MaxHealth`, `MushroomType`, `StartConsume`, `StatusEffect_golden_apple`, `StatusEffect_speed`
-- Method: _to be written when rebuilt_
-- Ours: not built · Test: —
+- Method: When health% <= Health Percent: orange / golden apple / apple; no speed effect: speed potion (up to 4 tries); shield empty: big / mini shield potion. Eating = `StartConsume{item}`, wait the item's consumeTime, `ConsumeItem{item}`. Mushrooms: `CollectCollectableEntity{id, collectableName}` for `forest_environment_plant` in Range by type (0 heal, 1 shield, 2 speed, 3 dizzy).
+- Ours: bw-40 `BwAutoConsume*` (polls every 0.15 s instead of listening to attribute changes; mushroom pick-up animation not built)
+- Test: not proven: nothing eatable could be bought with iron (apple needs the baker kit -> server answered false; speed potion is not in this shop). Needs 3 emeralds for a golden apple
 - Options:
   - Health Percent: slider 1–99 %, default 70
   - Speed Potions: toggle, default on
@@ -1218,11 +1223,12 @@ Also inside `bedwars.luau` and NOT features: their menu library ("dropdown" UI, 
   - Activation: dropdown {'Toggle','On Key'}, default first entry
   - Clear Hotbar: toggle, default off — Moves everything that is not in your hotbar list out of the hotbar
 
-### [ ] AutoSteal
+### [~] AutoSteal
 - What: Takes the loot out of enemy team crates and puts it in your personal chest
 - Uses: `Controllers.AppController`, `Controllers.ClientScript`, `Storage.Inventory.inventory.items`, `BasePart`, `ChestApp`, `ChestFolderValue`, `ChestGetItem`, `ChestGiveItem`, `ObservedChestFolder`, `PlayerGui`, `PrivateInventory`, `SetObservedChest`, `personal-chest`, `team-crate`
-- Method: _to be written when rebuilt_
-- Ours: not built · Test: —
+- Method: Loop: enemy `team-crate` within Range: SetObservedChest + ChestGetItem for every item, each taken type remembered 5 s; when a `personal-chest` is within Range those types are stored with ChestGiveItem. GUI check: only while a chest menu is open.
+- Ours: bw-40 `BwAutoSteal*`
+- Test: not run yet: the enemy crates are 170+ studs away over void and the trip failed (fell, match ended). The calls are the ones proven for ChestSteal / AutoChestSplit
 - Options:
   - Range: slider 1–18 studs, default 18
   - GUI check: toggle, default off — Only steals while a chest menu is open

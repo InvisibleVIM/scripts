@@ -29,6 +29,11 @@ DEFAULTS={'BwFishPlay':True,'BwFishCatch':True,'BwFishAim':40,'BwLaserJump':True
  'BwCustomNext':'','BwCustomMap':'',
  'BwFastPrompt':False,'BwFastPromptMode':'Signal','BwFastPromptModifier':50,'BwPromptReach':False,'BwPromptReachExtra':5,'BwPhasePlace':False,'BwPhaseMine':False,'BwFastConsume':False,'BwFastConsumeTicks':20,
  'BwChestSteal':False,'BwChestStealRange':18,'BwChestStealTeam':True,'BwChestStealSkywars':True,'BwChestSplit':False,'BwChestSplitItems':'diamond,emerald','BwChestSplitRange':18,'BwChestSplitMinimum':1,'BwChestSplitEnemy':True,'BwChestSplitDelay':0.5,
+ 'BwAutoSteal':False,'BwAutoStealRange':18,'BwAutoStealDelay':0,'BwAutoStealGui':False,
+ 'BwAutoConsume':False,'BwAutoConsumeHealth':70,'BwAutoConsumeSpeed':True,'BwAutoConsumeApple':True,'BwAutoConsumeShield':True,'BwAutoConsumeMushrooms':False,'BwAutoConsumeMushroomSpeed':True,'BwAutoConsumeMushroomHeal':True,'BwAutoConsumeMushroomShield':True,'BwAutoConsumeMushroomDizzy':False,'BwAutoConsumeMushroomRange':10,'BwAutoConsumeMushroomDelay':0.1,
+ 'BwAutoBuy':False,'BwAutoBuySword':False,'BwAutoBuyArmor':True,'BwAutoBuyAxe':False,'BwAutoBuyPickaxe':False,'BwAutoBuyUpgrades':True,'BwAutoBuyUpgradeList':'ARMOR,DAMAGE','BwAutoBuyOnlyBedwars':True,'BwAutoBuyGui':False,'BwAutoBuySmart':True,'BwAutoBuyItems':'',
+ 'BwArmorSwitch':False,'BwArmorSwitchMode':'Toggle','BwArmorSwitchRange':30,'BwArmorSwitchNpcs':True,
+ 'BwAutoTool':False,'BwAutoToolMode':'Break','BwAutoToolBack':False,
  'BwAutoQueue':False,'BwAutoQueueMode':'bedwars_to1','BwAutoQueueDelay':3}
 row=', '.join('%s = %s'%(k,lua(v)) for k,v in DEFAULTS.items())
 merge='-- BedWars settings.\nfor key, value in pairs({ '+row+' }) do\n\tConfig[key] = value\nend\n'
