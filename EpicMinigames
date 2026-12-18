@@ -15,7 +15,7 @@ if not shared then
 end
 loadstring("getfenv().LPH_NO_VIRTUALIZE = function(...) return ... end")()
 
-local BeyRivals = { connections = {}, toggleRefreshers = {}, segmentRefreshers = {}, VERSION = "em-182", alive = true }
+local BeyRivals = { connections = {}, toggleRefreshers = {}, segmentRefreshers = {}, VERSION = "em-183", alive = true }
 if shared.EpicMinigames then
 	pcall(shared.EpicMinigames.detach)
 end
@@ -8839,6 +8839,26 @@ local create, statusLabel, panel, nextOrder, makePage, rowBase, rowLabel, headin
 				end
 			end
 		end
+		-- em-183. USER 18 Dec 08:45: "make this handler better. detect where grass still is and
+		-- where the center of 2 are. turn better." Watched that round: the rows were paired off
+		-- once (rows 1+2, 3+4, ...) and this garden has 31 rows, so the last "pair" was one row
+		-- and a line outside the fence: it drove at the fence for the first 26 seconds. And
+		-- every lane cost a long loop to get onto. Now:
+		--  * which rows still have grass is read afresh all the time, and a lane is ANY two
+		--    neighbouring rows with grass (more with a wider mower), driven exactly midway
+		--    between them; the one picked is the one that mows the most grass for the distance,
+		--    counting the turn, so at the end of a lane it takes the next rows over, not a
+		--    far-off pair;
+		--  * a lane ends when the mower's blade (not you, 3 studs behind it) has passed the
+		--    last grass, and only the stretch that still has grass is driven;
+		--  * turning follows how the game turns the mower (it swings a tenth of the way to
+		--    where you steer every frame): straight across to the new line, then onto it,
+		--    aiming from where the mower will be a moment from now, so it does not snake.
+		local rowsN = 1
+		for _, tuft in ipairs(tufts) do
+			rowsN = math.max(rowsN, math.floor((tuft.Position.Z - lowZ) / spacing + 0.5) + 1)
+		end
+		local width = math.min(perLane, rowsN)
 		while round.live() do
 			local part, human = root(), humanoid()
 			if part and human and human.Health > 0 then
@@ -8859,56 +8879,66 @@ local create, statusLabel, panel, nextOrder, makePage, rowBase, rowLabel, headin
 				end
 				lastAt, lastPos = now, me
 				widen()
-				-- What is left, lane by lane.
-				local lanes, left = {}, 0
+				local facing = flat(part.CFrame.LookVector)
+				facing = facing.Magnitude > 0.1 and facing.Unit or Vector3.new(1, 0, 0)
+				-- The blade: that is what has to pass over the grass.
+				local nose = hitbox and hitbox.Parent and hitbox.Position or (me + facing * 3)
+				-- What is left, row by row.
+				local rows, left = {}, 0
 				for _, tuft in ipairs(tufts) do
 					if tuft.Parent and tuft.Name == "Grass" then
 						left += 1
 						local at = tuft.Position
-						local lane = laneOf(at.Z)
-						local entry = lanes[lane]
+						local index = math.floor((at.Z - lowZ) / spacing + 0.5)
+						local entry = rows[index]
 						if not entry then
-							entry = { low = at.X, high = at.X, count = 0, xs = {} }
-							lanes[lane] = entry
+							entry = { xs = {} }
+							rows[index] = entry
 						end
-						entry.low, entry.high = math.min(entry.low, at.X), math.max(entry.high, at.X)
-						entry.count += 1
 						table.insert(entry.xs, at.X)
 					end
+				end
+				---The grass on the rows of a lane: how much, from where to where, and how much
+				---of it is still in front of the blade going one way.
+				local function stretch(first, way)
+					local count, low, high, ahead = 0, math.huge, -math.huge, 0
+					for index = first, first + width - 1 do
+						local entry = rows[index]
+						if entry then
+							for _, x in ipairs(entry.xs) do
+								count += 1
+								low, high = math.min(low, x), math.max(high, x)
+								if way and (x - nose.X) * way > -0.8 then
+									ahead += 1
+								end
+							end
+						end
+					end
+					return count, low, high, ahead
 				end
 				-- Stuck against something in the garden: leave this lane alone for a while.
 				if not lastSpot or flat(me - lastSpot).Magnitude > 1.2 then
 					lastSpot, lastMoved = me, now
 				elseif part.Anchored or now - began < 4 or (runFlag ~= nil and (not runningSince or now - runningSince < 1.5)) then
-					-- (Held on the start pad, or the round has not set the mowers going yet: not stuck.)
 					lastMoved = now
 				elseif current and now - lastMoved > 1.3 and not Move.yours() then
-					blocked[current] = now + 8
+					blocked[current.first] = now + 8
 					stuckCount += 1
 					current, lastMoved = nil, now
 				end
-				local lane = current and lanes[current]
-				if lane and entered then
-					-- Anything still ahead of me on this lane?
-					local ahead = false
-					for _, x in ipairs(lane.xs) do
-						if (x - me.X) * direction > -1.5 then
-							ahead = true
-							break
-						end
-					end
-					if not ahead then
+				if current then
+					local count, _, _, ahead = stretch(current.first, direction)
+					if count == 0 then
+						lanesDone += entered and 1 or 0
+						current = nil
+					elseif entered and ahead == 0 then
 						lanesDone += 1
-						-- (anything of this lane left behind me means a row was missed)
-						if lane.count > 2 then
+						if count > 2 then
 							round.rowsMissed = (round.rowsMissed or 0) + 1
-							round.tuftsMissed = (round.tuftsMissed or 0) + lane.count
+							round.tuftsMissed = (round.tuftsMissed or 0) + count
 						end
 						current = nil
 					end
-				elseif current and not lane then
-					lanesDone += entered and 1 or 0
-					current = nil
 				end
 				if not current then
 					local mates = {}
@@ -8920,60 +8950,76 @@ local create, statusLabel, panel, nextOrder, makePage, rowBase, rowLabel, headin
 						end
 					end
 					local best
-					for index, entry in pairs(lanes) do
-						if not (blocked[index] and blocked[index] > now) then
-							local z = laneZ(index)
-							local nearEnd = math.abs(me.X - entry.low) <= math.abs(me.X - entry.high) and entry.low or entry.high
-							local cost = math.abs(me.X - nearEnd) + math.abs(me.Z - z) - math.min(entry.count, 30) * 0.4
-							for _, mate in ipairs(mates) do
-								if math.abs(mate.Z - z) < spacing * (perLane / 2 + 0.2) and mate.X > entry.low - 6 and mate.X < entry.high + 6 then
-									cost += 60
+					for first = 0, math.max(rowsN - width, 0) do
+						if not (blocked[first] and blocked[first] > now) then
+							local count, low, high = stretch(first, nil)
+							if count > 0 then
+								local z = lowZ + (first + (width - 1) / 2) * spacing
+								local shared = 1
+								for _, mate in ipairs(mates) do
+									if math.abs(mate.Z - z) < spacing * (width / 2 + 0.2) and mate.X > low - 6 and mate.X < high + 6 then
+										shared = 0.3
+									end
 								end
-							end
-							if not best or cost < best then
-								best, current = cost, index
-								direction = nearEnd == entry.low and 1 or -1
+								for _, way in ipairs({ 1, -1 }) do
+									local start = way == 1 and low or high
+									-- How far the blade has to go before it is mowing: along, across,
+									-- and a bit for having to come round.
+									local travel = math.abs(nose.X - start) + math.abs(me.Z - z) * 1.15
+									if facing.X * way < -0.3 and math.abs(me.Z - z) < 3 then
+										travel += 9
+									end
+									local rate = count * shared / (travel + (high - low) + 4)
+									if not best or rate > best then
+										best = rate
+										current = { first = first, z = z }
+										direction = way
+									end
+								end
 							end
 						end
 					end
 					entered = false
-					lane = current and lanes[current]
 				end
-				if current and lane then
-					local z = laneZ(current)
-					local from = direction == 1 and lane.low or lane.high
-					local to = direction == 1 and lane.high or lane.low
-					local goal
+				if current then
+					local count, low, high = stretch(current.first, nil)
+					local z = current.z
+					local from = direction == 1 and low or high
+					local to = direction == 1 and high or low
+					-- (The mower answers a quarter of a second late: aim from where it will be.)
+					local soon = me + facing * 1.7
+					local off = z - soon.Z
+					local heading
 					if not entered then
-						-- To the start of the lane, a little before its first tuft, squarely on the line.
-						local start = Vector3.new(from - direction * 2.5, me.Y, z)
-						-- Close to the line: aim along it rather than at its start, so the mower swings
-						-- onto it in a curve and is straight by the first tufts.
-						local off = math.abs(me.Z - z)
-						if off < 7 and (me.X - from) * direction < 4 then
-							start = Vector3.new(from + direction * (7 - off) * 0.9, me.Y, z)
-						end
-						-- (The mower never stops and turns in a curve: near the line is near enough,
-						-- the aiming below takes out the rest.)
-						if flat(start - me).Magnitude < 2.5 or (math.abs(me.Z - z) < 2 and (me.X - from) * direction < 3 and (me.X - from) * direction > -8) then
+						local aligned = facing.X * direction > 0.55
+						if math.abs(z - me.Z) < 2.2 and aligned and (from - nose.X) * direction > -6 then
 							entered = true
+						elseif math.abs(z - me.Z) < 1.2 and aligned then
+							-- (Already on the line inside the lane: mow on from here.)
+							entered = true
+						elseif math.abs(off) > 3.2 then
+							-- Straight across to the line, leaning along it so that the blade comes
+							-- onto the line just before the first grass.
+							local wantX = from - direction * 5.5
+							local lean = math.clamp((wantX - me.X) / 5, -1.3, 1.3)
+							heading = Vector3.new(lean, 0, off > 0 and 1 or -1)
 						else
-							goal = start
+							-- Swing onto the line.
+							heading = Vector3.new(direction * 3.2, 0, z - soon.Z)
 						end
 					end
 					if entered then
-						-- Along the line: aim a few studs ahead on it, so any drift sideways is taken out.
-						local reach = math.min(math.abs(to + direction * 2 - me.X), 8)
-						goal = Vector3.new(me.X + direction * reach, me.Y, z)
+						local reach = math.clamp(math.abs(to + direction - nose.X), 2.5, 6)
+						heading = Vector3.new(direction * reach, 0, z - soon.Z)
 					end
-					go(goal, me)
-					round.detail = ("%s lane %d (%d tufts on it), %d left in the garden, %d lanes done"):format(entered and "mowing" or "walking to", current, lane.count, left, lanesDone)
+					go(me + heading.Unit * 6, me)
+					round.detail = ("%s rows %d-%d (%d tufts, line at %.0f), %d left in the garden, %d lanes done"):format(entered and "mowing" or "turning onto", current.first + 1, current.first + width, count, z, left, lanesDone)
 				else
 					halt()
 					round.detail = left == 0 and "all mown" or ("%d tufts left, none I can get to just now"):format(left)
 				end
 			end
-			task.wait(0.06)
+			task.wait(0.03)
 		end
 		halt()
 		if hitbox and hitbox.Parent and hitboxSize then
