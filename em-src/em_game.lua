@@ -6205,6 +6205,344 @@
 		log(("Pyre Pit: %d waves, %d jumps over them, %d nozzle swaps, spinner at most %.0f degrees a second (I can keep up with about %.0f at 15 studs out)"):format(waves, jumps, swaps, math.deg(fastest), math.deg(16 / 15)))
 	end
 
+	-- Skewer Shuffle (em-173). USER 17 Dec 20:16: "make a handler for this minigame." / "you
+	-- have to get behind walls to say safe from the skewers/lances". From the game's client
+	-- module: a 4 x 4 floor with lances on all four sides (`Spike.spikos1..4`, four lances
+	-- `s1..s4` each, one per row or column) and three walls standing on cells. `Trigger`
+	-- names the side about to strike: its lances pull back for a third of a second, wait
+	-- (1.9 s at first, less as `timet` falls), then shoot across their lane until they meet a
+	-- wall, stay out 1.5 s and go back. So for a strike from one side the safe cells are the
+	-- ones with a wall between them and that side, in the same lane.
+	-- This reads the lanes from where the lances sit and the walls from what stands on each
+	-- cell, so it does not depend on the map. On a warning it walks you (round the walls,
+	-- cell by cell) to the nearest cell that is behind a wall for every side now striking;
+	-- between strikes it waits on the cell that is nearest to cover from all four sides.
+	-- Walking only.
+	EM.handlers["Skewer Shuffle"] = function(round)
+		local model = round.model
+		local spikes = model:WaitForChild("Spike", 10)
+		local trigger = model:WaitForChild("Trigger", 10)
+		local timet = model:FindFirstChild("timet")
+		if not (spikes and trigger) then
+			log("Skewer Shuffle: the lances were not found; left to you")
+			return
+		end
+		task.wait(0.3)
+		-- The four sides: which way each fires, and where its lanes are.
+		local sides, middle, count = {}, Vector3.zero, 0
+		for _, side in ipairs(spikes:GetChildren()) do
+			local spots = {}
+			for _, lance in ipairs(side:GetChildren()) do
+				if lance:IsA("Model") then
+					local head = lance:FindFirstChild("Part")
+					table.insert(spots, head and head:IsA("BasePart") and head.Position or lance:GetBoundingBox().Position)
+				end
+			end
+			if #spots >= 2 then
+				local sum = Vector3.zero
+				for _, spot in ipairs(spots) do
+					sum += spot
+				end
+				local entry = { model = side, spots = spots, centre = sum / #spots }
+				sides[side] = entry
+				middle += entry.centre
+				count += 1
+			end
+		end
+		if count < 4 then
+			log(("Skewer Shuffle: only %d sides of lances found; left to you"):format(count))
+			return
+		end
+		middle /= count
+		local xs, zs = {}, {}
+		for _, entry in pairs(sides) do
+			local lowX, highX, lowZ, highZ = math.huge, -math.huge, math.huge, -math.huge
+			for _, spot in ipairs(entry.spots) do
+				lowX, highX = math.min(lowX, spot.X), math.max(highX, spot.X)
+				lowZ, highZ = math.min(lowZ, spot.Z), math.max(highZ, spot.Z)
+			end
+			-- Lances spread along x fire along z, and the other way round.
+			entry.alongZ = highX - lowX > highZ - lowZ
+			if entry.alongZ then
+				entry.sign = middle.Z > entry.centre.Z and 1 or -1
+				if #xs == 0 then
+					for _, spot in ipairs(entry.spots) do
+						table.insert(xs, spot.X)
+					end
+				end
+			else
+				entry.sign = middle.X > entry.centre.X and 1 or -1
+				if #zs == 0 then
+					for _, spot in ipairs(entry.spots) do
+						table.insert(zs, spot.Z)
+					end
+				end
+			end
+		end
+		table.sort(xs)
+		table.sort(zs)
+		if #xs < 2 or #zs < 2 then
+			log("Skewer Shuffle: could not work out the floor's lanes; left to you")
+			return
+		end
+		local pitch = (xs[#xs] - xs[1]) / (#xs - 1)
+		local first = root()
+		local level = first and first.Position.Y or middle.Y
+		local function nearest(list, value)
+			local best, gap = 1, math.huge
+			for index, at in ipairs(list) do
+				if math.abs(at - value) < gap then
+					best, gap = index, math.abs(at - value)
+				end
+			end
+			return best, gap
+		end
+		-- Which cells have a wall on them.
+		local walls, wallsAt, wallCount = {}, 0, 0
+		local blocks = model:FindFirstChild("Blocks")
+		local function readWalls()
+			local found, total = {}, 0
+			if blocks and #blocks:GetChildren() > 0 then
+				for _, block in ipairs(blocks:GetChildren()) do
+					if block:IsA("PVInstance") then
+						local at = block:IsA("Model") and block:GetBoundingBox().Position or block:GetPivot().Position
+						local ix, gapX = nearest(xs, at.X)
+						local iz, gapZ = nearest(zs, at.Z)
+						if gapX < pitch * 0.6 and gapZ < pitch * 0.6 and not found[ix * 10 + iz] then
+							found[ix * 10 + iz] = true
+							total += 1
+						end
+					end
+				end
+			else
+				local params = OverlapParams.new()
+				local skip = { spikes }
+				for _, other in ipairs(playersService:GetPlayers()) do
+					if other.Character then
+						table.insert(skip, other.Character)
+					end
+				end
+				local dolls = workspace:FindFirstChild("Ragdolls")
+				if dolls then
+					table.insert(skip, dolls)
+				end
+				params.FilterType = Enum.RaycastFilterType.Exclude
+				params.FilterDescendantsInstances = skip
+				for ix, x in ipairs(xs) do
+					for iz, z in ipairs(zs) do
+						for _, piece in ipairs(workspace:GetPartBoundsInBox(CFrame.new(x, level + 0.5, z), Vector3.new(5, 3, 5), params)) do
+							if piece.Transparency < 1 and piece.Size.Y > 3 then
+								found[ix * 10 + iz] = true
+								total += 1
+								break
+							end
+						end
+					end
+				end
+			end
+			walls, wallCount = found, total
+		end
+		---Cells with a wall between them and a side.
+		local function cover(entry)
+			local safe = {}
+			if entry.alongZ then
+				for ix = 1, #xs do
+					local behind = false
+					for step = 1, #zs do
+						local iz = entry.sign > 0 and step or #zs + 1 - step
+						if walls[ix * 10 + iz] then
+							behind = true
+						elseif behind then
+							safe[ix * 10 + iz] = true
+						end
+					end
+				end
+			else
+				for iz = 1, #zs do
+					local behind = false
+					for step = 1, #xs do
+						local ix = entry.sign > 0 and step or #xs + 1 - step
+						if walls[ix * 10 + iz] then
+							behind = true
+						elseif behind then
+							safe[ix * 10 + iz] = true
+						end
+					end
+				end
+			end
+			return safe
+		end
+		---Steps to every cell from one cell, going round the walls, and the way back.
+		local function spread(from)
+			local steps, back, queue, head = { [from] = 0 }, {}, { from }, 1
+			while queue[head] do
+				local cell = queue[head]
+				head += 1
+				local ix, iz = math.floor(cell / 10), cell % 10
+				for _, move in ipairs({ { 1, 0 }, { -1, 0 }, { 0, 1 }, { 0, -1 } }) do
+					local nx, nz = ix + move[1], iz + move[2]
+					local nextCell = nx * 10 + nz
+					if nx >= 1 and nx <= #xs and nz >= 1 and nz <= #zs and not walls[nextCell] and not steps[nextCell] then
+						steps[nextCell] = steps[cell] + 1
+						back[nextCell] = cell
+						table.insert(queue, nextCell)
+					end
+				end
+			end
+			return steps, back
+		end
+		local threats = {}
+		local strikes, madeIt, late, noCover = 0, 0, 0, 0
+		local link = trigger.OnClientEvent:Connect(function(side)
+			local entry = sides[side]
+			if not entry then
+				return
+			end
+			local now = os.clock()
+			local pause = math.max(2.2 - (2 - (timet and timet.Value or 2)) / 1.19, 0.2)
+			strikes += 1
+			threats[entry] = { strike = now + 0.33 + pause, till = now + 0.33 + pause + 3.4, number = strikes }
+		end)
+		local human = humanoid()
+		local lastHealth = human and human.Health or 100
+		local hurt = 0
+		local healthLink = human and human.HealthChanged:Connect(function(value)
+			if value < lastHealth - 1 then
+				hurt += 1
+				local part = root()
+				local ix = part and nearest(xs, part.Position.X) or 0
+				local iz = part and nearest(zs, part.Position.Z) or 0
+				local live = 0
+				for _ in pairs(threats) do
+					live += 1
+				end
+				log(("Skewer Shuffle: lost %.0f health on cell %d,%d (%s; %d sides striking, %d walls seen)"):format(lastHealth - value, ix, iz, walls[ix * 10 + iz] and "a wall cell" or "open cell", live, wallCount))
+			end
+			lastHealth = value
+		end)
+		local goalCell, lastNote = nil, 0
+		while round.live() do
+			local part = root()
+			if part then
+				local now = os.clock()
+				if now - wallsAt > 0.2 then
+					wallsAt = now
+					readWalls()
+				end
+				local ix, iz = nearest(xs, part.Position.X), nearest(zs, part.Position.Z)
+				local here = ix * 10 + iz
+				local steps, back = spread(here)
+				-- Cells behind a wall for every side now striking; the soonest one alone if
+				-- there is no cell that covers them all.
+				local active, soonest = {}, nil
+				for entry, threat in pairs(threats) do
+					if now > threat.till then
+						threats[entry] = nil
+					else
+						table.insert(active, entry)
+						if not soonest or threat.strike < threats[soonest].strike then
+							soonest = entry
+						end
+					end
+				end
+				local target, targetSteps
+				local function pick(list)
+					local covers = {}
+					for _, entry in ipairs(list) do
+						table.insert(covers, cover(entry))
+					end
+					local best, least
+					for cell, far in pairs(steps) do
+						local good = true
+						for _, safe in ipairs(covers) do
+							if not safe[cell] then
+								good = false
+								break
+							end
+						end
+						if good and (not least or far < least) then
+							best, least = cell, far
+						end
+					end
+					return best, least
+				end
+				if #active > 0 then
+					target, targetSteps = pick(active)
+					if not target and #active > 1 then
+						target, targetSteps = pick({ soonest })
+					end
+					local threat = threats[soonest]
+					if not threat.judged and now >= threat.strike then
+						threat.judged = true
+						local safe = cover(soonest)
+						if safe[here] then
+							madeIt += 1
+						elseif target then
+							late += 1
+							log(("Skewer Shuffle: strike %d arrived with you %d cells from cover"):format(threat.number, targetSteps or -1))
+						else
+							noCover += 1
+							log(("Skewer Shuffle: strike %d: no cell behind a wall could be reached (%d walls seen)"):format(threat.number, wallCount))
+						end
+					end
+					round.detail = target and ("lances coming from %d side(s): cover is %d cells away"):format(#active, targetSteps) or "lances coming and no cover in reach"
+				else
+					-- Waiting: the cell from which cover from any side is nearest.
+					local best, least
+					local covers = {}
+					for _, entry in pairs(sides) do
+						table.insert(covers, cover(entry))
+					end
+					for cell in pairs(steps) do
+						local from = cell == here and steps or spread(cell)
+						local total = 0
+						for _, safe in ipairs(covers) do
+							local near = 6
+							for safeCell in pairs(safe) do
+								if from[safeCell] and from[safeCell] < near then
+									near = from[safeCell]
+								end
+							end
+							total += near * near
+						end
+						total += steps[cell] * 0.1
+						if not least or total < least - 0.001 then
+							best, least = cell, total
+						end
+					end
+					target = best
+					round.detail = ("waiting for the next strike; %d walls seen, %d strikes so far"):format(wallCount, strikes)
+				end
+				if target then
+					-- Walk it a cell at a time, round the walls.
+					local stepTo = target
+					while back[stepTo] and back[stepTo] ~= here do
+						stepTo = back[stepTo]
+					end
+					local centreHere = Vector3.new(xs[ix], part.Position.Y, zs[iz])
+					local goal = Vector3.new(xs[math.floor(stepTo / 10)], part.Position.Y, zs[stepTo % 10])
+					-- (Square up on my own cell first when the way on turns a corner.)
+					if stepTo ~= target and flat(centreHere - part.Position).Magnitude > pitch * 0.35 then
+						local way = flat(goal - centreHere)
+						local off = flat(part.Position - centreHere)
+						if way.Magnitude > 0 and math.abs(off:Dot(way.Unit)) < off.Magnitude * 0.7 then
+							goal = centreHere
+						end
+					end
+					if flat(goal - part.Position).Magnitude > 0.8 then
+						Move.to(goal)
+					end
+				end
+			end
+			runService.Heartbeat:Wait()
+		end
+		link:Disconnect()
+		if healthLink then
+			healthLink:Disconnect()
+		end
+		log(("Skewer Shuffle: %d strikes: behind a wall in time %d, late %d, no cover %d; hurt %d times; %d walls seen at the end (lanes %.0f apart)"):format(strikes, madeIt, late, noCover, hurt, wallCount, pitch))
+	end
+
 	-- Avalanche. USER: "make a handler for that last minigame to jump over the avalanche
 	-- stuff". The avalanche is the parts named `snowball` straight under the minigame's
 	-- model: flat discs 20 across and 5 high that slide down the slope through the ledge you
