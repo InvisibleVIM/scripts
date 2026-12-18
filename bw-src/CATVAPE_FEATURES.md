@@ -47,6 +47,7 @@ Also inside `bedwars.luau` and NOT features: their menu library ("dropdown" UI, 
 - 18 Dec: bw-52/53: Render page: ESP, Chams, BedESP, ItemESP, StorageESP (seen working, simplified), StaffDetector (built).
 - 18 Dec: bw-54: BedPlates, HeadBlockESP, FPSBooster (seen working), CropESP (no crops to show).
 - 18 Dec: bw-55..57: Legit page: 8 readouts, FPSUnlocker, FOV, TimeChanger, CrossHair, NoClickDelay (seen working). bw-57 fixes features not fully switching off.
+- 18 Dec: bw-58/59: DamageIndicator, BedAlarm, PotionStatus (seen working), HitColor, ReachDisplay, BlockOverlay (built), HitFix (not needed any more).
 - Counted by script: 202 entries (114 features + 87 kit handlers + AutoKit itself), 960 options.
 
 ## Order of work (next first)
@@ -1394,11 +1395,12 @@ Also inside `bedwars.luau` and NOT features: their menu library ("dropdown" UI, 
   - Hotbar: toggle, default off
   - Hotbar scale: slider 1–3, default 2 — Custom hotbar UI Scale
 
-### [ ] BedAlarm
+### [x] BedAlarm
 - What: Notifies when an enemy is near your bed
 - Uses: `Controllers.AudioManager`, `Controllers.BedAlarmController`, `Controllers.NotificationController`, `BasePart`, `TeamId`
-- Method: _to be written when rebuilt_
-- Ours: not built · Test: —
+- Method: Loop: an enemy within Range of my bed -> the game's info notification, its bed-alarm sound (near / far), intruder outlines via BedAlarmController:addIntruderPlayerHighlight; quiet for 3 s; Pearl detection predicts where an enemy's thrown pearl lands.
+- Ours: bw-58 `BwBedAlarm*`. NOT built: Pearl detection
+- Test: PRIVATE MATCH 18 Dec, with me counted as the intruder through a test switch: 1 alarm, the game's alarm sound played; no further alarm after off. Not seen with a real enemy
 - Options:
   - Highlight intruders: toggle, default on — Outlines the intruders through walls (just like bedwars own bed alarm)
   - Pearl detection: toggle, default on — Also alarms the moment an enemy throws a pearl that lands at your bed
@@ -1412,10 +1414,11 @@ Also inside `bedwars.luau` and NOT features: their menu library ("dropdown" UI, 
 - Options:
   - Effect: dropdown cr, default first entry
 
-### [ ] BlockOverlay
+### [~] BlockOverlay
 - Uses: `Controllers.GameQueryUtil`, `BasePart`, `SelectionBox`
-- Method: _to be written when rebuilt_
-- Ours: not built · Test: —
+- Method: Watches workspace for the game's selection part (anchored, invisible Part with a SelectionBox), hides its box and shows our own box (fill / outline colour, thickness), gliding to the next block.
+- Ours: bw-58 `BwBlockOverlay*`: white outline + faint fill, thickness. NOT built: colours, Animate
+- Test: starts and cleans up; with a pickaxe in hand looking at the (unbreakable) base floor the game showed no selection part, so the takeover was not seen. Re-test with a block in hand outside the base
 - Options:
   - Fill Color: colour, sat 0, opacity 0.25
   - Outline Color: colour, sat 0
@@ -1441,10 +1444,11 @@ Also inside `bedwars.luau` and NOT features: their menu library ("dropdown" UI, 
   - Outline: toggle, default on
   - Outline Color: colour, value 0, opacity 0.6
 
-### [ ] DamageIndicator
+### [x] DamageIndicator
 - Uses: `Controllers.DamageIndicatorController`, `EnumItem`, `GothamBlack`, `baseColor`, `textSize`
-- Method: _to be written when rebuilt_
-- Ours: not built · Test: —
+- Method: Finds the settings table (textSize, baseColor ...) among the upvalues of `DamageIndicatorController.spawnDamageIndicator` and the Font constant; sets size, colour, outline, hold time, font; restores on off.
+- Ours: bw-58 `BwDamageIndicator*`: size, colour hue, outline, hold. NOT built: Font
+- Test: PRIVATE MATCH 18 Dec: the game's damage-number size 28 -> 40 while on -> 28 after off (read from the game's own table). A restyled number itself has not been seen (no hit)
 - Options:
   - Font: dropdown cz, default first entry
   - Color: colour, hue 0.01, sat 0.73
@@ -1460,18 +1464,20 @@ Also inside `bedwars.luau` and NOT features: their menu library ("dropdown" UI, 
 - Options:
   - FOV: slider 30–120 degrees, default 90
 
-### [ ] HitColor
+### [~] HitColor
 - What: Changes the color of the flash players get when they take damage
 - Uses: `Events.EntityDamageEvent`
-- Method: _to be written when rebuilt_
-- Ours: not built · Test: —
+- Method: On every damage event (`require(PlayerScripts.TS.lib.network).EntityDamageEventZap.On`) the hit entity's `_DamageHighlight_` Highlight gets your fill colour / opacity; reset to red 0.4 on off.
+- Ours: bw-58 `BwHitColor*` (hue + opacity settings)
+- Test: starts without error; needs someone to take damage: my two attempts to hurt myself by falling did not produce a damage event. Prove in the 1v1 session
 - Options:
   - Color: colour, hue 0, sat 1, value 1, opacity 0.6
 
-### [ ] HitFix
+### [-] HitFix
 - Uses: `Controllers.GameQueryUtil`, `Controllers.SwordController`
-- Method: _to be written when rebuilt_
-- Ours: not built · Test: —
+- Method: In `SwordController.swingSwordAtMouse`: constant 'Raycast' -> 'raycast' and the workspace upvalue -> GameQueryUtil, so the swing's aim ray uses the game's query helper.
+- Ours: bw-59 `BwHitFix` (switches itself off with a message)
+- Test: NOT NEEDED ANY MORE, seen live 18 Dec: the game's swingSwordAtMouse already holds GameQueryUtil and has no workspace 'Raycast' left, so there is nothing to patch
 
 ### [x] NoClickDelay
 - What: Removes the 9 clicks a second cap the client puts on swinging
@@ -1484,21 +1490,23 @@ Also inside `bedwars.luau` and NOT features: their menu library ("dropdown" UI, 
   - Swing lock: toggle, default off — Also lets you swing while a kit ability has swinging turned off, like sigrid on her elk
   - Drill: toggle, default on — Removes the same cap on the drill tablet
 
-### [ ] PotionStatus
+### [x] PotionStatus
 - What: Shows your currently active effects
 - Uses: `Controllers.StatusEffectUtil`, `AbsoluteContentSize`, `ImageLabel`, `TextLabel`, `UIListLayout`
-- Method: _to be written when rebuilt_
-- Ours: not built · Test: —
+- Method: A widget listing your active status effects with icons and timers; positive ones optional.
+- Ours: bw-58 `BwPotionStatus*`: a text line in the readout column, no icons / timers / background
+- Test: PRIVATE MATCH 18 Dec: 'Effects  none' -> 'Effects  speed' when a speed effect attribute was set on my character
 - Options:
   - Show Positive Effects: toggle, default on
   - Render background: toggle, default on
   - Background Color: colour, value 0, opacity 0.5
 
-### [ ] ReachDisplay
+### [~] ReachDisplay
 - What: Shows how far away you were from the last player you hit
 - Uses: `Events.EntityDamageEvent`
-- Method: _to be written when rebuilt_
-- Ours: not built · Test: —
+- Method: On a damage event caused by me: distance between me and the hit entity, shown for 1 s.
+- Ours: bw-58 `BwReachDisplay` (a line in the readout column)
+- Test: line shows 'Reach  0.00 studs'; needs me to hit a player. Prove in the 1v1 session
 
 ### [x] TimeChanger
 - What: Changes the time of day in your world

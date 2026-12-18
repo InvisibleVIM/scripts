@@ -5719,6 +5719,296 @@
 		end
 	end)
 
+	-- ── Legit: HitColor, ReachDisplay, DamageIndicator, HitFix, BlockOverlay, BedAlarm, PotionStatus ──
+	function Game.network()
+		return cached("Network", function()
+			return gameRequire(me.PlayerScripts.TS.lib.network)
+		end)
+	end
+	--- Calls fn(entity, damage, damageType, fromPosition, fromEntity) for every damage event the server sends.
+	local function onDamage(undo, fn)
+		local network = Game.network()
+		local zap = network and network.EntityDamageEventZap
+		if type(zap) ~= "table" or type(zap.On) ~= "function" then
+			error("the game's damage event was not found")
+		end
+		local disconnect = zap.On(function(entity, damage, damageType, fromPosition, fromEntity)
+			local ok, problem = pcall(fn, entity, damage, damageType, fromPosition, fromEntity)
+			setthreadidentity(8)
+			if not ok then
+				log("damage listener: " .. tostring(problem))
+			end
+		end)
+		undo(function()
+			if type(disconnect) == "function" then
+				disconnect()
+			end
+		end)
+	end
+	BW.onDamage = onDamage
+
+	-- HitColor: the flash a damaged player gets (a Highlight named _DamageHighlight_) in your own colour.
+	feature("BwHitColor", "HitColor", function(undo, entry)
+		local changed = {}
+		onDamage(undo, function(entity)
+			task.defer(function()
+				local flash = entity and entity:FindFirstChild("_DamageHighlight_")
+				if entry.on and flash and flash:IsA("Highlight") then
+					changed[flash] = true
+					flash.FillColor = Color3.fromHSV(tonumber(Config.BwHitColorHue) or 0.6, 1, 1)
+					flash.FillTransparency = 1 - (tonumber(Config.BwHitColorOpacity) or 0.6)
+					BW.state.hitColored = (BW.state.hitColored or 0) + 1
+				end
+			end)
+		end)
+		undo(function()
+			for flash in pairs(changed) do
+				if flash.Parent then
+					flash.FillColor, flash.FillTransparency = Color3.fromRGB(255, 0, 0), 0.4
+				end
+			end
+		end)
+	end)
+
+	-- ReachDisplay: how far away the last player you hit was (shown for a second).
+	feature("BwReachDisplay", "ReachDisplay", function(undo, entry)
+		local text, stamp = "0.00 studs", 0
+		onDamage(undo, function(entity, _, _, _, fromEntity)
+			local _, root = body()
+			if fromEntity ~= me.Character or not entity or not entity.PrimaryPart or not root then
+				return
+			end
+			text = ("%.2f studs"):format((root.Position - entity.PrimaryPart.Position).Magnitude)
+			BW.state.reachShown = text
+			stamp += 1
+			local mine = stamp
+			task.delay(1, function()
+				if stamp == mine then
+					text = "0.00 studs"
+				end
+			end)
+		end)
+		hudLine(undo, 9, function()
+			return "Reach  " .. text
+		end)
+	end)
+
+	-- DamageIndicator: restyles the damage numbers (the settings table inside the game's spawnDamageIndicator).
+	feature("BwDamageIndicator", "DamageIndicator", function(undo, entry)
+		local controller = Game.controller("DamageIndicatorController")
+		local spawner = controller and controller.spawnDamageIndicator
+		local settings
+		for _, value in ipairs(type(spawner) == "function" and debug.getupvalues(spawner) or {}) do
+			if type(value) == "table" and rawget(value, "textSize") and rawget(value, "baseColor") then
+				settings = value
+				break
+			end
+		end
+		if not settings then
+			error("could not find the damage number settings, the game probably updated")
+		end
+		local before = table.clone(settings)
+		local function apply()
+			local size = tonumber(Config.BwDamageIndicatorSize) or 28
+			settings.strokeThickness = Config.BwDamageIndicatorOutline and 1.5 or 0
+			settings.textSize, settings.blowUpSize = size, size
+			settings.blowUpDuration, settings.blowUpCompleteDuration = 0, 0
+			settings.baseColor = Color3.fromHSV(tonumber(Config.BwDamageIndicatorHue) or 0.01, 0.73, 1)
+			settings.anchoredDuration = tonumber(Config.BwDamageIndicatorHold) or 0.4
+		end
+		apply()
+		BW.state.damageNumberSize = settings.textSize
+		local alive = true
+		task.spawn(function()
+			while alive and entry.on do
+				apply()
+				task.wait(0.5)
+			end
+		end)
+		undo(function()
+			alive = false
+			for key, value in pairs(before) do
+				settings[key] = value
+			end
+			BW.state.damageNumberSize = settings.textSize
+		end)
+	end)
+
+	-- HitFix: the game's sword swing aims with workspace:Raycast; this points it at the game's own query
+	-- helper instead (GameQueryUtil:raycast), which ignores the things the server ignores.
+	feature("BwHitFix", "HitFix", function(undo, entry)
+		local sword = Game.controller("SwordController")
+		local swing = sword and sword.swingSwordAtMouse
+		local query = Game.queryUtil()
+		if type(swing) ~= "function" or not query then
+			error("couldn't find SwordController.swingSwordAtMouse")
+		end
+		local constantAt, upvalueAt
+		for index, value in ipairs(debug.getconstants(swing)) do
+			if value == "Raycast" then
+				constantAt = index
+				break
+			end
+		end
+		for index, value in ipairs(debug.getupvalues(swing)) do
+			if value == workspace then
+				upvalueAt = index
+				break
+			end
+		end
+		if not (constantAt and upvalueAt) then
+			-- LIVE 18 Dec: swingSwordAtMouse already holds GameQueryUtil (no workspace:Raycast left in it).
+			for _, value in ipairs(debug.getupvalues(swing)) do
+				if value == query then
+					error("not needed any more: the game's swing already uses its own raycast helper")
+				end
+			end
+			error("couldn't find the sword raycast reference, the game probably updated")
+		end
+		debug.setconstant(swing, constantAt, "raycast")
+		debug.setupvalue(swing, upvalueAt, query)
+		BW.state.hitFix = "on"
+		undo(function()
+			pcall(debug.setconstant, swing, constantAt, "Raycast")
+			pcall(debug.setupvalue, swing, upvalueAt, workspace)
+			BW.state.hitFix = "off"
+		end)
+	end)
+
+	-- BlockOverlay: your own outline on the block you aim at, instead of the game's.
+	feature("BwBlockOverlay", "BlockOverlay", function(undo, entry)
+		local part = Instance.new("Part")
+		part.Size = Vector3.one * 3
+		part.Anchored, part.CanCollide, part.CanQuery, part.CanTouch, part.CastShadow = true, false, false, false, false
+		part.Transparency = 1
+		local box = Instance.new("SelectionBox")
+		box.Adornee = part
+		box.LineThickness = tonumber(Config.BwBlockOverlayThickness) or 0.04
+		box.Color3 = Color3.new(1, 1, 1)
+		box.SurfaceColor3 = Color3.new(1, 1, 1)
+		box.SurfaceTransparency = 0.75
+		box.Parent = part
+		local current
+		local function bind(candidate)
+			if not (entry.on and candidate:IsA("BasePart") and candidate ~= part and candidate.Anchored and candidate.Transparency == 1) then
+				return
+			end
+			local theirs = candidate:FindFirstChildOfClass("SelectionBox")
+			if not theirs then
+				return
+			end
+			theirs.Visible = false
+			current = candidate
+			box.LineThickness = tonumber(Config.BwBlockOverlayThickness) or 0.04
+			part.CFrame, part.Size = candidate.CFrame, candidate.Size
+			part.Parent = workspace.CurrentCamera
+			BW.state.overlayBound = (BW.state.overlayBound or 0) + 1
+		end
+		for _, child in ipairs(workspace:GetChildren()) do
+			bind(child)
+		end
+		undo(workspace.ChildAdded:Connect(function(child)
+			task.defer(bind, child)
+		end))
+		undo(workspace.ChildRemoved:Connect(function(child)
+			if child == current then
+				current = nil
+				part.Parent = nil
+			end
+		end))
+		undo(runService.RenderStepped:Connect(function()
+			if current and current.Parent then
+				part.CFrame, part.Size = current.CFrame, current.Size
+			end
+		end))
+		undo(function()
+			if current then
+				local theirs = current:FindFirstChildOfClass("SelectionBox")
+				if theirs then
+					theirs.Visible = true
+				end
+			end
+			part:Destroy()
+		end)
+	end)
+
+	-- BedAlarm: tells you (the game's own notice + alarm sound + intruder outline) when an enemy comes within
+	-- Range of your bed.
+	feature("BwBedAlarm", "BedAlarm", function(undo, entry)
+		local marked = {}
+		task.spawn(function()
+			local quietUntil = 0
+			while entry.on and B.alive do
+				task.wait(0.1)
+				local bed = myBed(100000)
+				local _, root = body()
+				if not bed or not root or os.clock() < quietUntil then
+					continue
+				end
+				local range = tonumber(Config.BwBedAlarmRange) or 70
+				local intruders = {}
+				for _, player in ipairs(players:GetPlayers()) do
+					local theirRoot = player.Character and player.Character.PrimaryPart
+					local enemy = (player ~= me and team(player) ~= team(me)) or (player == me and BW.bedAlarmTestSelf)
+					if enemy and theirRoot and (theirRoot.Position - bed.Position).Magnitude <= range then
+						table.insert(intruders, player)
+					end
+				end
+				if #intruders == 0 then
+					continue
+				end
+				quietUntil = os.clock() + 3.05
+				BW.state.bedAlarms = (BW.state.bedAlarms or 0) + 1
+				local near = (root.Position - bed.Position).Magnitude < 30
+				pcall(function()
+					if Config.BwBedAlarmHighlight then
+						local alarm = Game.controller("BedAlarmController")
+						for _, player in ipairs(intruders) do
+							if alarm and not marked[player.Character] then
+								marked[player.Character] = true
+								alarm:addIntruderPlayerHighlight(player)
+							end
+						end
+					end
+				end)
+				setthreadidentity(8)
+				local okNotice = pcall(function()
+					local notices = Game.controller("NotificationController")
+					notices:sendInfoNotification({ message = "[Bed Alarm]: An intruder is near your bed!" })
+				end)
+				setthreadidentity(8)
+				if not okNotice then
+					toast("BedAlarm", "An intruder is near your bed!", 4)
+				end
+				pcall(function()
+					local core = gameRequire(replicatedStorage.rbxts_include.node_modules["@easy-games"]["game-core"].out)
+					local sounds = gameRequire(replicatedStorage.TS.sound["game-sound"]).GameSound
+					setthreadidentity(2)
+					core.AudioManager:playAudio(near and sounds.BED_ALARM or sounds.BED_ALARM_TRIGGERED_FAR, { volumeMultiplier = tonumber(Config.BwBedAlarmVolume) or 1.4, position = near and bed.Position or nil, rollOffMaxDistance = 100 })
+					BW.state.bedAlarmSound = true
+				end)
+				setthreadidentity(8)
+			end
+		end)
+	end)
+
+	-- PotionStatus: lists the status effects on you (the StatusEffect_* attributes of your character).
+	feature("BwPotionStatus", "PotionStatus", function(undo, entry)
+		local harmful = { dizzy = true, decay = true, frozen = true, burn = true, poison = true, slowness = true, werewolf_fear = true, soaked = true, static = true }
+		hudLine(undo, 10, function()
+			local character = body()
+			local names = {}
+			for name, value in pairs(character and character:GetAttributes() or {}) do
+				local effect = name:match("^StatusEffect_(.+)$")
+				if effect and value and (Config.BwPotionStatusPositive or harmful[effect]) then
+					table.insert(names, (effect:gsub("_", " ")))
+				end
+			end
+			table.sort(names)
+			return "Effects  " .. (#names > 0 and table.concat(names, ", ") or "none")
+		end)
+	end)
+
 	-- ── Private-match host helpers (test rig; the host panel's own calls) ──
 	--- Keep Inventory on Death on, team / emerald / diamond generators at `multiplier`.
 	function BW.customHost(multiplier)
