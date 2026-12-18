@@ -1787,6 +1787,183 @@
 		end)
 	end)
 
+	-- ── Utility: AntiSuffocate ──
+	-- A block in the cell at your head for a quarter of a second = you are stuck inside blocks: you are lifted
+	-- in steps of one block until the three cells of your body are free (30 studs at most).
+	feature("BwAntiSuffocate", "AntiSuffocate", function(undo, entry)
+		task.spawn(function()
+			local since
+			while entry.on and B.alive do
+				local _, root, life = body()
+				local engine = Game.blockEngine()
+				local store = engine and engine:getStore()
+				if root and store then
+					local at = root.Position
+					local soles = at.Y - life.HipHeight - root.Size.Y * 0.5
+					if store:getBlockAt(engine:getBlockPosition(Vector3.new(at.X, soles + 4.5, at.Z))) then
+						since = since or os.clock()
+						if os.clock() - since >= 0.25 then
+							local lift = 0
+							repeat
+								lift += 3
+								local free = true
+								for _, height in ipairs({ 0.5, 2.5, 4.5 }) do
+									if store:getBlockAt(engine:getBlockPosition(Vector3.new(at.X, soles + lift + height, at.Z))) then
+										free = false
+									end
+								end
+							until free or lift >= 30
+							root.CFrame += Vector3.new(0, lift, 0)
+							root.AssemblyLinearVelocity = Vector3.zero
+							BW.state.unstuck = (BW.state.unstuck or 0) + 1
+							since = nil
+						end
+					else
+						since = nil
+					end
+				else
+					since = nil
+				end
+				task.wait(0.05)
+			end
+		end)
+	end)
+
+	-- ── Utility: AutoVoidDrop ──
+	-- Once you are 44 studs under the map's lowest block (a fall you will not survive) your iron, diamonds,
+	-- emeralds and gold are dropped with the game's DropItem call, so they are not lost with you; optionally the
+	-- character is then reset at once. Not while you could still come back (balloon, Fly, an owl, a pearl).
+	feature("BwVoidDrop", "AutoVoidDrop", function(undo, entry)
+		task.spawn(function()
+			local floor, floorMap, done
+			while entry.on and B.alive do
+				local character, root = body()
+				local map = workspace:FindFirstChild("Map")
+				if map and map ~= floorMap then
+					local low = math.huge
+					for _, part in ipairs(map:GetDescendants()) do
+						if part:IsA("BasePart") and part.CanCollide then
+							low = math.min(low, part.Position.Y - part.Size.Y / 2)
+						end
+					end
+					floor, floorMap = low - 44, map
+				end
+				if root and floor and done ~= character and root.Position.Y < floor then
+					local carried = {}
+					for _, item in ipairs(inventoryItems()) do
+						carried[item.itemType] = item
+					end
+					local saved = (character:GetAttribute("InflatedBalloons") or 0) > 0 or flying or carried.balloon ~= nil
+					saved = saved or (Config.BwVoidDropOwl and root:FindFirstChild("OwlLiftForce") ~= nil)
+					saved = saved or (Config.BwVoidDropPearl and carried.telepearl ~= nil)
+					if not saved then
+						done = character
+						local dropped = 0
+						for _, name in ipairs({ "iron", "diamond", "emerald", "gold" }) do
+							local item = carried[name]
+							if item then
+								local ok, drop = pcall(function()
+									return Game.remotes():Get("DropItem"):CallServer({ item = item.tool, amount = item.amount })
+								end)
+								if ok and drop then
+									dropped += 1
+								end
+							end
+						end
+						BW.state.voidDrops = (BW.state.voidDrops or 0) + dropped
+						log("AutoVoidDrop: dropped " .. dropped .. " kinds of resources in the void")
+						if dropped > 0 and Config.BwVoidDropReset and entry.on then
+							pcall(function()
+								Game.remotes():Get("ResetCharacter"):SendToServer()
+							end)
+						end
+					end
+				end
+				task.wait(0.1)
+			end
+		end)
+	end)
+
+	-- ── Utility: PickUpRange ──
+	-- Item drops (tag ItemDrop) within the chosen distance are asked for with the game's PickupItemDrop call
+	-- instead of waiting until you touch them.
+	feature("BwPickUp", "PickUpRange", function(undo, entry)
+		local asked = {}
+		task.spawn(function()
+			while entry.on and B.alive do
+				local _, root, life = body()
+				if root then
+					local range = tonumber(Config.BwPickUpRange) or 10
+					for _, drop in ipairs(game:GetService("CollectionService"):GetTagged("ItemDrop")) do
+						if drop:IsA("BasePart") and not asked[drop] then
+							local offset = root.Position - drop.Position
+							local fresh = tick() - (drop:GetAttribute("ClientDropTime") or 0) < 2
+							if offset.Magnitude <= range and not fresh and not (Config.BwPickUpFeet and offset.Y < life.HipHeight - 1) then
+								asked[drop] = true
+								task.spawn(function()
+									local ok, got = pcall(function()
+										return Game.remotes():Get("PickupItemDrop"):CallServerAsync({ itemDrop = drop }):expect()
+									end)
+									asked[drop] = nil
+									if ok and got then
+										BW.state.pickups = (BW.state.pickups or 0) + 1
+									end
+								end)
+							end
+						end
+					end
+				end
+				task.wait(0.1)
+			end
+		end)
+	end)
+
+	-- ── World: Anti-AFK ──
+	-- The idle kick is driven by Player.Idled listeners and by a Heartbeat listener that reports AfkInfo: both are
+	-- switched off, and the server is told once that you are not AFK.
+	feature("BwAntiAfk", "Anti-AFK", function(undo, entry)
+		local stopped = {}
+		undo(function()
+			for _, connection in ipairs(stopped) do
+				pcall(connection.Enable, connection)
+			end
+		end)
+		for _, connection in ipairs(getconnections(me.Idled)) do
+			if connection.Enabled ~= false and pcall(connection.Disable, connection) then
+				table.insert(stopped, connection)
+			end
+		end
+		for _, connection in ipairs(getconnections(runService.Heartbeat)) do
+			if connection.Enabled ~= false and type(connection.Function) == "function" and islclosure(connection.Function) then
+				local ok, constants = pcall(debug.getconstants, connection.Function)
+				if ok and table.find(constants, "AfkInfo") and pcall(connection.Disable, connection) then
+					table.insert(stopped, connection)
+				end
+			end
+		end
+		BW.state.afkStopped = #stopped
+		pcall(function()
+			Game.remotes():Get("AfkInfo"):SendToServer({ afk = false })
+		end)
+	end)
+
+	-- ── Utility: InfiniteKrystal ──
+	-- Krystal's skating speed comes from GlacialSkaterController.momentum, refreshed in updateMomentum: it is set
+	-- to 1000 before every refresh.
+	feature("BwKrystal", "InfiniteKrystal", function(undo, entry)
+		local controller = assert(Game.controller("GlacialSkaterController"), "no GlacialSkaterController")
+		swap(undo, controller, "updateMomentum", function(original)
+			return function(self, ...)
+				local kit = tostring(me:GetAttribute("PlayingAsKits") or "")
+				if entry.on and (not Config.BwKrystalKit or kit:find("glacial_skater", 1, true)) then
+					self.momentum = 1000
+					self.lastMomentumReport = workspace:GetServerTimeNow()
+				end
+				return original(self, ...)
+			end
+		end)
+	end)
+
 	-- ── Buying (the item shop's own call) ──
 	-- The shop's Buy button ends in Client:Get("BedwarsPurchaseItem"):CallServerAsync({itemType, shopId}); shopId
 	-- is the name of a shopkeeper part (tag BedwarsItemShop) within 20 studs of you.

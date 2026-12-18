@@ -33,6 +33,7 @@ Also inside `bedwars.luau` and NOT features: their menu library ("dropdown" UI, 
 - 18 Dec: bw-17: HighJump, InfiniteJump, HitBoxes; `BW.buy(itemType)` (the shop's own `BedwarsPurchaseItem` call) and `BW.drive.toPoint`. AntiFall and InfiniteFly are next (not read yet).
 - 18 Dec: bw-18: NoFall (Blatant mode) seen working; Spider built but did not climb in its first test. Iron collected by flying to an `ItemDrops` iron (x30); buy still unproven (died before the purchase).
 - 18 Dec: bw-20: Scaffold seen working; `BW.buy` proven (wool_white bought with collected iron).
+- 18 Dec: bw-27..31: Killaura seen working (Winstreak 1v1); AntiSuffocate, AutoVoidDrop, PickUpRange, Anti-AFK, InfiniteKrystal built, none proven yet.
 - Counted by script: 202 entries (114 features + 87 kit handlers + AutoKit itself), 960 options.
 
 ## Order of work (next first)
@@ -727,11 +728,12 @@ Also inside `bedwars.luau` and NOT features: their menu library ("dropdown" UI, 
   - Compact: toggle, default on — Shows a compacted version of the player viewer, with only the number count of each roles (you can still view each player by hovering over the role)
   - b7: toggle, default on — `Enables the {c.lower(b7)} staff check`
 
-### [ ] AntiSuffocate
+### [~] AntiSuffocate
 - What: Teleports you up out of blocks that are placed on top of you
 - Uses: `Controllers.BlockController`
-- Method: _to be written when rebuilt_
-- Ours: not built · Test: —
+- Method: Loop (0.05 s): a block in the cell 4.5 studs above your soles for 0.25 s -> root CFrame raised in 3-stud steps until the cells at +0.5, +2.5, +4.5 are free (max 30), velocity zeroed.
+- Ours: bw-31 `BwAntiSuffocate`
+- Test: Not exercised (needs me buried in blocks: place wool over my head in a test)
 
 ### [ ] AutoMatchDodge
 - What: Holds you on the loading screen so you can leave a match before it counts
@@ -801,11 +803,12 @@ Also inside `bedwars.luau` and NOT features: their menu library ("dropdown" UI, 
   - Switch Delay: range slider 0–1, default 0.02–0.04
   - FOV: slider 1–360 degrees, default 360 — Only shoots enemies inside this angle around where your camera looks, 360 shoots whatever your character faces
 
-### [ ] AutoVoidDrop
+### [~] AutoVoidDrop
 - What: Drops your iron, gold, diamonds and emeralds when you fall into the void so your team can pick them up
 - Uses: `Controllers.ClientScript`, `Storage.Map`, `Storage.MatchState`, `ClientDropTime`, `DropItem`, `InflatedBalloons`, `OwlLiftForce`, `ProjectileShooter`, `ResetCharacter`
-- Method: _to be written when rebuilt_
-- Ours: not built · Test: —
+- Method: Loop: once Y is below (lowest map block - 44) and no balloon / Fly / owl (`OwlLiftForce`) / pearl would save you, each of iron, diamond, emerald, gold is dropped with `Client:Get('DropItem'):CallServer{item = tool, amount}`; with Reset on, `Client:Get('ResetCharacter'):SendToServer()` follows.
+- Ours: bw-31 `BwVoidDrop*`. Pearl check only looks at a carried telepearl (theirs also watches pearls in flight)
+- Test: Not exercised: the test match gave me no resources before I died
 - Options:
   - Owl check: toggle, default on — Keeps your items while an owl is carrying you
   - Reset: toggle, default off — Resets your character right after dropping so you respawn sooner
@@ -850,11 +853,12 @@ Also inside `bedwars.luau` and NOT features: their menu library ("dropdown" UI, 
 - Options:
   - Device: dropdown {'Mobile','PC','Gamepad'}, default first entry
 
-### [ ] InfiniteKrystal
+### [~] InfiniteKrystal
 - What: Keeps Krystal's skating momentum maxed out
 - Uses: `Controllers.GlacialSkaterController`, `Storage.EquippedKits`
-- Method: _to be written when rebuilt_
-- Ours: not built · Test: —
+- Method: Wraps `GlacialSkaterController.updateMomentum`: sets `self.momentum = 1000` and `lastMomentumReport` before each call; Kit check = only with the glacial_skater kit.
+- Ours: bw-31 `BwKrystal*`
+- Test: Not exercised (needs the Krystal kit: check whether it is owned)
 - Options:
   - Kit check: toggle, default on — Only keeps momentum maxed while you have the Krystal kit
 
@@ -887,11 +891,12 @@ Also inside `bedwars.luau` and NOT features: their menu library ("dropdown" UI, 
   - Hide level: toggle, default off — Hides your level wherever it shows
   - Hide kit: toggle, default off — Hides your kit icon in the tab list
 
-### [ ] PickUpRange
+### [~] PickUpRange
 - What: Picks up items from a farther distance
 - Uses: `Controllers.AudioManager`, `BasePart`, `ClientDropTime`, `ItemDrop`, `PickupItemDrop`
-- Method: _to be written when rebuilt_
-- Ours: not built · Test: —
+- Method: Loop (0.1 s): every part tagged `ItemDrop` within Range (not just dropped by me: `ClientDropTime`) -> `Client:Get('PickupItemDrop'):CallServerAsync{itemDrop = part}`; plays the pickup sound.
+- Ours: bw-31 `BwPickUp*` (no sound)
+- Test: MATCH 18 Dec: standing 9.0 studs from an iron drop for 5 s picked up nothing (0 counted). Either the server's own limit is lower than 9 or the call is refused: try at 4-6 studs
 - Options:
   - Range: slider 1–10 studs, default 10
   - Feet Check: toggle, default off
@@ -973,11 +978,12 @@ Also inside `bedwars.luau` and NOT features: their menu library ("dropdown" UI, 
 - Options:
   - Extra activation range: slider 0–10 studs, default 5
 
-### [ ] Anti-AFK
+### [~] Anti-AFK
 - What: Lets you stay ingame without getting kicked
 - Uses: `Controllers.ClientScript`, `AfkInfo`
-- Method: _to be written when rebuilt_
-- Ours: not built · Test: —
+- Method: Disables the `Player.Idled` connections and the Heartbeat connection whose constants include `AfkInfo`, then sends `Client:Get('AfkInfo'):SendToServer{afk = false}`.
+- Ours: bw-31 `BwAntiAfk`
+- Test: Not exercised (the lobby probe returned before reaching it)
 
 ### [ ] AutoTool
 - Uses: `Controllers.AppController`, `Controllers.BlockBreakController`, `Controllers.BlockPlacementController`, `Controllers.BlockPlacementController.blockPlacer`, `Events.InventoryChanged`, `Storage.BlockPlacer`, `Storage.BreakCallbacks`, `Storage.Hand.Tool`, `BindableEvent`, `NoBreak`, `block-break`
