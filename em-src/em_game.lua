@@ -14093,6 +14093,131 @@ end)()
 	end)
 end)()
 
+-- ── Bauble Staff at sparkling spots (em-175) ─────────────────────────────────────
+-- USER 17 Dec 20:28: "make it so that as soon as i'm close enough to a sparkling spot it
+-- switches to my staff, gets the bauble out, then switches back to what i was using. or if i
+-- was using switch off the staff."
+-- A sparkling spot is a part named `baubleLocation` (in workspace.Stuff in the lobby, inside
+-- the minigame's model in a round) whose sparkles are still on. The staff is used the way its
+-- own script does it: the tool's ServerControls is told "Down", held (the cast sound is 2 s),
+-- then "Up". How near the server wants you is not in anything the client can read (it did
+-- nothing from 132 studs), so a try that brings nothing out is not repeated at that spot
+-- until you are 2 studs nearer, and the distance of every success is written to the log.
+-- Not done within 30 studs of the two portals or the big tree, where the staff spends baubles.
+;(function()
+	local EM = BeyRivals
+	EM.baubleStaff = { tries = 0, got = 0, farthest = 0 }
+	local failed = {}
+	local function sparkling(spot)
+		local holder = spot:FindFirstChild("Attachment")
+		local glow = holder and holder:FindFirstChild("glow")
+		return spot:IsA("BasePart") and glow ~= nil and glow.Enabled
+	end
+	local function note(text)
+		pcall(function()
+			appendfile("EpicMinigames/log.txt", os.date("%H:%M:%S ") .. text .. "\n")
+		end)
+	end
+	task.spawn(function()
+		while EM.alive do
+			pcall(function()
+				local body = localPlayer.Character
+				local base = body and body:FindFirstChild("HumanoidRootPart")
+				local human = body and body:FindFirstChildOfClass("Humanoid")
+				if not (Config.EmBaubleStaff and base and human and human.Health > 0) then
+					return
+				end
+				local bag = localPlayer:FindFirstChildOfClass("Backpack")
+				local staff = body:FindFirstChild("Bauble Staff") or (bag and bag:FindFirstChild("Bauble Staff"))
+				local remotes = staff and staff:FindFirstChild("Remotes")
+				local controls = remotes and remotes:FindFirstChild("ServerControls")
+				if not controls then
+					return
+				end
+				local reach = math.clamp(tonumber(Config.EmBaubleReach) or 14, 4, 40)
+				local now = os.clock()
+				local spot, gap
+				local function look(found)
+					if found and sparkling(found) then
+						local away = (found.Position - base.Position).Magnitude
+						local last = failed[found]
+						if away <= reach and (not last or away < last.gap - 2 or now - last.at > 20) and (not gap or away < gap) then
+							spot, gap = found, away
+						end
+					end
+				end
+				for _, child in ipairs(workspace:GetChildren()) do
+					if child.Name == "Stuff" then
+						for _, inner in ipairs(child:GetChildren()) do
+							if inner.Name == "baubleLocation" then
+								look(inner)
+							end
+						end
+					elseif child:IsA("Model") or child:IsA("Folder") then
+						look(child:FindFirstChild("baubleLocation"))
+					end
+				end
+				if not spot then
+					return
+				end
+				-- (Where the staff spends baubles instead of fetching them.)
+				local lobby = workspace:FindFirstChild("Lobby")
+				local sets = lobby and lobby:FindFirstChild("QuestStuff") and lobby.QuestStuff:FindFirstChild("Sets")
+				if sets then
+					for _, name in ipairs({ "shopPortal", "icePortal", "BigChristmasTree" }) do
+						local place = sets:FindFirstChild(name)
+						if place and (place:GetPivot().Position - base.Position).Magnitude < 30 then
+							return
+						end
+					end
+				end
+				local held = body:FindFirstChildOfClass("Tool")
+				EM.baubleStaff.tries += 1
+				if held ~= staff then
+					human:EquipTool(staff)
+					task.wait(0.35)
+				end
+				if staff.Parent ~= body then
+					note("Bauble Staff: could not take the staff out here (the minigame may not allow tools)")
+					failed[spot] = { gap = 0, at = now }
+					return
+				end
+				task.spawn(function()
+					pcall(function()
+						controls:InvokeServer("Down")
+					end)
+				end)
+				local began = os.clock()
+				while os.clock() - began < 4.5 and spot.Parent and sparkling(spot) and staff.Parent == body do
+					task.wait(0.1)
+				end
+				pcall(function()
+					controls:InvokeServer("Up")
+				end)
+				task.wait(0.25)
+				local done = not (spot.Parent and sparkling(spot))
+				if done then
+					EM.baubleStaff.got += 1
+					EM.baubleStaff.farthest = math.max(EM.baubleStaff.farthest, gap)
+					note(("Bauble Staff: got the bauble out of a spot from %.0f studs in %.1fs (farthest that has worked: %.0f)"):format(gap, os.clock() - began, EM.baubleStaff.farthest))
+				else
+					failed[spot] = { gap = gap, at = os.clock() }
+					note(("Bauble Staff: nothing came out from %.0f studs; trying again when you are nearer"):format(gap))
+				end
+				-- Back to what was in your hand, or nothing if nothing was.
+				if held ~= staff and staff.Parent == body then
+					if held and held.Parent and held.Parent ~= body then
+						human:EquipTool(held)
+					else
+						human:UnequipTools()
+					end
+				end
+			end)
+			task.wait(0.2)
+		end
+	end)
+end)()
+
 -- ── Pets and aura off while hiding (em-137) ────────────────────────────────────────────
 -- USER: "two minigames. the zombie one and the hide hunt one. for both of those. remove my pets
 -- and aura effects. bring them back as soon as the minigame is over." A pet trailing behind and

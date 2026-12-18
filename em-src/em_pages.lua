@@ -112,6 +112,10 @@
 		toggle(page, "Mark quest items", "EmItemEsp")
 		toggle(page, "Mark baubles", "EmBaubleEsp", "The Christmas baubles that come up around the lobby and inside minigames get a highlight you can see through walls, with their colour and distance.")
 		toggle(page, "Collect baubles from anywhere", "EmBaubleCollect", "Every bauble that is out, in the lobby or in a minigame, is picked up for you from wherever you stand. Your character does not move. Getting one out of a sparkling spot still needs you there with the Bauble Staff.")
+		toggle(page, "Use the Bauble Staff at sparkling spots", "EmBaubleStaff", "When you come near a sparkling spot the staff is taken out, used until the bauble is out, and what you were holding is put back (or nothing, if your hands were empty).")
+		UI.slider(page, "Sparkling spot: how near", "EmBaubleReach", 4, 40, 1, function(v)
+			return v .. " studs"
+		end)
 		toggle(page, "Hide my blocks where nobody can go", "EmHideBlocks", "Block Hunt: your character stays where it is and your own camera flies over your map (nobody else sees that). Each block is placed with a real click on the highest, least reachable place the game shows green for, then closed-in corners. Keep the Roblox window in front and leave the mouse alone while it hides.")
 		toggle(page, "Spread my blocks around the map", "EmHideSpread", "Block Hunt: the game only lets a block down within 10 studs of you, so you are walked to three well hidden places far apart, near the edges and corners of your map, and one block is hidden at each. Off: all of them go down around where you stand.")
 		toggle(page, "Show hiders when I seek", "EmHideHuntEsp", "Hide Hunt: while you are a seeker every hider gets a highlight you can see through walls, red as themselves and gold when they have turned into an item, with their name and distance.")
