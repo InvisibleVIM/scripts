@@ -7828,6 +7828,37 @@
 						tracks[item] = nil
 					end
 				end
+				-- em-182. USER 18 Dec 08:05 "fix the handler for this minigame": on Metropolis it
+				-- stood at the end of the first kerb for the whole round ("waiting for a gap, 0 of
+				-- 7 crossed"). The first road there is two lanes with no kerb between and the
+				-- cars in them go OPPOSITE ways, so the end of the kerb furthest from one lane's
+				-- cars is right beside where the other lane's cars come out, and the rule about
+				-- a car appearing this instant could never be met at either end. Now the room
+				-- from every lane's spawn is worked out for each place along the kerb, the
+				-- waiting place is the one with the most room for all of them at once, and if
+				-- even that place has less than the rule wants, that much is accepted.
+				---How much room a place on the kerb leaves, in studs, for a car that comes out of
+				---any of this run's spawns right now (0 or more: none could reach me in time).
+				local function room(run, at, startAlong)
+					local least = math.huge
+					for _, lane in ipairs(run.lanes) do
+						local leave = math.max(lane.to - startAlong, 0) / pace + 0.2
+						local speed = lane.speed or anySpeed
+						local way = lane.way or (lane.spawn < (lowSide + highSide) / 2 and 1 or -1)
+						least = math.min(least, (at - lane.spawn) * way - (speed * leave + 10))
+					end
+					return least
+				end
+				local function bestPlace(run, startAlong)
+					local best, most
+					for at = lowSide, highSide, 2 do
+						local found = room(run, at, startAlong)
+						if not most or found > most then
+							best, most = at, found
+						end
+					end
+					run.bestAt, run.bestRoom = best or (lowSide + highSide) / 2, most or 0
+				end
 				---Could I start across this run now, at this place across, and not meet a car?
 				local function clear(run, at, startAlong)
 					for _, lane in ipairs(run.lanes) do
@@ -7847,16 +7878,11 @@
 								return false
 							end
 						end
-						-- A car that comes out of the spawn this very moment must not reach me either.
-						local speed = lane.speed or anySpeed
-						local way = lane.way or (lane.spawn < (lowSide + highSide) / 2 and 1 or -1)
-						-- (At the far end of the kerb that is as much warning as there is: there it
-						-- goes on the cars it can see.)
-						local farEnd = way > 0 and highSide or lowSide
-						local need = math.min(speed * leave + 10, (farEnd - lane.spawn) * way - 3)
-						if (at - lane.spawn) * way < need then
-							return false
-						end
+					end
+					-- A car that comes out of a spawn this very moment must not reach me either
+					-- (as far as the best place on the kerb allows: see `room` below).
+					if room(run, at, startAlong) < math.min(0, run.bestRoom or 0) - 0.5 then
+						return false
 					end
 					return true
 				end
@@ -7888,17 +7914,17 @@
 							-- Up to the kerb first.
 							goalPoint = origin + forward * kerb + side * math.clamp(mineAcross, lowSide, highSide)
 							round.detail = ("walking up to the next road (%d of %d crossed)"):format(crossed, #runs)
-						elseif clear(nextRun, mineAcross, mineAlong) then
+						elseif (function()
+							bestPlace(nextRun, mineAlong)
+							return clear(nextRun, mineAcross, mineAlong)
+						end)() then
 							committed = nextRun
 							goalPoint = origin + forward * (nextRun.to + 2.5) + side * mineAcross
 							round.detail = "clear: crossing now"
 						else
 							waits += 1
-							-- Along the kerb to the end the cars reach last.
-							local lane = nextRun.lanes[1]
-							local way = lane.way or (lane.spawn < (lowSide + highSide) / 2 and 1 or -1)
-							local best = way > 0 and highSide or lowSide
-							goalPoint = origin + forward * kerb + side * best
+							-- Along the kerb to the place with the most warning from every lane.
+							goalPoint = origin + forward * kerb + side * (nextRun.bestAt or mineAcross)
 							round.detail = ("waiting for a gap (%d of %d crossed)"):format(crossed, #runs)
 						end
 					else
