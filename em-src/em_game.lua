@@ -932,9 +932,43 @@
 	-- parts of the minigame with that number written on them (a SurfaceGui label). Walking the
 	-- cake into the door with the same number delivers it; `cakecount` suggests more than one
 	-- cake a round, so it keeps going for as long as you are holding one. USER: "do this minigame".
+	-- em-176. USER 17 Dec 20:31: "esp the correct door in this minigame too": the door with your
+	-- cake's number gets an outline you can see through walls and a tag with its number and
+	-- distance, whether it is you or the handler doing the walking.
 	EM.handlers["Cake Delivery"] = function(round)
 		local model = round.model
 		local delivered, lastNumber = 0, nil
+		local holder = Instance.new("Folder")
+		holder.Name = "PotentCakeDoor"
+		holder.Parent = (gethui and gethui()) or game:GetService("CoreGui")
+		local glow = Instance.new("Highlight")
+		glow.FillColor = Color3.fromRGB(70, 196, 126)
+		glow.OutlineColor = Color3.fromRGB(255, 255, 255)
+		glow.FillTransparency = 0.35
+		glow.DepthMode = Enum.HighlightDepthMode.AlwaysOnTop
+		glow.Enabled = false
+		glow.Parent = holder
+		local tag = Instance.new("BillboardGui")
+		tag.AlwaysOnTop = true
+		tag.Size = UDim2.fromOffset(220, 44)
+		tag.StudsOffset = Vector3.new(0, 5, 0)
+		tag.Enabled = false
+		tag.Parent = holder
+		local words = Instance.new("TextLabel")
+		words.BackgroundTransparency = 1
+		words.Size = UDim2.fromScale(1, 1)
+		words.Font = Enum.Font.GothamBold
+		words.TextSize = 18
+		words.TextColor3 = Color3.fromRGB(70, 196, 126)
+		words.TextStrokeTransparency = 0.2
+		words.Parent = tag
+		local function mark(door, number, away)
+			if door then
+				glow.Adornee, tag.Adornee = door, door
+				words.Text = ("YOUR DOOR: %s  %dm\n▼"):format(number, away / 3.5)
+			end
+			glow.Enabled, tag.Enabled = door ~= nil, door ~= nil
+		end
 		local function doorFor(number)
 			for _, object in ipairs(model:GetChildren()) do
 				if object:IsA("BasePart") then
@@ -969,6 +1003,7 @@
 				if door then
 					local part = root()
 					round.detail = ("cake %s, door %d studs away, %d delivered"):format(cake.Name, part and (door.Position - part.Position).Magnitude or 0, delivered)
+					mark(door, cake.Name, part and (door.Position - part.Position).Magnitude or 0)
 					-- The door is set into a wall: walk to just in front of whichever face is nearer
 					-- to you, then straight into it.
 					local front = door.Position + door.CFrame.LookVector * 3
@@ -979,8 +1014,10 @@
 					end
 				else
 					round.detail = "cake " .. cake.Name .. ": no door with that number yet"
+					mark(nil)
 				end
 			else
+				mark(nil)
 				if lastNumber then
 					delivered += 1
 					lastNumber = nil
@@ -990,6 +1027,7 @@
 			end
 			task.wait(0.1)
 		end
+		holder:Destroy()
 	end
 
 	-- Block Hunt, the finding half. USER: "pathfind/collect and esp the other teams blocks". Each
