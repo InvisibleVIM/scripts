@@ -20,7 +20,7 @@ DEFAULTS={'BwFishPlay':True,'BwFishCatch':True,'BwFishAim':40,'BwLaserJump':True
  'BwFastBreak':False,'BwFastBreakSpeed':0.25,'BwFastBreakBed':False,'BwFastBreakHive':False,'BwCannon':False,'BwCannonSpeed':200,'BwAntiVoidFlag':False,
  'BwHighJump':False,'BwHighJumpMode':'Impulse','BwHighJumpVelocity':50,'BwHighJumpOnce':True,'BwInfJump':False,'BwInfJumpMode':'Jump','BwInfJumpTpDown':False,'BwHitBoxes':False,'BwHitBoxesMode':'Sword','BwHitBoxesExpand':14.4,'BwHitBoxesShow':False,
  'BwSpider':False,'BwSpiderMode':'Velocity','BwSpiderSpeed':30,'BwSpiderClimb':False,'BwNoFall':False,
- 'BwScaffold':False,'BwScaffoldExpand':1,'BwScaffoldTower':False,'BwScaffoldDown':True,'BwScaffoldDiagonal':True,'BwScaffoldItems':False,'BwScaffoldMouse':False,
+ 'BwScaffold':False,'BwScaffoldExpand':1,'BwScaffoldTower':True,'BwScaffoldDown':True,'BwScaffoldDiagonal':True,'BwScaffoldItems':False,'BwScaffoldMouse':False,
  'BwAntiFall':False,'BwAntiFallMode':'Teleport',
  'BwProjAura':False,'BwProjAuraRange':50,'BwProjAuraPart':'Root','BwProjAuraWalls':True,'BwProjAuraAfk':False,'BwProjAuraDelayMin':0.1,'BwProjAuraDelayMax':0.2,
  'BwProjAim':False,'BwProjAimFov':1000,'BwProjAimRange':1000,'BwProjAimPart':'Root',

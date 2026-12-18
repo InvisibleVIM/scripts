@@ -78,7 +78,7 @@ Also inside `bedwars.luau` and NOT features: their menu library ("dropdown" UI, 
 - Uses: `Controllers.AppController`, `Controllers.BlockCpsController`, `Controllers.BlockCpsController.lastPlaceTimestamp`, `Controllers.BlockPlacementController`, `Controllers.KaidaUtil.summoner_isItemClaw`, `Controllers.KnockbackController`, `Controllers.SummonerClawHandController`, `Controllers.SwordController`, `Storage.Hand`, `Storage.Hand.Type`, `Storage.Triggering`, `BedwarsItemShopApp`, `GuiButton`, `IsCasting`, `MobileUI`, `ShopItemCard`
 - Method: While left click is held: sword in hand -> `SwordController:swingSwordAtMouse(0.39)` at Swing CPS, never under 1/9 s apart; block in hand -> `BlockPlacementController.blockPlacer:placeBlock(info.placementPosition, info)` with `info = getBlockSelector():getMouseInfo(0)`; shop open -> `firesignal(card.Activated)` on the `*_ShopItemCard` under the mouse after Delay at Buy CPS. Claw items (Kaida) go to `SummonerClawHandController:attack`.
 - Ours: bw-14 `BwClicker*`. NOT built: Touch place (mobile only), the Kaida claw branch, the shop Blacklist as a list (it is a comma-separated setting without a menu row yet)
-- Test: MATCH 18 Dec: 21 swings in 2.5 s of a held click (8.4/s), stopped on release. Block placing and the shop clicker not exercised. (bw-13 bug found here: the game marks every click as handled, so `processed` cannot be used.)
+- Test: MATCH 18 Dec: 21 swings in 2.5 s of a held click (8.4/s), stopped on release. Block placing: 35 place calls in 2 s of a held click in a private match but 0 wool used (the aimed spot may not have been placeable): unproven. Shop clicker not exercised. (bw-13 bug found here: the game marks every click as handled, so `processed` cannot be used.)
 - Options:
   - Swing Sword: toggle, default on — `Swings your sword while\nholding {cp.TouchEnabled and'your finger down'or'left click'} with AutoClicker`
   - Swing CPS: range slider 1–20, default 20–20 — Clicks per second when swinging a sword
@@ -804,12 +804,12 @@ Also inside `bedwars.luau` and NOT features: their menu library ("dropdown" UI, 
   - Switch Delay: range slider 0–1, default 0.02–0.04
   - FOV: slider 1–360 degrees, default 360 — Only shoots enemies inside this angle around where your camera looks, 360 shoots whatever your character faces
 
-### [~] AutoVoidDrop
+### [x] AutoVoidDrop
 - What: Drops your iron, gold, diamonds and emeralds when you fall into the void so your team can pick them up
 - Uses: `Controllers.ClientScript`, `Storage.Map`, `Storage.MatchState`, `ClientDropTime`, `DropItem`, `InflatedBalloons`, `OwlLiftForce`, `ProjectileShooter`, `ResetCharacter`
 - Method: Loop: once Y is below (lowest map block - 44) and no balloon / Fly / owl (`OwlLiftForce`) / pearl would save you, each of iron, diamond, emerald, gold is dropped with `Client:Get('DropItem'):CallServer{item = tool, amount}`; with Reset on, `Client:Get('ResetCharacter'):SendToServer()` follows.
 - Ours: bw-31 `BwVoidDrop*`. Pearl check only looks at a carried telepearl (theirs also watches pearls in flight)
-- Test: Not exercised: the test match gave me no resources before I died
+- Test: PRIVATE MATCH 18 Dec: carrying 73 iron I walked off an edge; 2 s later (106 studs down) the iron was dropped with DropItem and the character reset (Reset on). Owl / pearl checks not exercised
 - Options:
   - Owl check: toggle, default on — Keeps your items while an owl is carrying you
   - Reset: toggle, default off — Resets your character right after dropping so you respawn sooner
@@ -897,7 +897,7 @@ Also inside `bedwars.luau` and NOT features: their menu library ("dropdown" UI, 
 - Uses: `Controllers.AudioManager`, `BasePart`, `ClientDropTime`, `ItemDrop`, `PickupItemDrop`
 - Method: Loop (0.1 s): every part tagged `ItemDrop` within Range (not just dropped by me: `ClientDropTime`) -> `Client:Get('PickupItemDrop'):CallServerAsync{itemDrop = part}`; plays the pickup sound.
 - Ours: bw-31 `BwPickUp*` (no sound)
-- Test: MATCH 18 Dec: standing 9.0 studs from an iron drop for 5 s picked up nothing (0 counted). Either the server's own limit is lower than 9 or the call is refused: try at 4-6 studs
+- Test: Two tries (9.0 and 9.3 studs from an iron drop, 5 s each) picked up nothing. The test never got me to 4-6 studs (the fly-to-point lands about 3 studs off), so it is still unknown whether the call works inside the server's own limit
 - Options:
   - Range: slider 1–10 studs, default 10
   - Feet Check: toggle, default off
@@ -907,7 +907,7 @@ Also inside `bedwars.luau` and NOT features: their menu library ("dropdown" UI, 
 - Uses: `Controllers.BlockController`, `Controllers.BlockCpsController`, `Storage.Hand`, `Storage.Inventory.inventory.items`, `ImageLabel`, `SelectionBox`, `TextLabel`
 - Method: Blocks are on a 3-stud grid: `BlockEngine:getBlockPosition(world)` -> cell, `getStore():getBlockAt(cell)`. Each frame the cell under the feet (and Expand cells ahead along MoveDirection) is filled with their own `BlockPlacer.new(BlockEngine, 'wool_white')`: `placer.blockType = item; placer:placeBlock(cell)`, wool first, at the game's place rate. Tower: Space held -> block under you + lift.
 - Ours: bw-20 `BwScaffold*` (own BlockPlacer instance: the controller's exists only while a block is held). NOT built: Tower mode 'Block up' (Jump only), Visual + Outline Color, HUD Position + Block Count HUD
-- Test: MATCH 18 Dec: walked 40 studs straight out over the void in 3.6 s with no height loss, 6 wool used (16 -> 10). TOWER STILL DOES NOT WORK after the bw-22 rewrite (third test: 8 placements in 4 s, no height gained, and I ended boxed in with blocks on 3 sides of my cell, humanoid stuck in Climbing); default stays OFF. Earlier: TOWER DOES NOT WORK (same day, second test): holding Space for 2.5 s used 21 wool and lifted me 0.3 studs; its default is OFF in ours until fixed (theirs first finds the lowest free cell under the feet, needs a neighbouring block, and never places the same cell twice within 0.5 s: `Climb` in their chunk). Downwards and Expand > 1 not tried
+- Test: MATCH 18 Dec: walked 40 studs straight out over the void in 3.6 s with no height loss, 6 wool used (16 -> 10). TOWER WORKS (private match 18 Dec, bw-32: Space held 4 s = +9.0 studs on 3 blocks, 3 wool used; default on again). The earlier failures: TOWER STILL DOES NOT WORK after the bw-22 rewrite (third test: 8 placements in 4 s, no height gained, and I ended boxed in with blocks on 3 sides of my cell, humanoid stuck in Climbing); default stays OFF. Earlier: TOWER DOES NOT WORK (same day, second test): holding Space for 2.5 s used 21 wool and lifted me 0.3 studs; its default is OFF in ours until fixed (theirs first finds the lowest free cell under the feet, needs a neighbouring block, and never places the same cell twice within 0.5 s: `Climb` in their chunk). Downwards and Expand > 1 not tried
 - Options:
   - Expand: slider 1–6, default 1
   - Tower: toggle, default on — Goes up while you hold jump
