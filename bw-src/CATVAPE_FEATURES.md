@@ -35,6 +35,7 @@ Also inside `bedwars.luau` and NOT features: their menu library ("dropdown" UI, 
 - 18 Dec: bw-20: Scaffold seen working; `BW.buy` proven (wool_white bought with collected iron).
 - 18 Dec: bw-27..31: Killaura seen working (Winstreak 1v1); AntiSuffocate, AutoVoidDrop, PickUpRange, Anti-AFK, InfiniteKrystal built, none proven yet.
 - 18 Dec 14:32: private custom match (USER showed the Custom > Create a Game menu) is now the no-opponent test place: `BW.customCreate` / `BW.customStart` (bw-32).
+- 18 Dec: bw-34: FastProxPrompt, PromptExtender (seen working), PhasePlace, PhaseMine, FastConsume; PickUpRange and AutoVoidDrop seen working in the private match.
 - Counted by script: 202 entries (114 features + 87 kit handlers + AutoKit itself), 960 options.
 
 ## Order of work (next first)
@@ -949,10 +950,11 @@ Also inside `bedwars.luau` and NOT features: their menu library ("dropdown" UI, 
 
 ## World (Match)
 
-### [ ] FastProxPrompt
+### [~] FastProxPrompt
 - What: Shortens how long you have to hold proximity prompts
-- Method: _to be written when rebuilt_
-- Ours: not built · Test: —
+- Method: Signal: on `ProximityPromptService.PromptButtonHoldBegan` a timer of HoldDuration x Modifier% then `fireproximityprompt(prompt)`; cancelled on hold end. Property: on PromptShown the prompt's HoldDuration is multiplied, restored on PromptHidden.
+- Ours: bw-34 `BwFastPrompt*`
+- Test: Starts without error in the private match; no prompt was held with it yet
 - Options:
   - Mode: dropdown {'Signal' ,'Property'}, default Signal — Signal - Fires the prompt early and leaves it alone Property - Writes the shorter hold time onto the prompt
   - Modifier: slider 0–100 %, default 50
@@ -965,17 +967,19 @@ Also inside `bedwars.luau` and NOT features: their menu library ("dropdown" UI, 
 - Options:
   - Speed: slider 1–150 studs, default 50
 
-### [ ] PhasePlace
+### [~] PhasePlace
 - What: Allows you to place blocks through opponents
 - Uses: `BasePart`, `BlockEngine_Select_IgnorePlaceMode`
-- Method: _to be written when rebuilt_
-- Ours: not built · Test: —
+- Method: Sets the attribute `BlockEngine_Select_IgnorePlaceMode = true` on every part of every other player's character (new parts and respawns too); cleared when off.
+- Ours: bw-34 `BwPhasePlace`
+- Test: Starts without error; needs another player standing in the way to show the effect
 
-### [ ] PromptExtender
+### [x] PromptExtender
 - What: Lets you use proximity prompts from further away
 - Uses: `MaxActivationDistance`, `ProximityPrompt`
-- Method: _to be written when rebuilt_
-- Ours: not built · Test: —
+- Method: Every ProximityPrompt in workspace (and new ones) gets MaxActivationDistance + Extra; restored when switched off.
+- Ours: bw-34 `BwPromptReach*`
+- Test: PRIVATE MATCH 18 Dec: 20 prompts changed; a sample (broken_enchant_table) went 6 -> 11 studs and back to 6 when switched off
 - Options:
   - Extra activation range: slider 0–10 studs, default 5
 
@@ -1109,11 +1113,12 @@ Also inside `bedwars.luau` and NOT features: their menu library ("dropdown" UI, 
   - Target box: toggle, default on — Draws the red, blue and green boxes on the block being broken and the blocks in the way Turn off to keep them out of recordings
   - Animation: dropdown {'No Animation','Minimal' ,'Full'}, default first entry — Minimal plays the tiny stub you get while macroing, Full plays the whole swing
 
-### [ ] PhaseMine
+### [~] PhaseMine
 - What: Allows you to mine through opponents
 - Uses: `Controllers.GameQueryUtil`, `BasePart`
-- Method: _to be written when rebuilt_
-- Ours: not built · Test: —
+- Method: Calls `GameQueryUtil:setQueryIgnored(part, true)` on every part of every other player's character; false again when off.
+- Ours: bw-34 `BwPhaseMine`
+- Test: Starts without error; needs another player in the way
 
 
 ## Inventory (Match)
@@ -1219,11 +1224,12 @@ Also inside `bedwars.luau` and NOT features: their menu library ("dropdown" UI, 
   - Range: slider 1–18 studs, default 18
   - GUI check: toggle, default off — Only steals while a chest menu is open
 
-### [ ] FastConsume
+### [~] FastConsume
 - What: Makes you use/consume quicker
 - Uses: `PlayerGui`, `ScreenGui`
-- Method: _to be written when rebuilt_
-- Ours: not built · Test: —
+- Method: Wraps `ClickHold.startClick`: the hold completes after max(duration x Multiplier / 40, duration - 0.2 s) (40 = normal speed; the server discards anything more than about 0.25 s early) and draws its own progress bar.
+- Ours: bw-34 `BwFastConsume*`: the duration is shortened for the game's own startClick (no custom bar); slider is 0-40 where theirs is 0-100 with 40 = normal
+- Test: Starts without error; not proven: `BW.buy("apple")` returned false in the private squads match (find the right item name or another consumable)
 - Options:
   - Multiplier: slider 0–100, default 0 — 40 is normal speed, lower is faster The server throws away anything finished more than about 0.25s early, so it never goes past 0.2s faster
 

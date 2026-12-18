@@ -244,6 +244,24 @@
 		failures(page, { "BwKillaura" })
 	end
 	do
+		local page = makePage("World", "Prompts, blocks and the things around you.", "Match")
+		heading(page, "Prompts", "left")
+		toggle(page, "FastProxPrompt", "BwFastPrompt", "Shortens how long you have to hold proximity prompts.")
+		UI.segmented(page, "Prompt mode", "BwFastPromptMode", { "Signal", "Property" })
+		UI.slider(page, "Modifier", "BwFastPromptModifier", 0, 100, 1, percent)
+		toggle(page, "PromptExtender", "BwPromptReach", "Lets you use proximity prompts from further away.")
+		UI.slider(page, "Extra activation range", "BwPromptReachExtra", 0, 10, 0.5, studs)
+		heading(page, "Through players", "right")
+		toggle(page, "PhasePlace", "BwPhasePlace", "Allows you to place blocks through opponents.")
+		toggle(page, "PhaseMine", "BwPhaseMine", "Allows you to mine through opponents.")
+		heading(page, "Items", "right")
+		toggle(page, "FastConsume", "BwFastConsume", "Eat and drink faster.")
+		UI.slider(page, "Consume time", "BwFastConsumeTicks", 0, 40, 1, function(v)
+			return math.floor(v / 40 * 100) .. "% of normal"
+		end)
+		failures(page, { "BwFastPrompt", "BwPromptReach", "BwPhasePlace", "BwPhaseMine", "BwFastConsume" })
+	end
+	do
 		local page = makePage("Utility", "Building and match helpers.", "Match")
 		heading(page, "Scaffold", "left", "Helps you make bridges: blocks appear under you as you walk.")
 		toggle(page, "Scaffold", "BwScaffold")

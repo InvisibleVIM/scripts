@@ -15,7 +15,7 @@ if not shared then
 end
 loadstring("getfenv().LPH_NO_VIRTUALIZE = function(...) return ... end")()
 
-local BeyRivals = { connections = {}, toggleRefreshers = {}, segmentRefreshers = {}, VERSION = "bw-33", alive = true }
+local BeyRivals = { connections = {}, toggleRefreshers = {}, segmentRefreshers = {}, VERSION = "bw-34", alive = true }
 if shared.BedWars then
 	pcall(shared.BedWars.detach)
 end
@@ -2411,7 +2411,7 @@ for key, value in pairs(PotentUniversal.DEFAULTS) do
 	Config[key] = value
 end
 -- BedWars settings.
-for key, value in pairs({ BwFishPlay = true, BwFishCatch = true, BwFishAim = 40, BwLaserJump = true, BwLaserEarly = 0, BwColorEsp = true, BwJumpMiddle = 0, BwRescueColor = true, BwRescueFading = true, BwSnowFinish = true, BwSnowDelay = 0, BwKeySnowFinish = "None", BwLaserFloat = true, BwFloatHeight = 4, BwFloatBefore = 0.6, BwThirdPerson = true, BwZoom = 40, BwSprint = false, BwVelocity = false, BwVelocityHorizontal = 0, BwVelocityVertical = 0, BwVelocityChanceMin = 100, BwVelocityChanceMax = 100, BwVelocityTargeting = false, BwVelocityAfk = false, BwVelocityAfkTime = 10, BwReach = false, BwReachSword = true, BwReachAttack = 18, BwReachAirMin = 100, BwReachAirMax = 100, BwReachBreak = true, BwReachBreakRange = 18, BwReachPlace = true, BwReachPlaceRange = 24, BwNoSlow = false, BwKeepSprint = false, BwClicker = false, BwClickerSword = true, BwClickerSwingMin = 20, BwClickerSwingMax = 20, BwClickerShop = false, BwClickerBlacklist = "", BwClickerShopDelay = 0.05, BwClickerBuyMin = 20, BwClickerBuyMax = 40, BwClickerPlace = true, BwClickerWool = false, BwClickerPlaceMin = 20, BwClickerPlaceMax = 20, BwTrigger = false, BwTriggerNpcs = true, BwTriggerRange = 18, BwTriggerAngle = 0, BwTriggerCpsMin = 7, BwTriggerCpsMax = 7, BwTriggerItems = true, BwTriggerContinue = false, BwTriggerContinueTime = 0.4, BwTriggerMouse = false, BwTriggerFirstHit = false, BwTriggerAfk = false, BwTriggerShow = false, BwAim = false, BwAimClick = true, BwAimMouse = false, BwAimStrafe = false, BwAimSpeedMin = 6, BwAimSpeedMax = 6, BwAimSmooth = 1, BwAimDistance = 30, BwAimShake = 0, BwAimAngle = 70, BwAimTarget = "Angle", BwAimArea = "Center", BwAura = false, BwAuraNpcs = true, BwAuraSwing = 0.42, BwAuraExtra = 3, BwAuraAngle = 180, BwAuraAirMin = 100, BwAuraAirMax = 100, BwAuraTarget = "Health", BwAuraMouse = false, BwAuraSwingOnly = false, BwAuraShow = true, BwAuraItems = false, BwSpeed = false, BwSpeedMode = "Blatant", BwSpeedValue = 23, BwSpeedWall = true, BwSpeedJump = false, BwSpeedAlwaysJump = false, BwFly = false, BwFlySpeed = 23, BwFlyVertical = 50, BwFlyWall = true, BwFlyTpDown = true, BwFastBreak = false, BwFastBreakSpeed = 0.25, BwFastBreakBed = false, BwFastBreakHive = false, BwCannon = false, BwCannonSpeed = 200, BwAntiVoidFlag = false, BwHighJump = false, BwHighJumpMode = "Impulse", BwHighJumpVelocity = 50, BwHighJumpOnce = true, BwInfJump = false, BwInfJumpMode = "Jump", BwInfJumpTpDown = false, BwHitBoxes = false, BwHitBoxesMode = "Sword", BwHitBoxesExpand = 14.4, BwHitBoxesShow = false, BwSpider = false, BwSpiderMode = "Velocity", BwSpiderSpeed = 30, BwSpiderClimb = false, BwNoFall = false, BwScaffold = false, BwScaffoldExpand = 1, BwScaffoldTower = true, BwScaffoldDown = true, BwScaffoldDiagonal = true, BwScaffoldItems = false, BwScaffoldMouse = false, BwAntiFall = false, BwAntiFallMode = "Teleport", BwProjAura = false, BwProjAuraRange = 50, BwProjAuraPart = "Root", BwProjAuraWalls = true, BwProjAuraAfk = false, BwProjAuraDelayMin = 0.1, BwProjAuraDelayMax = 0.2, BwProjAim = false, BwProjAimFov = 1000, BwProjAimRange = 1000, BwProjAimPart = "Root", BwKillaura = false, BwKillauraNpcs = true, BwKillauraSwing = 40, BwKillauraAttack = 19, BwKillauraAngle = 360, BwKillauraAirMin = 100, BwKillauraAirMax = 100, BwKillauraSwingMin = 0.11, BwKillauraSwingMax = 0.11, BwKillauraSpeed = 0, BwKillauraTarget = "Distance", BwKillauraMouse = false, BwKillauraAfk = false, BwKillauraNoSwing = false, BwKillauraFace = false, BwKillauraItems = false, BwKillauraSwingOnly = false, BwKillauraShow = true, BwAntiSuffocate = false, BwVoidDrop = false, BwVoidDropOwl = true, BwVoidDropReset = false, BwVoidDropPearl = false, BwPickUp = false, BwPickUpRange = 10, BwPickUpFeet = false, BwAntiAfk = false, BwKrystal = false, BwKrystalKit = true, BwCustomNext = "", BwCustomMap = "", BwAutoQueue = false, BwAutoQueueMode = "bedwars_to1", BwAutoQueueDelay = 3 }) do
+for key, value in pairs({ BwFishPlay = true, BwFishCatch = true, BwFishAim = 40, BwLaserJump = true, BwLaserEarly = 0, BwColorEsp = true, BwJumpMiddle = 0, BwRescueColor = true, BwRescueFading = true, BwSnowFinish = true, BwSnowDelay = 0, BwKeySnowFinish = "None", BwLaserFloat = true, BwFloatHeight = 4, BwFloatBefore = 0.6, BwThirdPerson = true, BwZoom = 40, BwSprint = false, BwVelocity = false, BwVelocityHorizontal = 0, BwVelocityVertical = 0, BwVelocityChanceMin = 100, BwVelocityChanceMax = 100, BwVelocityTargeting = false, BwVelocityAfk = false, BwVelocityAfkTime = 10, BwReach = false, BwReachSword = true, BwReachAttack = 18, BwReachAirMin = 100, BwReachAirMax = 100, BwReachBreak = true, BwReachBreakRange = 18, BwReachPlace = true, BwReachPlaceRange = 24, BwNoSlow = false, BwKeepSprint = false, BwClicker = false, BwClickerSword = true, BwClickerSwingMin = 20, BwClickerSwingMax = 20, BwClickerShop = false, BwClickerBlacklist = "", BwClickerShopDelay = 0.05, BwClickerBuyMin = 20, BwClickerBuyMax = 40, BwClickerPlace = true, BwClickerWool = false, BwClickerPlaceMin = 20, BwClickerPlaceMax = 20, BwTrigger = false, BwTriggerNpcs = true, BwTriggerRange = 18, BwTriggerAngle = 0, BwTriggerCpsMin = 7, BwTriggerCpsMax = 7, BwTriggerItems = true, BwTriggerContinue = false, BwTriggerContinueTime = 0.4, BwTriggerMouse = false, BwTriggerFirstHit = false, BwTriggerAfk = false, BwTriggerShow = false, BwAim = false, BwAimClick = true, BwAimMouse = false, BwAimStrafe = false, BwAimSpeedMin = 6, BwAimSpeedMax = 6, BwAimSmooth = 1, BwAimDistance = 30, BwAimShake = 0, BwAimAngle = 70, BwAimTarget = "Angle", BwAimArea = "Center", BwAura = false, BwAuraNpcs = true, BwAuraSwing = 0.42, BwAuraExtra = 3, BwAuraAngle = 180, BwAuraAirMin = 100, BwAuraAirMax = 100, BwAuraTarget = "Health", BwAuraMouse = false, BwAuraSwingOnly = false, BwAuraShow = true, BwAuraItems = false, BwSpeed = false, BwSpeedMode = "Blatant", BwSpeedValue = 23, BwSpeedWall = true, BwSpeedJump = false, BwSpeedAlwaysJump = false, BwFly = false, BwFlySpeed = 23, BwFlyVertical = 50, BwFlyWall = true, BwFlyTpDown = true, BwFastBreak = false, BwFastBreakSpeed = 0.25, BwFastBreakBed = false, BwFastBreakHive = false, BwCannon = false, BwCannonSpeed = 200, BwAntiVoidFlag = false, BwHighJump = false, BwHighJumpMode = "Impulse", BwHighJumpVelocity = 50, BwHighJumpOnce = true, BwInfJump = false, BwInfJumpMode = "Jump", BwInfJumpTpDown = false, BwHitBoxes = false, BwHitBoxesMode = "Sword", BwHitBoxesExpand = 14.4, BwHitBoxesShow = false, BwSpider = false, BwSpiderMode = "Velocity", BwSpiderSpeed = 30, BwSpiderClimb = false, BwNoFall = false, BwScaffold = false, BwScaffoldExpand = 1, BwScaffoldTower = true, BwScaffoldDown = true, BwScaffoldDiagonal = true, BwScaffoldItems = false, BwScaffoldMouse = false, BwAntiFall = false, BwAntiFallMode = "Teleport", BwProjAura = false, BwProjAuraRange = 50, BwProjAuraPart = "Root", BwProjAuraWalls = true, BwProjAuraAfk = false, BwProjAuraDelayMin = 0.1, BwProjAuraDelayMax = 0.2, BwProjAim = false, BwProjAimFov = 1000, BwProjAimRange = 1000, BwProjAimPart = "Root", BwKillaura = false, BwKillauraNpcs = true, BwKillauraSwing = 40, BwKillauraAttack = 19, BwKillauraAngle = 360, BwKillauraAirMin = 100, BwKillauraAirMax = 100, BwKillauraSwingMin = 0.11, BwKillauraSwingMax = 0.11, BwKillauraSpeed = 0, BwKillauraTarget = "Distance", BwKillauraMouse = false, BwKillauraAfk = false, BwKillauraNoSwing = false, BwKillauraFace = false, BwKillauraItems = false, BwKillauraSwingOnly = false, BwKillauraShow = true, BwAntiSuffocate = false, BwVoidDrop = false, BwVoidDropOwl = true, BwVoidDropReset = false, BwVoidDropPearl = false, BwPickUp = false, BwPickUpRange = 10, BwPickUpFeet = false, BwAntiAfk = false, BwKrystal = false, BwKrystalKit = true, BwCustomNext = "", BwCustomMap = "", BwFastPrompt = false, BwFastPromptMode = "Signal", BwFastPromptModifier = 50, BwPromptReach = false, BwPromptReachExtra = 5, BwPhasePlace = false, BwPhaseMine = false, BwFastConsume = false, BwFastConsumeTicks = 20, BwAutoQueue = false, BwAutoQueueMode = "bedwars_to1", BwAutoQueueDelay = 3 }) do
 	Config[key] = value
 end
 Config.AntiAfk = false
@@ -5420,7 +5420,7 @@ local create, statusLabel, panel, nextOrder, makePage, rowBase, rowLabel, headin
 -- Ice fishing spots carry a "Catch Fish" prompt (range 10): pressing it when you stand in range is optional.
 ;(function()
 	local B = BeyRivals
-	B.VERSION = "bw-33"
+	B.VERSION = "bw-34"
 	B.errors = B.errors or {}
 	local BW = { log = {}, state = { rounds = 0, won = 0, lost = 0, presses = 0, insideFrames = 0, frames = 0 } }
 	B.bw = BW
@@ -8241,6 +8241,201 @@ end)()
 		end)
 	end)
 
+	-- ── World: FastProxPrompt and PromptExtender ──
+	-- Hold-to-use prompts (chests, shops' extras, kit stations). Signal mode fires the prompt after the chosen
+	-- share of its hold time; Property mode writes the shorter time onto the prompt while it is shown.
+	feature("BwFastPrompt", "FastProxPrompt", function(undo, entry)
+		local prompts = game:GetService("ProximityPromptService")
+		local original, pending = {}, nil
+		undo(function()
+			if pending then
+				pcall(task.cancel, pending)
+			end
+			for prompt, duration in pairs(original) do
+				if prompt.Parent then
+					prompt.HoldDuration = duration
+				end
+			end
+		end)
+		local connections = {
+			prompts.PromptButtonHoldBegan:Connect(function(prompt, player)
+				if player ~= me or Config.BwFastPromptMode == "Property" then
+					return
+				end
+				if pending then
+					pcall(task.cancel, pending)
+				end
+				pending = task.delay(prompt.HoldDuration * (tonumber(Config.BwFastPromptModifier) or 50) / 100, function()
+					pending = nil
+					if entry.on and prompt.Parent then
+						pcall(fireproximityprompt, prompt)
+						BW.state.fastPrompts = (BW.state.fastPrompts or 0) + 1
+					end
+				end)
+			end),
+			prompts.PromptButtonHoldEnded:Connect(function(_, player)
+				if player == me and pending then
+					pcall(task.cancel, pending)
+					pending = nil
+				end
+			end),
+			prompts.PromptShown:Connect(function(prompt)
+				if Config.BwFastPromptMode ~= "Property" then
+					return
+				end
+				original[prompt] = original[prompt] or prompt.HoldDuration
+				prompt.HoldDuration = original[prompt] * (tonumber(Config.BwFastPromptModifier) or 50) / 100
+			end),
+			prompts.PromptHidden:Connect(function(prompt)
+				if original[prompt] then
+					if prompt.Parent then
+						prompt.HoldDuration = original[prompt]
+					end
+					original[prompt] = nil
+				end
+			end),
+		}
+		undo(function()
+			for _, connection in ipairs(connections) do
+				connection:Disconnect()
+			end
+		end)
+	end)
+	feature("BwPromptReach", "PromptExtender", function(undo, entry)
+		local original = {}
+		local function attach(prompt)
+			if prompt:IsA("ProximityPrompt") and original[prompt] == nil then
+				original[prompt] = prompt.MaxActivationDistance
+				prompt.MaxActivationDistance = original[prompt] + (tonumber(Config.BwPromptReachExtra) or 5)
+			end
+		end
+		local connection = workspace.DescendantAdded:Connect(attach)
+		for _, prompt in ipairs(workspace:GetDescendants()) do
+			attach(prompt)
+		end
+		BW.state.promptsExtended = 0
+		for _ in pairs(original) do
+			BW.state.promptsExtended += 1
+		end
+		undo(function()
+			connection:Disconnect()
+			for prompt, distance in pairs(original) do
+				if prompt.Parent then
+					prompt.MaxActivationDistance = distance
+				end
+			end
+		end)
+		task.spawn(function()
+			local last = tonumber(Config.BwPromptReachExtra) or 5
+			while entry.on and B.alive do
+				local extra = tonumber(Config.BwPromptReachExtra) or 5
+				if extra ~= last then
+					last = extra
+					for prompt, distance in pairs(original) do
+						if prompt.Parent then
+							prompt.MaxActivationDistance = distance + extra
+						end
+					end
+				end
+				task.wait(0.3)
+			end
+		end)
+	end)
+
+	-- ── World: PhasePlace and PhaseMine ──
+	-- The block selector's ray stops at other players, so you cannot place or mine "through" someone standing in
+	-- the way. PhasePlace marks every other character's parts with the block engine's own ignore attribute;
+	-- PhaseMine tells the game's query helper to ignore them.
+	local function eachOtherCharacter(undo, entry, mark, unmark)
+		local marked, connections = {}, {}
+		local function add(character)
+			if not entry.on or not character.Parent then
+				return
+			end
+			for _, part in ipairs(character:GetDescendants()) do
+				if part:IsA("BasePart") and not marked[part] then
+					marked[part] = true
+					mark(part)
+				end
+			end
+			table.insert(connections, character.DescendantAdded:Connect(function(part)
+				if part:IsA("BasePart") and not marked[part] then
+					marked[part] = true
+					mark(part)
+				end
+			end))
+		end
+		local function watch(player)
+			if player == me then
+				return
+			end
+			table.insert(connections, player.CharacterAdded:Connect(function(character)
+				task.delay(1, add, character)
+			end))
+			if player.Character then
+				add(player.Character)
+			end
+		end
+		for _, player in ipairs(players:GetPlayers()) do
+			watch(player)
+		end
+		table.insert(connections, players.PlayerAdded:Connect(watch))
+		undo(function()
+			for _, connection in ipairs(connections) do
+				connection:Disconnect()
+			end
+			for part in pairs(marked) do
+				if part.Parent then
+					pcall(unmark, part)
+				end
+			end
+		end)
+		return marked
+	end
+	feature("BwPhasePlace", "PhasePlace", function(undo, entry)
+		local marked = eachOtherCharacter(undo, entry, function(part)
+			part:SetAttribute("BlockEngine_Select_IgnorePlaceMode", true)
+		end, function(part)
+			part:SetAttribute("BlockEngine_Select_IgnorePlaceMode", nil)
+		end)
+		BW.state.phasePlaceParts = marked
+	end)
+	function Game.queryUtil()
+		return cached("GameQueryUtil", function()
+			return gameRequire(replicatedStorage.rbxts_include.node_modules["@easy-games"]["game-core"].out).GameQueryUtil
+		end)
+	end
+	feature("BwPhaseMine", "PhaseMine", function(undo, entry)
+		local query = assert(Game.queryUtil(), "no GameQueryUtil")
+		eachOtherCharacter(undo, entry, function(part)
+			query:setQueryIgnored(part, true)
+		end, function(part)
+			query:setQueryIgnored(part, false)
+		end)
+	end)
+
+	-- ── Inventory: FastConsume ──
+	-- Eating and drinking are "hold to use" clicks run by the game's ClickHold class; its startClick is given a
+	-- shorter duration (never more than 0.2 s shorter than the real one, as theirs).
+	feature("BwFastConsume", "FastConsume", function(undo, entry)
+		local clickHold = assert(cached("ClickHold", function()
+			return gameRequire(replicatedStorage.rbxts_include.node_modules["@easy-games"]["game-core"].out.client.ui.lib.util["click-hold"]).ClickHold
+		end), "no ClickHold")
+		swap(undo, clickHold, "startClick", function(original)
+			return function(self, ...)
+				if not entry.on or type(self.durationSeconds) ~= "number" then
+					return original(self, ...)
+				end
+				local real = self.durationSeconds
+				self.durationSeconds = math.max(real * (tonumber(Config.BwFastConsumeTicks) or 20) / 40, real - 0.2)
+				BW.state.fastConsumes = (BW.state.fastConsumes or 0) + 1
+				local results = table.pack(original(self, ...))
+				self.durationSeconds = real
+				return table.unpack(results, 1, results.n)
+			end
+		end)
+	end)
+
 	-- ── Buying (the item shop's own call) ──
 	-- The shop's Buy button ends in Client:Get("BedwarsPurchaseItem"):CallServerAsync({itemType, shopId}); shopId
 	-- is the name of a shopkeeper part (tag BedwarsItemShop) within 20 studs of you.
@@ -8823,6 +9018,24 @@ end)()
 			hits.Text = ("%d / %d / %.1f / %d"):format(BW.state.killHits or 0, BW.state.killLanded or 0, BW.state.killFarthest or 0, BW.state.kills or 0)
 		end)
 		failures(page, { "BwKillaura" })
+	end
+	do
+		local page = makePage("World", "Prompts, blocks and the things around you.", "Match")
+		heading(page, "Prompts", "left")
+		toggle(page, "FastProxPrompt", "BwFastPrompt", "Shortens how long you have to hold proximity prompts.")
+		UI.segmented(page, "Prompt mode", "BwFastPromptMode", { "Signal", "Property" })
+		UI.slider(page, "Modifier", "BwFastPromptModifier", 0, 100, 1, percent)
+		toggle(page, "PromptExtender", "BwPromptReach", "Lets you use proximity prompts from further away.")
+		UI.slider(page, "Extra activation range", "BwPromptReachExtra", 0, 10, 0.5, studs)
+		heading(page, "Through players", "right")
+		toggle(page, "PhasePlace", "BwPhasePlace", "Allows you to place blocks through opponents.")
+		toggle(page, "PhaseMine", "BwPhaseMine", "Allows you to mine through opponents.")
+		heading(page, "Items", "right")
+		toggle(page, "FastConsume", "BwFastConsume", "Eat and drink faster.")
+		UI.slider(page, "Consume time", "BwFastConsumeTicks", 0, 40, 1, function(v)
+			return math.floor(v / 40 * 100) .. "% of normal"
+		end)
+		failures(page, { "BwFastPrompt", "BwPromptReach", "BwPhasePlace", "BwPhaseMine", "BwFastConsume" })
 	end
 	do
 		local page = makePage("Utility", "Building and match helpers.", "Match")

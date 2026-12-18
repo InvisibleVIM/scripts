@@ -1964,6 +1964,201 @@
 		end)
 	end)
 
+	-- ── World: FastProxPrompt and PromptExtender ──
+	-- Hold-to-use prompts (chests, shops' extras, kit stations). Signal mode fires the prompt after the chosen
+	-- share of its hold time; Property mode writes the shorter time onto the prompt while it is shown.
+	feature("BwFastPrompt", "FastProxPrompt", function(undo, entry)
+		local prompts = game:GetService("ProximityPromptService")
+		local original, pending = {}, nil
+		undo(function()
+			if pending then
+				pcall(task.cancel, pending)
+			end
+			for prompt, duration in pairs(original) do
+				if prompt.Parent then
+					prompt.HoldDuration = duration
+				end
+			end
+		end)
+		local connections = {
+			prompts.PromptButtonHoldBegan:Connect(function(prompt, player)
+				if player ~= me or Config.BwFastPromptMode == "Property" then
+					return
+				end
+				if pending then
+					pcall(task.cancel, pending)
+				end
+				pending = task.delay(prompt.HoldDuration * (tonumber(Config.BwFastPromptModifier) or 50) / 100, function()
+					pending = nil
+					if entry.on and prompt.Parent then
+						pcall(fireproximityprompt, prompt)
+						BW.state.fastPrompts = (BW.state.fastPrompts or 0) + 1
+					end
+				end)
+			end),
+			prompts.PromptButtonHoldEnded:Connect(function(_, player)
+				if player == me and pending then
+					pcall(task.cancel, pending)
+					pending = nil
+				end
+			end),
+			prompts.PromptShown:Connect(function(prompt)
+				if Config.BwFastPromptMode ~= "Property" then
+					return
+				end
+				original[prompt] = original[prompt] or prompt.HoldDuration
+				prompt.HoldDuration = original[prompt] * (tonumber(Config.BwFastPromptModifier) or 50) / 100
+			end),
+			prompts.PromptHidden:Connect(function(prompt)
+				if original[prompt] then
+					if prompt.Parent then
+						prompt.HoldDuration = original[prompt]
+					end
+					original[prompt] = nil
+				end
+			end),
+		}
+		undo(function()
+			for _, connection in ipairs(connections) do
+				connection:Disconnect()
+			end
+		end)
+	end)
+	feature("BwPromptReach", "PromptExtender", function(undo, entry)
+		local original = {}
+		local function attach(prompt)
+			if prompt:IsA("ProximityPrompt") and original[prompt] == nil then
+				original[prompt] = prompt.MaxActivationDistance
+				prompt.MaxActivationDistance = original[prompt] + (tonumber(Config.BwPromptReachExtra) or 5)
+			end
+		end
+		local connection = workspace.DescendantAdded:Connect(attach)
+		for _, prompt in ipairs(workspace:GetDescendants()) do
+			attach(prompt)
+		end
+		BW.state.promptsExtended = 0
+		for _ in pairs(original) do
+			BW.state.promptsExtended += 1
+		end
+		undo(function()
+			connection:Disconnect()
+			for prompt, distance in pairs(original) do
+				if prompt.Parent then
+					prompt.MaxActivationDistance = distance
+				end
+			end
+		end)
+		task.spawn(function()
+			local last = tonumber(Config.BwPromptReachExtra) or 5
+			while entry.on and B.alive do
+				local extra = tonumber(Config.BwPromptReachExtra) or 5
+				if extra ~= last then
+					last = extra
+					for prompt, distance in pairs(original) do
+						if prompt.Parent then
+							prompt.MaxActivationDistance = distance + extra
+						end
+					end
+				end
+				task.wait(0.3)
+			end
+		end)
+	end)
+
+	-- ── World: PhasePlace and PhaseMine ──
+	-- The block selector's ray stops at other players, so you cannot place or mine "through" someone standing in
+	-- the way. PhasePlace marks every other character's parts with the block engine's own ignore attribute;
+	-- PhaseMine tells the game's query helper to ignore them.
+	local function eachOtherCharacter(undo, entry, mark, unmark)
+		local marked, connections = {}, {}
+		local function add(character)
+			if not entry.on or not character.Parent then
+				return
+			end
+			for _, part in ipairs(character:GetDescendants()) do
+				if part:IsA("BasePart") and not marked[part] then
+					marked[part] = true
+					mark(part)
+				end
+			end
+			table.insert(connections, character.DescendantAdded:Connect(function(part)
+				if part:IsA("BasePart") and not marked[part] then
+					marked[part] = true
+					mark(part)
+				end
+			end))
+		end
+		local function watch(player)
+			if player == me then
+				return
+			end
+			table.insert(connections, player.CharacterAdded:Connect(function(character)
+				task.delay(1, add, character)
+			end))
+			if player.Character then
+				add(player.Character)
+			end
+		end
+		for _, player in ipairs(players:GetPlayers()) do
+			watch(player)
+		end
+		table.insert(connections, players.PlayerAdded:Connect(watch))
+		undo(function()
+			for _, connection in ipairs(connections) do
+				connection:Disconnect()
+			end
+			for part in pairs(marked) do
+				if part.Parent then
+					pcall(unmark, part)
+				end
+			end
+		end)
+		return marked
+	end
+	feature("BwPhasePlace", "PhasePlace", function(undo, entry)
+		local marked = eachOtherCharacter(undo, entry, function(part)
+			part:SetAttribute("BlockEngine_Select_IgnorePlaceMode", true)
+		end, function(part)
+			part:SetAttribute("BlockEngine_Select_IgnorePlaceMode", nil)
+		end)
+		BW.state.phasePlaceParts = marked
+	end)
+	function Game.queryUtil()
+		return cached("GameQueryUtil", function()
+			return gameRequire(replicatedStorage.rbxts_include.node_modules["@easy-games"]["game-core"].out).GameQueryUtil
+		end)
+	end
+	feature("BwPhaseMine", "PhaseMine", function(undo, entry)
+		local query = assert(Game.queryUtil(), "no GameQueryUtil")
+		eachOtherCharacter(undo, entry, function(part)
+			query:setQueryIgnored(part, true)
+		end, function(part)
+			query:setQueryIgnored(part, false)
+		end)
+	end)
+
+	-- ── Inventory: FastConsume ──
+	-- Eating and drinking are "hold to use" clicks run by the game's ClickHold class; its startClick is given a
+	-- shorter duration (never more than 0.2 s shorter than the real one, as theirs).
+	feature("BwFastConsume", "FastConsume", function(undo, entry)
+		local clickHold = assert(cached("ClickHold", function()
+			return gameRequire(replicatedStorage.rbxts_include.node_modules["@easy-games"]["game-core"].out.client.ui.lib.util["click-hold"]).ClickHold
+		end), "no ClickHold")
+		swap(undo, clickHold, "startClick", function(original)
+			return function(self, ...)
+				if not entry.on or type(self.durationSeconds) ~= "number" then
+					return original(self, ...)
+				end
+				local real = self.durationSeconds
+				self.durationSeconds = math.max(real * (tonumber(Config.BwFastConsumeTicks) or 20) / 40, real - 0.2)
+				BW.state.fastConsumes = (BW.state.fastConsumes or 0) + 1
+				local results = table.pack(original(self, ...))
+				self.durationSeconds = real
+				return table.unpack(results, 1, results.n)
+			end
+		end)
+	end)
+
 	-- ── Buying (the item shop's own call) ──
 	-- The shop's Buy button ends in Client:Get("BedwarsPurchaseItem"):CallServerAsync({itemType, shopId}); shopId
 	-- is the name of a shopkeeper part (tag BedwarsItemShop) within 20 studs of you.
