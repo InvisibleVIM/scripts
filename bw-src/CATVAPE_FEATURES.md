@@ -40,6 +40,7 @@ Also inside `bedwars.luau` and NOT features: their menu library ("dropdown" UI, 
 - 18 Dec: bw-37..40: AutoBuy, AutoTool (seen working), ArmorSwitch (off only), AutoSteal, AutoConsume (built).
 - 18 Dec: bw-43..47: AutoBank, AutoHotbar, Nuker (seen working); ArmorSwitch fixed (bw-42).
 - 18 Dec: bw-48: BedAssist, BedProtector, Block-In (seen working), CrosshairPlace (phone feature, wraps run), AutoFish (kit not owned).
+- USER 18 Dec 15:35: kit handlers go LAST and only the ones the user names (he will get those kits). Do not build them unasked.
 - Counted by script: 202 entries (114 features + 87 kit handlers + AutoKit itself), 960 options.
 
 ## Order of work (next first)
