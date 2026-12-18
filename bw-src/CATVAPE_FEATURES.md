@@ -52,6 +52,7 @@ Also inside `bedwars.luau` and NOT features: their menu library ("dropdown" UI, 
 - 18 Dec: bw-61: SilentAim, AutoPearlAggro (built); LongJump, InfiniteFly, Shaders deferred; SkinChanger skipped (paid skins).
 - 18 Dec 1v1: ESP, Chams, ReachDisplay, HitColor proven on a real opponent; he left before AimAssist / AutoShoot / SilentAim could be tried.
 - 18 Dec 1v1 no. 2: WinEffect fired at a real match end; CheatDetector quiet on a normal player; AimAssist inconclusive. All test switches off afterwards.
+- 18 Dec late: BlockOverlay, Spider proven alone; FastBreak measured (no effect); AimAssist 1v1 test was invalid (wrong switch).
 - Counted by script: 202 entries (114 features + 87 kit handlers + AutoKit itself), 960 options.
 
 ## Order of work (next first)
@@ -90,6 +91,7 @@ Also inside `bedwars.luau` and NOT features: their menu library ("dropdown" UI, 
   - Show aim direction: toggle, default off — Draws an arrow around your cursor pointing where third person aiming is turning your character
   - Aim direction color: colour, hue 0.44, sat 1, value 1, opacity 1
 - Test (1v1 no. 2, 18 Dec): INCONCLUSIVE: in 1.2 s the angle from my camera to the opponent went 51 -> 73 degrees while he moved from under 20 to 41 studs; no sign it turned the camera. Needs a calm look: check its range / 'only while clicking' conditions
+- Test (private match, 18 Dec late): CORRECTION: in both 1v1 tests I flipped a wrong switch name (BwAimAssist; the real one is BwAim), so AimAssist was never on there. Its conditions: sword in hand, enemy within 30 studs and within 35 degrees of the crosshair. Still to prove against an opponent
 
 ### [x] AutoClicker
 - What: `Repeats clicks automatically while holding {cp.TouchEnabled and'your finger down'or'left click'}`
@@ -273,6 +275,7 @@ Also inside `bedwars.luau` and NOT features: their menu library ("dropdown" UI, 
   - Blacklist Beehive: toggle, default off — Doesn't increase speed if ur breaking a beehive
   - Use blacklist: toggle, default off
   - Blocks: text list
+- Test (private match, 18 Dec late): NO MEASURABLE EFFECT: breaking one wool block by holding the mouse took 1.07, 1.07, 1.09 s with it off and 1.07, 1.07, 1.07 s with it on at 0.05 s (same setCooldown call as their file). The hold loop seems to have its own pace now; single fast clicks not tried
 
 ### [x] Fly
 - What: Makes you go zoom
@@ -472,7 +475,7 @@ Also inside `bedwars.luau` and NOT features: their menu library ("dropdown" UI, 
   - Auto calculate: toggle, default on — Works the extra speed out from the knockback you took and your ping
   - Extra speed: slider 1–40 studs, default 10 — Added on top of your speed while the boost lasts
 
-### [~] Spider
+### [x] Spider
 - What: Lets you climb straight up walls by walking into them
 - Uses: `Storage.Desyncing`, `TrussPart`
 - Method: PreSimulation: ray 2.5 studs along MoveDirection from the feet; an upright surface (normal.Y == 0) -> Y velocity = Speed (Velocity), impulse (Impulse) or CFrame += Speed * dt (CFrame); Part mode keeps an invisible 2x2x2 TrussPart on the wall in front of you. Optional Climbing state.
@@ -484,6 +487,7 @@ Also inside `bedwars.luau` and NOT features: their menu library ("dropdown" UI, 
 
 
 ## Render (Match)
+- Test (private match, 18 Dec late): Velocity mode, real W key held against a wall 4 studs away: rose 16.9 studs in 4 s
 
 ### [-] Shaders
 - What: Realistic lighting, weather, moon cycle, neon emission and optional Drawing post-processing
@@ -775,6 +779,7 @@ Also inside `bedwars.luau` and NOT features: their menu library ("dropdown" UI, 
 - Method: Loop (0.05 s): a block in the cell 4.5 studs above your soles for 0.25 s -> root CFrame raised in 3-stud steps until the cells at +0.5, +2.5, +4.5 are free (max 30), velocity zeroed.
 - Ours: bw-31 `BwAntiSuffocate`
 - Test: Not exercised (needs me buried in blocks: place wool over my head in a test)
+- Test (private match, 18 Dec late): could not make the condition: a block 'placed' in my own head cell was not created (0 lifts)
 
 ### [-] AutoMatchDodge
 - What: Holds you on the loading screen so you can leave a match before it counts
@@ -1439,7 +1444,7 @@ Also inside `bedwars.luau` and NOT features: their menu library ("dropdown" UI, 
 - Options:
   - Effect: dropdown cr, default first entry
 
-### [~] BlockOverlay
+### [x] BlockOverlay
 - Uses: `Controllers.GameQueryUtil`, `BasePart`, `SelectionBox`
 - Method: Watches workspace for the game's selection part (anchored, invisible Part with a SelectionBox), hides its box and shows our own box (fill / outline colour, thickness), gliding to the next block.
 - Ours: bw-58 `BwBlockOverlay*`: white outline + faint fill, thickness. NOT built: colours, Animate
@@ -1449,6 +1454,7 @@ Also inside `bedwars.luau` and NOT features: their menu library ("dropdown" UI, 
   - Outline Color: colour, sat 0
   - Thickness: slider 0.01–0.2, default 0.04
   - Animate: toggle, default on — Glides the overlay onto the next block instead of snapping to it
+- Test (private match, 18 Dec late): with wool in hand looking at the floor the game showed its selection part and ours took it over (1)
 
 ### [x] CrossHair
 - What: Swaps the first person crosshair for a game image or one you build yourself
