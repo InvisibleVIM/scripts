@@ -113,7 +113,7 @@ Also inside `bedwars.luau` and NOT features: their menu library ("dropdown" UI, 
   - Place Range: slider 1–60 studs, default 24
   - Sync to legit range: button — Puts every range back to what the game allows normally
 
-### [ ] SilentAim  (moved: to be built with ProjectileAimbot / ProjectileAura, same projectile code)
+### [ ] SilentAim  (same launch hook as ProjectileAimbot, plus 'Server side only' through a namecall hook on ProjectileFire: not built yet)
 - What: Silently redirects your fired projectiles onto the target without bending the aim line
 - Uses: `Controllers.ProjectileController`, `InvokeServer`, `ProjectileFire`
 - Method: _to be written when rebuilt_
@@ -392,11 +392,12 @@ Also inside `bedwars.luau` and NOT features: their menu library ("dropdown" UI, 
 - Ours: bw-10 `BwNoSlow`
 - Test: MATCH 18 Dec: hook active all match, no error; no slow was triggered (not eaten/charged anything), so the effect itself is unseen
 
-### [ ] ProjectileAimbot
+### [x] ProjectileAimbot
 - What: Aims your projectiles at the target for you
 - Uses: `Controllers.ProjectileController`
-- Method: _to be written when rebuilt_
-- Ours: not built · Test: —
+- Method: Wraps `ProjectileController.calculateImportantLaunchValues(self, info, ...)`; the returned table (`initialVelocity`, `positionFrom`, `gravitationalAcceleration`, `drawDurationSeconds`, `deltaT`) gets its `initialVelocity` turned toward the chosen target by their `Aim` helper (target mode, part, FOV, range, horizontal / vertical prediction). The game calls it every frame while a bow is drawn (for the preview line too).
+- Ours: bw-26 `BwProjAim*`: nearest to crosshair within FOV + Range, Root or Head, drop and target velocity allowed for. NOT built: Target Mode list, other Target Parts, Show FOV circle + colour / thickness / filled, Hit Chance, Headshot Chance, the two prediction scales, Use Kit Items, Shoot pots, Blacklist, Milo check, AutoCharge, Walls
+- Test: MATCH 18 Dec: bow in hand (hotbar key 3), 40 studs from an enemy, camera turned 25 degrees off the target, 4 shots by held clicks: the target lost health after re-aimed launches. (The landed counter is per call of the launch function, 272 calls for 4 arrows, so its number means nothing; fix it to count per released shot.)
 - Options:
   - (unnamed): targets picker (Players true, Walls true)
   - Target Part: dropdown {'Root','Head','Torso','Left arm','Right arm','Left leg','Right leg','Closest','Random','Dynamic'}, default Root — Closest aims at the body part nearest your mouse Random picks a body part per target and changes it every second Dynamic aims at the head with headshot bows (headhunter, tactical, or the Archer kit) and at the body with everything else

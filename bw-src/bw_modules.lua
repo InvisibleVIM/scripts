@@ -1719,6 +1719,67 @@
 		end)
 	end)
 
+	-- ── Blatant: ProjectileAimbot ──
+	-- Your own shots are re-aimed: the game works out every launch in
+	-- ProjectileController:calculateImportantLaunchValues(info); the result's launch velocity is turned toward the
+	-- enemy nearest your crosshair (within FOV pixels and Range studs), keeping its speed, with the drop and the
+	-- target's movement allowed for.
+	feature("BwProjAim", "ProjectileAimbot", function(undo, entry)
+		local controller = assert(Game.controller("ProjectileController"), "no ProjectileController")
+		swap(undo, controller, "calculateImportantLaunchValues", function(original)
+			return function(self, info, ...)
+				local values = original(self, info, ...)
+				if not entry.on or type(values) ~= "table" then
+					return values
+				end
+				if not BW.state.launchKeys then
+					local keys = {}
+					for key, value in pairs(values) do
+						table.insert(keys, tostring(key) .. ":" .. typeof(value))
+					end
+					BW.state.launchKeys = table.concat(keys, " ")
+				end
+				local velocity, from = values.initialVelocity, values.positionFrom
+				if typeof(velocity) ~= "Vector3" or typeof(from) ~= "Vector3" then
+					return values
+				end
+				local camera = workspace.CurrentCamera
+				local mouse = inputService:GetMouseLocation()
+				if mouse.X < 0 then
+					mouse = camera.ViewportSize / 2
+				end
+				local best, bestGap
+				for _, target in ipairs((targets(tonumber(Config.BwProjAimRange) or 1000, false))) do
+					local point, visible = camera:WorldToViewportPoint(target.part.Position)
+					local gap = (Vector2.new(point.X, point.Y) - mouse).Magnitude
+					if (visible or (tonumber(Config.BwProjAimFov) or 1000) >= 1000) and gap <= (tonumber(Config.BwProjAimFov) or 1000) and (not bestGap or gap < bestGap) then
+						best, bestGap = target, gap
+					end
+				end
+				if not best then
+					return values
+				end
+				local aimAt = best.part.Position
+				if Config.BwProjAimPart == "Head" then
+					local head = best.model:FindFirstChild("Head")
+					aimAt = head and head.Position or aimAt
+				end
+				local direction = ballistic(from, aimAt, best.part.AssemblyLinearVelocity, velocity.Magnitude, values.gravitationalAcceleration or 196.2)
+				if direction then
+					values.initialVelocity = direction * velocity.Magnitude
+					BW.state.aimedShots = (BW.state.aimedShots or 0) + 1
+					local before, life = best.life.Health, best.life
+					task.delay(2, function()
+						if life.Health < before then
+							BW.state.aimedLanded = (BW.state.aimedLanded or 0) + 1
+						end
+					end)
+				end
+				return values
+			end
+		end)
+	end)
+
 	-- ── Buying (the item shop's own call) ──
 	-- The shop's Buy button ends in Client:Get("BedwarsPurchaseItem"):CallServerAsync({itemType, shopId}); shopId
 	-- is the name of a shopkeeper part (tag BedwarsItemShop) within 20 studs of you.

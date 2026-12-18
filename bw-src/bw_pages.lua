@@ -195,12 +195,18 @@
 		live(function()
 			shots.Text = ("%d / %d / %d"):format(BW.state.shots or 0, BW.state.shotsAccepted or 0, BW.state.shotsLanded or 0)
 		end)
+		toggle(page, "ProjectileAimbot", "BwProjAim", "Aims your own projectiles at the target for you.")
+		UI.slider(page, "Aimbot FOV", "BwProjAimFov", 1, 1000, 1, function(v)
+			return v .. " px"
+		end, "How far from your crosshair a target can be on screen.")
+		UI.slider(page, "Aimbot range", "BwProjAimRange", 1, 1000, 1, studs)
+		UI.segmented(page, "Aimbot target part", "BwProjAimPart", { "Root", "Head" })
 		heading(page, "HitBoxes", "right", "Makes enemies easier to hit with your own swings.")
 		toggle(page, "HitBoxes", "BwHitBoxes")
 		UI.segmented(page, "HitBoxes mode", "BwHitBoxesMode", { "Sword", "Player" })
 		UI.slider(page, "Expand", "BwHitBoxesExpand", 0, 14.4, 0.1, studs)
 		toggle(page, "Show box", "BwHitBoxesShow", "Player mode: draws the bigger box on every enemy.")
-		failures(page, { "BwNoSlow", "BwKeepSprint", "BwSpeed", "BwFly", "BwFastBreak", "BwCannon", "BwAntiVoidFlag", "BwHighJump", "BwInfJump", "BwHitBoxes", "BwSpider", "BwNoFall", "BwAntiFall", "BwProjAura" })
+		failures(page, { "BwNoSlow", "BwKeepSprint", "BwSpeed", "BwFly", "BwFastBreak", "BwCannon", "BwAntiVoidFlag", "BwHighJump", "BwInfJump", "BwHitBoxes", "BwSpider", "BwNoFall", "BwAntiFall", "BwProjAura", "BwProjAim" })
 	end
 	do
 		local page = makePage("Utility", "Building and match helpers.", "Match")

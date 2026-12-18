@@ -23,6 +23,7 @@ DEFAULTS={'BwFishPlay':True,'BwFishCatch':True,'BwFishAim':40,'BwLaserJump':True
  'BwScaffold':False,'BwScaffoldExpand':1,'BwScaffoldTower':False,'BwScaffoldDown':True,'BwScaffoldDiagonal':True,'BwScaffoldItems':False,'BwScaffoldMouse':False,
  'BwAntiFall':False,'BwAntiFallMode':'Teleport',
  'BwProjAura':False,'BwProjAuraRange':50,'BwProjAuraPart':'Root','BwProjAuraWalls':True,'BwProjAuraAfk':False,'BwProjAuraDelayMin':0.1,'BwProjAuraDelayMax':0.2,
+ 'BwProjAim':False,'BwProjAimFov':1000,'BwProjAimRange':1000,'BwProjAimPart':'Root',
  'BwAutoQueue':False,'BwAutoQueueMode':'bedwars_to1','BwAutoQueueDelay':3}
 row=', '.join('%s = %s'%(k,lua(v)) for k,v in DEFAULTS.items())
 merge='-- BedWars settings.\nfor key, value in pairs({ '+row+' }) do\n\tConfig[key] = value\nend\n'
