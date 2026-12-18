@@ -892,8 +892,15 @@
 				end
 			end
 			local speed = tonumber(Config.BwFlySpeed) or 23
-			slide(root, character, direction * (math.max(speed - 20, 0) * dt), Config.BwFlyWall)
-			root.AssemblyLinearVelocity = Vector3.new(direction.X * 20, -0.02 + vertical, direction.Z * 20)
+			if BW.steer and life.MoveDirection == Vector3.zero then
+				-- Test driver: no key is held, so the humanoid brakes any sideways velocity (2 studs a second was all
+				-- that was left). The whole step is slid instead.
+				slide(root, character, direction * (speed * dt), Config.BwFlyWall)
+				root.AssemblyLinearVelocity = Vector3.new(0, -0.02 + vertical, 0)
+			else
+				slide(root, character, direction * (math.max(speed - 20, 0) * dt), Config.BwFlyWall)
+				root.AssemblyLinearVelocity = Vector3.new(direction.X * 20, -0.02 + vertical, direction.Z * 20)
+			end
 			BW.state.flyFrames = (BW.state.flyFrames or 0) + 1
 		end)
 		undo(function()
@@ -1894,6 +1901,126 @@
 			end
 		end)
 	end
+
+	-- ── Blatant: Killaura ──
+	-- Attacks the chosen enemy in Attack range by itself. The hit is the same SwordHit message SilentAura sends;
+	-- for a target past the sword's normal reach my reported position is moved toward it (the hit-registration
+	-- step), whether or not Reach is on. The swing animation plays out to Swing range.
+	feature("BwKillaura", "Killaura", function(undo, entry)
+		local sword = assert(Game.controller("SwordController"), "no SwordController")
+		local client = assert(Game.remotes(), "no remotes")
+		undo(function()
+			mark(nil)
+		end)
+		task.spawn(function()
+			local nextHit, nextSwing = 0, 0
+			local serverHand
+			while entry.on and B.alive do
+				runService.Heartbeat:Wait()
+				local now = os.clock()
+				local tool, meta, kind = hand()
+				local _, root, life = body()
+				local swordTool, swordMeta = tool, meta
+				if root and kind ~= "sword" and not Config.BwKillauraItems then
+					-- Not limited to the held item: the best sword carried is used for the hit.
+					local metas = Game.items()
+					for _, item in ipairs(inventoryItems()) do
+						local itemMeta = metas and metas[item.itemType]
+						if itemMeta and itemMeta.sword and item.tool and (not swordMeta or not swordMeta.sword or (itemMeta.sword.damage or 0) > (swordMeta.sword.damage or 0)) then
+							swordTool, swordMeta = item.tool, itemMeta
+						end
+					end
+				end
+				if not root or not (swordMeta and swordMeta.sword) or (Config.BwKillauraMouse and not mouseDown) or (Config.BwKillauraAfk and now - lastInput > 30) then
+					mark(nil)
+					continue
+				end
+				if Config.BwKillauraSwingOnly and not (type(sword.lastSwing) == "number" and tick() - sword.lastSwing < 0.4) then
+					mark(nil)
+					continue
+				end
+				local attackRange = tonumber(Config.BwKillauraAttack) or 19
+				local list = targets(math.max(tonumber(Config.BwKillauraSwing) or 40, attackRange), Config.BwKillauraNpcs)
+				local limit = (tonumber(Config.BwKillauraAngle) or 360) / 2
+				for index = #list, 1, -1 do
+					if list[index].angle > limit then
+						table.remove(list, index)
+					end
+				end
+				local target = pick(list, Config.BwKillauraTarget or "Distance")
+				local inReach = target and target.distance <= attackRange
+				mark(Config.BwKillauraShow and target and target.model or nil, inReach and Color3.fromHSV(0, 0, 1) or Color3.fromHSV(0.6, 1, 1))
+				if not target then
+					continue
+				end
+				if Config.BwKillauraFace and inReach and owned(root) then
+					local flat = Vector3.new(target.part.Position.X, root.Position.Y, target.part.Position.Z)
+					if (flat - root.Position).Magnitude > 0.5 then
+						root.CFrame = CFrame.lookAt(root.Position, flat)
+					end
+				end
+				if not Config.BwKillauraNoSwing and now >= nextSwing then
+					nextSwing = now + between("BwKillauraSwingMin", "BwKillauraSwingMax")
+					if type(sword.playSwordEffect) == "function" then
+						pcall(sword.playSwordEffect, sword, swordMeta, false)
+					end
+				end
+				if not inReach or now < nextHit then
+					continue
+				end
+				nextHit = now + math.max(tonumber(Config.BwKillauraSpeed) or 0, 0.29)
+				if target.life.FloorMaterial == Enum.Material.Air and random:NextNumber(0, 100) > between("BwKillauraAirMin", "BwKillauraAirMax") then
+					continue
+				end
+				-- The server only takes a hit from the item it believes is in your hand: with something else held,
+				-- the sword is put in hand on the server first (your own screen keeps what you hold).
+				if kind ~= "sword" and serverHand ~= swordTool then
+					local switched = pcall(function()
+						return client:Get("SetInvItem"):CallServerAsync({ hand = swordTool }):await()
+					end)
+					if not switched then
+						continue
+					end
+					serverHand = swordTool
+				elseif kind == "sword" then
+					serverHand = nil
+				end
+				local mine, theirs = root.Position, target.part.Position
+				local gap = theirs - mine
+				local legit = swordMeta.sword.attackRange or 14.4
+				local over = gap.Magnitude - (legit - 0.001)
+				if over > 0 then
+					mine += gap.Unit * over
+				end
+				local ok, problem = pcall(function()
+					Game.remotes():Get("SwordHit"):SendToServer({
+						weapon = swordTool,
+						chargedAttack = { chargeRatio = 0 },
+						entityInstance = target.model,
+						validate = {
+							raycast = { cameraPosition = { value = mine }, cursorDirection = { value = gap.Unit } },
+							targetPosition = { value = theirs },
+							selfPosition = { value = mine },
+						},
+					})
+				end)
+				BW.state.killHits = (BW.state.killHits or 0) + 1
+				if not ok then
+					B.errors.Killaura = tostring(problem)
+				end
+				local before, enemyLife, far = target.life.Health, target.life, target.distance
+				task.delay(0.35, function()
+					if enemyLife.Health < before then
+						BW.state.killLanded = (BW.state.killLanded or 0) + 1
+						BW.state.killFarthest = math.max(BW.state.killFarthest or 0, far)
+					end
+					if enemyLife.Health <= 0 and before > 0 then
+						BW.state.kills = (BW.state.kills or 0) + 1
+					end
+				end)
+			end
+		end)
+	end)
 
 	-- ── Queueing (Utility: AutoQueue, lobby and match) ──
 	-- The game's own Play button ends in QueueController:joinQueue(queueType); it only works for the party

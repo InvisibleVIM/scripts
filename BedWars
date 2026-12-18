@@ -15,7 +15,7 @@ if not shared then
 end
 loadstring("getfenv().LPH_NO_VIRTUALIZE = function(...) return ... end")()
 
-local BeyRivals = { connections = {}, toggleRefreshers = {}, segmentRefreshers = {}, VERSION = "bw-26", alive = true }
+local BeyRivals = { connections = {}, toggleRefreshers = {}, segmentRefreshers = {}, VERSION = "bw-29", alive = true }
 if shared.BedWars then
 	pcall(shared.BedWars.detach)
 end
@@ -2411,7 +2411,7 @@ for key, value in pairs(PotentUniversal.DEFAULTS) do
 	Config[key] = value
 end
 -- BedWars settings.
-for key, value in pairs({ BwFishPlay = true, BwFishCatch = true, BwFishAim = 40, BwLaserJump = true, BwLaserEarly = 0, BwColorEsp = true, BwJumpMiddle = 0, BwRescueColor = true, BwRescueFading = true, BwSnowFinish = true, BwSnowDelay = 0, BwKeySnowFinish = "None", BwLaserFloat = true, BwFloatHeight = 4, BwFloatBefore = 0.6, BwThirdPerson = true, BwZoom = 40, BwSprint = false, BwVelocity = false, BwVelocityHorizontal = 0, BwVelocityVertical = 0, BwVelocityChanceMin = 100, BwVelocityChanceMax = 100, BwVelocityTargeting = false, BwVelocityAfk = false, BwVelocityAfkTime = 10, BwReach = false, BwReachSword = true, BwReachAttack = 18, BwReachAirMin = 100, BwReachAirMax = 100, BwReachBreak = true, BwReachBreakRange = 18, BwReachPlace = true, BwReachPlaceRange = 24, BwNoSlow = false, BwKeepSprint = false, BwClicker = false, BwClickerSword = true, BwClickerSwingMin = 20, BwClickerSwingMax = 20, BwClickerShop = false, BwClickerBlacklist = "", BwClickerShopDelay = 0.05, BwClickerBuyMin = 20, BwClickerBuyMax = 40, BwClickerPlace = true, BwClickerWool = false, BwClickerPlaceMin = 20, BwClickerPlaceMax = 20, BwTrigger = false, BwTriggerNpcs = true, BwTriggerRange = 18, BwTriggerAngle = 0, BwTriggerCpsMin = 7, BwTriggerCpsMax = 7, BwTriggerItems = true, BwTriggerContinue = false, BwTriggerContinueTime = 0.4, BwTriggerMouse = false, BwTriggerFirstHit = false, BwTriggerAfk = false, BwTriggerShow = false, BwAim = false, BwAimClick = true, BwAimMouse = false, BwAimStrafe = false, BwAimSpeedMin = 6, BwAimSpeedMax = 6, BwAimSmooth = 1, BwAimDistance = 30, BwAimShake = 0, BwAimAngle = 70, BwAimTarget = "Angle", BwAimArea = "Center", BwAura = false, BwAuraNpcs = true, BwAuraSwing = 0.42, BwAuraExtra = 3, BwAuraAngle = 180, BwAuraAirMin = 100, BwAuraAirMax = 100, BwAuraTarget = "Health", BwAuraMouse = false, BwAuraSwingOnly = false, BwAuraShow = true, BwAuraItems = false, BwSpeed = false, BwSpeedMode = "Blatant", BwSpeedValue = 23, BwSpeedWall = true, BwSpeedJump = false, BwSpeedAlwaysJump = false, BwFly = false, BwFlySpeed = 23, BwFlyVertical = 50, BwFlyWall = true, BwFlyTpDown = true, BwFastBreak = false, BwFastBreakSpeed = 0.25, BwFastBreakBed = false, BwFastBreakHive = false, BwCannon = false, BwCannonSpeed = 200, BwAntiVoidFlag = false, BwHighJump = false, BwHighJumpMode = "Impulse", BwHighJumpVelocity = 50, BwHighJumpOnce = true, BwInfJump = false, BwInfJumpMode = "Jump", BwInfJumpTpDown = false, BwHitBoxes = false, BwHitBoxesMode = "Sword", BwHitBoxesExpand = 14.4, BwHitBoxesShow = false, BwSpider = false, BwSpiderMode = "Velocity", BwSpiderSpeed = 30, BwSpiderClimb = false, BwNoFall = false, BwScaffold = false, BwScaffoldExpand = 1, BwScaffoldTower = false, BwScaffoldDown = true, BwScaffoldDiagonal = true, BwScaffoldItems = false, BwScaffoldMouse = false, BwAntiFall = false, BwAntiFallMode = "Teleport", BwProjAura = false, BwProjAuraRange = 50, BwProjAuraPart = "Root", BwProjAuraWalls = true, BwProjAuraAfk = false, BwProjAuraDelayMin = 0.1, BwProjAuraDelayMax = 0.2, BwProjAim = false, BwProjAimFov = 1000, BwProjAimRange = 1000, BwProjAimPart = "Root", BwAutoQueue = false, BwAutoQueueMode = "bedwars_to1", BwAutoQueueDelay = 3 }) do
+for key, value in pairs({ BwFishPlay = true, BwFishCatch = true, BwFishAim = 40, BwLaserJump = true, BwLaserEarly = 0, BwColorEsp = true, BwJumpMiddle = 0, BwRescueColor = true, BwRescueFading = true, BwSnowFinish = true, BwSnowDelay = 0, BwKeySnowFinish = "None", BwLaserFloat = true, BwFloatHeight = 4, BwFloatBefore = 0.6, BwThirdPerson = true, BwZoom = 40, BwSprint = false, BwVelocity = false, BwVelocityHorizontal = 0, BwVelocityVertical = 0, BwVelocityChanceMin = 100, BwVelocityChanceMax = 100, BwVelocityTargeting = false, BwVelocityAfk = false, BwVelocityAfkTime = 10, BwReach = false, BwReachSword = true, BwReachAttack = 18, BwReachAirMin = 100, BwReachAirMax = 100, BwReachBreak = true, BwReachBreakRange = 18, BwReachPlace = true, BwReachPlaceRange = 24, BwNoSlow = false, BwKeepSprint = false, BwClicker = false, BwClickerSword = true, BwClickerSwingMin = 20, BwClickerSwingMax = 20, BwClickerShop = false, BwClickerBlacklist = "", BwClickerShopDelay = 0.05, BwClickerBuyMin = 20, BwClickerBuyMax = 40, BwClickerPlace = true, BwClickerWool = false, BwClickerPlaceMin = 20, BwClickerPlaceMax = 20, BwTrigger = false, BwTriggerNpcs = true, BwTriggerRange = 18, BwTriggerAngle = 0, BwTriggerCpsMin = 7, BwTriggerCpsMax = 7, BwTriggerItems = true, BwTriggerContinue = false, BwTriggerContinueTime = 0.4, BwTriggerMouse = false, BwTriggerFirstHit = false, BwTriggerAfk = false, BwTriggerShow = false, BwAim = false, BwAimClick = true, BwAimMouse = false, BwAimStrafe = false, BwAimSpeedMin = 6, BwAimSpeedMax = 6, BwAimSmooth = 1, BwAimDistance = 30, BwAimShake = 0, BwAimAngle = 70, BwAimTarget = "Angle", BwAimArea = "Center", BwAura = false, BwAuraNpcs = true, BwAuraSwing = 0.42, BwAuraExtra = 3, BwAuraAngle = 180, BwAuraAirMin = 100, BwAuraAirMax = 100, BwAuraTarget = "Health", BwAuraMouse = false, BwAuraSwingOnly = false, BwAuraShow = true, BwAuraItems = false, BwSpeed = false, BwSpeedMode = "Blatant", BwSpeedValue = 23, BwSpeedWall = true, BwSpeedJump = false, BwSpeedAlwaysJump = false, BwFly = false, BwFlySpeed = 23, BwFlyVertical = 50, BwFlyWall = true, BwFlyTpDown = true, BwFastBreak = false, BwFastBreakSpeed = 0.25, BwFastBreakBed = false, BwFastBreakHive = false, BwCannon = false, BwCannonSpeed = 200, BwAntiVoidFlag = false, BwHighJump = false, BwHighJumpMode = "Impulse", BwHighJumpVelocity = 50, BwHighJumpOnce = true, BwInfJump = false, BwInfJumpMode = "Jump", BwInfJumpTpDown = false, BwHitBoxes = false, BwHitBoxesMode = "Sword", BwHitBoxesExpand = 14.4, BwHitBoxesShow = false, BwSpider = false, BwSpiderMode = "Velocity", BwSpiderSpeed = 30, BwSpiderClimb = false, BwNoFall = false, BwScaffold = false, BwScaffoldExpand = 1, BwScaffoldTower = false, BwScaffoldDown = true, BwScaffoldDiagonal = true, BwScaffoldItems = false, BwScaffoldMouse = false, BwAntiFall = false, BwAntiFallMode = "Teleport", BwProjAura = false, BwProjAuraRange = 50, BwProjAuraPart = "Root", BwProjAuraWalls = true, BwProjAuraAfk = false, BwProjAuraDelayMin = 0.1, BwProjAuraDelayMax = 0.2, BwProjAim = false, BwProjAimFov = 1000, BwProjAimRange = 1000, BwProjAimPart = "Root", BwKillaura = false, BwKillauraNpcs = true, BwKillauraSwing = 40, BwKillauraAttack = 19, BwKillauraAngle = 360, BwKillauraAirMin = 100, BwKillauraAirMax = 100, BwKillauraSwingMin = 0.11, BwKillauraSwingMax = 0.11, BwKillauraSpeed = 0, BwKillauraTarget = "Distance", BwKillauraMouse = false, BwKillauraAfk = false, BwKillauraNoSwing = false, BwKillauraFace = false, BwKillauraItems = false, BwKillauraSwingOnly = false, BwKillauraShow = true, BwAutoQueue = false, BwAutoQueueMode = "bedwars_to1", BwAutoQueueDelay = 3 }) do
 	Config[key] = value
 end
 Config.AntiAfk = false
@@ -5420,7 +5420,7 @@ local create, statusLabel, panel, nextOrder, makePage, rowBase, rowLabel, headin
 -- Ice fishing spots carry a "Catch Fish" prompt (range 10): pressing it when you stand in range is optional.
 ;(function()
 	local B = BeyRivals
-	B.VERSION = "bw-26"
+	B.VERSION = "bw-29"
 	B.errors = B.errors or {}
 	local BW = { log = {}, state = { rounds = 0, won = 0, lost = 0, presses = 0, insideFrames = 0, frames = 0 } }
 	B.bw = BW
@@ -7169,8 +7169,15 @@ end)()
 				end
 			end
 			local speed = tonumber(Config.BwFlySpeed) or 23
-			slide(root, character, direction * (math.max(speed - 20, 0) * dt), Config.BwFlyWall)
-			root.AssemblyLinearVelocity = Vector3.new(direction.X * 20, -0.02 + vertical, direction.Z * 20)
+			if BW.steer and life.MoveDirection == Vector3.zero then
+				-- Test driver: no key is held, so the humanoid brakes any sideways velocity (2 studs a second was all
+				-- that was left). The whole step is slid instead.
+				slide(root, character, direction * (speed * dt), Config.BwFlyWall)
+				root.AssemblyLinearVelocity = Vector3.new(0, -0.02 + vertical, 0)
+			else
+				slide(root, character, direction * (math.max(speed - 20, 0) * dt), Config.BwFlyWall)
+				root.AssemblyLinearVelocity = Vector3.new(direction.X * 20, -0.02 + vertical, direction.Z * 20)
+			end
 			BW.state.flyFrames = (BW.state.flyFrames or 0) + 1
 		end)
 		undo(function()
@@ -8172,6 +8179,126 @@ end)()
 		end)
 	end
 
+	-- ── Blatant: Killaura ──
+	-- Attacks the chosen enemy in Attack range by itself. The hit is the same SwordHit message SilentAura sends;
+	-- for a target past the sword's normal reach my reported position is moved toward it (the hit-registration
+	-- step), whether or not Reach is on. The swing animation plays out to Swing range.
+	feature("BwKillaura", "Killaura", function(undo, entry)
+		local sword = assert(Game.controller("SwordController"), "no SwordController")
+		local client = assert(Game.remotes(), "no remotes")
+		undo(function()
+			mark(nil)
+		end)
+		task.spawn(function()
+			local nextHit, nextSwing = 0, 0
+			local serverHand
+			while entry.on and B.alive do
+				runService.Heartbeat:Wait()
+				local now = os.clock()
+				local tool, meta, kind = hand()
+				local _, root, life = body()
+				local swordTool, swordMeta = tool, meta
+				if root and kind ~= "sword" and not Config.BwKillauraItems then
+					-- Not limited to the held item: the best sword carried is used for the hit.
+					local metas = Game.items()
+					for _, item in ipairs(inventoryItems()) do
+						local itemMeta = metas and metas[item.itemType]
+						if itemMeta and itemMeta.sword and item.tool and (not swordMeta or not swordMeta.sword or (itemMeta.sword.damage or 0) > (swordMeta.sword.damage or 0)) then
+							swordTool, swordMeta = item.tool, itemMeta
+						end
+					end
+				end
+				if not root or not (swordMeta and swordMeta.sword) or (Config.BwKillauraMouse and not mouseDown) or (Config.BwKillauraAfk and now - lastInput > 30) then
+					mark(nil)
+					continue
+				end
+				if Config.BwKillauraSwingOnly and not (type(sword.lastSwing) == "number" and tick() - sword.lastSwing < 0.4) then
+					mark(nil)
+					continue
+				end
+				local attackRange = tonumber(Config.BwKillauraAttack) or 19
+				local list = targets(math.max(tonumber(Config.BwKillauraSwing) or 40, attackRange), Config.BwKillauraNpcs)
+				local limit = (tonumber(Config.BwKillauraAngle) or 360) / 2
+				for index = #list, 1, -1 do
+					if list[index].angle > limit then
+						table.remove(list, index)
+					end
+				end
+				local target = pick(list, Config.BwKillauraTarget or "Distance")
+				local inReach = target and target.distance <= attackRange
+				mark(Config.BwKillauraShow and target and target.model or nil, inReach and Color3.fromHSV(0, 0, 1) or Color3.fromHSV(0.6, 1, 1))
+				if not target then
+					continue
+				end
+				if Config.BwKillauraFace and inReach and owned(root) then
+					local flat = Vector3.new(target.part.Position.X, root.Position.Y, target.part.Position.Z)
+					if (flat - root.Position).Magnitude > 0.5 then
+						root.CFrame = CFrame.lookAt(root.Position, flat)
+					end
+				end
+				if not Config.BwKillauraNoSwing and now >= nextSwing then
+					nextSwing = now + between("BwKillauraSwingMin", "BwKillauraSwingMax")
+					if type(sword.playSwordEffect) == "function" then
+						pcall(sword.playSwordEffect, sword, swordMeta, false)
+					end
+				end
+				if not inReach or now < nextHit then
+					continue
+				end
+				nextHit = now + math.max(tonumber(Config.BwKillauraSpeed) or 0, 0.29)
+				if target.life.FloorMaterial == Enum.Material.Air and random:NextNumber(0, 100) > between("BwKillauraAirMin", "BwKillauraAirMax") then
+					continue
+				end
+				-- The server only takes a hit from the item it believes is in your hand: with something else held,
+				-- the sword is put in hand on the server first (your own screen keeps what you hold).
+				if kind ~= "sword" and serverHand ~= swordTool then
+					local switched = pcall(function()
+						return client:Get("SetInvItem"):CallServerAsync({ hand = swordTool }):await()
+					end)
+					if not switched then
+						continue
+					end
+					serverHand = swordTool
+				elseif kind == "sword" then
+					serverHand = nil
+				end
+				local mine, theirs = root.Position, target.part.Position
+				local gap = theirs - mine
+				local legit = swordMeta.sword.attackRange or 14.4
+				local over = gap.Magnitude - (legit - 0.001)
+				if over > 0 then
+					mine += gap.Unit * over
+				end
+				local ok, problem = pcall(function()
+					Game.remotes():Get("SwordHit"):SendToServer({
+						weapon = swordTool,
+						chargedAttack = { chargeRatio = 0 },
+						entityInstance = target.model,
+						validate = {
+							raycast = { cameraPosition = { value = mine }, cursorDirection = { value = gap.Unit } },
+							targetPosition = { value = theirs },
+							selfPosition = { value = mine },
+						},
+					})
+				end)
+				BW.state.killHits = (BW.state.killHits or 0) + 1
+				if not ok then
+					B.errors.Killaura = tostring(problem)
+				end
+				local before, enemyLife, far = target.life.Health, target.life, target.distance
+				task.delay(0.35, function()
+					if enemyLife.Health < before then
+						BW.state.killLanded = (BW.state.killLanded or 0) + 1
+						BW.state.killFarthest = math.max(BW.state.killFarthest or 0, far)
+					end
+					if enemyLife.Health <= 0 and before > 0 then
+						BW.state.kills = (BW.state.kills or 0) + 1
+					end
+				end)
+			end
+		end)
+	end)
+
 	-- ── Queueing (Utility: AutoQueue, lobby and match) ──
 	-- The game's own Play button ends in QueueController:joinQueue(queueType); it only works for the party
 	-- leader while the party is not queued (store state Party.queueState == 0).
@@ -8418,6 +8545,41 @@ end)()
 		UI.slider(page, "Expand", "BwHitBoxesExpand", 0, 14.4, 0.1, studs)
 		toggle(page, "Show box", "BwHitBoxesShow", "Player mode: draws the bigger box on every enemy.")
 		failures(page, { "BwNoSlow", "BwKeepSprint", "BwSpeed", "BwFly", "BwFastBreak", "BwCannon", "BwAntiVoidFlag", "BwHighJump", "BwInfJump", "BwHitBoxes", "BwSpider", "BwNoFall", "BwAntiFall", "BwProjAura", "BwProjAim" })
+	end
+	do
+		local page = makePage("Killaura", "Attacks players around you.", "Match")
+		heading(page, "Killaura", "left")
+		toggle(page, "Killaura", "BwKillaura")
+		toggle(page, "Also NPCs", "BwKillauraNpcs")
+		UI.slider(page, "Swing range", "BwKillauraSwing", 1, 40, 1, studs)
+		UI.slider(page, "Attack range", "BwKillauraAttack", 1, 19, 0.5, studs, "Maximum distance to attack a target.")
+		UI.slider(page, "Max angle", "BwKillauraAngle", 1, 360, 1, function(v)
+			return v .. " degrees"
+		end)
+		pair(page, "Air hit chance", "BwKillauraAirMin", "BwKillauraAirMax", 0, 100, percent)
+		UI.slider(page, "Swing time from", "BwKillauraSwingMin", 0.11, 2, 0.01, function(v)
+			return v .. " s"
+		end, "Seconds between swing animations.")
+		UI.slider(page, "Swing time to", "BwKillauraSwingMax", 0.11, 2, 0.01, function(v)
+			return v .. " s"
+		end)
+		UI.slider(page, "Attack speed", "BwKillauraSpeed", 0, 1, 0.01, function(v)
+			return v .. " s"
+		end, "Extra wait between hits; the fastest is one hit every 0.29 s.")
+		UI.segmented(page, "Target mode", "BwKillauraTarget", { "Distance", "Health", "Angle" })
+		heading(page, "Conditions", "right")
+		toggle(page, "Require mouse down", "BwKillauraMouse")
+		toggle(page, "AFK check", "BwKillauraAfk", "Stops after 30 seconds without input.")
+		toggle(page, "No swing", "BwKillauraNoSwing")
+		toggle(page, "Face target", "BwKillauraFace", "Turns your character toward the target it attacks.")
+		toggle(page, "Limit to items", "BwKillauraItems", "Only attacks when the sword is held.")
+		toggle(page, "Swing only", "BwKillauraSwingOnly", "Only attacks while you are swinging yourself.")
+		toggle(page, "Show target", "BwKillauraShow")
+		local hits = UI.kv(page, "Hits sent / landed / farthest / kills")
+		live(function()
+			hits.Text = ("%d / %d / %.1f / %d"):format(BW.state.killHits or 0, BW.state.killLanded or 0, BW.state.killFarthest or 0, BW.state.kills or 0)
+		end)
+		failures(page, { "BwKillaura" })
 	end
 	do
 		local page = makePage("Utility", "Building and match helpers.", "Match")

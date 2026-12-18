@@ -209,6 +209,41 @@
 		failures(page, { "BwNoSlow", "BwKeepSprint", "BwSpeed", "BwFly", "BwFastBreak", "BwCannon", "BwAntiVoidFlag", "BwHighJump", "BwInfJump", "BwHitBoxes", "BwSpider", "BwNoFall", "BwAntiFall", "BwProjAura", "BwProjAim" })
 	end
 	do
+		local page = makePage("Killaura", "Attacks players around you.", "Match")
+		heading(page, "Killaura", "left")
+		toggle(page, "Killaura", "BwKillaura")
+		toggle(page, "Also NPCs", "BwKillauraNpcs")
+		UI.slider(page, "Swing range", "BwKillauraSwing", 1, 40, 1, studs)
+		UI.slider(page, "Attack range", "BwKillauraAttack", 1, 19, 0.5, studs, "Maximum distance to attack a target.")
+		UI.slider(page, "Max angle", "BwKillauraAngle", 1, 360, 1, function(v)
+			return v .. " degrees"
+		end)
+		pair(page, "Air hit chance", "BwKillauraAirMin", "BwKillauraAirMax", 0, 100, percent)
+		UI.slider(page, "Swing time from", "BwKillauraSwingMin", 0.11, 2, 0.01, function(v)
+			return v .. " s"
+		end, "Seconds between swing animations.")
+		UI.slider(page, "Swing time to", "BwKillauraSwingMax", 0.11, 2, 0.01, function(v)
+			return v .. " s"
+		end)
+		UI.slider(page, "Attack speed", "BwKillauraSpeed", 0, 1, 0.01, function(v)
+			return v .. " s"
+		end, "Extra wait between hits; the fastest is one hit every 0.29 s.")
+		UI.segmented(page, "Target mode", "BwKillauraTarget", { "Distance", "Health", "Angle" })
+		heading(page, "Conditions", "right")
+		toggle(page, "Require mouse down", "BwKillauraMouse")
+		toggle(page, "AFK check", "BwKillauraAfk", "Stops after 30 seconds without input.")
+		toggle(page, "No swing", "BwKillauraNoSwing")
+		toggle(page, "Face target", "BwKillauraFace", "Turns your character toward the target it attacks.")
+		toggle(page, "Limit to items", "BwKillauraItems", "Only attacks when the sword is held.")
+		toggle(page, "Swing only", "BwKillauraSwingOnly", "Only attacks while you are swinging yourself.")
+		toggle(page, "Show target", "BwKillauraShow")
+		local hits = UI.kv(page, "Hits sent / landed / farthest / kills")
+		live(function()
+			hits.Text = ("%d / %d / %.1f / %d"):format(BW.state.killHits or 0, BW.state.killLanded or 0, BW.state.killFarthest or 0, BW.state.kills or 0)
+		end)
+		failures(page, { "BwKillaura" })
+	end
+	do
 		local page = makePage("Utility", "Building and match helpers.", "Match")
 		heading(page, "Scaffold", "left", "Helps you make bridges: blocks appear under you as you walk.")
 		toggle(page, "Scaffold", "BwScaffold")
