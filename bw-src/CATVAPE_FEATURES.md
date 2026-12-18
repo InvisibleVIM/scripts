@@ -428,12 +428,12 @@ Also inside `bedwars.luau` and NOT features: their menu library ("dropdown" UI, 
   - AFK check: toggle, default off — Stops firing once you have not touched your mouse or keyboard for 30 seconds
   - Range: slider 1–50 studs, default 50
 
-### [~] Speed
+### [x] Speed
 - What: Increases your movement with various methods
 - Uses: `Controllers.SprintController`, `Controllers.StatefulEntityKnockbackController`, `Controllers.WindWalkerController`, `Controllers.WindWalkerController.updateSpeed`, `Storage.Attacking`, `Storage.CannonFlight`, `Storage.CannonFlight.Root`, `Storage.FallDirection`, `AutoJump`, `constantSpeedMultiplier`, `moveSpeedMultiplier`
 - Method: Blatant: PreSimulation, velocity stays at walk speed (20) and the root CFrame is slid forward by (speed - 20) * dt along MoveDirection, ray-checked against walls, only while network owner and not climbing; sets `StatefulEntityKnockbackController.lastImpulseTime = math.huge` so knockback does not cancel it. Legit: a `{moveSpeedMultiplier = speed / 20}` modifier on the sprint controller's modifier list. (They also swap constant 7 of `WindWalkerController.updateSpeed` and add speed-potion modifiers into the maths.)
 - Ours: bw-16 `BwSpeed*`. NOT built: Damage Boost / Auto calculate / Extra speed, the WindWalker constant swap, stacking with speed-potion modifiers; AutoJump uses "enemy within 20 studs" in place of their attacking flag
-- Test: MATCH 18 Dec: 20.0 studs/s measured over 1.5 s with the test driver steering (91 frames, in the air after a flight, so not a clean ground run; 23 expected). Legit mode not tried
+- Test: MATCH 18 Dec: with a real movement key held (VirtualInputManager) Blatant mode at 23 moved me 22.9 studs/s on the ground. (Runs steered by the test driver alone gave 14-20: with no key held the humanoid brakes, so those were not valid.) Legit mode, AutoJump not tried
 - Options:
   - Mode: dropdown { 'Blatant','Legit'}, default Blatant — Blatant - Heatseeker, moves your root forward every frame Legit - Raises your walkspeed through the games own speed system
   - Speed: slider 1–23 studs, default 23
