@@ -11,7 +11,11 @@ def lua(v):
 DEFAULTS={'BwFishPlay':True,'BwFishCatch':True,'BwFishAim':40,'BwLaserJump':True,'BwLaserEarly':0,'BwColorEsp':True,'BwJumpMiddle':0,'BwRescueColor':True,'BwRescueFading':True,'BwSnowFinish':True,'BwSnowDelay':0,'BwKeySnowFinish':'None','BwLaserFloat':True,'BwFloatHeight':4,'BwFloatBefore':0.6,'BwThirdPerson':True,'BwZoom':40,
  'BwSprint':False,'BwVelocity':False,'BwVelocityHorizontal':0,'BwVelocityVertical':0,'BwVelocityChanceMin':100,'BwVelocityChanceMax':100,'BwVelocityTargeting':False,'BwVelocityAfk':False,'BwVelocityAfkTime':10,
  'BwReach':False,'BwReachSword':True,'BwReachAttack':18,'BwReachAirMin':100,'BwReachAirMax':100,'BwReachBreak':True,'BwReachBreakRange':18,'BwReachPlace':True,'BwReachPlaceRange':24,
- 'BwNoSlow':False,'BwKeepSprint':False,'BwAutoQueue':False,'BwAutoQueueMode':'bedwars_to1','BwAutoQueueDelay':3}
+ 'BwNoSlow':False,'BwKeepSprint':False,'BwClicker':False,'BwClickerSword':True,'BwClickerSwingMin':20,'BwClickerSwingMax':20,'BwClickerShop':False,'BwClickerBlacklist':'','BwClickerShopDelay':0.05,'BwClickerBuyMin':20,'BwClickerBuyMax':40,'BwClickerPlace':True,'BwClickerWool':False,'BwClickerPlaceMin':20,'BwClickerPlaceMax':20,
+ 'BwTrigger':False,'BwTriggerNpcs':True,'BwTriggerRange':18,'BwTriggerAngle':0,'BwTriggerCpsMin':7,'BwTriggerCpsMax':7,'BwTriggerItems':True,'BwTriggerContinue':False,'BwTriggerContinueTime':0.4,'BwTriggerMouse':False,'BwTriggerFirstHit':False,'BwTriggerAfk':False,'BwTriggerShow':False,
+ 'BwAim':False,'BwAimClick':True,'BwAimMouse':False,'BwAimStrafe':False,'BwAimSpeedMin':6,'BwAimSpeedMax':6,'BwAimSmooth':1,'BwAimDistance':30,'BwAimShake':0,'BwAimAngle':70,'BwAimTarget':'Angle','BwAimArea':'Center',
+ 'BwAura':False,'BwAuraNpcs':True,'BwAuraSwing':0.42,'BwAuraExtra':3,'BwAuraAngle':180,'BwAuraAirMin':100,'BwAuraAirMax':100,'BwAuraTarget':'Health','BwAuraMouse':False,'BwAuraSwingOnly':False,'BwAuraShow':True,'BwAuraItems':False,
+ 'BwAutoQueue':False,'BwAutoQueueMode':'bedwars_to1','BwAutoQueueDelay':3}
 row=', '.join('%s = %s'%(k,lua(v)) for k,v in DEFAULTS.items())
 merge='-- BedWars settings.\nfor key, value in pairs({ '+row+' }) do\n\tConfig[key] = value\nend\n'
 assert pre.count('--@BF_DEFAULTS@\n')==1

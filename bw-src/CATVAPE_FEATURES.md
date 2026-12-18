@@ -28,6 +28,7 @@ Also inside `bedwars.luau` and NOT features: their menu library ("dropdown" UI, 
 
 - 18 Dec: bw-10: Sprint, Velocity, Reach, NoSlow, KeepSprint built (`bw-src/bw_modules.lua`), checked in the lobby only.
 - 18 Dec: bw-11: Reach got the hit-registration step; first match test (solo queue via `QueueController:joinQueue("bedwars_to1")`). Sprint, Velocity, Reach seen working; NoSlow, KeepSprint ran without error but their trigger did not come up.
+- 18 Dec: bw-12..14: AutoClicker, TriggerBot, SilentAura seen working in matches; AimAssist ran, effect unmeasured; HitregAdjuster deferred (needs their timing library read); SilentAim moved to the projectile batch. Lobby AutoQueue (Utility, Lobby) works: used for every test match.
 - Counted by script: 202 entries (114 features + 87 kit handlers + AutoKit itself), 960 options.
 
 ## Order of work (next first)
@@ -40,11 +41,12 @@ Also inside `bedwars.luau` and NOT features: their menu library ("dropdown" UI, 
 
 ## Combat (Match)
 
-### [ ] AimAssist
+### [~] AimAssist
 - What: Smoothly aims to closest valid target with sword
 - Uses: `Controllers.BlockDisguiseController`, `Controllers.ProjectileController`, `Controllers.SwordController`, `Storage.Hand.Tool`, `Storage.Hand.Type`, `Storage.Inventory.inventory.items`, `Storage.LastBreak`
-- Method: _to be written when rebuilt_
-- Ours: not built · Test: —
+- Method: RenderStepped: camera CFrame lerped toward the chosen enemy (speed / smoothness per frame), only with a sword in hand; Click aim = only within 0.5 s of `SwordController.lastSwing`.
+- Ours: bw-14 `BwAim*`. NOT built: Adaptive mode (Simple only), Projectiles + Projectile Range, Check block break, Milo check, Target area 'Closest', Show aim direction + colour, Walls
+- Test: MATCH 18 Dec: ran for 20 frames next to an enemy with no error; how far the view turned was not measured
 - Options:
   - Mode: dropdown {'Simple','Adaptive'}, default Simple — Simple - Smooth aiming Adaptive - Advanced tracking with adaptive behavior
   - (unnamed): targets picker (Players true, Walls true)
@@ -65,11 +67,12 @@ Also inside `bedwars.luau` and NOT features: their menu library ("dropdown" UI, 
   - Show aim direction: toggle, default off — Draws an arrow around your cursor pointing where third person aiming is turning your character
   - Aim direction color: colour, hue 0.44, sat 1, value 1, opacity 1
 
-### [ ] AutoClicker
+### [x] AutoClicker
 - What: `Repeats clicks automatically while holding {cp.TouchEnabled and'your finger down'or'left click'}`
 - Uses: `Controllers.AppController`, `Controllers.BlockCpsController`, `Controllers.BlockCpsController.lastPlaceTimestamp`, `Controllers.BlockPlacementController`, `Controllers.KaidaUtil.summoner_isItemClaw`, `Controllers.KnockbackController`, `Controllers.SummonerClawHandController`, `Controllers.SwordController`, `Storage.Hand`, `Storage.Hand.Type`, `Storage.Triggering`, `BedwarsItemShopApp`, `GuiButton`, `IsCasting`, `MobileUI`, `ShopItemCard`
-- Method: _to be written when rebuilt_
-- Ours: not built · Test: —
+- Method: While left click is held: sword in hand -> `SwordController:swingSwordAtMouse(0.39)` at Swing CPS, never under 1/9 s apart; block in hand -> `BlockPlacementController.blockPlacer:placeBlock(info.placementPosition, info)` with `info = getBlockSelector():getMouseInfo(0)`; shop open -> `firesignal(card.Activated)` on the `*_ShopItemCard` under the mouse after Delay at Buy CPS. Claw items (Kaida) go to `SummonerClawHandController:attack`.
+- Ours: bw-14 `BwClicker*`. NOT built: Touch place (mobile only), the Kaida claw branch, the shop Blacklist as a list (it is a comma-separated setting without a menu row yet)
+- Test: MATCH 18 Dec: 21 swings in 2.5 s of a held click (8.4/s), stopped on release. Block placing and the shop clicker not exercised. (bw-13 bug found here: the game marks every click as handled, so `processed` cannot be used.)
 - Options:
   - Swing Sword: toggle, default on — `Swings your sword while\nholding {cp.TouchEnabled and'your finger down'or'left click'} with AutoClicker`
   - Swing CPS: range slider 1–20, default 20–20 — Clicks per second when swinging a sword
@@ -82,10 +85,11 @@ Also inside `bedwars.luau` and NOT features: their menu library ("dropdown" UI, 
   - Touch place: toggle, default off — Hold anywhere on the screen on mobile to keep placing blocks while holding one
   - Place CPS: range slider 1–20, default 20–20 — Clicks per second when placing blocks
 
-### [ ] HitregAdjuster
+### [-] HitregAdjuster
 - Uses: `Controllers.ClientScript`, `Controllers.SwordController`, `Events.EntityDamageEvent`, `Storage.Attacking`, `Storage.Hand.Type`, `Storage.SwordDistance`, `LastDamageTakenTime`, `LastDamagedByUser`, `StatusEffect_fury_potion`, `SwordHit`
-- Method: _to be written when rebuilt_
-- Ours: not built · Test: —
+- Method: Replaces `SwordController.sendServerRequest`: holds each swing's hit until their timing model says the server will accept it (tracks `SyncEvents.SwordSwing` attackSpeed, `LastDamageTakenTime` on the target, a trail of my past positions; sends the same SwordHit payload with a led target position). Slider: hits per 10 s (1-36, default 35).
+- Ours: DEFERRED to the end: it stands on a separate timing library of theirs (`Constants`, `Shared`, `Trail`: Stride, Due, Spin, Settle, Mark) that has to be read and understood first; a copy without it would only be a rate limiter
+- Test: —
 - Options:
   - Hitreg: slider 1–36, default 35 — 35 and 36 time every hit to the server hit window like Killaura, lower values space your hits out (fury potion still speeds it up)
 
@@ -105,7 +109,7 @@ Also inside `bedwars.luau` and NOT features: their menu library ("dropdown" UI, 
   - Place Range: slider 1–60 studs, default 24
   - Sync to legit range: button — Puts every range back to what the game allows normally
 
-### [ ] SilentAim
+### [ ] SilentAim  (moved: to be built with ProjectileAimbot / ProjectileAura, same projectile code)
 - What: Silently redirects your fired projectiles onto the target without bending the aim line
 - Uses: `Controllers.ProjectileController`, `InvokeServer`, `ProjectileFire`
 - Method: _to be written when rebuilt_
@@ -130,11 +134,12 @@ Also inside `bedwars.luau` and NOT features: their menu library ("dropdown" UI, 
   - Blacklist: text list, default {'telepearl'} — Projectiles that are never aimed, glue counts as gloop
   - Milo check: toggle, default on — Skips Milo players while they are disguised as a block
 
-### [ ] SilentAura
+### [x] SilentAura
 - What: Automatically aims and attacks nearby target
 - Uses: `Controllers.AppController`, `Controllers.AudioManager`, `Controllers.AudioManager.playAudio`, `Controllers.ClientScript`, `Controllers.DaoController`, `Controllers.DaoController.chargingMaid`, `Controllers.MountAnimationController`, `Controllers.Store`, `Controllers.SwordController`, `Controllers.SwordController.playSwordEffect`, `Controllers.TinkerKitController`, `Storage.Attacking`, `Storage.Hand.Tool`, `Storage.Hand.Type`, `BasePart`, `BoxHandleAdornment`, `InventorySelectHotbarSlot`, `LastDamageTakenTime`, `LastDamagedByUser`, `StatusEffect_fury_potion`, `StunnedUntilTime`, `SwordHit`
-- Method: _to be written when rebuilt_
-- Ours: not built · Test: —
+- Method: Heartbeat: pick an enemy within reach (+ Extra swing distance for the swing only), then send the hit itself: `Client:Get("SwordHit"):SendToServer{weapon = tool, chargedAttack = {chargeRatio = 0}, entityInstance = character, validate = {raycast = {cameraPosition, cursorDirection}, targetPosition, selfPosition}}` (payload read from their HitregAdjuster `Send`). One hit per 0.3 s. Goes through Reach's SwordHit hook, so long hits get the position step.
+- Ours: bw-14 `BwAura*`. NOT built: Aim speed / Aim perspective / Silent Aim / Show aim direction (ours never turns the character at all), Dynamic hits (36 per 10 s tick sync; ours is a flat 0.3 s), Attack colour
+- Test: MATCH 18 Dec: 12 hits sent over two matches; in the counted match 2 of 2 landed, farthest 17.9 studs (with Reach on)
 - Options:
   - (unnamed): targets picker (Players true, NPCs true)
   - Aim speed: slider 1–10, default 6 — How fast the Aura is going to aim
@@ -161,11 +166,12 @@ Also inside `bedwars.luau` and NOT features: their menu library ("dropdown" UI, 
 - Ours: bw-10 `BwSprint`
 - Test: MATCH 18 Dec (solo, bw-11): `sprinting == true`, WalkSpeed 20, Sprinting attribute true while idle and after fights
 
-### [ ] TriggerBot
+### [x] TriggerBot
 - What: Automatically swings when hovering over a entity
 - Uses: `Controllers.AppController`, `Controllers.DaoController.chargingMaid`, `Controllers.GameQueryUtil`, `Controllers.SwordController`, `Events.EntityDamageEvent`, `Storage.Hand.Tool`, `Storage.Hand.Type`, `Storage.Triggering`, `BoxHandleAdornment`, `IsCasting`
-- Method: _to be written when rebuilt_
-- Ours: not built · Test: —
+- Method: Each frame: ray from the camera through the cursor; an enemy under it (or inside the Angle cone) and within min(Range, reach of the held sword) -> the game's own `swingSwordAtMouse()` at CPS.
+- Ours: bw-14 `BwTrigger*`. NOT built: Region check (their extra `swingSwordInRegion` test), Box Animation / Animation Speed / Target Color (the marker is a plain Highlight), Walls option of the targets picker
+- Test: MATCH 18 Dec (Angle 360): 13 swings, 10 took health off the target; I survived the fight
 - Options:
   - (unnamed): targets picker (Players true, NPCs true, Walls true)
   - Range: slider 1–18 studs, default 18 — Clamped by the reach of whatever you are holding

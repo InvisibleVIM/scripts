@@ -398,6 +398,368 @@
 		pcall(sprint.stopSprinting, sprint)
 	end)
 
+	-- ── What I hold, and who can be hit ──
+	function Game.items()
+		return cached("item meta", function()
+			return gameRequire(replicatedStorage.TS.item["item-meta"]).items
+		end)
+	end
+	--- The item in my hand: its tool Instance, its item-meta entry and "sword" / "block" / "".
+	local function hand()
+		local store = Game.store()
+		local state = store and store:getState()
+		local inventory = state and state.Inventory and state.Inventory.observedInventory
+		local held = inventory and inventory.inventory and inventory.inventory.hand
+		local tool = held and held.tool
+		local meta = tool and Game.items() and Game.items()[tool.Name]
+		return tool, meta, meta and ((meta.sword and "sword") or (meta.block and "block")) or ""
+	end
+	BW.hand = hand
+	local mouseDown = false
+	-- The game binds the left button itself, so every click arrives marked as already handled: that mark
+	-- cannot be used to tell menu clicks apart here. A focused text box is the only thing skipped.
+	table.insert(B.connections, inputService.InputBegan:Connect(function(input)
+		if input.UserInputType == Enum.UserInputType.MouseButton1 and not inputService:GetFocusedTextBox() then
+			mouseDown = true
+		end
+	end))
+	table.insert(B.connections, inputService.InputEnded:Connect(function(input)
+		if input.UserInputType == Enum.UserInputType.MouseButton1 then
+			mouseDown = false
+		end
+	end))
+	local function swordRange(meta)
+		local legit = meta and meta.sword and meta.sword.attackRange or 14.4
+		if Config.BwReach and Config.BwReachSword then
+			return math.max(legit, tonumber(Config.BwReachAttack) or 18)
+		end
+		return legit
+	end
+	--- Living enemy players (and, when asked, the game's non-player entities) with distance and view angle.
+	local function targets(range, npcs)
+		local list = {}
+		local _, root = body()
+		if not root then
+			return list, nil
+		end
+		local camera = workspace.CurrentCamera
+		local look = camera.CFrame.LookVector
+		local mine = team(me)
+		local function add(model, player)
+			local part = model:FindFirstChild("HumanoidRootPart") or model.PrimaryPart
+			local life = model:FindFirstChildOfClass("Humanoid")
+			if part and life and life.Health > 0 then
+				local offset = part.Position - root.Position
+				local distance = offset.Magnitude
+				if distance <= range then
+					local angle = math.deg(math.acos(math.clamp(look:Dot((part.Position - camera.CFrame.Position).Unit), -1, 1)))
+					table.insert(list, { model = model, player = player, part = part, life = life, distance = distance, angle = angle })
+				end
+			end
+		end
+		for _, player in ipairs(players:GetPlayers()) do
+			if player ~= me and team(player) ~= mine and player.Character then
+				add(player.Character, player)
+			end
+		end
+		if npcs then
+			for _, model in ipairs(game:GetService("CollectionService"):GetTagged("entity")) do
+				if model:IsA("Model") and not players:GetPlayerFromCharacter(model) and model ~= me.Character then
+					add(model, nil)
+				end
+			end
+		end
+		return list, root
+	end
+	BW.targets = targets
+	local function pick(list, mode)
+		local best, bestScore
+		for _, target in ipairs(list) do
+			local score = (mode == "Health" and target.life.Health) or (mode == "Angle" and target.angle) or target.distance
+			if not bestScore or score < bestScore then
+				best, bestScore = target, score
+			end
+		end
+		return best
+	end
+	-- One marker for "this is the target": a Highlight moved from character to character.
+	local marker
+	local function mark(model, color)
+		if not model then
+			if marker then
+				marker.Adornee = nil
+			end
+			return
+		end
+		if not (marker and marker.Parent) then
+			marker = Instance.new("Highlight")
+			marker.Name = "PotentTarget"
+			marker.FillTransparency = 0.5
+			marker.OutlineTransparency = 0
+			marker.DepthMode = Enum.HighlightDepthMode.AlwaysOnTop
+			marker.Parent = gethui and gethui() or game:GetService("CoreGui")
+			table.insert(B.connections, { Disconnect = function()
+				marker:Destroy()
+			end })
+		end
+		marker.FillColor = color or Color3.fromRGB(255, 60, 60)
+		marker.Adornee = model
+	end
+
+	-- ── Combat: AutoClicker ──
+	-- While the left button is held: sword in hand = the game's own swing (SwordController:swingSwordAtMouse) at
+	-- the chosen rate, never faster than its 9-a-second floor; block in hand = the block placer's own placeBlock at
+	-- the mouse spot; the item shop open = the card under the mouse is pressed again and again.
+	feature("BwClicker", "AutoClicker", function(undo, entry)
+		local sword = assert(Game.controller("SwordController"), "no SwordController")
+		local floor = 1 / 9 + 0.001
+		task.spawn(function()
+			local nextAt, shopSince = 0, nil
+			while entry.on and B.alive do
+				runService.Heartbeat:Wait()
+				local now = os.clock()
+				if not mouseDown then
+					shopSince = nil
+					continue
+				end
+				local gui = me:FindFirstChildOfClass("PlayerGui")
+				local shopOpen = false
+				if Config.BwClickerShop and gui then
+					local at = inputService:GetMouseLocation() - game:GetService("GuiService"):GetGuiInset()
+					for _, object in ipairs(gui:GetGuiObjectsAtPosition(at.X, at.Y)) do
+						if object.Name:sub(-12) == "ShopItemCard" and object:IsA("GuiButton") then
+							shopOpen = true
+							shopSince = shopSince or now
+							local item = object.Name:gsub("_ShopItemCard", "")
+							item = item:find("wool", 1, true) and "wool" or item
+							local blocked = ("," .. tostring(Config.BwClickerBlacklist or ""):gsub("%s", "") .. ","):find("," .. item .. ",", 1, true)
+							if not blocked and now - shopSince >= (tonumber(Config.BwClickerShopDelay) or 0.05) and now >= nextAt then
+								nextAt = now + 1 / math.max(between("BwClickerBuyMin", "BwClickerBuyMax"), 1)
+								pcall(firesignal, object.Activated)
+								BW.state.shopClicks = (BW.state.shopClicks or 0) + 1
+							end
+							break
+						end
+					end
+				end
+				if shopOpen or now < nextAt then
+					continue
+				end
+				local tool, meta, kind = hand()
+				if kind == "sword" and Config.BwClickerSword then
+					local casting = me:GetAttribute("IsCasting")
+					if not sword.disableSwingState and not (casting and casting ~= 0 and casting ~= "") and meta.sword.chargedAttack == nil then
+						nextAt = now + math.max(1 / math.max(between("BwClickerSwingMin", "BwClickerSwingMax"), 1), floor)
+						pcall(sword.swingSwordAtMouse, sword, 0.39)
+						BW.state.autoSwings = (BW.state.autoSwings or 0) + 1
+					end
+				elseif kind == "block" and Config.BwClickerPlace and (not Config.BwClickerWool or tool.Name:find("wool", 1, true)) then
+					local placement = Game.controller("BlockPlacementController")
+					local placer = placement and placement.blockPlacer
+					if placer and not placement.disabled then
+						nextAt = now + 1 / math.max(between("BwClickerPlaceMin", "BwClickerPlaceMax"), 1)
+						local info = placer.clientManager:getBlockSelector():getMouseInfo(0)
+						if info and info.placementPosition == info.placementPosition then
+							task.spawn(placer.placeBlock, placer, info.placementPosition, info)
+							BW.state.autoPlaces = (BW.state.autoPlaces or 0) + 1
+						end
+					end
+				end
+			end
+		end)
+	end)
+
+	-- ── Combat: TriggerBot ──
+	-- Swings (the game's own swing) when an enemy is under the cursor, or inside the chosen cone, and in reach.
+	feature("BwTrigger", "TriggerBot", function(undo, entry)
+		local sword = assert(Game.controller("SwordController"), "no SwordController")
+		undo(function()
+			mark(nil)
+		end)
+		task.spawn(function()
+			local nextAt, keepUntil = 0, 0
+			local hitMe = {}
+			while entry.on and B.alive do
+				runService.Heartbeat:Wait()
+				local now = os.clock()
+				local tool, meta, kind = hand()
+				local found
+				if (kind == "sword" or not Config.BwTriggerItems) and (not Config.BwTriggerMouse or mouseDown) and not (Config.BwTriggerAfk and now - lastInput > 30) then
+					local range = math.min(tonumber(Config.BwTriggerRange) or 18, swordRange(meta))
+					local list = targets(range, Config.BwTriggerNpcs)
+					local cone = tonumber(Config.BwTriggerAngle) or 0
+					local camera = workspace.CurrentCamera
+					local at = inputService:GetMouseLocation()
+					local ray = camera:ViewportPointToRay(at.X, at.Y)
+					local params = RaycastParams.new()
+					params.FilterDescendantsInstances = { me.Character }
+					params.FilterType = Enum.RaycastFilterType.Exclude
+					local hit = workspace:Raycast(ray.Origin, ray.Direction * 60, params)
+					for _, target in ipairs(list) do
+						local under = hit and hit.Instance:IsDescendantOf(target.model)
+						if under or (cone > 0 and target.angle <= cone / 2) then
+							if not Config.BwTriggerFirstHit or not target.player or me.Character:GetAttribute("LastDamagedByUser") == target.player.UserId or hitMe[target.player] then
+								hitMe[target.player or target.model] = true
+								found = target
+								break
+							end
+						end
+					end
+				end
+				if found then
+					keepUntil = now + (Config.BwTriggerContinue and (tonumber(Config.BwTriggerContinueTime) or 0.4) or 0)
+				end
+				mark(Config.BwTriggerShow and found and found.model or nil, Color3.fromHSV(0.6, 1, 1))
+				if (found or now < keepUntil) and now >= nextAt and not sword.disableSwingState then
+					nextAt = now + 1 / math.max(between("BwTriggerCpsMin", "BwTriggerCpsMax"), 1)
+					pcall(sword.swingSwordAtMouse, sword)
+					BW.state.triggerSwings = (BW.state.triggerSwings or 0) + 1
+					if found then
+						local before, life = found.life.Health, found.life
+						task.delay(0.35, function()
+							if life.Health < before then
+								BW.state.triggerLanded = (BW.state.triggerLanded or 0) + 1
+							end
+						end)
+					end
+				end
+			end
+		end)
+	end)
+
+	-- ── Combat: AimAssist ──
+	-- Turns the camera toward the chosen enemy a little every frame. "Click aim" only does so for half a second
+	-- after each of your sword swings (SwordController.lastSwing).
+	feature("BwAim", "AimAssist", function(undo, entry)
+		local sword = Game.controller("SwordController")
+		local speed, speedAt, locked = 6, 0, nil
+		local connection = runService.RenderStepped:Connect(function(dt)
+			local tool, meta, kind = hand()
+			if kind ~= "sword" or (Config.BwAimMouse and not mouseDown) then
+				return
+			end
+			if Config.BwAimClick and not (sword and type(sword.lastSwing) == "number" and tick() - sword.lastSwing <= 0.5) then
+				return
+			end
+			local list = targets(tonumber(Config.BwAimDistance) or 30, false)
+			local limit = (tonumber(Config.BwAimAngle) or 70) / 2
+			for index = #list, 1, -1 do
+				if list[index].angle > limit then
+					table.remove(list, index)
+				end
+			end
+			local target = pick(list, Config.BwAimTarget == "Distance" and "Distance" or (Config.BwAimTarget == "Health" and "Health" or "Angle"))
+			if not target then
+				locked = nil
+				return
+			end
+			local now = os.clock()
+			if target.model ~= locked or now - speedAt > 1 then
+				locked, speedAt, speed = target.model, now, between("BwAimSpeedMin", "BwAimSpeedMax")
+			end
+			local camera = workspace.CurrentCamera
+			local aimAt = target.part.Position
+			if Config.BwAimArea == "Head" then
+				local head = target.model:FindFirstChild("Head")
+				aimAt = head and head.Position or aimAt
+			end
+			local shake = (tonumber(Config.BwAimShake) or 0) / 100
+			if shake > 0 then
+				aimAt += Vector3.new(random:NextNumber(-1, 1), random:NextNumber(-1, 1), random:NextNumber(-1, 1)) * shake
+			end
+			local wanted = CFrame.lookAt(camera.CFrame.Position, aimAt)
+			local step = math.clamp(speed / math.max(tonumber(Config.BwAimSmooth) or 1, 1) * dt, 0, 1)
+			if Config.BwAimStrafe and inputService:IsKeyDown(Enum.KeyCode.A) ~= inputService:IsKeyDown(Enum.KeyCode.D) then
+				step = math.clamp(step * 1.5, 0, 1)
+			end
+			camera.CFrame = camera.CFrame:Lerp(wanted, step)
+			BW.state.aimFrames = (BW.state.aimFrames or 0) + 1
+		end)
+		undo(function()
+			connection:Disconnect()
+		end)
+	end)
+
+	-- ── Combat: SilentAura ──
+	-- Picks an enemy in sword reach and reports the hit itself, without turning you: the same SwordHit message a
+	-- real swing sends ({weapon, chargedAttack, entityInstance, validate = {raycast, targetPosition, selfPosition}}),
+	-- fetched through Client:Get so Reach's hit-registration step applies to it too. The swing animation is the
+	-- game's own. Rate: one hit every 0.3 s (34 per 10 s is the game's ceiling).
+	feature("BwAura", "SilentAura", function(undo, entry)
+		local sword = assert(Game.controller("SwordController"), "no SwordController")
+		local client = assert(Game.remotes(), "no remotes")
+		undo(function()
+			mark(nil)
+		end)
+		task.spawn(function()
+			local nextHit, nextSwing = 0, 0
+			while entry.on and B.alive do
+				runService.Heartbeat:Wait()
+				local now = os.clock()
+				local tool, meta, kind = hand()
+				local _, root = body()
+				if not root or (kind ~= "sword" and (Config.BwAuraItems or not meta or not meta.sword)) or (Config.BwAuraMouse and not mouseDown) then
+					mark(nil)
+					continue
+				end
+				local reach = swordRange(meta)
+				local extra = tonumber(Config.BwAuraExtra) or 3
+				local list = targets(reach + extra, Config.BwAuraNpcs)
+				local limit = (tonumber(Config.BwAuraAngle) or 180) / 2
+				for index = #list, 1, -1 do
+					if list[index].angle > limit then
+						table.remove(list, index)
+					end
+				end
+				local target = pick(list, Config.BwAuraTarget or "Health")
+				mark(Config.BwAuraShow and target and target.model or nil, target and target.distance <= reach and Color3.fromHSV(0, 0, 1) or Color3.fromHSV(1, 1, 1))
+				if not target then
+					continue
+				end
+				if now >= nextSwing then
+					nextSwing = now + (tonumber(Config.BwAuraSwing) or 0.42)
+					if type(sword.playSwordEffect) == "function" then
+						pcall(sword.playSwordEffect, sword, meta, false)
+					end
+				end
+				if Config.BwAuraSwingOnly or target.distance > reach or now < nextHit then
+					continue
+				end
+				nextHit = now + 0.3
+				local airborne = target.life.FloorMaterial == Enum.Material.Air
+				if airborne and random:NextNumber(0, 100) > between("BwAuraAirMin", "BwAuraAirMax") then
+					continue
+				end
+				local mine, theirs = root.Position, target.part.Position
+				local direction = (theirs - mine).Unit
+				local ok, problem = pcall(function()
+					client:Get("SwordHit"):SendToServer({
+						weapon = tool,
+						chargedAttack = { chargeRatio = 0 },
+						entityInstance = target.model,
+						validate = {
+							raycast = { cameraPosition = { value = mine }, cursorDirection = { value = direction } },
+							targetPosition = { value = theirs },
+							selfPosition = { value = mine },
+						},
+					})
+				end)
+				BW.state.auraHits = (BW.state.auraHits or 0) + 1
+				-- Did it count? The target's health a moment later says so.
+				local before, life, far = target.life.Health, target.life, target.distance
+				task.delay(0.35, function()
+					if life.Health < before then
+						BW.state.auraLanded = (BW.state.auraLanded or 0) + 1
+						BW.state.auraFarthest = math.max(BW.state.auraFarthest or 0, far)
+					end
+				end)
+				if not ok then
+					B.errors.SilentAura = tostring(problem)
+				end
+			end
+		end)
+	end)
+
 	-- ── Queueing (Utility: AutoQueue, lobby and match) ──
 	-- The game's own Play button ends in QueueController:joinQueue(queueType); it only works for the party
 	-- leader while the party is not queued (store state Party.queueState == 0).
