@@ -63,6 +63,16 @@
 			return gameRequire(replicatedStorage.TS.damage["knockback-util"]).KnockbackUtil
 		end)
 	end
+	function Game.remotes()
+		return cached("Client remotes", function()
+			return gameRequire(replicatedStorage.TS.remotes).default.Client
+		end)
+	end
+	function Game.store()
+		return cached("ClientStore", function()
+			return gameRequire(me.PlayerScripts.TS.ui.store).ClientStore
+		end)
+	end
 	function Game.blockSelector()
 		return cached("BlockSelector", function()
 			return gameRequire(replicatedStorage.rbxts_include.node_modules["@easy-games"]["block-engine"].out.client.select["block-selector"]).BlockSelector
@@ -275,6 +285,47 @@
 				end
 			end)
 		end
+		-- Hit registration: the sword hit the client sends carries both positions (validate.selfPosition and
+		-- validate.targetPosition) and the server measures between them. For a hit from past normal reach, my
+		-- reported position is moved along the line to the target until the gap is just inside normal reach.
+		local client = Game.remotes()
+		if client and type(client.Get) == "function" then
+			local proxies = {}
+			swap(undo, client, "Get", function(original)
+				return function(self, name, ...)
+					local remote = original(self, name, ...)
+					if name ~= "SwordHit" or not entry.on or remote == nil then
+						return remote
+					end
+					local proxy = proxies[remote]
+					if not proxy then
+						proxy = setmetatable({
+							SendToServer = function(_, payload, ...)
+								if entry.on and Config.BwReachSword and type(payload) == "table" then
+									local validate = payload.validate
+									local mine = type(validate) == "table" and type(validate.selfPosition) == "table" and validate.selfPosition
+									local theirs = type(validate) == "table" and type(validate.targetPosition) == "table" and validate.targetPosition
+									if mine and theirs and typeof(mine.value) == "Vector3" and typeof(theirs.value) == "Vector3" then
+										local gap = theirs.value - mine.value
+										local distance = gap.Magnitude
+										local over = distance - (legitSword - 0.001)
+										BW.state.swordHits = (BW.state.swordHits or 0) + 1
+										BW.state.lastHitGap = distance
+										if distance > 0.001 and over > 0 then
+											mine.value = mine.value + gap * (over / distance)
+											BW.state.swordHitsMoved = (BW.state.swordHitsMoved or 0) + 1
+										end
+									end
+								end
+								return remote:SendToServer(payload, ...)
+							end,
+						}, { __index = remote })
+						proxies[remote] = proxy
+					end
+					return proxy
+				end
+			end)
+		end
 		-- A hit from past normal reach on a target that is in the air stands out most: it only goes out on a roll.
 		local sword = Game.controller("SwordController")
 		if sword and type(sword.attackEntity) == "function" then
@@ -345,6 +396,41 @@
 			pcall(sprint.stopSprinting, sprint)
 		end)
 		pcall(sprint.stopSprinting, sprint)
+	end)
+
+	-- ── Queueing (Utility: AutoQueue, lobby and match) ──
+	-- The game's own Play button ends in QueueController:joinQueue(queueType); it only works for the party
+	-- leader while the party is not queued (store state Party.queueState == 0).
+	function BW.queueState()
+		local store = Game.store()
+		local state = store and store:getState()
+		local party = state and state.Party
+		return party and party.queueState, party and party.leader and party.leader.userId == me.UserId, state and state.Game and state.Game.queueType
+	end
+	function BW.joinQueue(queueType)
+		local queued, leader, current = BW.queueState()
+		local controller = Game.controller("QueueController")
+		if not controller or type(controller.joinQueue) ~= "function" then
+			return false, "no QueueController"
+		end
+		if queued ~= 0 or not leader then
+			return false, "queue state " .. tostring(queued) .. ", leader " .. tostring(leader)
+		end
+		queueType = queueType or current or "bedwars_to1"
+		local ok, problem = pcall(controller.joinQueue, controller, queueType)
+		log("Queue " .. tostring(queueType) .. ": " .. (ok and "asked" or tostring(problem)))
+		return ok, problem
+	end
+	feature("BwAutoQueue", "AutoQueue", function(undo, entry)
+		task.spawn(function()
+			task.wait(tonumber(Config.BwAutoQueueDelay) or 3)
+			while entry.on and B.alive do
+				if game.PlaceId == 6872265039 then
+					BW.joinQueue(Config.BwAutoQueueMode)
+				end
+				task.wait(5)
+			end
+		end)
 	end)
 
 	log("Match features ready: " .. #Features.order)

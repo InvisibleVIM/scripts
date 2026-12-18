@@ -11,7 +11,7 @@ def lua(v):
 DEFAULTS={'BwFishPlay':True,'BwFishCatch':True,'BwFishAim':40,'BwLaserJump':True,'BwLaserEarly':0,'BwColorEsp':True,'BwJumpMiddle':0,'BwRescueColor':True,'BwRescueFading':True,'BwSnowFinish':True,'BwSnowDelay':0,'BwKeySnowFinish':'None','BwLaserFloat':True,'BwFloatHeight':4,'BwFloatBefore':0.6,'BwThirdPerson':True,'BwZoom':40,
  'BwSprint':False,'BwVelocity':False,'BwVelocityHorizontal':0,'BwVelocityVertical':0,'BwVelocityChanceMin':100,'BwVelocityChanceMax':100,'BwVelocityTargeting':False,'BwVelocityAfk':False,'BwVelocityAfkTime':10,
  'BwReach':False,'BwReachSword':True,'BwReachAttack':18,'BwReachAirMin':100,'BwReachAirMax':100,'BwReachBreak':True,'BwReachBreakRange':18,'BwReachPlace':True,'BwReachPlaceRange':24,
- 'BwNoSlow':False,'BwKeepSprint':False}
+ 'BwNoSlow':False,'BwKeepSprint':False,'BwAutoQueue':False,'BwAutoQueueMode':'bedwars_to1','BwAutoQueueDelay':3}
 row=', '.join('%s = %s'%(k,lua(v)) for k,v in DEFAULTS.items())
 merge='-- BedWars settings.\nfor key, value in pairs({ '+row+' }) do\n\tConfig[key] = value\nend\n'
 assert pre.count('--@BF_DEFAULTS@\n')==1

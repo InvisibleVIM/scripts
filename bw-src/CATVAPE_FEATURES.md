@@ -27,6 +27,7 @@ Also inside `bedwars.luau` and NOT features: their menu library ("dropdown" UI, 
 ## Progress
 
 - 18 Dec: bw-10: Sprint, Velocity, Reach, NoSlow, KeepSprint built (`bw-src/bw_modules.lua`), checked in the lobby only.
+- 18 Dec: bw-11: Reach got the hit-registration step; first match test (solo queue via `QueueController:joinQueue("bedwars_to1")`). Sprint, Velocity, Reach seen working; NoSlow, KeepSprint ran without error but their trigger did not come up.
 - Counted by script: 202 entries (114 features + 87 kit handlers + AutoKit itself), 960 options.
 
 ## Order of work (next first)
@@ -88,12 +89,12 @@ Also inside `bedwars.luau` and NOT features: their menu library ("dropdown" UI, 
 - Options:
   - Hitreg: slider 1–36, default 35 — 35 and 36 time every hit to the server hit window like Killaura, lower values space your hits out (fury potion still speeds it up)
 
-### [~] Reach
+### [x] Reach
 - What: Allows you to attack, break and place further
 - Uses: `Controllers.BlockSelector`, `Controllers.SwordController`, `Storage.SwordDistance`
 - Method: Sword: sets `CombatConstant.RAYCAST_SWORD_CHARACTER_DISTANCE` to range + 2 (legit 14.4). Break/place: wraps `BlockSelector.getMouseInfo(mode, options)` and sets `options.range` (mode 0 place, 1 break). Air chance: wraps `SwordController.attackEntity` and passes no target on a failed roll.
-- Ours: bw-10 `BwReach*`. Their extra `Set('Reach', on)` call into their hit-registration helper is NOT rebuilt yet (belongs to HitregAdjuster)
-- Test: lobby: constant went 14.4 -> 20 and back; hooks on/off. No hit landed with it yet
+- Ours: bw-11 `BwReach*`, including the hit-registration step: `Client:Get("SwordHit")` is wrapped and `SendToServer(payload)` moves `payload.validate.selfPosition.value` toward `targetPosition.value` until the gap is just inside 14.4 (their `Shift`)
+- Test: MATCH 18 Dec: hits landed at 16.1 and 17.7 studs (enemy health 66 -> 57 -> 48), each with the reported position moved; 16 normal hits also passed through the SwordHit hook untouched. Break/place reach not exercised
 - Options:
   - Sword Reach: toggle, default on
   - Attack Range: slider 1–18 studs, default 18
@@ -153,12 +154,12 @@ Also inside `bedwars.luau` and NOT features: their menu library ("dropdown" UI, 
   - Attack color: colour, opacity 0.5
   - Limit to items: toggle, default off
 
-### [~] Sprint
+### [x] Sprint
 - What: Keeps you sprinting all the time, also after you respawn
 - Uses: `Controllers.SprintController`
 - Method: Wraps `SprintController.stopSprinting` so every stop is followed by `startSprinting`; a 0.25 s loop starts it again after a respawn.
 - Ours: bw-10 `BwSprint`
-- Test: lobby: hook on/off and `sprinting == true` seen; not seen through a match
+- Test: MATCH 18 Dec (solo, bw-11): `sprinting == true`, WalkSpeed 20, Sprinting attribute true while idle and after fights
 
 ### [ ] TriggerBot
 - What: Automatically swings when hovering over a entity
@@ -182,12 +183,12 @@ Also inside `bedwars.luau` and NOT features: their menu library ("dropdown" UI, 
   - Animation Speed: slider 0–10, default 0.9
   - Target Color: colour, hue 0.6, opacity 0.5
 
-### [~] Velocity
+### [x] Velocity
 - What: Reduces knockback taken
 - Uses: `Controllers.KnockbackUtil`, `Controllers.KnockbackUtil.applyKnockback`, `Events.EntityDamageEvent`, `ConstantManager_kbDirectionStrength`, `ConstantManager_kbUpwardStrength`, `knockback-util`
 - Method: Wraps `KnockbackUtil.applyKnockback(root, dir, strength, options)`: scales `options.horizontal` / `options.vertical`, drops the call at 0/0. (Their fallback for executors without debug.getupvalue writes the `ConstantManager_kb*Strength` attributes on the `knockback-util` module instead; not needed on Potassium.)
 - Ours: bw-10 `BwVelocity*`; the Chance range slider is two sliders (from/to); the targets picker is reduced to "enemy player within 50 studs"
-- Test: lobby: a test call through the hook left the root's velocity unchanged and counted; hook removed on off. Not seen against a real hit
+- Test: MATCH 18 Dec: 57 real knockbacks went through the hook at 0%/0% and were dropped. How far I still moved was not measured
 - Options:
   - Horizontal: slider 0–100 %, default 0
   - Vertical: slider 0–100 %, default 0
@@ -291,7 +292,7 @@ Also inside `bedwars.luau` and NOT features: their menu library ("dropdown" UI, 
 - Uses: `Controllers.SprintController`, `blockSprint`, `blockSprinting`
 - Method: `debug.setconstant` on `SprintController.startSprinting`: the constant `blockSprint` becomes `blockSprinting`, so the speed-potion block is never read. Slot found by value (5 today).
 - Ours: bw-10 `BwKeepSprint`
-- Test: lobby: constant flipped and restored; not tried with a speed potion
+- Test: MATCH 18 Dec: constant edit held all match, no error; no speed potion used, so the effect itself is unseen
 
 ### [ ] Killaura
 - What: Attack players around you\nwithout aiming at them.
@@ -370,7 +371,7 @@ Also inside `bedwars.luau` and NOT features: their menu library ("dropdown" UI, 
 - Uses: `Controllers.SprintController`
 - Method: Wraps `addModifier` of `SprintController:getMovementStatusModifier()` so `moveSpeedMultiplier` is never below 1, and removes slow modifiers already present.
 - Ours: bw-10 `BwNoSlow`
-- Test: lobby: hook on/off only
+- Test: MATCH 18 Dec: hook active all match, no error; no slow was triggered (not eaten/charged anything), so the effect itself is unseen
 
 ### [ ] ProjectileAimbot
 - What: Aims your projectiles at the target for you
