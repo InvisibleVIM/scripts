@@ -34,6 +34,7 @@ Also inside `bedwars.luau` and NOT features: their menu library ("dropdown" UI, 
 - 18 Dec: bw-18: NoFall (Blatant mode) seen working; Spider built but did not climb in its first test. Iron collected by flying to an `ItemDrops` iron (x30); buy still unproven (died before the purchase).
 - 18 Dec: bw-20: Scaffold seen working; `BW.buy` proven (wool_white bought with collected iron).
 - 18 Dec: bw-27..31: Killaura seen working (Winstreak 1v1); AntiSuffocate, AutoVoidDrop, PickUpRange, Anti-AFK, InfiniteKrystal built, none proven yet.
+- 18 Dec 14:32: private custom match (USER showed the Custom > Create a Game menu) is now the no-opponent test place: `BW.customCreate` / `BW.customStart` (bw-32).
 - Counted by script: 202 entries (114 features + 87 kit handlers + AutoKit itself), 960 options.
 
 ## Order of work (next first)
@@ -271,7 +272,7 @@ Also inside `bedwars.luau` and NOT features: their menu library ("dropdown" UI, 
 - What: Lets you jump higher
 - Method: Velocity: jump state + root Y velocity = value. Impulse: jump state + `ApplyImpulse((value - vy) * mass)`. CFrame / Instant: the root is lifted along the arc of a jump of that speed (per frame / at once). Auto disable: one jump, then off; otherwise every Space press on the ground.
 - Ours: bw-17 `BwHighJump*`
-- Test: MATCH 18 Dec: Velocity 50 gave a peak of +6.3 studs (50² / (2 × 196.2) = 6.4) and the switch turned itself off. Impulse, CFrame, Instant not tried
+- Test: MATCH 18 Dec: Velocity 50 gave a peak of +6.3 studs (50² / (2 × 196.2) = 6.4) and the switch turned itself off. PRIVATE MATCH 18 Dec: Impulse 50 = +23.3 studs, CFrame = +4.0, Instant = +5.4
 - Options:
   - Mode: dropdown {'Impulse','Velocity','CFrame', 'Instant'}, default Impulse — Impulse - Pushes you upward with a force Velocity - Sets your upward speed directly CFrame - Moves you up over a few frames Instant - Puts you at the top of the jump right away
   - Velocity: slider 1–150 studs, default 50
@@ -438,7 +439,7 @@ Also inside `bedwars.luau` and NOT features: their menu library ("dropdown" UI, 
 - Uses: `Controllers.SprintController`, `Controllers.StatefulEntityKnockbackController`, `Controllers.WindWalkerController`, `Controllers.WindWalkerController.updateSpeed`, `Storage.Attacking`, `Storage.CannonFlight`, `Storage.CannonFlight.Root`, `Storage.FallDirection`, `AutoJump`, `constantSpeedMultiplier`, `moveSpeedMultiplier`
 - Method: Blatant: PreSimulation, velocity stays at walk speed (20) and the root CFrame is slid forward by (speed - 20) * dt along MoveDirection, ray-checked against walls, only while network owner and not climbing; sets `StatefulEntityKnockbackController.lastImpulseTime = math.huge` so knockback does not cancel it. Legit: a `{moveSpeedMultiplier = speed / 20}` modifier on the sprint controller's modifier list. (They also swap constant 7 of `WindWalkerController.updateSpeed` and add speed-potion modifiers into the maths.)
 - Ours: bw-16 `BwSpeed*`. NOT built: Damage Boost / Auto calculate / Extra speed, the WindWalker constant swap, stacking with speed-potion modifiers; AutoJump uses "enemy within 20 studs" in place of their attacking flag
-- Test: MATCH 18 Dec: with a real movement key held (VirtualInputManager) Blatant mode at 23 moved me 22.9 studs/s on the ground. (Runs steered by the test driver alone gave 14-20: with no key held the humanoid brakes, so those were not valid.) Legit mode, AutoJump not tried
+- Test: MATCH 18 Dec: with a real movement key held (VirtualInputManager) Blatant mode at 23 moved me 22.9 studs/s on the ground. (Runs steered by the test driver alone gave 14-20: with no key held the humanoid brakes, so those were not valid.) PRIVATE MATCH 18 Dec: Legit mode at 23 = 23.0 studs/s (WalkSpeed 23), plain walking 20.0. AutoJump not tried
 - Options:
   - Mode: dropdown { 'Blatant','Legit'}, default Blatant — Blatant - Heatseeker, moves your root forward every frame Legit - Raises your walkspeed through the games own speed system
   - Speed: slider 1–23 studs, default 23
