@@ -15,7 +15,7 @@ if not shared then
 end
 loadstring("getfenv().LPH_NO_VIRTUALIZE = function(...) return ... end")()
 
-local BeyRivals = { connections = {}, toggleRefreshers = {}, segmentRefreshers = {}, VERSION = "bw-21", alive = true }
+local BeyRivals = { connections = {}, toggleRefreshers = {}, segmentRefreshers = {}, VERSION = "bw-23", alive = true }
 if shared.BedWars then
 	pcall(shared.BedWars.detach)
 end
@@ -5420,7 +5420,7 @@ local create, statusLabel, panel, nextOrder, makePage, rowBase, rowLabel, headin
 -- Ice fishing spots carry a "Catch Fish" prompt (range 10): pressing it when you stand in range is optional.
 ;(function()
 	local B = BeyRivals
-	B.VERSION = "bw-21"
+	B.VERSION = "bw-23"
 	B.errors = B.errors or {}
 	local BW = { log = {}, state = { rounds = 0, won = 0, lost = 0, presses = 0, insideFrames = 0, frames = 0 } }
 	B.bw = BW
@@ -7715,6 +7715,7 @@ end)()
 	end
 	feature("BwScaffold", "Scaffold", function(undo, entry)
 		local nextAt = 0
+		local towerCell, towerAt = nil, 0
 		local connection = runService.PreSimulation:Connect(function()
 			local _, root, life = body()
 			if not root or (Config.BwScaffoldMouse and not mouseDown) then
@@ -7734,6 +7735,42 @@ end)()
 			if not Config.BwScaffoldDiagonal and direction ~= Vector3.zero then
 				direction = math.abs(direction.X) > math.abs(direction.Z) and Vector3.new(math.sign(direction.X), 0, 0) or Vector3.new(0, 0, math.sign(direction.Z))
 			end
+			if jumping and direction == Vector3.zero then
+				-- Tower: your own jump lifts you; one block goes into the lowest free cell under your feet each
+				-- time you are clear of it. It must touch a block, be at or below your feet, and the same cell is
+				-- not asked for twice within half a second (bw-20 asked every frame and burned 21 wool).
+				local engine = Game.blockEngine()
+				local store = engine and engine:getStore()
+				if not store or now < nextAt then
+					return
+				end
+				local soles = root.Position.Y - life.HipHeight - root.Size.Y * 0.5
+				local cell = engine:getBlockPosition(Vector3.new(root.Position.X, soles - 1.5, root.Position.Z))
+				while store:getBlockAt(cell) and cell.Y * 3 - 1.5 <= soles + 3 do
+					cell += Vector3.yAxis
+				end
+				if life.FloorMaterial ~= Enum.Material.Air and owned(root) then
+					root.CFrame = CFrame.new(cell.X * 3, root.Position.Y, cell.Z * 3) * root.CFrame.Rotation
+				end
+				local touching = false
+				for _, side in ipairs({ -Vector3.yAxis, Vector3.xAxis, -Vector3.xAxis, Vector3.zAxis, -Vector3.zAxis }) do
+					if store:getBlockAt(cell + side) then
+						touching = true
+						break
+					end
+				end
+				if not touching or cell.Y * 3 - 1.5 > soles + 0.15 or (cell == towerCell and now - towerAt < 0.5) then
+					return
+				end
+				if store:getBlockAt(cell) or store:getBlockAt(cell + Vector3.yAxis) or store:getBlockAt(cell + Vector3.new(0, 2, 0)) then
+					return
+				end
+				towerCell, towerAt = cell, now
+				nextAt = now + 1 / 12
+				BW.placeAt(Vector3.new(cell.X * 3, cell.Y * 3, cell.Z * 3), item)
+				BW.state.towerBlocks = (BW.state.towerBlocks or 0) + 1
+				return
+			end
 			if now >= nextAt then
 				for ahead = 0, math.max((tonumber(Config.BwScaffoldExpand) or 1) - 1, 0) do
 					if BW.placeAt(feet + direction * (ahead * 3), item) then
@@ -7741,10 +7778,6 @@ end)()
 						break
 					end
 				end
-			end
-			if jumping and direction == Vector3.zero then
-				local velocity = root.AssemblyLinearVelocity
-				root.AssemblyLinearVelocity = Vector3.new(velocity.X, 28, velocity.Z)
 			end
 		end)
 		undo(function()

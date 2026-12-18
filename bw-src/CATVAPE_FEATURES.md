@@ -288,7 +288,7 @@ Also inside `bedwars.luau` and NOT features: their menu library ("dropdown" UI, 
 ### [ ] InfiniteFly
 - What: Makes you go zoom
 - Uses: `Controllers.BlockController`, `Storage.Desyncing`, `Storage.Map`, `BasePart`, `BillboardGui`, `InfiniteFlyFake`, `InfiniteFlyView`, `TextLabel`
-- Method: _to be written when rebuilt_
+- Method: READ, not built: a desync flight. The real root is kept at Y = 195 above the map (re-set whenever it sinks to within 4 studs of the camera part or ground is found below), your character is hidden and a local clone (`InfiniteFlyFake`) plus an invisible camera part show where you 'are'; refuses to start over ground; on switch-off it turns NoFall on, waits for the fall time / 2.55 and puts you on the ground centre. Options: Vertical Speed, Show distance
 - Ours: not built · Test: —
 - Options:
   - Vertical Speed: slider 1–150 studs, default 50
@@ -362,7 +362,7 @@ Also inside `bedwars.luau` and NOT features: their menu library ("dropdown" UI, 
 ### [ ] LongJump
 - What: Lets you jump farther
 - Uses: `Controllers.AbilityController`, `Controllers.AnimationUtil`, `Controllers.AudioManager`, `Controllers.BlockBreakController.blockBreaker`, `Controllers.BlockController`, `Controllers.BlockPlacementController`, `Controllers.CatController`, `Controllers.ClientScript`, `Controllers.IdUtil`, `Controllers.ItemSkinMeta.getItemSkinMeta`, `Controllers.KnockbackUtil.calculateKnockbackVelocity`, `Controllers.SprintController`, `Controllers.SwordController`, `Controllers.SwordController.`, `AimCannon`, `CanDashNext`, `DamageBlock`, `DenyBlockBreak`, `HandInvItem`, `IsCasting`, `LaunchSelfFromCannon`, `ProjectileFire`, `SetInvItem`
-- Method: _to be written when rebuilt_
+- Method: READ, not built: it only moves you after self-inflicted knockback (their EntityDamageEvent where `fromEntity` is my own character) or a grappling hook: for 2.5 s the root is slid along the knockback direction at the knockback speed (`KnockbackUtil.calculateKnockbackVelocity`) x 1.1, velocity held at walk speed, then it freezes you in place until the next boost. The damage comes from per-item handlers (fireball, TNT, etc.: table not read yet) that throw the item at your own feet. Needs those handlers + a bought fireball to build and test
 - Ours: not built · Test: —
 - Options:
   - Speed: slider 1–37 studs, default 37
@@ -897,7 +897,7 @@ Also inside `bedwars.luau` and NOT features: their menu library ("dropdown" UI, 
 - Uses: `Controllers.BlockController`, `Controllers.BlockCpsController`, `Storage.Hand`, `Storage.Inventory.inventory.items`, `ImageLabel`, `SelectionBox`, `TextLabel`
 - Method: Blocks are on a 3-stud grid: `BlockEngine:getBlockPosition(world)` -> cell, `getStore():getBlockAt(cell)`. Each frame the cell under the feet (and Expand cells ahead along MoveDirection) is filled with their own `BlockPlacer.new(BlockEngine, 'wool_white')`: `placer.blockType = item; placer:placeBlock(cell)`, wool first, at the game's place rate. Tower: Space held -> block under you + lift.
 - Ours: bw-20 `BwScaffold*` (own BlockPlacer instance: the controller's exists only while a block is held). NOT built: Tower mode 'Block up' (Jump only), Visual + Outline Color, HUD Position + Block Count HUD
-- Test: MATCH 18 Dec: walked 40 studs straight out over the void in 3.6 s with no height loss, 6 wool used (16 -> 10). TOWER DOES NOT WORK (same day, second test): holding Space for 2.5 s used 21 wool and lifted me 0.3 studs; its default is OFF in ours until fixed (theirs first finds the lowest free cell under the feet, needs a neighbouring block, and never places the same cell twice within 0.5 s: `Climb` in their chunk). Downwards and Expand > 1 not tried
+- Test: MATCH 18 Dec: walked 40 studs straight out over the void in 3.6 s with no height loss, 6 wool used (16 -> 10). TOWER STILL DOES NOT WORK after the bw-22 rewrite (third test: 8 placements in 4 s, no height gained, and I ended boxed in with blocks on 3 sides of my cell, humanoid stuck in Climbing); default stays OFF. Earlier: TOWER DOES NOT WORK (same day, second test): holding Space for 2.5 s used 21 wool and lifted me 0.3 studs; its default is OFF in ours until fixed (theirs first finds the lowest free cell under the feet, needs a neighbouring block, and never places the same cell twice within 0.5 s: `Climb` in their chunk). Downwards and Expand > 1 not tried
 - Options:
   - Expand: slider 1–6, default 1
   - Tower: toggle, default on — Goes up while you hold jump
