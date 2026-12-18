@@ -54,6 +54,9 @@ DEFAULTS={'BwFishPlay':True,'BwFishCatch':True,'BwFishAim':40,'BwLaserJump':True
  'BwChams':False,'BwChamsFill':True,'BwChamsFillAlpha':50,'BwChamsOutline':True,'BwChamsOutlineAlpha':0,'BwChamsWalls':True,'BwChamsTeam':True,
  'BwBedEsp':False,'BwBedEspBox':True,'BwBedEspThickness':1,'BwBedEspTeamColor':True,'BwBedEspName':True,'BwBedEspHealth':True,'BwBedEspDistance':True,'BwBedEspHideOwn':True,'BwBedEspDistanceCheck':False,'BwBedEspMaxDistance':250,
  'BwItemEsp':False,'BwItemEspName':True,'BwItemEspAmount':True,'BwItemEspDistance':False,'BwItemEspScale':1,'BwItemEspAllowed':'','BwStorageEsp':False,'BwStorageEspItems':'','BwStorageEspBackground':True,
+ 'BwBedPlates':False,'BwBedPlatesBackground':True,'BwBedPlatesLayers':True,'BwBedPlatesScale':1,'BwBedPlatesHideOwn':False,'BwCropEsp':False,'BwCropEspAlpha':0.5,'BwCropEspScale':1,
+ 'BwHeadBlock':False,'BwHeadBlockRange':5,'BwHeadBlockHeight':4,'BwHeadBlockMargin':True,'BwHeadBlockCeiling':True,
+ 'BwFpsBooster':False,'BwFpsAccessories':False,'BwFpsClouds':True,'BwFpsQuality':True,'BwFpsShadows':True,'BwFpsLights':True,'BwFpsPost':True,'BwFpsWater':True,'BwFpsGrass':True,'BwFpsReflections':True,'BwFpsParticles':True,'BwFpsExplosions':True,
  'BwAutoQueue':False,'BwAutoQueueMode':'bedwars_to1','BwAutoQueueDelay':3}
 row=', '.join('%s = %s'%(k,lua(v)) for k,v in DEFAULTS.items())
 merge='-- BedWars settings.\nfor key, value in pairs({ '+row+' }) do\n\tConfig[key] = value\nend\n'

@@ -5121,6 +5121,305 @@
 		end)
 	end)
 
+	-- ── Render: BedPlates, CropESP, HeadBlockESP, FPSBooster ──
+	-- BedPlates: above every bed, what it is covered with (block type x count, counted on the cells of the
+	-- first three cover layers around the bed).
+	feature("BwBedPlates", "BedPlates", function(undo, entry)
+		local shown = {}
+		local function clear(bed)
+			if shown[bed] then
+				shown[bed].billboard:Destroy()
+				shown[bed] = nil
+			end
+		end
+		undo(function()
+			for bed in pairs(shown) do
+				clear(bed)
+			end
+		end)
+		task.spawn(function()
+			while entry.on and B.alive do
+				local mine = "Team" .. tostring(me:GetAttribute("Team") or -1) .. "NoBreak"
+				local metas, live = Game.items() or {}, {}
+				for _, bed in ipairs(game:GetService("CollectionService"):GetTagged("bed")) do
+					if bed:IsA("BasePart") and not (Config.BwBedPlatesHideOwn and bed:GetAttribute(mine)) then
+						local counts, seen, layers = {}, {}, 0
+						for layer = 1, 3 do
+							local filled, total = 0, 0
+							for _, offset in ipairs(pyramid(layer)) do
+								local key = tostring(offset)
+								if not seen[key] then
+									seen[key] = true
+									total += 1
+									local block = blockAt(bed.CFrame:PointToWorldSpace(offset))
+									if block and block ~= bed and block:GetAttribute("PlacedByUserId") ~= 0 then
+										filled += 1
+										counts[block.Name] = (counts[block.Name] or 0) + 1
+									end
+								end
+							end
+							if total > 0 and filled >= total * 0.25 then
+								layers = layer
+							end
+						end
+						local lines = {}
+						for name, count in pairs(counts) do
+							table.insert(lines, { name = name, count = count })
+						end
+						table.sort(lines, function(a, b)
+							return a.count > b.count
+						end)
+						if #lines > 0 then
+							live[bed] = true
+							local record = shown[bed]
+							if not record then
+								local billboard, label = tag(undo, bed, Vector3.new(0, 6, 0), 13)
+								label.BackgroundColor3 = Color3.fromRGB(22, 33, 42)
+								record = { billboard = billboard, label = label }
+								shown[bed] = record
+							end
+							local text = {}
+							for _, line in ipairs(lines) do
+								local meta = metas[line.name]
+								table.insert(text, (meta and meta.displayName or line.name) .. " x" .. line.count)
+							end
+							if Config.BwBedPlatesLayers then
+								table.insert(text, 1, layers .. (layers == 1 and " layer" or " layers"))
+							end
+							record.label.BackgroundTransparency = Config.BwBedPlatesBackground and 0.5 or 1
+							record.label.TextSize = 13 * (tonumber(Config.BwBedPlatesScale) or 1)
+							record.billboard.Size = UDim2.fromOffset(200, (16 * #text + 6) * (tonumber(Config.BwBedPlatesScale) or 1))
+							record.label.Text = table.concat(text, "\n")
+						end
+					end
+				end
+				BW.state.bedPlates = 0
+				for bed in pairs(shown) do
+					if not live[bed] or not bed.Parent then
+						clear(bed)
+					else
+						BW.state.bedPlates += 1
+						BW.state.bedPlatesText = shown[bed].label.Text
+					end
+				end
+				task.wait(0.5)
+			end
+		end)
+	end)
+
+	-- CropESP: a name tag on every crop that is ready to harvest (tag "HarvestableCrop").
+	feature("BwCropEsp", "CropESP", function(undo, entry)
+		local collection = game:GetService("CollectionService")
+		local shown = {}
+		local function added(crop)
+			local part = chestPart(crop)
+			if shown[crop] or not part then
+				return
+			end
+			local billboard, label = tag(undo, part, Vector3.new(0, 1.5, 0), 14 * (tonumber(Config.BwCropEspScale) or 1))
+			local meta = Game.items() and Game.items()[crop.Name]
+			label.Text = meta and meta.displayName or "Crop"
+			label.BackgroundColor3 = Color3.fromRGB(22, 33, 42)
+			label.BackgroundTransparency = tonumber(Config.BwCropEspAlpha) or 0.5
+			shown[crop] = billboard
+			BW.state.cropEsp = (BW.state.cropEsp or 0) + 1
+		end
+		local function removed(crop)
+			if shown[crop] then
+				shown[crop]:Destroy()
+				shown[crop] = nil
+				BW.state.cropEsp = math.max((BW.state.cropEsp or 1) - 1, 0)
+			end
+		end
+		BW.state.cropEsp = 0
+		for _, crop in ipairs(collection:GetTagged("HarvestableCrop")) do
+			added(crop)
+		end
+		undo(collection:GetInstanceAddedSignal("HarvestableCrop"):Connect(added))
+		undo(collection:GetInstanceRemovedSignal("HarvestableCrop"):Connect(removed))
+		undo(function()
+			for crop in pairs(shown) do
+				removed(crop)
+			end
+		end)
+	end)
+
+	-- HeadBlockESP: marks the floor cells around you that have a solid block low overhead (within Height
+	-- blocks), i.e. where your head would hit when you bridge upward; optionally the ceiling blocks too.
+	feature("BwHeadBlock", "HeadBlockESP", function(undo, entry)
+		local folder = Instance.new("Folder")
+		folder.Name = "BwHeadBlock"
+		folder.Parent = workspace.CurrentCamera
+		undo(folder)
+		local pool = {}
+		local function marker(index)
+			local part = pool[index]
+			if not part then
+				part = Instance.new("Part")
+				part.Anchored, part.CanCollide, part.CanTouch, part.CanQuery = true, false, false, false
+				part.Material = Enum.Material.Neon
+				part.Color = Color3.fromRGB(229, 72, 77)
+				part.Transparency = 0.55
+				part.Parent = folder
+				pool[index] = part
+			end
+			return part
+		end
+		task.spawn(function()
+			while entry.on and B.alive do
+				local character, root = body()
+				local engine = Game.blockEngine()
+				local used = 0
+				if root and engine then
+					local humanoid = character:FindFirstChildOfClass("Humanoid")
+					local feet = root.Position.Y - (humanoid and humanoid.HipHeight or 2) - root.Size.Y / 2
+					local cell = engine:getBlockPosition(Vector3.new(root.Position.X, feet - 1.5, root.Position.Z))
+					local range = math.floor(tonumber(Config.BwHeadBlockRange) or 5)
+					local height = math.floor(tonumber(Config.BwHeadBlockHeight) or 4) + 1
+					local margin = Config.BwHeadBlockMargin and math.max(root.Size.X, root.Size.Z) / 2 or 0
+					local store = engine:getStore()
+					for x = -range, range do
+						for z = -range, range do
+							local ceiling
+							for y = 2, height do
+								local block = store:getBlockAt(Vector3.new(cell.X + x, cell.Y + y, cell.Z + z))
+								if block and block:IsA("BasePart") and block.CanCollide then
+									ceiling = cell.Y + y
+									break
+								end
+							end
+							if ceiling then
+								used += 1
+								local floor = marker(used)
+								floor.Size = Vector3.new(3 + margin * 2, 0.14, 3 + margin * 2)
+								floor.CFrame = CFrame.new((cell.X + x) * 3, feet + 0.07, (cell.Z + z) * 3)
+								if Config.BwHeadBlockCeiling then
+									used += 1
+									local top = marker(used)
+									top.Size = Vector3.new(3.1, 3.1, 3.1)
+									top.CFrame = CFrame.new((cell.X + x) * 3, ceiling * 3, (cell.Z + z) * 3)
+								end
+							end
+						end
+					end
+				end
+				for index = used + 1, #pool do
+					pool[index].CFrame = CFrame.new(0, -5000, 0)
+				end
+				BW.state.headBlocks = used
+				task.wait(0.5)
+			end
+		end)
+	end)
+
+	-- FPSBooster: switches off the expensive parts of the picture; everything is put back when it is off.
+	feature("BwFpsBooster", "FPSBooster", function(undo, entry)
+		local lighting = game:GetService("Lighting")
+		local saved = {}
+		local function set(object, property, value)
+			local ok, before = pcall(function()
+				return object[property]
+			end)
+			if not ok or before == value then
+				return
+			end
+			if pcall(function()
+				object[property] = value
+			end) then
+				table.insert(saved, { object, property, before })
+				BW.state.fpsChanges = (BW.state.fpsChanges or 0) + 1
+			end
+		end
+		undo(function()
+			for index = #saved, 1, -1 do
+				local record = saved[index]
+				pcall(function()
+					record[1][record[2]] = record[3]
+				end)
+			end
+			BW.state.fpsChanges = 0
+		end)
+		BW.state.fpsChanges = 0
+		if Config.BwFpsQuality then
+			set(settings().Rendering, "QualityLevel", Enum.QualityLevel.Level01)
+		end
+		if Config.BwFpsShadows then
+			set(lighting, "GlobalShadows", false)
+		end
+		if Config.BwFpsReflections then
+			set(lighting, "EnvironmentSpecularScale", 0)
+			set(lighting, "EnvironmentDiffuseScale", 0)
+		end
+		if Config.BwFpsWater then
+			local terrain = workspace.Terrain
+			set(terrain, "WaterWaveSize", 0)
+			set(terrain, "WaterWaveSpeed", 0)
+			set(terrain, "WaterReflectance", 0)
+			set(terrain, "WaterTransparency", 1)
+		end
+		if Config.BwFpsGrass and type(sethiddenproperty) == "function" then
+			local ok, before = pcall(gethiddenproperty, workspace.Terrain, "Decoration")
+			if pcall(sethiddenproperty, workspace.Terrain, "Decoration", false) then
+				undo(function()
+					pcall(sethiddenproperty, workspace.Terrain, "Decoration", not ok or before ~= false)
+				end)
+			end
+		end
+		if Config.BwFpsClouds then
+			local clouds = workspace:FindFirstChild("Clouds")
+			if clouds then
+				local parent = clouds.Parent
+				clouds.Parent = nil
+				BW.state.fpsClouds = true
+				undo(function()
+					clouds.Parent = parent
+					BW.state.fpsClouds = false
+				end)
+			end
+		end
+		local function visit(object)
+			if Config.BwFpsPost and (object:IsA("PostEffect") or object:IsA("Atmosphere")) and object:IsDescendantOf(lighting) then
+				if object:IsA("Atmosphere") then
+					set(object, "Density", 0)
+				else
+					set(object, "Enabled", false)
+				end
+			elseif Config.BwFpsLights and object:IsA("Light") then
+				set(object, "Enabled", false)
+			elseif Config.BwFpsParticles and (object:IsA("ParticleEmitter") or object:IsA("Trail") or object:IsA("Beam") or object:IsA("Fire") or object:IsA("Smoke") or object:IsA("Sparkles")) then
+				set(object, "Enabled", false)
+			elseif Config.BwFpsExplosions and object:IsA("Explosion") then
+				set(object, "Visible", false)
+			elseif Config.BwFpsAccessories and object:IsA("Accessory") then
+				local owner = players:GetPlayerFromCharacter(object.Parent)
+				local handle = owner and owner ~= me and not (Game.items() and Game.items()[object.Name]) and object:FindFirstChild("Handle")
+				if handle then
+					set(handle, "LocalTransparencyModifier", 1)
+				end
+			end
+		end
+		for _, object in ipairs(lighting:GetDescendants()) do
+			visit(object)
+		end
+		task.spawn(function()
+			for index, object in ipairs(workspace:GetDescendants()) do
+				if not entry.on then
+					return
+				end
+				visit(object)
+				if index % 3000 == 0 then
+					task.wait()
+				end
+			end
+			BW.state.fpsSwept = true
+		end)
+		undo(workspace.DescendantAdded:Connect(function(object)
+			if entry.on then
+				visit(object)
+			end
+		end))
+	end)
+
 	-- ── Private-match host helpers (test rig; the host panel's own calls) ──
 	--- Keep Inventory on Death on, team / emerald / diamond generators at `multiplier`.
 	function BW.customHost(multiplier)

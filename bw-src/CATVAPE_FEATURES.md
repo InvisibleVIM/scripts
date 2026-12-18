@@ -45,6 +45,7 @@ Also inside `bedwars.luau` and NOT features: their menu library ("dropdown" UI, 
 - 18 Dec: bw-50: StunDisabler, FakeLag, NickHider, AutoShoot (built, mechanics checked, none proven against the real thing).
 - 18 Dec: bw-51: MatchHistoryViewer, SetEmote (seen working), CheatDetector (partly), AutoMatchDodge (skipped, reason noted).
 - 18 Dec: bw-52/53: Render page: ESP, Chams, BedESP, ItemESP, StorageESP (seen working, simplified), StaffDetector (built).
+- 18 Dec: bw-54: BedPlates, HeadBlockESP, FPSBooster (seen working), CropESP (no crops to show).
 - Counted by script: 202 entries (114 features + 87 kit handlers + AutoKit itself), 960 options.
 
 ## Order of work (next first)
@@ -510,11 +511,12 @@ Also inside `bedwars.luau` and NOT features: their menu library ("dropdown" UI, 
   - Distance check: toggle, default off
   - Max distance: slider 10–1000 studs, default 250
 
-### [ ] BedPlates
+### [x] BedPlates
 - What: Displays blocks over the bed
 - Uses: `Storage.Map`, `AbsoluteContentSize`, `BasePart`, `BillboardGui`, `ImageLabel`, `NoBreak`, `TextLabel`, `UIListLayout`
-- Method: _to be written when rebuilt_
-- Ours: not built · Test: —
+- Method: A plate above every bed with the icon and count of each block type covering it (cells around the bed scanned through the block store), a layer counter, background, scale, own bed optional; refreshed when blocks near a bed change.
+- Ours: bw-54 `BwBedPlates*`: text lines instead of icons, cover counted on the first three pyramid layers, refreshed every 0.5 s. NOT built: counter colour
+- Test: PRIVATE MATCH 18 Dec: no plate on a bare bed; after BedProtector covered my bed: '2 layers / Blue Wool x33'
 - Options:
   - Background: toggle, default on
   - Layer Counter: toggle, default on
@@ -544,10 +546,11 @@ Also inside `bedwars.luau` and NOT features: their menu library ("dropdown" UI, 
   - Visible color: toggle, default off — Targets in plain sight get their own fill color, hidden ones keep the normal one. Not in Model and X-Ray
   - Visible fill color: colour, hue 0.33, sat 0.73
 
-### [ ] CropESP
+### [~] CropESP
 - Uses: `BasePart`, `HarvestableCrop`
-- Method: _to be written when rebuilt_
-- Ours: not built · Test: —
+- Method: A label (item display name) on everything tagged `HarvestableCrop`, with text colour, background transparency and scale.
+- Ours: bw-54 `BwCropEsp*` (text colour fixed white)
+- Test: starts without error; the map had 0 harvestable crops, so no label has been seen
 - Options:
   - Transparency: slider 0–1, default 0.5
   - Scale: slider 0.1–1.5, default 1
@@ -599,10 +602,11 @@ Also inside `bedwars.luau` and NOT features: their menu library ("dropdown" UI, 
   - Highlighted players: text list (placeholder `Username...`) — Highlights matching usernames or display names in a custom ESP color
   - Highlight color: colour, hue 0.85, sat 0.9, value 1
 
-### [ ] FPSBooster
+### [x] FPSBooster
 - Uses: `Controllers.AppController`, `Controllers.KillEffectController`, `Controllers.KillEffectController.killEffects`, `Controllers.NametagController`, `Controllers.NametagController.addGameNametag`, `Storage.Map`, `ArmorSlot`, `BasePart`, `EnvironmentDiffuseScale`, `EnvironmentSpecularScale`, `GlobalShadows`, `IsBackpack`, `LocalTransparencyModifier`, `MeshPart`, `NoArmorHide`, `PostEffect`, `ProjectileTargeting`, `SurfaceAppearance`
-- Method: _to be written when rebuilt_
-- Ours: not built · Test: —
+- Method: Cosmetics / accessories of others hidden, animations frozen, clouds folder removed, render quality lowest, shadows, lights, post effects, water, terrain grass, reflections, compatibility lighting, kill effects, visualizers, particles, explosions, nametags; everything restored on off.
+- Ours: bw-54 `BwFps*`: accessories, clouds, quality, shadows, lights, post effects, water, grass, reflections, particles, explosions. NOT built: Cosmetics (skins), Freeze animations, Compatibility lighting, Kill effects, Visualizer, Nametags
+- Test: PRIVATE MATCH 18 Dec: 54 settings changed (quality 21 -> 1, shadows off, clouds removed); after off quality 21 and shadows back. FPS gain not measured
 - Options:
   - Cosmetics: toggle, default on — Hides everyone else's skins, the biggest win of the four. Bodies and held items stay visible
   - Accessories: toggle, default off — Hides everyone else's avatar hats, hair and other accessories. Held items, armor and backpacks stay visible
@@ -621,11 +625,12 @@ Also inside `bedwars.luau` and NOT features: their menu library ("dropdown" UI, 
   - Explosions: toggle, default on — Hides TNT, fireball and other explosion effects. The blast itself still happens
   - Nametags: toggle, default off — Hides the game nametags once the match starts
 
-### [ ] HeadBlockESP
+### [x] HeadBlockESP
 - What: Shows the range where overhead blocks will stop your head when bridging up
 - Uses: `Controllers.BlockController`, `Controllers.GameQueryUtil`, `Storage.Map`, `BasePart`, `CatvapeHeadBlockCeiling`, `CatvapeHeadBlockCeilingHighlight`, `CatvapeHeadBlockRange`, `CatvapeHeadBlockRangeHighlight`, `PlayerGui`
-- Method: _to be written when rebuilt_
-- Ours: not built · Test: —
+- Method: Around you (Range blocks) every column with a solid block within Height blocks above gets a flat marker at foot level (widened by your hitbox with Hitbox margin) and optionally a marker on the ceiling block; drawn through walls with Highlights.
+- Ours: bw-54 `BwHeadBlock*`: neon marker parts, refreshed every 0.5 s. NOT built: Through walls highlight, fill colour, the terrain blockcast for non-block ceilings
+- Test: PRIVATE MATCH 18 Dec: 48 markers in the roofed base, 58 after Block-In put a roof over me
 - Options:
   - Range: slider 1–10, default 5
   - Height: slider 2–8, default 4
