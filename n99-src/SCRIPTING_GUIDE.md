@@ -2596,3 +2596,9 @@ LESSON: read where the reward is actually paid before copying a farm loop: the u
   - Blocks cannot be placed inside the base (placeAt answers true, no wool used): test placing/breaking on the bridge outside.
   - MISTAKE: breaking my old team's bed while I was on another team ended the private match (back to lobby). Bed tests go LAST in a match.
   - NEXT: BedAssist, AutoFish (check if it needs the fisherman kit), BedProtector, Block-In, CrosshairPlace, KitSpy, Freecam; then rest of Utility.
+- bw-48 (18 Dec 22:50): new Beds page. BedAssist `[x]` (Silent), BedProtector `[x]` (Build), Block-In `[x]`, CrosshairPlace `[~]` (phone only), AutoFish `[-]` (fisherman kit not owned).
+  - USER 18 Dec 15:30 asked if AutoBank works from anywhere: NO. Tested: ChestGiveItem from 39 studs answered false, nothing moved; works at 14; their file says the server limit is 20.
+  - Host toggles `IgnoreBuildRestrictedRegions` + `BypassPlacementLimits` = "on" let me place blocks inside the base (Block-In test at spawn).
+  - MOVEMENT in the private match: map blocks are NOT breakable and the test driver / Fly did not lift me this match (rose 0); I got wedged against a plank wall. What worked: ray-probe steering (try 0, +-25, +-50 ... degrees from the wanted direction, take the first with 3 clear 7-stud rays and floor at the end, `BW.steer` + Speed) reached the bed in 2 s. ResetCharacter un-wedges.
+  - Bed tests without losing the match: switch team, keep "Mine bed" off, switch back.
+  - NEXT: World: KitSpy, Freecam; Utility: AutoPearl, AutoPearlAggro, AutoShoot, CheatDetector, Clutch, DeviceSpoofer, KitExtender, NickHider, StunDisabler, FakeLag, StaffDetector, AutoMatchDodge, MatchHistoryViewer, SetEmote. Then Render, Legit, kits, lobby.

@@ -39,6 +39,7 @@ Also inside `bedwars.luau` and NOT features: their menu library ("dropdown" UI, 
 - 18 Dec: bw-35/36: ChestSteal, AutoChestSplit (seen working).
 - 18 Dec: bw-37..40: AutoBuy, AutoTool (seen working), ArmorSwitch (off only), AutoSteal, AutoConsume (built).
 - 18 Dec: bw-43..47: AutoBank, AutoHotbar, Nuker (seen working); ArmorSwitch fixed (bw-42).
+- 18 Dec: bw-48: BedAssist, BedProtector, Block-In (seen working), CrosshairPlace (phone feature, wraps run), AutoFish (kit not owned).
 - Counted by script: 202 entries (114 features + 87 kit handlers + AutoKit itself), 960 options.
 
 ## Order of work (next first)
@@ -1002,10 +1003,11 @@ Also inside `bedwars.luau` and NOT features: their menu library ("dropdown" UI, 
   - Mode: dropdown {'Look','Break'}, default Break — Look swaps while you are still aiming at the block, Break swaps on the first hit like it used to
   - Switch back: toggle, default off — Puts the item you were holding back once you look away
 
-### [ ] BedAssist
+### [x] BedAssist
 - Uses: `Controllers.AppController`, `Controllers.BlockBreakController`, `Controllers.BlockBreakController.blockBreaker`, `Controllers.BlockController`, `Controllers.GameQueryUtil`, `Storage.Hand.Tool`, `Storage.MatchState`, `BedShieldEndTime`, `BoxHandleAdornment`, `DenyBlockBreak`, `NoBreak`
-- Method: _to be written when rebuilt_
-- Ours: not built · Test: —
+- Method: Near an enemy bed (Range, inside View angle): a cheapest-path search (Dijkstra over neighbouring blocks, cost = hits needed with the held tool) picks the block to break next; Camera mode turns the camera to it at Aim speed, Silent mode re-aims the game's own block-break ray instead (wraps blockBreaker.hitBlock / getMouseInfo); Auto mine hits once aimed; Mine bed continues onto the bed; path boxes drawn.
+- Ours: bw-48 `BwBedAssist*`. Simpler: the block to break is the first one a straight line from my head to the bed meets (no path search); Silent mode simply sends the hit (no ray wrap); the path visual outlines only the current block. NOT built: Show aim direction + colour
+- Test: PRIVATE MATCH 18 Dec, Silent, Mine bed off, as the other team next to my BedProtector cover: 2 cover blocks destroyed in 5 s (8 hits), bed health stayed 24. Camera mode and Mine bed on not exercised here (bed breaking itself is proven under Nuker)
 - Options:
   - Mode: dropdown dt, default dt[1] — Mouse - Moves your mouse onto the block Camera - Turns your camera, only while you are in first person Silent - Leaves your camera alone, turns your character and sends your mining clicks to the block
   - Show aim direction: toggle, default off — Draws an arrow at your feet pointing where Silent mode is actually aiming you
@@ -1018,11 +1020,12 @@ Also inside `bedwars.luau` and NOT features: their menu library ("dropdown" UI, 
   - Limit to tools: toggle, default on — Only works while you hold something that breaks blocks
   - Path visual: toggle, default on — Highlights every block on the path into the bed (blue = breaking now, green = next blocks, red = bed)
 
-### [ ] BedProtector
+### [x] BedProtector
 - What: Builds a defense around your bed or patches holes in your bed defense
 - Uses: `Controllers.AnimationUtil.`, `Controllers.AnimationUtil.playAnimation`, `Controllers.BlockController`, `Controllers.BlockCpsController`, `Controllers.BlockCpsController.lastPlaceTimestamp`, `Storage.Hand.Tool`, `Storage.Hand.Type`, `Storage.Inventory.inventory.items`, `Storage.PlaceCPS`, `BasePart`, `TeamId`
-- Method: _to be written when rebuilt_
-- Ours: not built · Test: —
+- Method: Build: for layer 1..Layers the offsets of a stepped pyramid around the bed (in the bed's own space) are filled with blocks, strongest block on the inner layer (Prefer strongest: on every layer), only points within Place Range of you, at the game's place rate. Patch: listens to the block-break event and puts back blocks enemies broke inside Defense Radius (whitelist wool/obsidian). Auto Layer counts existing layers.
+- Ours: bw-48 `BwBedProtector*`, Build mode only. NOT built: Patch mode (+ Whitelist, Defense Radius, No Animation), Auto Switch, Auto Layer
+- Test: PRIVATE MATCH 18 Dec, On Key, 2 layers, 10 studs from my bed: 20 wool placed in 2.1 s (layer 1: 10 of 12 cells filled, layer 2: 17 of 24; the rest were outside the 15-stud Place Range)
 - Options:
   - Mode: dropdown {'Build','Patch'}, default Build — Build places layers of your strongest blocks around the bed Patch puts back the blocks an enemy broke out of your defense
   - Trigger: dropdown {'Toggle','On Key'}, default Toggle
@@ -1037,11 +1040,12 @@ Also inside `bedwars.luau` and NOT features: their menu library ("dropdown" UI, 
   - Defense Radius: slider 3–30 studs, default 15 — How far out from the bed still counts as your defense
   - No Animation: toggle, default off — Hides the arm swing every patched block would otherwise play
 
-### [ ] Block-In
+### [x] Block-In
 - What: Automatically blocks you in by building walls around you
 - Uses: `Controllers.BlockController`, `Controllers.BlockCpsController.lastPlaceTimestamp`, `Controllers.BlockPlacementController`, `Controllers.BlockPlacementController.disabled`, `Storage.Inventory.hotbar`, `Storage.Inventory.inventory.items`, `Storage.Map`, `Storage.PlaceCPS`, `BasePart`, `IsCasting`
-- Method: _to be written when rebuilt_
-- Ours: not built · Test: —
+- Method: Origin = your block cell; pattern = floor if missing, 4 sides at foot height, 4 at head height, roof (enemy-facing sides first); placed with their Place helper at the place rate. On bind: once (Auto Patch keeps refilling); When near: while on an enemy bed (14 studs). Legit turns you toward each side and uses your CPS; Blatant can hold you centred. Block priority lowest cost / hardest, Switch + Return to last slot, Wool only, Blacklist.
+- Ours: bw-48 `BwBlockIn*`. NOT built: Legit turning, Switch / Return to last slot (blocks are placed without holding them), enemy-facing order
+- Test: PRIVATE MATCH 18 Dec, Blatant, On bind: 9 of 9 cells around me filled (4 + 4 sides, roof) with 9 wool, then switched itself off. When near / Auto Patch not exercised
 - Options:
   - Mode: dropdown {'On bind','When near'}, default On bind — On bind blocks you in once per keypress, When near keeps you blocked in while you are on an enemy bed
   - Bed checker: toggle, default off — `Won't turn on, and turns itself off with a warning, whenever you are not within { cZ} studs of an enemy bed that has blocks around it`
@@ -1069,11 +1073,12 @@ Also inside `bedwars.luau` and NOT features: their menu library ("dropdown" UI, 
   - Team check: toggle, default on — Leaves your own team's chest alone
   - Only Skywars: toggle, default on
 
-### [ ] CrosshairPlace
+### [~] CrosshairPlace
 - What: Mobile: makes the Auto Bridge button place blocks wherever your crosshair aims, just like PC
 - Uses: `Controllers.AppController`, `Controllers.BlockCpsController`, `Controllers.BlockPlacementController`, `Controllers.BlockPlacer`, `Controllers.BlockSelector`, `Storage.Hand.Type`, `GuiButton`, `ImageButton`, `ImageLabel`, `IsCasting`, `MobileUI`, `PlayerGui`, `image-id`
-- Method: _to be written when rebuilt_
-- Ours: not built · Test: —
+- Method: For phones: wraps `BlockPlacer.autoBridge` so the Auto Bridge button places at the block the screen centre aims at (via `BlockSelector:getMouseInfo(0, {ray})`), and wraps `getMouseInfo` so the placement outline follows the crosshair; holding the button repeats at Place CPS.
+- Ours: bw-48 `BwCrosshairPlace*` (the two wraps). NOT built: hooking the phone's Auto Bridge button for Hold to place / Place CPS
+- Test: PRIVATE MATCH 18 Dec on PC: with wool in hand the outline wrap ran 84 times in 1.5 s without error. The Auto Bridge button only exists on phones, so the placing half cannot be exercised here
 - Options:
   - Hold to place: toggle, default on — Keeps placing blocks at your crosshair while holding the Auto Bridge button
   - Place CPS: range slider 1–20, default 12–12 — Blocks per second while holding the Auto Bridge button
@@ -1200,11 +1205,12 @@ Also inside `bedwars.luau` and NOT features: their menu library ("dropdown" UI, 
   - Delay: slider 0.05–1 s, default 0.1
   - Animation: toggle, default on — Plays the pickup animation
 
-### [ ] AutoFish
+### [-] AutoFish
 - What: Automatically fishes with fishing rod
 - Uses: `Controllers.AppController`, `Controllers.ClientScript`, `Controllers.FishingMinigameController`, `Controllers.FishingMinigameController.startMinigame`, `Controllers.FishingRodController`, `Controllers.GameQueryUtil`, `Controllers.ProjectileController`, `Storage.Hand.Tool`, `Storage.Map`, `FishFound`, `FishZone`, `PlayerGui`, `ProjectileShooter`, `WaitingForFish`
-- Method: _to be written when rebuilt_
-- Ours: not built · Test: —
+- Method: Plays the fisherman kit's fishing: watches for my `fisherman_bobber`, wraps FishingMinigameController.startMinigame (Instant) or plays the Marker / FishZone bar (Legit, with Reaction / Clicks / Complete delay), cancels blacklisted loot by jumping, Auto Cast finds water within 17 studs.
+- Ours: not built here. The bar-playing half already exists for the winter event (bw-9 Fishing page)
+- Test: kit not owned: needs the fisherman kit's rod
 - Options:
   - Blacklisted loot: text list, default {'iron'} — Jumps to cancel the catch when every item the fish drops is blacklisted
   - Show loot drops: toggle, default off — Notifies ur next lootdrops

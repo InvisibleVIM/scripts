@@ -3377,6 +3377,308 @@
 		end)
 	end)
 
+	-- ── World: BedProtector, Block-In, CrosshairPlace, BedAssist ──
+	local function blockAt(point)
+		local engine = Game.blockEngine()
+		return engine and engine:getStore():getBlockAt(engine:getBlockPosition(point)) or nil
+	end
+	--- Blocks I carry: {type, health, amount}, strongest first (or weakest first).
+	local function buildBlocks(woolOnly, blacklist, weakestFirst)
+		local metas, list = Game.items() or {}, {}
+		for _, item in ipairs(inventoryItems()) do
+			local block = metas[item.itemType] and metas[item.itemType].block
+			local wool = item.itemType:find("wool", 1, true) ~= nil
+			if block and (not woolOnly or wool) and (woolOnly or not listed(blacklist, wool and "wool" or item.itemType)) then
+				table.insert(list, { type = item.itemType, health = block.health or 0, amount = item.amount or 0 })
+			end
+		end
+		table.sort(list, function(a, b)
+			if weakestFirst then
+				return a.health < b.health
+			end
+			return a.health > b.health
+		end)
+		return list
+	end
+	local PLACE_GAP = 1 / 12
+	--- Places `offsets` (world points) with the listed blocks, one per place tick. Returns how many were sent.
+	local function placeAll(points, blocks, entry, pick)
+		local sent = 0
+		for index, point in ipairs(points) do
+			if not entry.on or not body() then
+				break
+			end
+			if not blockAt(point) then
+				local choice
+				local first = pick and pick(index) or 1
+				for step = 0, #blocks - 1 do
+					local candidate = blocks[(first + step - 1) % #blocks + 1]
+					if candidate.amount > 0 then
+						choice = candidate
+						break
+					end
+				end
+				if not choice then
+					break
+				end
+				if BW.placeAt(point, choice.type) then
+					choice.amount -= 1
+					sent += 1
+					task.wait(PLACE_GAP)
+				end
+			end
+		end
+		return sent
+	end
+	--- Layer L of their bed pyramid, as offsets in the bed's own space (the bed is two cells long).
+	local function pyramid(layer)
+		local offsets = {}
+		for ring = layer, 0, -1 do
+			local y = (layer - ring) * 3
+			for side = ring, 0, -1 do
+				local x, front, back = side * 3, (ring + 1 - side) * 3, -(ring - side) * 3
+				table.insert(offsets, Vector3.new(x, y, front))
+				table.insert(offsets, Vector3.new(-x, y, front))
+				table.insert(offsets, Vector3.new(x, y, back))
+				table.insert(offsets, Vector3.new(-x, y, back))
+			end
+		end
+		return offsets
+	end
+	local function myBed(range)
+		local _, root = body()
+		local mine = "Team" .. tostring(me:GetAttribute("Team") or -1) .. "NoBreak"
+		for _, bed in ipairs(game:GetService("CollectionService"):GetTagged("bed")) do
+			if root and bed:IsA("BasePart") and bed:GetAttribute(mine) and (bed.Position - root.Position).Magnitude < range then
+				return bed
+			end
+		end
+		return nil
+	end
+	local function enemyBed(range)
+		local _, root = body()
+		local mine = "Team" .. tostring(me:GetAttribute("Team") or -1) .. "NoBreak"
+		local best, gap
+		for _, bed in ipairs(game:GetService("CollectionService"):GetTagged("bed")) do
+			if root and bed:IsA("BasePart") and not bed:GetAttribute(mine) and (bed:GetAttribute("BedShieldEndTime") or 0) <= workspace:GetServerTimeNow() then
+				local distance = (bed.Position - root.Position).Magnitude
+				if distance < range and (not gap or distance < gap) then
+					best, gap = bed, distance
+				end
+			end
+		end
+		return best, gap
+	end
+
+	-- BedProtector (Build): layers of blocks around my own bed, strongest block on the inner layer.
+	feature("BwBedProtector", "BedProtector", function(undo, entry)
+		task.spawn(function()
+			repeat
+				local _, root = body()
+				local bed = root and myBed(60)
+				if bed then
+					local blocks = buildBlocks(Config.BwBedProtectorWool, Config.BwBedProtectorBlacklist, false)
+					local reach = tonumber(Config.BwBedProtectorRange) or 15
+					if #blocks > 0 then
+						for layer = 1, math.clamp(tonumber(Config.BwBedProtectorLayers) or 2, 1, 6) do
+							local points = {}
+							for _, offset in ipairs(pyramid(layer)) do
+								local point = bed.CFrame:PointToWorldSpace(offset)
+								if (point - root.Position).Magnitude <= reach then
+									table.insert(points, point)
+								end
+							end
+							local sent = placeAll(points, blocks, entry, function()
+								return Config.BwBedProtectorStrongest and 1 or math.min(layer, #blocks)
+							end)
+							BW.state.bedBlocks = (BW.state.bedBlocks or 0) + sent
+						end
+					end
+				end
+				if Config.BwBedProtectorTrigger == "On Key" then
+					Config.BwBedProtector = false
+					return
+				end
+				task.wait(0.5)
+			until not entry.on or not B.alive
+		end)
+	end)
+
+	-- Block-In: walls you in: floor if missing, four sides at foot and head height, a roof.
+	-- "On bind" builds once (and keeps patching with Auto Patch); "When near" keeps it up near an enemy bed.
+	feature("BwBlockIn", "Block-In", function(undo, entry)
+		local function enclosure(origin)
+			local points = {}
+			if not blockAt(origin + Vector3.new(0, -3, 0)) then
+				table.insert(points, origin + Vector3.new(0, -3, 0))
+			end
+			for _, height in ipairs({ 0, 3 }) do
+				for _, side in ipairs({ Vector3.new(3, 0, 0), Vector3.new(-3, 0, 0), Vector3.new(0, 0, 3), Vector3.new(0, 0, -3) }) do
+					table.insert(points, origin + side + Vector3.new(0, height, 0))
+				end
+			end
+			table.insert(points, origin + Vector3.new(0, 6, 0))
+			return points
+		end
+		local function build()
+			local _, root = body()
+			if not root then
+				return 0
+			end
+			local feet = root.Position.Y - 3
+			local origin = Vector3.new(math.round(root.Position.X / 3) * 3, math.round(feet / 3) * 3 + 3, math.round(root.Position.Z / 3) * 3)
+			if Config.BwBlockInCenter and Config.BwBlockInPlacement == "Blatant" then
+				root.CFrame = CFrame.new(Vector3.new(origin.X, root.Position.Y, origin.Z)) * root.CFrame.Rotation
+			end
+			local blocks = buildBlocks(Config.BwBlockInWool, Config.BwBlockInBlacklist, Config.BwBlockInPriority ~= "Hardest")
+			if #blocks == 0 then
+				return 0
+			end
+			local sent = placeAll(enclosure(origin), blocks, entry)
+			BW.state.blockInPlaced = (BW.state.blockInPlaced or 0) + sent
+			return sent
+		end
+		task.spawn(function()
+			if Config.BwBlockInBedCheck and not enemyBed(14) then
+				log("Block-In: no enemy bed within 14 studs")
+				Config.BwBlockIn = false
+				return
+			end
+			if Config.BwBlockInMode ~= "When near" then
+				build()
+				if not Config.BwBlockInPatch then
+					Config.BwBlockIn = false
+					return
+				end
+			end
+			while entry.on and B.alive do
+				if Config.BwBlockInMode ~= "When near" or enemyBed(14) then
+					build()
+				end
+				task.wait(0.3)
+			end
+		end)
+	end)
+
+	-- CrosshairPlace (made for phones): the Auto Bridge button places where the crosshair aims, and the
+	-- placement outline follows the crosshair. Two wraps: BlockPlacer.autoBridge and BlockSelector.getMouseInfo.
+	feature("BwCrosshairPlace", "CrosshairPlace", function(undo, entry)
+		local function crosshairRay()
+			local camera = workspace.CurrentCamera
+			if not camera then
+				return nil
+			end
+			return camera:ViewportPointToRay(camera.ViewportSize.X / 2, camera.ViewportSize.Y / 2)
+		end
+		local placerClass = gameRequire(replicatedStorage.rbxts_include.node_modules["@easy-games"]["block-engine"].out.client.placement["block-placer"]).BlockPlacer
+		local selector = Game.blockSelector()
+		if type(placerClass) ~= "table" or type(placerClass.autoBridge) ~= "function" or type(selector) ~= "table" then
+			error("the game's block placer was not found")
+		end
+		local shared = { ray = nil }
+		swap(undo, placerClass, "autoBridge", function(original)
+			return function(self, ...)
+				local ray = crosshairRay()
+				local picker = self and self.clientManager and self.clientManager:getBlockSelector()
+				if ray and picker then
+					shared.ray = ray
+					local info = picker:getMouseInfo(0, shared)
+					shared.ray = nil
+					if info and info.placementPosition == info.placementPosition then
+						BW.state.crosshairPlaced = (BW.state.crosshairPlaced or 0) + 1
+						return self:placeBlock(info.placementPosition, info)
+					end
+				end
+				if Config.BwCrosshairPlaceFallback then
+					return original(self, ...)
+				end
+				return nil
+			end
+		end)
+		swap(undo, selector, "getMouseInfo", function(original)
+			return function(self, mode, options, ...)
+				if Config.BwCrosshairPlacePreview and mode == 0 and (type(options) ~= "table" or options.ray == nil) then
+					local ray = crosshairRay()
+					if ray then
+						local copy = type(options) == "table" and table.clone(options) or {}
+						copy.ray = ray
+						options = copy
+						BW.state.crosshairPreview = (BW.state.crosshairPreview or 0) + 1
+					end
+				end
+				return original(self, mode, options, ...)
+			end
+		end)
+	end)
+
+	-- BedAssist: near an enemy bed it aims at what has to be broken (the first block between your head and
+	-- the bed, then the bed) and, with Auto mine, breaks it. Camera turns your view; Silent leaves it alone.
+	feature("BwBedAssist", "BedAssist", function(undo, entry)
+		local collection = game:GetService("CollectionService")
+		local params = RaycastParams.new()
+		params.FilterType = Enum.RaycastFilterType.Exclude
+		local target
+		local box = Instance.new("SelectionBox")
+		box.LineThickness = 0.05
+		box.Color3 = Color3.fromRGB(80, 140, 255)
+		box.Parent = gethui and gethui() or game:GetService("CoreGui")
+		undo(box)
+		undo(runService.RenderStepped:Connect(function(delta)
+			local camera = workspace.CurrentCamera
+			box.Adornee = Config.BwBedAssistPath and target and target.Parent and target or nil
+			if not (target and target.Parent and camera) or Config.BwBedAssistMode ~= "Camera" then
+				return
+			end
+			local wanted = CFrame.lookAt(camera.CFrame.Position, target.Position)
+			camera.CFrame = camera.CFrame:Lerp(wanted, math.clamp((tonumber(Config.BwBedAssistSpeed) or 7) * delta, 0, 1))
+		end))
+		task.spawn(function()
+			while entry.on and B.alive do
+				task.wait(0.25)
+				target = nil
+				local character, root = body()
+				local camera = workspace.CurrentCamera
+				if not root or not camera then
+					continue
+				end
+				if Config.BwBedAssistTools then
+					local _, meta = hand()
+					if not (meta and meta.breakBlock) then
+						continue
+					end
+				end
+				local bed = enemyBed(tonumber(Config.BwBedAssistRange) or 18)
+				if not bed then
+					continue
+				end
+				local head = character:FindFirstChild("Head")
+				local eye = head and head.Position or root.Position
+				local angle = tonumber(Config.BwBedAssistAngle) or 60
+				if angle < 180 and (bed.Position - eye).Unit:Dot(camera.CFrame.LookVector) < math.cos(math.rad(angle)) then
+					continue
+				end
+				params.FilterDescendantsInstances = { character }
+				local hit = workspace:Raycast(eye, bed.Position - eye, params)
+				local cover = hit and hit.Instance ~= bed and collection:HasTag(hit.Instance, "block") and not hit.Instance:GetAttribute("NoBreak") and hit.Instance or nil
+				if cover then
+					target = cover
+				elseif Config.BwBedAssistBed then
+					target = bed
+				end
+				if target and Config.BwBedAssistMine then
+					local aimed = Config.BwBedAssistMode ~= "Camera" or (target.Position - camera.CFrame.Position).Unit:Dot(camera.CFrame.LookVector) > math.cos(math.rad(8))
+					if aimed then
+						local result = hitBlock(target)
+						if result then
+							BW.state.bedAssistHits = (BW.state.bedAssistHits or 0) + 1
+							BW.state.bedAssistLast = target.Name .. ": " .. tostring(result)
+						end
+					end
+				end
+			end
+		end)
+	end)
+
 	-- ── Private-match host helpers (test rig; the host panel's own calls) ──
 	--- Keep Inventory on Death on, team / emerald / diamond generators at `multiplier`.
 	function BW.customHost(multiplier)

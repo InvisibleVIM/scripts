@@ -37,6 +37,10 @@ DEFAULTS={'BwFishPlay':True,'BwFishCatch':True,'BwFishAim':40,'BwLaserJump':True
  'BwAutoBank':False,'BwAutoBankItems':'emerald,diamond,iron','BwAutoBankRange':19,'BwAutoBankDisplay':True,'BwAutoBankWithdraw':False,
  'BwAutoHotbar':False,'BwAutoHotbarMode':'Toggle','BwAutoHotbarClear':False,'BwAutoHotbarLayout':'',
  'BwNuker':False,'BwNukerBeds':True,'BwNukerTesla':True,'BwNukerBeehive':True,'BwNukerOre':True,'BwNukerBlocks':'','BwNukerRange':30,'BwNukerDelay':0.25,'BwNukerCrosshair':False,'BwNukerOwn':False,'BwNukerLegit':True,'BwNukerAngle':60,'BwNukerTools':False,
+ 'BwBedProtector':False,'BwBedProtectorTrigger':'Toggle','BwBedProtectorRange':15,'BwBedProtectorWool':False,'BwBedProtectorStrongest':False,'BwBedProtectorBlacklist':'siege_tnt,tnt','BwBedProtectorLayers':2,
+ 'BwBlockIn':False,'BwBlockInMode':'On bind','BwBlockInBedCheck':False,'BwBlockInPatch':False,'BwBlockInPlacement':'Legit','BwBlockInCenter':True,'BwBlockInPriority':'Lowest cost','BwBlockInWool':False,'BwBlockInBlacklist':'cannon,siege_tnt,tnt',
+ 'BwCrosshairPlace':False,'BwCrosshairPlacePreview':True,'BwCrosshairPlaceFallback':False,
+ 'BwBedAssist':False,'BwBedAssistMode':'Camera','BwBedAssistSpeed':7,'BwBedAssistRange':18,'BwBedAssistAngle':60,'BwBedAssistMine':True,'BwBedAssistBed':True,'BwBedAssistTools':True,'BwBedAssistPath':True,
  'BwAutoQueue':False,'BwAutoQueueMode':'bedwars_to1','BwAutoQueueDelay':3}
 row=', '.join('%s = %s'%(k,lua(v)) for k,v in DEFAULTS.items())
 merge='-- BedWars settings.\nfor key, value in pairs({ '+row+' }) do\n\tConfig[key] = value\nend\n'
