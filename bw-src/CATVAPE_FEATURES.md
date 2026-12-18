@@ -1053,12 +1053,12 @@ Also inside `bedwars.luau` and NOT features: their menu library ("dropdown" UI, 
   - Wool only: toggle, default off
   - Blacklist: text list, default {'cannon','siege_tnt','tnt'}
 
-### [~] ChestSteal
+### [x] ChestSteal
 - What: Grabs items from near chests.
 - Uses: `Controllers.AppController`, `Controllers.ClientScript`, `Controllers.GameQueryUtil`, `Controllers.Store`, `Storage.MatchState`, `BasePart`, `ChestApp`, `ChestFolderValue`, `ChestGetItem`, `ObservedChestFolder`, `SelectionBox`, `SetObservedChest`, `team-crate`
 - Method: Loop: chests tagged `chest` within Range (not my team's with Team check; only in SkyWars queues with Only Skywars): `Inventory/SetObservedChest(folder)`, then `Inventory/ChestGetItem(folder, item)` for every Accessory in the chest's `ChestFolderValue` folder, then the observed chest is put back. Legit mode only does it while the chest window is open; a box is drawn on the chest.
 - Ours: bw-36 `BwChestSteal*`. NOT built: Legit mode, the box (Fill Color, Animate, Animation time), Visualize
-- Test: PRIVATE MATCH 18 Dec: the two calls it uses took 100 iron back out of my personal chest (0 -> 100). The loop itself on a map chest (8 tagged on this map) was not run: default is SkyWars only
+- Test: PRIVATE MATCH 18 Dec, 8 emeralds in a team crate 16 studs away: Only SkyWars on -> left alone; off with Team check on (my own crate) -> left alone; Team check off -> all 8 taken in 0.2 s
 - Options:
   - Range: slider 0–18 studs, default 18
   - Fill Color: colour, sat 0, opacity 0.25
@@ -1153,7 +1153,7 @@ Also inside `bedwars.luau` and NOT features: their menu library ("dropdown" UI, 
 - Uses: `Controllers.AppController`, `Controllers.AudioManager`, `Controllers.BedwarsShop`, `Controllers.BedwarsShop.getShopItem`, `Controllers.BedwarsShop.getTeamWoolById`, `Controllers.BedwarsShopController`, `Controllers.BedwarsShopController.alreadyPurchasedMap`, `Controllers.ClientScript`, `Controllers.ShopOverride.getBedwarsShopOverrides`, `Controllers.Store`, `Events.InventoryChanged`, `Storage.EquippedKit`, `Storage.Inventory.inventory.armor`, `Storage.Inventory.inventory.items`, `BasePart`, `BedwarsAddItemPurchased`, `BedwarsItemShop`, `BedwarsItemShopApp`, `BedwarsPurchaseItem`, `PlayingAsKits`, `RequestPurchaseTeamUpgrade`, `TeamUpgradeApp`, `TeamUpgradeShopkeeper`
 - Method: Loop: within 20 studs of a `BedwarsItemShop` part (its name is the shopId) / a `TeamUpgradeShopkeeper`, not while the round is over: for each ladder (armour leather>iron>diamond>emerald chestplate, sword wood>stone>iron>diamond>emerald (kit variants: dao, ice/infernal/light sword), axe, pickaxe) it takes the tier after the one you own from `BedwarsShop.getShopItem(type, player)` and, when the currency is enough, calls `BedwarsPurchaseItem{itemType, shopId}`. Smart check holds iron tools back until iron armour and a stone sword. Upgrades: `RequestPurchaseTeamUpgrade(id)` for each ticked upgrade while the tier's cost is affordable (owned tier from `state.Bedwars.teamUpgrades[team]`). Item list entries priority/item/amount/after buy up to an amount. GUI check: only with the shop menu open (off = pauses while it is open).
 - Ours: bw-40 `BwAutoBuy*`. Upgrades are one comma list (`BwAutoBuyUpgradeList`, default ARMOR,DAMAGE) instead of one switch each; Items is a comma list of item/amount without priority/after; kit sword ladders not built; kit-only shop items are skipped
-- Test: PRIVATE MATCH 18 Dec: next to the shop with 50 iron and Buy Sword on: wood sword -> stone sword, iron 50 -> 30, in 0.3 s. Armour, axe, pickaxe, upgrades and the item list were not exercised
+- Test: PRIVATE MATCH 18 Dec: Buy Sword on, 50 iron: wood -> stone sword in 0.3 s. Defaults (Buy Armor), 104 iron: leather armour bought and worn in 0.4 s. Axe, pickaxe, upgrades (no diamonds reached) and the item list not exercised
 - Options:
   - Buy Sword: toggle, default off
   - Buy Axe: toggle, default off
@@ -1182,7 +1182,7 @@ Also inside `bedwars.luau` and NOT features: their menu library ("dropdown" UI, 
 - Uses: `Controllers.ClientScript`, `Controllers.GameAnimationUtil`, `Controllers.ViewmodelController`, `Events.InventoryChanged`, `Storage.Inventory.inventory.items`, `BasePart`, `CollectCollectableEntity`, `ConsumeItem`, `MaxHealth`, `MushroomType`, `StartConsume`, `StatusEffect_golden_apple`, `StatusEffect_speed`
 - Method: When health% <= Health Percent: orange / golden apple / apple; no speed effect: speed potion (up to 4 tries); shield empty: big / mini shield potion. Eating = `StartConsume{item}`, wait the item's consumeTime, `ConsumeItem{item}`. Mushrooms: `CollectCollectableEntity{id, collectableName}` for `forest_environment_plant` in Range by type (0 heal, 1 shield, 2 speed, 3 dizzy).
 - Ours: bw-40 `BwAutoConsume*` (polls every 0.15 s instead of listening to attribute changes; mushroom pick-up animation not built)
-- Test: not proven: nothing eatable could be bought with iron (apple needs the baker kit -> server answered false; speed potion is not in this shop). Needs 3 emeralds for a golden apple
+- Test: NOT PROVEN, needs a kit: every eatable in the shop (apple, golden apple, pie) requires the baker kit and the server answers false without it (tried with 8 emeralds); no potions in this shop
 - Options:
   - Health Percent: slider 1–99 %, default 70
   - Speed Potions: toggle, default on
@@ -1223,12 +1223,12 @@ Also inside `bedwars.luau` and NOT features: their menu library ("dropdown" UI, 
   - Activation: dropdown {'Toggle','On Key'}, default first entry
   - Clear Hotbar: toggle, default off — Moves everything that is not in your hotbar list out of the hotbar
 
-### [~] AutoSteal
+### [x] AutoSteal
 - What: Takes the loot out of enemy team crates and puts it in your personal chest
 - Uses: `Controllers.AppController`, `Controllers.ClientScript`, `Storage.Inventory.inventory.items`, `BasePart`, `ChestApp`, `ChestFolderValue`, `ChestGetItem`, `ChestGiveItem`, `ObservedChestFolder`, `PlayerGui`, `PrivateInventory`, `SetObservedChest`, `personal-chest`, `team-crate`
 - Method: Loop: enemy `team-crate` within Range: SetObservedChest + ChestGetItem for every item, each taken type remembered 5 s; when a `personal-chest` is within Range those types are stored with ChestGiveItem. GUI check: only while a chest menu is open.
 - Ours: bw-40 `BwAutoSteal*`
-- Test: not run yet: the enemy crates are 170+ studs away over void and the trip failed (fell, match ended). The calls are the ones proven for ChestSteal / AutoChestSplit
+- Test: PRIVATE MATCH 18 Dec (put 8 emeralds in my team crate, then moved myself to another team with the host panel so the crate counted as an enemy's): crate emptied and the 8 emeralds stored in my personal chest 16 studs away, all in 0.5 s
 - Options:
   - Range: slider 1–18 studs, default 18
   - GUI check: toggle, default off — Only steals while a chest menu is open

@@ -2620,7 +2620,9 @@
 			local shop = Game.shop()
 			local choice
 			for index = tierOf(ladder) + 1, #ladder do
+				setthreadidentity(2)
 				local ok, shopItem = pcall(shop.getShopItem, ladder[index], me)
+				setthreadidentity(8)
 				if ok and shopItem then
 					if affordable(shopItem, budget) then
 						-- Smart check: an iron axe / pickaxe or better waits for iron armour and a stone sword.
@@ -2678,7 +2680,9 @@
 					-- Items list: "item/amount" entries, comma separated (theirs is priority/item/amount/after).
 					for text in tostring(Config.BwAutoBuyItems or ""):gmatch("[^,]+") do
 						local itemType, wanted = text:gsub("%s", ""):match("^([%w_]+)/(%d+)")
+						setthreadidentity(2)
 						local ok, shopItem = pcall(Game.shop().getShopItem, itemType, me)
+						setthreadidentity(8)
 						if itemType and ok and shopItem then
 							local have = itemType
 							if itemType == "wool_white" then
@@ -2852,6 +2856,29 @@
 			end
 		end))
 	end)
+
+	-- ── Private-match host helpers (test rig; the host panel's own calls) ──
+	--- Keep Inventory on Death on, team / emerald / diamond generators at `multiplier`.
+	function BW.customHost(multiplier)
+		local controller = Game.controller("CustomMatchController")
+		local ok = pcall(function()
+			controller:setToggle("KeepInventoryOnDeath", "on")
+			controller:setTeamOreGenerators(multiplier or 10, me:GetAttribute("Team"))
+			controller:setGlobalOreGenerators(multiplier or 10, "emerald")
+			controller:setGlobalOreGenerators(multiplier or 10, "diamond")
+		end)
+		setthreadidentity(8)
+		return ok
+	end
+	--- Puts me on another team (id "1".."4") without moving me: my old base then counts as an enemy's.
+	function BW.customTeam(id)
+		local ok = pcall(function()
+			local target = Game.controller("TeamController"):getTeamById(tostring(id))
+			Game.controller("CustomMatchController"):setPlayerTeam(me, target.name)
+		end)
+		setthreadidentity(8)
+		return ok
+	end
 
 	-- ── Test driver (not a feature: used to make test conditions happen) ──
 	-- USER 18 Dec 13:17: "don't wait for things to happen, make them happen ... Walk, bridge or fly to the nearest
