@@ -51,6 +51,7 @@ Also inside `bedwars.luau` and NOT features: their menu library ("dropdown" UI, 
 - 18 Dec: bw-60: ViewModel, MotionBlur, WinEffect (seen working), BedBreakEffect, FFlagEditor (built), TexturePacks (skipped).
 - 18 Dec: bw-61: SilentAim, AutoPearlAggro (built); LongJump, InfiniteFly, Shaders deferred; SkinChanger skipped (paid skins).
 - 18 Dec 1v1: ESP, Chams, ReachDisplay, HitColor proven on a real opponent; he left before AimAssist / AutoShoot / SilentAim could be tried.
+- 18 Dec 1v1 no. 2: WinEffect fired at a real match end; CheatDetector quiet on a normal player; AimAssist inconclusive. All test switches off afterwards.
 - Counted by script: 202 entries (114 features + 87 kit handlers + AutoKit itself), 960 options.
 
 ## Order of work (next first)
@@ -88,6 +89,7 @@ Also inside `bedwars.luau` and NOT features: their menu library ("dropdown" UI, 
   - Target area: dropdown {'Center','Closest','Head'}, default Center — Center aims at the middle of the body, Closest aims at the body part nearest your mouse, Head aims at the head
   - Show aim direction: toggle, default off — Draws an arrow around your cursor pointing where third person aiming is turning your character
   - Aim direction color: colour, hue 0.44, sat 1, value 1, opacity 1
+- Test (1v1 no. 2, 18 Dec): INCONCLUSIVE: in 1.2 s the angle from my camera to the opponent went 51 -> 73 degrees while he moved from under 20 to 41 studs; no sign it turned the camera. Needs a calm look: check its range / 'only while clicking' conditions
 
 ### [x] AutoClicker
 - What: `Repeats clicks automatically while holding {cp.TouchEnabled and'your finger down'or'left click'}`
@@ -380,6 +382,7 @@ Also inside `bedwars.luau` and NOT features: their menu library ("dropdown" UI, 
   - No Tween: toggle, default off
   - Limit to items: toggle, default off — Only attacks when the sword is held
   - Swing only: toggle, default off — Only attacks while swinging manually
+- Test (1v1 no. 2, 18 Dec): 15 of my hits registered in about 70 s (ReachDisplay last 8.13 studs); I took 10
 
 ### [-] LongJump
 - What: Lets you jump farther
@@ -866,6 +869,7 @@ Also inside `bedwars.luau` and NOT features: their menu library ("dropdown" UI, 
   - Strictness: dropdown {'Lenient','Balanced','Strict'}, default first entry — Lenient never guesses, Strict catches more but can flag a laggy player
   - cK: toggle, default on — cK=='Device'and'Flags players whose device is set to console'or nil
 - Test (1v1, 18 Dec): flagged the opponent once: 'may be cheating (device is set to console)' (he really reports a console device, so that check does what it says; whether to call that cheating is their wording). No speed / fly flag on a normal player
+- Test (1v1 no. 2, 18 Dec): a whole 2-minute fight against a normal player: 0 flags (quiet, as it should be)
 
 ### [x] Clutch
 - What: Automatically places blocks to save you from the void or fatal falls.
@@ -1568,6 +1572,7 @@ Also inside `bedwars.luau` and NOT features: their menu library ("dropdown" UI, 
 
 
 ## Kits (AutoKit)
+- Test (1v1 no. 2, 18 Dec): played once by itself when a real match ended (matchState 2). I did not look at the screen
 
 ### [ ] Abaddon
 - Uses: `Controllers.AbilityController`, `BasePart`, `PlacedByUserId`
