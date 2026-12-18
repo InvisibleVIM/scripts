@@ -211,10 +211,11 @@ Also inside `bedwars.luau` and NOT features: their menu library ("dropdown" UI, 
 
 ## Blatant (Match)
 
-### [ ] AntiFall
+### [x] AntiFall
 - Uses: `Controllers.AppController`, `Controllers.BlockController`, `Controllers.BlockEngine`, `Controllers.BlockPlacer.new`, `Controllers.ClientScript`, `Controllers.GameQueryUtil`, `Controllers.InventoryUtil`, `Controllers.MatchController`, `Controllers.MatchDraftController`, `Controllers.SprintController`, `Controllers.Store`, `Controllers.Store.Destroy`, `Controllers.Store.changed`, `Events.EntityDamageEvent`, `AddedToBackpackTime`, `AirTime`, `BodyHeightScale`, `BoolValue`, `BoxHandleAdornment`, `ClientFlameReady`, `Controllers`, `DontBlockSwordRaycast`, `FloorMaterial`, `ForceField`, `GetServerTimeNow`, `GrapplingHookFunctions`
-- Method: _to be written when rebuilt_
-- Ours: not built · Test: —
+- Method: Has a Mode dropdown the option scan missed: Teleport, Desync (default), Normal, Collide, Velocity. Teleport/Desync: keeps a ledger of safe spots while grounded, predicts a fall with their own `Predict` (position, velocity, feet height, void floor) and, on danger at the edge, after 0.2 s teleports to the last safe spot (Desync first stops outgoing physics with `setfflag('PhysicsSenderMaxBandwidthBps','0')` / `S2PhysicsSenderRate` for up to 2 s). Normal/Collide/Velocity: an invisible plane under the map. Also the same seat-weld recovery as AntiVoidFlag when the server owns the character.
+- Ours: bw-24 `BwAntiFall*`: Teleport (simplified: last grounded spot over the map; back there after 0.2 s of falling with no map below and 4 studs under it), Collide, Velocity. NOT built: Desync (their default), Normal, their fall prediction, plane material / colour / opacity options, the options under each mode
+- Test: MATCH 18 Dec, Teleport: steered off an edge 45 studs away for several seconds: put back 7 times, alive at the end standing on the edge. Collide and Velocity not tried
 - Options:
   - Mode: dropdown {'Teleport','Desync','Normal','Collide','Velocity'}, default Desync — Teleport - Predicts a fall and teleports you back to the last safe spot Desync - Predicts a fall and stops your position from being sent to the server, then puts you back on safe ground Normal - Puts an invisible plane under the map and walks you back to the nearest safe block when you touch it Collide - Makes the plane under the map solid so you can walk on it Velocity - Launches you up when you …
   - Material: dropdown cH, default first entry
@@ -280,7 +281,7 @@ Also inside `bedwars.luau` and NOT features: their menu library ("dropdown" UI, 
 - Uses: `Controllers.SwordController`, `Controllers.SwordController.swingSwordInRegion`, `Storage.RemoteHooks.SwordHit`, `Storage.SwordDistance`, `HitBox`, `SelectionBox`, `WeldConstraint`
 - Method: Sword: `debug.setconstant` on `SwordController.swingSwordInRegion`, the 3.8 constant becomes Expand / 3. Player: a non-solid Part `HitBox` of (3,6,3) + Expand × 0.2 welded to each enemy root (optionally shown).
 - Ours: bw-17 `BwHitBoxes*`. NOT built: their `Set('HitBoxes', on)` call into the hit-registration helper (ours applies that step whenever Reach is on)
-- Test: MATCH 18 Dec: Sword mode constant 3.8 -> 4.8 -> 3.8; Player mode put boxes on 7 enemies. No hit landed through either yet (I died on the way to the enemy)
+- Test: MATCH 18 Dec: Sword mode constant 3.8 -> 4.8 -> 3.8; Player mode put boxes on 7 enemies. With Sword mode on, TriggerBot landed 4 of 33 swings on an enemy; the same fight with it off was not run, so its own effect is not isolated
 - Options:
   - Expand: slider 0–14.4 studs, default 14.4
   - Show box: toggle, default off — Draws the bigger hitbox on every enemy so you can see it

@@ -1034,6 +1034,78 @@
 		end)
 	end)
 
+	-- ── Blatant: AntiFall ──
+	-- Teleport: the last place you stood on the map is remembered; when you are falling with no map under you
+	-- and have dropped below it, you are put back there (after 0.2 s, as theirs waits). Collide / Velocity: an
+	-- unseen plane under the map's lowest block that you land on / that throws you back up.
+	feature("BwAntiFall", "AntiFall", function(undo, entry)
+		local params = RaycastParams.new()
+		params.FilterType = Enum.RaycastFilterType.Include
+		local plane
+		undo(function()
+			if plane then
+				plane:Destroy()
+			end
+		end)
+		local safe, fallingSince
+		local down = Vector3.new(0, -1000, 0)
+		local connection = runService.PreSimulation:Connect(function()
+			local _, root, life = body()
+			local map = workspace:FindFirstChild("Map")
+			if not root or not map or flying then
+				fallingSince = nil
+				return
+			end
+			params.FilterDescendantsInstances = { map }
+			local mode = Config.BwAntiFallMode
+			if mode == "Collide" or mode == "Velocity" then
+				if not (plane and plane.Parent) then
+					local low = math.huge
+					for _, part in ipairs(map:GetDescendants()) do
+						if part:IsA("BasePart") and part.CanCollide then
+							low = math.min(low, part.Position.Y - part.Size.Y / 2)
+						end
+					end
+					plane = Instance.new("Part")
+					plane.Name = "PotentAntiFall"
+					plane.Anchored, plane.Size, plane.Transparency = true, Vector3.new(2048, 1, 2048), 1
+					plane.Position = Vector3.new(root.Position.X, low - 2, root.Position.Z)
+					plane.Parent = workspace
+				end
+				plane.CanCollide = mode == "Collide"
+				plane.Position = Vector3.new(root.Position.X, plane.Position.Y, root.Position.Z)
+				if mode == "Velocity" and root.Position.Y < plane.Position.Y + 6 and root.AssemblyLinearVelocity.Y < 0 then
+					root.AssemblyLinearVelocity = Vector3.new(root.AssemblyLinearVelocity.X, 100, root.AssemblyLinearVelocity.Z)
+					BW.state.antiFalls = (BW.state.antiFalls or 0) + 1
+				end
+				return
+			elseif plane then
+				plane:Destroy()
+				plane = nil
+			end
+			local below = workspace:Raycast(root.Position, down, params)
+			if life.FloorMaterial ~= Enum.Material.Air and below then
+				safe, fallingSince = root.CFrame, nil
+				return
+			end
+			if below or not safe or root.Position.Y > safe.Position.Y - 4 then
+				fallingSince = nil
+				return
+			end
+			fallingSince = fallingSince or os.clock()
+			if os.clock() - fallingSince >= 0.2 and owned(root) then
+				root.CFrame = safe
+				root.AssemblyLinearVelocity = Vector3.zero
+				fallingSince = nil
+				BW.state.antiFalls = (BW.state.antiFalls or 0) + 1
+				log("AntiFall: put back on the last safe spot")
+			end
+		end)
+		undo(function()
+			connection:Disconnect()
+		end)
+	end)
+
 	-- ── Blatant: HighJump ──
 	-- A bigger jump while Space is held on the ground (or one jump and off, with Auto disable).
 	local function highJump(still)
