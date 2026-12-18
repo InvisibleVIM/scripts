@@ -2355,11 +2355,12 @@
 		if not dragging then
 			return false
 		end
-		local ok = pcall(function()
-			dragging:transact({ operation = "quick_move", slot = { container = container, index = index } })
+		-- sendTransaction (not transact): goes straight to the server and answers true when the move happened.
+		local ok, result = pcall(function()
+			return dragging:sendTransaction({ operation = "quick_move", slot = { container = container, index = index } }, nil):expect()
 		end)
 		setthreadidentity(8)
-		return ok
+		return ok and result == true
 	end
 	local function personalFolder()
 		local gui = me:FindFirstChildOfClass("PlayerGui")
@@ -2731,8 +2732,8 @@
 		end)
 	end)
 
-	-- ArmorSwitch: takes armour off with the game's own shift-click move (quick_move on the armour slot) and
-	-- puts the best pieces back on with the InventorySetArmorItem store action.
+	-- ArmorSwitch: takes armour off / puts the best pieces back on with the game's own shift-click move
+	-- (quick_move on the piece's slot, sent with sendTransaction).
 	-- "Toggle": worn while an enemy is within Range, off otherwise. "On Key": flips once, then switches off.
 	feature("BwArmorSwitch", "ArmorSwitch", function(undo, entry)
 		local function bestPieces()
@@ -2746,28 +2747,35 @@
 			end
 			return best
 		end
+		--- Pieces the server says I wear: [slot 0..2] = true.
+		local function wearing()
+			local _, _, state = inventoryState()
+			local snapshot = state.Inventory and state.Inventory.slotSnapshot and state.Inventory.slotSnapshot.player
+			local worn, any = {}, false
+			for _, slot in ipairs(snapshot and snapshot.slots or {}) do
+				if slot.container == "armor" then
+					worn[slot.index], any = true, true
+				end
+			end
+			return worn, any
+		end
 		local function set(wear)
-			local inventory = inventoryState()
-			local worn = inventory.armor or {}
+			local worn = wearing()
 			local best = wear and bestPieces() or {}
 			for slot = 0, 2 do
-				local empty = worn[slot + 1] == "empty" or worn[slot + 1] == nil
-				if wear and empty and best[slot] then
-					-- Their file wears a piece with the same quick_move on the piece's own slot. LIVE 18 Dec: the
-					-- server did not move it (slot list unchanged); InventorySetArmorItem only changes my own screen.
+				if wear and not worn[slot] and best[slot] then
 					local where = slotOf(best[slot].tool)
 					if where and where.container ~= "armor" and quickMove(where.container, where.index) then
 						BW.state.armorMoves = (BW.state.armorMoves or 0) + 1
 					end
-				elseif not wear and not empty and quickMove("armor", slot) then
+				elseif not wear and worn[slot] and quickMove("armor", slot) then
 					BW.state.armorMoves = (BW.state.armorMoves or 0) + 1
 				end
 			end
 		end
 		task.spawn(function()
 			if Config.BwArmorSwitchMode ~= "Toggle" then
-				local worn = inventoryState().armor or {}
-				local any = type(worn[1]) == "table" or type(worn[2]) == "table" or type(worn[3]) == "table"
+				local _, any = wearing()
 				set(not any)
 				Config.BwArmorSwitch = false
 				return

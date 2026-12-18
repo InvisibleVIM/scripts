@@ -1127,12 +1127,12 @@ Also inside `bedwars.luau` and NOT features: their menu library ("dropdown" UI, 
 
 ## Inventory (Match)
 
-### [~] ArmorSwitch
+### [x] ArmorSwitch
 - What: Puts on / takes off armor when toggled for baiting
 - Uses: `Storage.Inventory.inventory.armor`, `Storage.Inventory.inventory.items`
 - Method: Toggle mode: every 0.1 s, armour on while a target is within Range, off otherwise; On Key: flips once. Off = `quick_move` transaction on the armour slot (`InventoryDraggingController:transact{operation='quick_move', slot={container='armor', index=0..2}}`); on = the same quick_move on the slot holding the best piece (highest damageReductionMultiplier per slot).
 - Ours: bw-40 `BwArmorSwitch*`
-- Test: PRIVATE MATCH 18 Dec: taking off works (server slot list: all three leather pieces moved armour -> inventory). PUTTING ON DOES NOT: quick_move on inventory slot 0/1/2 resolved true but the server left the pieces in the inventory; pickup + place on the armour slot answered false; the InventorySetArmorItem store action only changes my own screen. Come back: find the call the inventory screen makes when an armour piece is clicked
+- Test: PRIVATE MATCH 18 Dec (bw-42, moves sent with `InventoryDraggingController:sendTransaction(tx, nil)` as their file does, found after the user pointed me back at their loader files): On Key flipped all three leather pieces off / on / off / on, 0.2-0.3 s each, read from the server's slot list; Toggle mode with nobody within 30 studs took them off. Toggle putting armour on when an enemy comes near: not exercised (no enemy)
 - Options:
   - Mode: dropdown {'Toggle','On Key'}, default first entry
   - (unnamed): targets picker (Players true, NPCs true)
