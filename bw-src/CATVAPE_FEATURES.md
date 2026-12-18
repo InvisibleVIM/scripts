@@ -49,6 +49,7 @@ Also inside `bedwars.luau` and NOT features: their menu library ("dropdown" UI, 
 - 18 Dec: bw-55..57: Legit page: 8 readouts, FPSUnlocker, FOV, TimeChanger, CrossHair, NoClickDelay (seen working). bw-57 fixes features not fully switching off.
 - 18 Dec: bw-58/59: DamageIndicator, BedAlarm, PotionStatus (seen working), HitColor, ReachDisplay, BlockOverlay (built), HitFix (not needed any more).
 - 18 Dec: bw-60: ViewModel, MotionBlur, WinEffect (seen working), BedBreakEffect, FFlagEditor (built), TexturePacks (skipped).
+- 18 Dec: bw-61: SilentAim, AutoPearlAggro (built); LongJump, InfiniteFly, Shaders deferred; SkinChanger skipped (paid skins).
 - Counted by script: 202 entries (114 features + 87 kit handlers + AutoKit itself), 960 options.
 
 ## Order of work (next first)
@@ -129,11 +130,12 @@ Also inside `bedwars.luau` and NOT features: their menu library ("dropdown" UI, 
   - Place Range: slider 1–60 studs, default 24
   - Sync to legit range: button — Puts every range back to what the game allows normally
 
-### [ ] SilentAim  (same launch hook as ProjectileAimbot, plus 'Server side only' through a namecall hook on ProjectileFire: not built yet)
+### [~] SilentAim  (same launch hook as ProjectileAimbot, plus 'Server side only' through a namecall hook on ProjectileFire: not built yet)
 - What: Silently redirects your fired projectiles onto the target without bending the aim line
 - Uses: `Controllers.ProjectileController`, `InvokeServer`, `ProjectileFire`
-- Method: _to be written when rebuilt_
-- Ours: not built · Test: —
+- Method: Wraps `ProjectileController:calculateImportantLaunchValues`: the launch velocity is turned onto the chosen target (nearest by distance or to the mouse inside FOV / Range, chosen body part, Hit Chance / Headshot Chance rolled per shot, prediction scales, blacklist); 'Server side only' sends the aimed shot only to the server through a namecall hook on ProjectileFire.
+- Ours: bw-61 `BwSilentAim*`: Distance / Mouse, Root / Head / Torso, FOV, Range, both chances, both predictions, blacklist. NOT built: Server side only, Show FOV circle, the other body parts / Closest / Random / Dynamic, Use Kit Items, Shoot pots, wall check
+- Test: PRIVATE MATCH 18 Dec: the launch function is wrapped while on and put back after off. No enemy to shoot at: prove in the 1v1 session (ProjectileAimbot, same hook, already landed shots)
 - Options:
   - (unnamed): targets picker (Players true, Walls true)
   - Target Mode: dropdown cY, default Distance — Which target in range gets shot first, Mouse picks the one closest to your crosshair
@@ -302,11 +304,12 @@ Also inside `bedwars.luau` and NOT features: their menu library ("dropdown" UI, 
   - Expand: slider 0–14.4 studs, default 14.4
   - Show box: toggle, default off — Draws the bigger hitbox on every enemy so you can see it
 
-### [ ] InfiniteFly
+### [-] InfiniteFly
 - What: Makes you go zoom
 - Uses: `Controllers.BlockController`, `Storage.Desyncing`, `Storage.Map`, `BasePart`, `BillboardGui`, `InfiniteFlyFake`, `InfiniteFlyView`, `TextLabel`
 - Method: READ, not built: a desync flight. The real root is kept at Y = 195 above the map (re-set whenever it sinks to within 4 studs of the camera part or ground is found below), your character is hidden and a local clone (`InfiniteFlyFake`) plus an invisible camera part show where you 'are'; refuses to start over ground; on switch-off it turns NoFall on, waits for the fall time / 2.55 and puts you on the ground centre. Options: Vertical Speed, Show distance
-- Ours: not built · Test: —
+- Ours: not built
+- Test: deferred to the end: a desync flight that parks the real character 195 studs up; flight was unreliable in my private matches (Fly lifted 0-4 studs), so it needs that sorted first
 - Options:
   - Vertical Speed: slider 1–150 studs, default 50
   - Show distance: toggle, default on
@@ -377,11 +380,12 @@ Also inside `bedwars.luau` and NOT features: their menu library ("dropdown" UI, 
   - Limit to items: toggle, default off — Only attacks when the sword is held
   - Swing only: toggle, default off — Only attacks while swinging manually
 
-### [ ] LongJump
+### [-] LongJump
 - What: Lets you jump farther
 - Uses: `Controllers.AbilityController`, `Controllers.AnimationUtil`, `Controllers.AudioManager`, `Controllers.BlockBreakController.blockBreaker`, `Controllers.BlockController`, `Controllers.BlockPlacementController`, `Controllers.CatController`, `Controllers.ClientScript`, `Controllers.IdUtil`, `Controllers.ItemSkinMeta.getItemSkinMeta`, `Controllers.KnockbackUtil.calculateKnockbackVelocity`, `Controllers.SprintController`, `Controllers.SwordController`, `Controllers.SwordController.`, `AimCannon`, `CanDashNext`, `DamageBlock`, `DenyBlockBreak`, `HandInvItem`, `IsCasting`, `LaunchSelfFromCannon`, `ProjectileFire`, `SetInvItem`
 - Method: READ, not built: it only moves you after self-inflicted knockback (their EntityDamageEvent where `fromEntity` is my own character) or a grappling hook: for 2.5 s the root is slid along the knockback direction at the knockback speed (`KnockbackUtil.calculateKnockbackVelocity`) x 1.1, velocity held at walk speed, then it freezes you in place until the next boost. The damage comes from per-item handlers (fireball, TNT, etc.: table not read yet) that throw the item at your own feet. Needs those handlers + a bought fireball to build and test
-- Ours: not built · Test: —
+- Ours: not built
+- Test: deferred to the end: it only moves you after self-inflicted knockback (fireball / TNT / kit items) or a grappling hook, so it needs those items and the knockback path first
 - Options:
   - Speed: slider 1–37 studs, default 37
   - Camera Direction: toggle, default off
@@ -477,11 +481,12 @@ Also inside `bedwars.luau` and NOT features: their menu library ("dropdown" UI, 
 
 ## Render (Match)
 
-### [ ] Shaders
+### [-] Shaders
 - What: Realistic lighting, weather, moon cycle, neon emission and optional Drawing post-processing
 - Uses: `AbsoluteSize`, `AlphaMode`, `BackgroundTransparency`, `BasePart`, `BillboardGui`, `BloomEffect`, `CatvapeGhost`, `CelestialBodiesShown`, `CelestialTint`, `CharacterAppearance`, `CollisionWeather`, `ColorCorrectionEffect`
-- Method: _to be written when rebuilt_
-- Ours: not built · Test: —
+- Method: Time of day, weather, moon cycle, quality presets built from Lighting / Atmosphere / post effects, plus an optional Drawing-based bloom (168 KB).
+- Ours: not built
+- Test: deferred to the end (very large, purely cosmetic). TimeChanger and FPSBooster cover the basic lighting switches
 - Options:
   - Mode: dropdown {'Roblox','Drawing' }, default Roblox — Drawing adds HLSL bloom and lens glare if your executor supports Drawing shaders
   - Time: dropdown {'Day','Midday','Afternoon', 'Evening','Night'}, default Day
@@ -672,19 +677,21 @@ Also inside `bedwars.luau` and NOT features: their menu library ("dropdown" UI, 
   - Box thickness: slider 1–4 px, default 1
   - Allowed items: text list — Only shows the items in this list, by name or item id. Leave it empty to show every item
 
-### [ ] KitDisplay
+### [-] KitDisplay
 - What: Lets you see everyone's kit in the match draft
 - Uses: `Controllers.ClientScript`, `Controllers.MatchController`, `Controllers.Store`, `Controllers.Store.changed`, `Controllers.StreamerModeController`, `BodyContainer`, `DisguiseDisplayName`, `GuiObject`, `ImageLabel`, `KitDisplayOriginalName`, `KitDisplayRow`, `KitDisplayUserId`, `KitImage`, `MatchDraftApp`, `MatchDraftPlayerCard`, `NickHiderOriginalText`, `PartyBadge`
 - Method: _to be written when rebuilt_
-- Ours: not built · Test: —
+- Ours: not built
+- Test: only does anything in a ranked match draft, which I do not queue: left for the user to decide with the kit list
 - Options:
   - Show previous kits: toggle, default on — Shows the kits each player used in their last 8 games, newest first
   - Parties: toggle, default on — Tags players who are partied together (P1, P2...) using match party data, recent shared-team history, and Roblox friends
 
-### [ ] KitESP
+### [-] KitESP
 - Uses: `Storage.EquippedKit`, `BasePart`, `GargoyleStatueFigure`, `HarvestableCrop`, `PlayingAsKits`, `SheepModel`, `hidden-metal`, `treeOrb`
 - Method: _to be written when rebuilt_
-- Ours: not built · Test: —
+- Ours: not built
+- Test: kit feature (gargoyle statues, Taliyah eggs, grove orbs ...): waits for the user's kit list
 - Options:
   - Distance: toggle, default off — Shows how far away each object is
   - Distance scale: slider 0.1–2, default 1
@@ -699,20 +706,22 @@ Also inside `bedwars.luau` and NOT features: their menu library ("dropdown" UI, 
   - Taliyah eggs: toggle, default off — Shows Taliyah eggs even when you are not playing Taliyah
   - Grove orbs: toggle, default off — Shows Grove spirit orbs even when your kit attribute has not synced yet
 
-### [ ] KitSkinChanger
+### [-] KitSkinChanger
 - Uses: `Controllers.AudioManager`, `Controllers.ItemSkinMeta`, `Events.EntityDamageEvent`, `Events.InventoryChanged`, `Storage.Hand`, `Storage.Tools.Sword`, `ArmorInvItem_`, `ArmorInvItem_0`, `ArmorInvItem_1`, `ArmorInvItem_2`, `HandInvItem`, `HumanoidRootPart`, `InventoryFolder`, `ObjectValue`, `UpperTorso`
 - Method: _to be written when rebuilt_
-- Ours: not built · Test: —
+- Ours: not built
+- Test: SKIPPED under the no-Robux-content rule: shows paid kit skins you do not own (match and lobby versions)
 - Options:
   - Kit: dropdown cq.Kits, default All
   - Kit skin: dropdown cq.AllSkins, default None
   - Kit item skins: toggle, default on — Also applies the kit skin's weapon, tool, and armor skins
 
-### [ ] SkinChanger
+### [-] SkinChanger
 - What: Reskins the items and blocks you hold
 - Uses: `Controllers.AudioManager`, `Controllers.InventoryViewmodelController`, `Controllers.ItemSkinMeta`, `Controllers.ItemSkinMeta.getItemSkinMeta`, `Controllers.Store`, `Events.EntityDamageEvent`, `Events.InventoryChanged`, `Storage.Hand.Tool`, `Storage.Hand.Type`, `Storage.Tools.Sword`, `Storage.Tools.Sword.tool`, `BasePart`, `ItemSkin`, `MeshPart`, `RightGripAttachment`, `SkinHidden`, `WeldConstraint`, `item-skin`, `item-skin-types`
-- Method: _to be written when rebuilt_
-- Ours: not built · Test: —
+- Method: Lets you pick, per item family, any item skin (or special claw models) and shows it on the items you hold: ItemSkin attribute + store entry, model parts swapped from ReplicatedStorage.Items, skin sounds.
+- Ours: not built
+- Test: SKIPPED under the no-Robux-content rule: it shows paid item skins you do not own (on your screen only). Tell me if you want it anyway
 - Options:
   - cy[cU]: dropdown cV, default first entry
 
@@ -791,11 +800,12 @@ Also inside `bedwars.luau` and NOT features: their menu library ("dropdown" UI, 
   - Switch back delay: range slider 0–2, default 0.1–0.2 — Random wait in seconds between both ends before switching back
   - Wait for landing: toggle, default off — Holds the pearl until it lands, then switches back
 
-### [ ] AutoPearlAggro
+### [~] AutoPearlAggro
 - What: Throws your pearl to the spot an enemy's pearl will land on, the moment they throw it Skips pearls that fall into the void, land closer to you than the thrower stood, or that your pearl can't reach
 - Uses: `Controllers.ClientScript`, `Storage.Hand.Tool`, `Storage.Map`, `ProjectileLaunchClient`, `ProjectileShooter`
-- Method: _to be written when rebuilt_
-- Ours: not built · Test: —
+- Method: Enemy pearl launches (`ProjectileLaunchClient` / ProjectileLaunched): follow their arc to where it lands; if that is within Distance limit, at least 12 studs away and not closer to me than the thrower stood, my pearl is fired there (double speed with Fast pearl, repeated at normal speed if refused), with cooldown, min health, pearl check, switch back.
+- Ours: bw-61 `BwPearlAggro*`. NOT built: Legit switch, Wait for landing, Pearl check, the repeat at normal speed
+- Test: PRIVATE MATCH 18 Dec: listens while on, stops after off. Needs an enemy throwing a pearl and me holding one: not exercised
 - Options:
   - Legit switch: toggle, default on — Shows the switch to the pearl on your own screen too
   - Switch back: toggle, default on — Goes back to what you were holding after the throw
@@ -808,11 +818,12 @@ Also inside `bedwars.luau` and NOT features: their menu library ("dropdown" UI, 
   - Fast pearl: toggle, default on — Throws your pearl at double speed so you land sooner If the server ever refuses it, the throw is repeated at normal speed
   - Limit to item: toggle, default off — Only throws while you're holding a pearl
 
-### [ ] AutoQueue
+### [x] AutoQueue
 - What: Automatically queues after the match ends.
 - Uses: `Controllers.QueueController`, `Controllers.Store`, `Events.EntityDeathEvent`, `Events.MatchEndEvent`
 - Method: _to be written when rebuilt_
-- Ours: not built · Test: —
+- Ours: see test
+- Test: ours exists since bw-12: lobby AutoQueue (`BwAutoQueue` + mode) joined every test match; after a match ends you are sent to the lobby and it queues again there
 - Options:
   - Delay: slider 0–10 s, default 0 — How long to wait after the match ends, or after your final death when you are solo, before queueing
   - Random: toggle, default off — Chooses a random mode
@@ -894,11 +905,12 @@ Also inside `bedwars.luau` and NOT features: their menu library ("dropdown" UI, 
 - Options:
   - Kit check: toggle, default on — Only keeps momentum maxed while you have the Krystal kit
 
-### [ ] KitExtender
+### [-] KitExtender
 - What: Pushes kit movement abilities further than the game intends
 - Uses: `Controllers.AbilityController`, `Storage.EquippedKits`, `CatController`, `DaoController`, `HumanoidRootPart`, `JadeHammerController`, `VoidAxeController`, `VoidDragonController`, `dashForward`, `dismountWall`, `flapWings`, `useJadeHammer`, `useVoidAxe`
 - Method: _to be written when rebuilt_
-- Ours: not built · Test: —
+- Ours: not built
+- Test: kit feature: waits for the user's kit list (USER 18 Dec 15:35)
 - Options:
   - cE. Name: toggle, default off — cE.Tooltip
   - `{cE.Name} multiplier`: slider 1–5 x, default 2
@@ -2376,17 +2388,19 @@ SummonerKitBalance and y(b2.Instances.SummonerKitBalance.SPELL_CAST_RANGE)=='num
 - Ours: not built
 - Test: skipped for now: it needs a hook that runs before the game loads (our hub starts later) and by default only acts in ranked queues, which I do not queue. Come back at the end
 
-### [ ] AutoGamble
+### [-] AutoGamble
 - What: Automatically opens lucky crates
 - Uses: `Controllers.ClientScript`, `Controllers.CrateAltarController`, `Controllers.Store`, `CrateOpened`, `OpenRewardCrate`, `RewardCrate`
 - Method: _to be written when rebuilt_
-- Ours: not built · Test: —
+- Ours: not built
+- Test: SKIPPED under the no-Robux-content rule: it opens lucky crates (Consumable inventory -> CrateAltarController:pickCrate -> RewardCrate/OpenRewardCrate). Tell me if you want it anyway
 
-### [ ] AutoQueue
+### [x] AutoQueue
 - What: Joins the queue for the chosen mode while you wait in the lobby, you have to lead your party
 - Uses: `Controllers.QueueController`, `LobbyQueue`, `queue-meta`
 - Method: _to be written when rebuilt_
-- Ours: not built · Test: —
+- Ours: see test
+- Test: ours exists since bw-12: lobby AutoQueue (`BwAutoQueue` + mode) joined every test match; after a match ends you are sent to the lobby and it queues again there
 - Options:
   - Mode: dropdown a8, default a9['BedWars (Solo)']and'BedWars (Solo)'or a8[1]
 
@@ -2409,11 +2423,12 @@ SummonerKitBalance and y(b2.Instances.SummonerKitBalance.SPELL_CAST_RANGE)=='num
 
 ## Render (Lobby)
 
-### [ ] KitSkinChanger
+### [-] KitSkinChanger
 - What: Applies any BedWars kit skin client-side using preview models and caches them for matches
 - Uses: `Controllers.Store`, `BoolValue`, `ClientFlameReady`, `Controllers`, `HumanoidRootPart`
 - Method: _to be written when rebuilt_
-- Ours: not built · Test: —
+- Ours: not built
+- Test: SKIPPED under the no-Robux-content rule: shows paid kit skins you do not own (match and lobby versions)
 - Options:
   - Kit: dropdown a4.Kits, default All
   - Kit skin: dropdown a4.AllSkins, default None

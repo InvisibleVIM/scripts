@@ -6243,6 +6243,172 @@
 		end
 	end)
 
+	-- ── Combat: SilentAim · Utility: AutoPearlAggro ──
+	-- SilentAim: like ProjectileAimbot it turns the launch the game works out
+	-- (ProjectileController:calculateImportantLaunchValues) toward an enemy, with its own choices: who is
+	-- picked, body part, hit chance, headshot chance, how much of the target's movement is led, a blacklist.
+	feature("BwSilentAim", "SilentAim", function(undo, entry)
+		local controller = assert(Game.controller("ProjectileController"), "no ProjectileController")
+		swap(undo, controller, "calculateImportantLaunchValues", function(original)
+			return function(self, info, ...)
+				local values = original(self, info, ...)
+				if not entry.on or type(values) ~= "table" or typeof(values.initialVelocity) ~= "Vector3" or typeof(values.positionFrom) ~= "Vector3" then
+					return values
+				end
+				local projectile = type(info) == "table" and tostring(info.projectile or info.projectileType or "") or ""
+				for name in tostring(Config.BwSilentAimBlacklist or "telepearl"):gmatch("[^,%s]+") do
+					if projectile ~= "" and projectile:find(name, 1, true) then
+						return values
+					end
+				end
+				if math.random(1, 100) > between("BwSilentAimHitLow", "BwSilentAimHitHigh") then
+					return values
+				end
+				local camera = workspace.CurrentCamera
+				local mouse = inputService:GetMouseLocation()
+				if mouse.X < 0 then
+					mouse = camera.ViewportSize / 2
+				end
+				local fov = tonumber(Config.BwSilentAimFov) or 1000
+				local best, bestScore
+				for _, target in ipairs((targets(tonumber(Config.BwSilentAimRange) or 1000, false))) do
+					local point, visible = camera:WorldToViewportPoint(target.part.Position)
+					local gap = (Vector2.new(point.X, point.Y) - mouse).Magnitude
+					if (visible or fov >= 1000) and gap <= fov then
+						local score = Config.BwSilentAimMode == "Mouse" and gap or (target.part.Position - values.positionFrom).Magnitude
+						if not bestScore or score < bestScore then
+							best, bestScore = target, score
+						end
+					end
+				end
+				if not best then
+					return values
+				end
+				local part = best.part
+				local wanted = Config.BwSilentAimPart
+				if math.random(1, 100) <= between("BwSilentAimHeadLow", "BwSilentAimHeadHigh") then
+					wanted = "Head"
+				end
+				if wanted == "Head" then
+					part = best.model:FindFirstChild("Head") or part
+				elseif wanted == "Torso" then
+					part = best.model:FindFirstChild("UpperTorso") or part
+				end
+				local speed = values.initialVelocity.Magnitude
+				local moving = best.part.AssemblyLinearVelocity
+				local lead = Vector3.new(moving.X, 0, moving.Z) * (tonumber(Config.BwSilentAimLeadH) or 1) + Vector3.new(0, moving.Y, 0) * (tonumber(Config.BwSilentAimLeadV) or 1)
+				local direction = ballistic(values.positionFrom, part.Position, lead, speed, values.gravitationalAcceleration or 196.2)
+				if direction then
+					values.initialVelocity = direction * speed
+					BW.state.silentShots = (BW.state.silentShots or 0) + 1
+				end
+				return values
+			end
+		end)
+	end)
+
+	-- AutoPearlAggro: the moment an enemy throws a pearl, mine is thrown at the spot theirs will land on
+	-- (their launch comes in on ProjectileLaunchClient; the landing spot is the arc followed until it hits).
+	feature("BwPearlAggro", "AutoPearlAggro", function(undo, entry)
+		local nextAt = 0
+		local function landing(origin, velocity, gravity)
+			local params = RaycastParams.new()
+			params.FilterType = Enum.RaycastFilterType.Exclude
+			params.FilterDescendantsInstances = { me.Character }
+			local last = origin
+			for step = 1, 80 do
+				local time = step * 0.05
+				local point = origin + velocity * time - Vector3.new(0, 0.5 * gravity * time * time, 0)
+				local hit = workspace:Raycast(last, point - last, params)
+				if hit then
+					return hit.Position
+				end
+				last = point
+			end
+			return nil
+		end
+		local function follow(data)
+			local character, root = body()
+			if not root or type(data) ~= "table" or data.projectileType ~= "telepearl" or os.clock() < nextAt then
+				return
+			end
+			local shooter = data.shooter
+			local owner = typeof(shooter) == "Instance" and (shooter:IsA("Player") and shooter or players:GetPlayerFromCharacter(shooter))
+			if not owner or owner == me or team(owner) == team(me) then
+				return
+			end
+			local origin, velocity = data.positionFrom or data.origin, data.initialVelocity or data.launchVelocity
+			if typeof(origin) ~= "Vector3" or typeof(velocity) ~= "Vector3" then
+				return
+			end
+			local pearl = carried("telepearl")
+			local held = hand()
+			if not pearl or not pearl.tool or (Config.BwPearlAggroHeld and (not held or held.Name ~= "telepearl")) then
+				return
+			end
+			if (tonumber(Config.BwPearlAggroHealth) or 0) > 0 and (character:GetAttribute("Health") or 0) < (tonumber(Config.BwPearlAggroHealth) or 0) then
+				return
+			end
+			local meta = Game.projectileMeta().telepearl
+			local gravity = meta.gravitationalAcceleration or 196.2
+			local spot = landing(origin, velocity, gravity)
+			if not spot then
+				return
+			end
+			local away = (spot - root.Position).Magnitude
+			-- Not into the void, not further than the limit, not closer to me than the thrower stood.
+			if away > (tonumber(Config.BwPearlAggroLimit) or 150) or away < 12 or away < (origin - root.Position).Magnitude then
+				return
+			end
+			local speed = meta.launchVelocity * (Config.BwPearlAggroFast and 2 or 1)
+			local direction = ballistic(root.Position, spot, Vector3.zero, speed, gravity)
+			if not direction then
+				return
+			end
+			nextAt = os.clock() + (tonumber(Config.BwPearlAggroCooldown) or 1)
+			local client = Game.remotes()
+			local ok, result = pcall(function()
+				if held ~= pearl.tool then
+					client:Get("SetInvItem"):CallServerAsync({ hand = pearl.tool }):await()
+				end
+				return client:Get("ProjectileFire"):CallServer(pearl.tool, "telepearl", "telepearl", root.Position, root.Position, direction * speed, Game.idUtil().generateId(8), { shotId = Game.idUtil().generateId(8), drawDurationSec = 1 }, workspace:GetServerTimeNow() - me:GetNetworkPing() * 0.1)
+			end)
+			setthreadidentity(8)
+			BW.state.aggroPearls = (BW.state.aggroPearls or 0) + 1
+			BW.state.aggroResult = tostring(ok) .. " " .. tostring(result)
+			if Config.BwPearlAggroBack and held and held.Parent then
+				task.wait(between("BwPearlAggroBackLow", "BwPearlAggroBackHigh"))
+				pcall(function()
+					client:Get("SetInvItem"):CallServerAsync({ hand = held })
+				end)
+				setthreadidentity(8)
+			end
+		end
+		BW.pearlAggroTest = follow
+		local connection
+		task.spawn(function()
+			local ok, remote = pcall(function()
+				return Game.remotes():WaitFor("ProjectileLaunchClient"):expect()
+			end)
+			setthreadidentity(8)
+			if ok and remote and entry.on then
+				connection = remote:Connect(function(data)
+					task.spawn(follow, data)
+				end)
+				BW.state.aggroListening = true
+			end
+		end)
+		undo(function()
+			BW.pearlAggroTest = nil
+			BW.state.aggroListening = false
+			if connection then
+				pcall(function()
+					connection:Disconnect()
+				end)
+			end
+		end)
+	end)
+
 	-- ── Private-match host helpers (test rig; the host panel's own calls) ──
 	--- Keep Inventory on Death on, team / emerald / diamond generators at `multiplier`.
 	function BW.customHost(multiplier)

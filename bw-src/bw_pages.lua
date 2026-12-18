@@ -72,6 +72,33 @@
 		UI.slider(page, text .. " to", high, minValue, maxValue, 1, format)
 	end
 	do
+		local page = makePage("SilentAim", "Turns your fired projectiles onto the target.", "Match")
+		toggle(page, "SilentAim", "BwSilentAim", "Your arrows and other projectiles fly at the enemy without you aiming exactly.")
+		UI.segmented(page, "Target Mode", "BwSilentAimMode", { "Distance", "Mouse" })
+		UI.segmented(page, "Target Part", "BwSilentAimPart", { "Root", "Head", "Torso" })
+		UI.slider(page, "FOV", "BwSilentAimFov", 1, 1000, 1, function(v)
+			return v .. " px"
+		end, "How far from your mouse a target can be on screen.")
+		UI.slider(page, "Range", "BwSilentAimRange", 1, 1000, 1, studs)
+		UI.slider(page, "Hit Chance from", "BwSilentAimHitLow", 0, 100, 1, percent)
+		UI.slider(page, "Hit Chance to", "BwSilentAimHitHigh", 0, 100, 1, percent)
+		UI.slider(page, "Headshot Chance from", "BwSilentAimHeadLow", 0, 100, 1, percent)
+		UI.slider(page, "Headshot Chance to", "BwSilentAimHeadHigh", 0, 100, 1, percent)
+		UI.slider(page, "Horizontal prediction", "BwSilentAimLeadH", 0, 2, 0.1, tostring)
+		UI.slider(page, "Vertical prediction", "BwSilentAimLeadV", 0, 2, 0.1, tostring)
+		heading(page, "Pearls", "left")
+		toggle(page, "AutoPearlAggro", "BwPearlAggro", "Throws your pearl where an enemy's pearl will land, the moment they throw it.")
+		toggle(page, "Fast pearl", "BwPearlAggroFast", "Throws at double speed.")
+		toggle(page, "Aggro switch back", "BwPearlAggroBack")
+		UI.slider(page, "Distance limit", "BwPearlAggroLimit", 10, 200, 5, studs)
+		UI.slider(page, "Min health", "BwPearlAggroHealth", 0, 100, 1, tostring)
+		UI.slider(page, "Cooldown", "BwPearlAggroCooldown", 0, 5, 0.1, function(v)
+			return v .. " s"
+		end)
+		toggle(page, "Aggro limit to item", "BwPearlAggroHeld")
+		failures(page, { "BwSilentAim", "BwPearlAggro" })
+	end
+	do
 		local page = makePage("Clicking", "AutoClicker and TriggerBot.", "Match")
 		heading(page, "AutoClicker", "left", "Repeats clicks while you hold left click.")
 		toggle(page, "AutoClicker", "BwClicker")

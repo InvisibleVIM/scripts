@@ -63,6 +63,8 @@ DEFAULTS={'BwFishPlay':True,'BwFishCatch':True,'BwFishAim':40,'BwLaserJump':True
  'BwBedAlarm':False,'BwBedAlarmHighlight':True,'BwBedAlarmRange':70,'BwBedAlarmVolume':1.4,'BwPotionStatus':False,'BwPotionStatusPositive':True,
  'BwViewModel':False,'BwViewModelDepth':0.8,'BwViewModelHorizontal':0.8,'BwViewModelVertical':-0.2,'BwViewModelSize':1,'BwViewModelRotX':0,'BwViewModelRotY':0,'BwViewModelRotZ':0,'BwViewModelNoBob':True,
  'BwMotionBlur':False,'BwMotionBlurStrength':3,'BwMotionBlurMove':0,'BwMotionBlurMax':14,'BwMotionBlurSmooth':100,'BwBedBreakEffect':False,'BwBedBreakEffectName':'','BwWinEffect':False,'BwWinEffectName':'','BwFFlagEditor':False,'BwFFlags':'',
+ 'BwSilentAim':False,'BwSilentAimMode':'Distance','BwSilentAimPart':'Root','BwSilentAimFov':1000,'BwSilentAimRange':1000,'BwSilentAimHitLow':100,'BwSilentAimHitHigh':100,'BwSilentAimHeadLow':0,'BwSilentAimHeadHigh':0,'BwSilentAimLeadH':1,'BwSilentAimLeadV':1,'BwSilentAimBlacklist':'telepearl',
+ 'BwPearlAggro':False,'BwPearlAggroBack':True,'BwPearlAggroBackLow':0.1,'BwPearlAggroBackHigh':0.2,'BwPearlAggroLimit':150,'BwPearlAggroHealth':0,'BwPearlAggroCooldown':1,'BwPearlAggroFast':True,'BwPearlAggroHeld':False,
  'BwAutoQueue':False,'BwAutoQueueMode':'bedwars_to1','BwAutoQueueDelay':3}
 row=', '.join('%s = %s'%(k,lua(v)) for k,v in DEFAULTS.items())
 merge='-- BedWars settings.\nfor key, value in pairs({ '+row+' }) do\n\tConfig[key] = value\nend\n'
