@@ -294,12 +294,12 @@ Also inside `bedwars.luau` and NOT features: their menu library ("dropdown" UI, 
   - Vertical Speed: slider 1–150 studs, default 50
   - Show distance: toggle, default on
 
-### [~] InfiniteJump
+### [x] InfiniteJump
 - What: Lets you jump again while in the air
 - Uses: `Storage.AirTime`, `Storage.Desyncing`
 - Method: `UserInputService.JumpRequest`: Jump mode = `Humanoid:ChangeState(Jumping)` on every press; Velocity mode = every second press sets Y velocity to sqrt(2 g JumpHeight). TP down as in Fly (1.7 s).
 - Ours: bw-17 `BwInfJump*`
-- Test: MATCH 18 Dec: 3 jump requests (fired with firesignal) were counted, but the top was only +6.2 studs, i.e. no higher than one jump: either the air jumps add nothing here or firing the signal is not a fair test. Needs real Space presses in the air
+- Test: MATCH 18 Dec: 4 real Space presses in the air (VirtualInputManager) took me 39.5 studs up; JumpRequest fires every frame while Space is held (75 counted), so holding Space climbs continuously. The earlier firesignal test was not a fair one. Velocity mode and TP down not tried
 - Options:
   - Mode: dropdown {'Velocity','Jump'}, default Jump — Jump - Every jump press jumps again Velocity - Every second press gives you a normal jump's worth of upward speed
   - TP down: toggle, default off — After 1.7 seconds in the air, touches the ground for a moment and returns, so you don't get flagged for floating
@@ -897,7 +897,7 @@ Also inside `bedwars.luau` and NOT features: their menu library ("dropdown" UI, 
 - Uses: `Controllers.BlockController`, `Controllers.BlockCpsController`, `Storage.Hand`, `Storage.Inventory.inventory.items`, `ImageLabel`, `SelectionBox`, `TextLabel`
 - Method: Blocks are on a 3-stud grid: `BlockEngine:getBlockPosition(world)` -> cell, `getStore():getBlockAt(cell)`. Each frame the cell under the feet (and Expand cells ahead along MoveDirection) is filled with their own `BlockPlacer.new(BlockEngine, 'wool_white')`: `placer.blockType = item; placer:placeBlock(cell)`, wool first, at the game's place rate. Tower: Space held -> block under you + lift.
 - Ours: bw-20 `BwScaffold*` (own BlockPlacer instance: the controller's exists only while a block is held). NOT built: Tower mode 'Block up' (Jump only), Visual + Outline Color, HUD Position + Block Count HUD
-- Test: MATCH 18 Dec: walked 40 studs straight out over the void in 3.6 s with no height loss, 6 wool used (16 -> 10). Tower, Downwards and Expand > 1 not tried
+- Test: MATCH 18 Dec: walked 40 studs straight out over the void in 3.6 s with no height loss, 6 wool used (16 -> 10). TOWER DOES NOT WORK (same day, second test): holding Space for 2.5 s used 21 wool and lifted me 0.3 studs; its default is OFF in ours until fixed (theirs first finds the lowest free cell under the feet, needs a neighbouring block, and never places the same cell twice within 0.5 s: `Climb` in their chunk). Downwards and Expand > 1 not tried
 - Options:
   - Expand: slider 1–6, default 1
   - Tower: toggle, default on — Goes up while you hold jump
