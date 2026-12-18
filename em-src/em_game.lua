@@ -14300,8 +14300,25 @@ end)()
 							end
 							state.at = now
 							state.times += 1
+							-- em-178: USER 17 Dec 20:37 "it's not collecting the bauble". The pick-up
+							-- is a Touched handler on YOUR client, and a touch reported to the server
+							-- (firetouchinterest) never runs it: the log showed 4 touches from 5
+							-- studs and no bauble counted. So the game's own handler is now called
+							-- directly with one of your parts, as a real touch would; the reported
+							-- touch is kept as well.
 							for _, part in ipairs(item:GetDescendants()) do
 								if part:IsA("BasePart") and part:FindFirstChildOfClass("TouchTransmitter") then
+									if getconnections then
+										local ok, links = pcall(getconnections, part.Touched)
+										for _, made in ipairs(ok and links or {}) do
+											state.handlers = (state.handlers or 0) + 1
+											if made.Function then
+												task.spawn(pcall, made.Function, base)
+											elseif made.Fire then
+												pcall(made.Fire, made, base)
+											end
+										end
+									end
 									pcall(firetouchinterest, base, part, 0)
 									pcall(firetouchinterest, base, part, 1)
 								end
@@ -14315,7 +14332,7 @@ end)()
 						EM.baubleTake.taken += 1
 						local charge = localPlayer:FindFirstChild("Misc") and localPlayer.Misc:FindFirstChild("baublecharge26")
 						pcall(function()
-							appendfile("EpicMinigames/log.txt", os.date("%H:%M:%S ") .. ("Baubles: a %s %.0f studs away was touched for you %d time(s) and is gone; your bauble count %s -> %s"):format(state.name, state.from, state.times, tostring(state.before), tostring(charge and charge.Value)) .. "\n")
+							appendfile("EpicMinigames/log.txt", os.date("%H:%M:%S ") .. ("Baubles: a %s %.0f studs away is gone after %d tries (%d of the game's own pick-up handlers called); your bauble count %s -> %s%s"):format(state.name, state.from, state.times, state.handlers or 0, tostring(state.before), tostring(charge and charge.Value), (charge and state.before and charge.Value <= state.before) and " - NOT counted" or "") .. "\n")
 						end)
 					elseif state.times >= 6 and not state.told then
 						state.told = true
