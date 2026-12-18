@@ -312,12 +312,12 @@ Also inside `bedwars.luau` and NOT features: their menu library ("dropdown" UI, 
 - Ours: bw-10 `BwKeepSprint`
 - Test: MATCH 18 Dec: constant edit held all match, no error; no speed potion used, so the effect itself is unseen
 
-### [~] Killaura
+### [x] Killaura
 - What: Attack players around you\nwithout aiming at them.
 - Uses: `Knit.Controllers`, `Controllers.AudioManager`, `Controllers.BedwarsShop.ShopItems`, `Controllers.ChakramController`, `Controllers.ClientScript`, `Controllers.DaoController.chargingMaid`, `Controllers.IdUtil.generateId`, `Controllers.ItemSkinMeta.getItemSkinMeta`, `Controllers.MageKitUtil`, `Controllers.StatusEffectUtil`, `Controllers.Store`, `Controllers.SwordController`, `Events.EntityDamageEvent`, `Storage.AntiHit`, `BasePart`, `HandInvItem`, `InflatedBalloons`, `InventorySelectHotbarSlot`, `IsOwlTarget`, `LastDamageTakenTime`, `LastDamagedByUser`, `MageElementIndex`, `ProjectileFire`, `ProjectileHit`, `RightHand`, `RightWrist`
 - Method: NOT read in full (107 KB); built from its option list on the SilentAura code. Known from the parts seen: it shares the SwordHit payload and their hit-registration timing library with HitregAdjuster, has Fast Hits (projectiles between sword hits) and per-kit extras (Sophia, Whim, Nazar, Umeko, Lasso), a target box with animations, particles and custom swing animations.
 - Ours: bw-29 `BwKillaura*`: Swing range, Attack range (with the position step for hits past normal reach), Max angle, Air hit chance, Swing time, Attack speed (floor 0.29 s), Target mode (Distance / Health / Angle), Require mouse down, AFK check, No Swing, Face target, Limit to items, Swing only, Show target; with another item in hand the sword is selected on the server (`SetInvItem`). NOT built: Fast Hits + Projectiles + the five kit options, Legit Switch, Fire rate, Continue swing, Attackable check, GUI check, Box Animation + speeds + colours, Target particles + texture / colours / size, Show aim direction + colour, Custom Animation + mode / speed / No Tween
-- Test: MATCH 18 Dec: first run 10 hits sent, 0 landed (a bow was in my hand: fixed with the server-side sword switch in bw-28). After the fix the test driver did not get me to an enemy in three tries (nearest 270-480 studs away, one death 3 s into a trip), so NO hit has been seen yet
+- Test: MATCH 18 Dec (Winstreak 1v1, bw-30): flew 35 studs to the opponent; in 4 s 6 hits sent, 2 landed (farthest 13.9 studs), 1 kill; I ended on 75 health. The first try in solo sent 10 with 0 landed because a bow was in hand (fixed by the server-side sword switch). Hits past 14.4 studs not seen yet in Killaura itself
 - Options:
   - (unnamed): targets picker (Players true, NPCs true)
   - Swing range: slider 1–40 studs, default 40
