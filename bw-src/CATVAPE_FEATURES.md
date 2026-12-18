@@ -43,6 +43,7 @@ Also inside `bedwars.luau` and NOT features: their menu library ("dropdown" UI, 
 - USER 18 Dec 15:35: kit handlers go LAST and only the ones the user names (he will get those kits). Do not build them unasked.
 - 18 Dec: bw-49: DeviceSpoofer, Freecam, Clutch (seen working), AutoPearl, KitSpy (built).
 - 18 Dec: bw-50: StunDisabler, FakeLag, NickHider, AutoShoot (built, mechanics checked, none proven against the real thing).
+- 18 Dec: bw-51: MatchHistoryViewer, SetEmote (seen working), CheatDetector (partly), AutoMatchDodge (skipped, reason noted).
 - Counted by script: 202 entries (114 features + 87 kit handlers + AutoKit itself), 960 options.
 
 ## Order of work (next first)
@@ -745,11 +746,12 @@ Also inside `bedwars.luau` and NOT features: their menu library ("dropdown" UI, 
 - Ours: bw-31 `BwAntiSuffocate`
 - Test: Not exercised (needs me buried in blocks: place wool over my head in a test)
 
-### [ ] AutoMatchDodge
+### [-] AutoMatchDodge
 - What: Holds you on the loading screen so you can leave a match before it counts
 - Uses: `Controllers.AppController`, `Controllers.ClientScript`, `Controllers.MatchController`, `Controllers.MatchDraftController`, `Controllers.SettingsController`, `Controllers.Store`, `Storage.MatchState`, `FetchRanks`, `GetSettings`, `MatchDraftApp`, `PlayerConnected`, `PlayingAsKits`, `RequestProfileData`, `SettingsUpdateAll`, `UserInputType`
-- Method: _to be written when rebuilt_
-- Ours: not built · Test: —
+- Method: Their loader holds the join on the loading screen with a namecall hook installed before the game loads; in the match it scores every opponent from fetched stats (win rate, K/D, rank, kit, level...) and, in ranked queues by default, tells you to leave when more than one opponent scores higher, or when your team is smaller; otherwise it releases the load after Load timeout.
+- Ours: not built
+- Test: skipped for now: it needs a hook that runs before the game loads (our hub starts later) and by default only acts in ranked queues, which I do not queue. Come back at the end
 - Options:
   - Mode: dropdown {'Auto','Manual'}, default Auto — Auto loads in after the timeout unless a check says to dodge, Manual waits for you to press Load
   - Load: button — Loads into this match now
@@ -825,11 +827,12 @@ Also inside `bedwars.luau` and NOT features: their menu library ("dropdown" UI, 
   - Owl check: toggle, default on — Keeps your items while an owl is carrying you
   - Reset: toggle, default off — Resets your character right after dropping so you respawn sooner
 
-### [ ] CheatDetector
+### [~] CheatDetector
 - What: Watches everyone else for cheats, and only says something once it can rule out lag, knockback and kits
 - Uses: `Controllers.BlockController`, `Controllers.InventoryUtil.getInventory`, `Events.EntityDamageEvent`, `Storage.MatchState`, `AntiFall`, `BasePart`, `BreakStrikes`, `ChestFolderValue`, `ChestSteal`, `FastBreak`, `ForceField`, `InflatedBalloons`, `KillauraStrikes`, `LastTeleported`, `PlacedByUserId`, `ReachStrikes`
-- Method: _to be written when rebuilt_
-- Ours: not built · Test: —
+- Method: Per other player, with strikes that build and decay (Lenient / Balanced / Strict thresholds), skipped when my ping is high or they were just hit / teleported: Speed (ground distance over walk speed + margin), Fly (same height in mid air, nothing within 18 studs below), AntiFall (stops or rises over the void without upward speed), Killaura / Reach (from damage events: hit without swing, hit from too far), FastBreak, Scaffold, ChestSteal (chest contents changing with nobody near), Device (UserInputType attribute GAMEPAD / CONSOLE).
+- Ours: bw-51 `BwCheat*`: Speed, Fly, AntiFall, Device. NOT built: Killaura, Reach, FastBreak, Scaffold, ChestSteal checks
+- Test: PRIVATE MATCH 18 Dec, judging myself through a test switch (nobody else there), Strict: 0 flags standing still; a faked GAMEPAD device was flagged at once; 3.6 s of running with my Speed on (23 studs/s, inside the limit) was not flagged. Fly / AntiFall checks not exercised; never seen on a real other player
 - Options:
   - Strictness: dropdown {'Lenient','Balanced','Strict'}, default first entry — Lenient never guesses, Strict catches more but can flag a laggy player
   - cK: toggle, default on — cK=='Device'and'Flags players whose device is set to console'or nil
@@ -888,11 +891,12 @@ Also inside `bedwars.luau` and NOT features: their menu library ("dropdown" UI, 
   - Summon range: slider 45–120 studs, default 75
   - Kit check: toggle, default on — Only extends an ability while you have the kit it belongs to
 
-### [ ] MatchHistoryViewer
+### [x] MatchHistoryViewer
 - What: Opens the match history viewer
 - Uses: `Controllers.AppController`, `Controllers.ClientScript`, `MatchHistoryApp`, `RequestMatchHistory`, `match-history`, `match-history-moderation-app`, `offline-player-util`
-- Method: _to be written when rebuilt_
-- Ours: not built · Test: —
+- Method: Opens the game's MatchHistoryModerationApp for my own account through the AppController, then fills it from `RequestMatchHistory:CallServer(myName)`.
+- Ours: bw-51 `BwMatchHistory` (a one-shot switch)
+- Test: PRIVATE MATCH 18 Dec: window opened, 10 matches returned and shown; closed again. Lobby not tried (same code)
 
 ### [~] NickHider
 - Uses: `Controllers.GamePlayerUtil.getGamePlayer`, `GuiObject`, `PlayerGui`, `PlayerKitFrame`, `PlayerName`
@@ -935,10 +939,11 @@ Also inside `bedwars.luau` and NOT features: their menu library ("dropdown" UI, 
   - HUD Position: text box, default `0,60`
   - Block Count: toggle, default off — Open the menu and drag the HUD to move it
 
-### [ ] SetEmote
+### [x] SetEmote
 - Uses: `Controllers.EmoteController`, `Controllers.GameAnimationUtil`, `BillboardGui`, `ImageLabel`, `MoveDirection`, `PlayingEmote`
-- Method: _to be written when rebuilt_
-- Ours: not built · Test: —
+- Method: Finds the emote in EmoteMeta, sets my character's `PlayingEmote` attribute, plays its begin sound and its animation (or shows its picture above my head), stops after 6 s or when I move.
+- Ours: bw-51 `BwSetEmote` + setting `BwSetEmoteName` (default nightmare; no drop-down yet). NOT built: begin sound, stop-on-move
+- Test: PRIVATE MATCH 18 Dec: 'nightmare' -> attribute set and its animation playing on my character. What other players see was not checked (alone)
 - Options:
   - Emote: dropdown cC, default nightmare
 
@@ -2323,11 +2328,12 @@ SummonerKitBalance and y(b2.Instances.SummonerKitBalance.SPELL_CAST_RANGE)=='num
 
 ## Utility (Lobby)
 
-### [ ] AutoMatchDodge
+### [-] AutoMatchDodge
 - What: Holds you on the loading screen of your next match so you can leave before it counts, its checks are set in the match
 - Uses: `Storage.Inventory`, `Storage.Inventory.inventory`, `Controllers.InventoryViewmodelController`, `Controllers.Store`, `Storage.Inventory`, `Storage.Inventory.inventory`, `Controllers.Store`, `Controllers.InventoryViewmodelController`, `Controllers.Store`, `Storage.Inventory`, `Storage.Inventory.inventory`, `AbsoluteContentSize`, `AbsolutePosition`, `AbsoluteSize`, `AimAssist`, `Anti-AFK`, `AntiEffect`, `AntiFall`, `AntiFall/Mode`, `AntiHit`, `AntiLasso`, `AntiSuffocate`, `AntiVoidFlag`
-- Method: _to be written when rebuilt_
-- Ours: not built · Test: —
+- Method: Their loader holds the join on the loading screen with a namecall hook installed before the game loads; in the match it scores every opponent from fetched stats (win rate, K/D, rank, kit, level...) and, in ranked queues by default, tells you to leave when more than one opponent scores higher, or when your team is smaller; otherwise it releases the load after Load timeout.
+- Ours: not built
+- Test: skipped for now: it needs a hook that runs before the game loads (our hub starts later) and by default only acts in ranked queues, which I do not queue. Come back at the end
 
 ### [ ] AutoGamble
 - What: Automatically opens lucky crates
@@ -2343,17 +2349,19 @@ SummonerKitBalance and y(b2.Instances.SummonerKitBalance.SPELL_CAST_RANGE)=='num
 - Options:
   - Mode: dropdown a8, default a9['BedWars (Solo)']and'BedWars (Solo)'or a8[1]
 
-### [ ] MatchHistoryViewer
+### [x] MatchHistoryViewer
 - What: Opens the match history viewer
 - Uses: `MatchHistoryApp`, `RequestMatchHistory`, `app-controller`, `game-core`, `match-history`, `match-history-moderation-app`, `offline-player-util`
-- Method: _to be written when rebuilt_
-- Ours: not built · Test: —
+- Method: Opens the game's MatchHistoryModerationApp for my own account through the AppController, then fills it from `RequestMatchHistory:CallServer(myName)`.
+- Ours: bw-51 `BwMatchHistory` (a one-shot switch)
+- Test: PRIVATE MATCH 18 Dec: window opened, 10 matches returned and shown; closed again. Lobby not tried (same code)
 
-### [ ] SetEmote
+### [x] SetEmote
 - What: Plays the selected emote on your character in the lobby, other players can see animated ones too
 - Uses: `BillboardGui`, `ImageLabel`, `MoveDirection`, `PlayingEmote`, `animation-util`, `emote-display-meta`, `emote-meta`, `emote-type`
-- Method: _to be written when rebuilt_
-- Ours: not built · Test: —
+- Method: Finds the emote in EmoteMeta, sets my character's `PlayingEmote` attribute, plays its begin sound and its animation (or shows its picture above my head), stops after 6 s or when I move.
+- Ours: bw-51 `BwSetEmote` + setting `BwSetEmoteName` (default nightmare; no drop-down yet). NOT built: begin sound, stop-on-move
+- Test: PRIVATE MATCH 18 Dec: 'nightmare' -> attribute set and its animation playing on my character. What other players see was not checked (alone)
 - Options:
   - Emote: dropdown bk, default nightmare
 

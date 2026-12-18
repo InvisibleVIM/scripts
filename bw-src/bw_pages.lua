@@ -442,13 +442,22 @@
 		UI.slider(page, "AutoShoot FOV", "BwAutoShootFov", 1, 360, 1, function(v)
 			return v .. " deg"
 		end)
+		heading(page, "Watching others", "left")
+		toggle(page, "CheatDetector", "BwCheatDetector", "Tells you when another player looks like they are cheating.")
+		UI.segmented(page, "Strictness", "BwCheatStrictness", { "Lenient", "Balanced", "Strict" })
+		toggle(page, "Check speed", "BwCheatSpeed")
+		toggle(page, "Check fly", "BwCheatFly")
+		toggle(page, "Check antifall", "BwCheatAntiFall")
+		toggle(page, "Check device", "BwCheatDevice", "Flags players whose device is set to console.")
+		toggle(page, "MatchHistoryViewer", "BwMatchHistory", "Opens the game's match history window.")
+		toggle(page, "SetEmote", "BwSetEmote", "Plays an emote on your character (name in the settings file, default nightmare).")
 		heading(page, "Other", "left")
 		toggle(page, "DeviceSpoofer", "BwDeviceSpoofer", "Shows you to the server as playing on another device.")
 		UI.segmented(page, "Device", "BwDeviceSpooferDevice", { "Mobile", "PC", "Gamepad" })
 		toggle(page, "Freecam", "BwFreecam", "Flies your camera around without moving you. WASD, E / Q up and down, Shift slow.")
 		UI.slider(page, "Freecam speed", "BwFreecamSpeed", 1, 150, 1, studs)
 		toggle(page, "KitSpy", "BwKitSpy", "Tells you when enemies dig something up, pick up a bee or catch a fish.")
-		failures(page, { "BwScaffold", "BwAutoQueue", "BwPickUp", "BwVoidDrop", "BwAntiSuffocate", "BwAntiAfk", "BwKrystal", "BwClutch", "BwAutoPearl", "BwDeviceSpoofer", "BwFreecam", "BwKitSpy", "BwStunDisabler", "BwFakeLag", "BwNickHider", "BwAutoShoot" })
+		failures(page, { "BwScaffold", "BwAutoQueue", "BwPickUp", "BwVoidDrop", "BwAntiSuffocate", "BwAntiAfk", "BwKrystal", "BwClutch", "BwAutoPearl", "BwDeviceSpoofer", "BwFreecam", "BwKitSpy", "BwStunDisabler", "BwFakeLag", "BwNickHider", "BwAutoShoot", "BwCheatDetector", "BwMatchHistory", "BwSetEmote" })
 	end
 	do
 		local page = makePage("Fishing", "Plays the fishing bar for you.", "Play")

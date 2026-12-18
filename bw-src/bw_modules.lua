@@ -4408,6 +4408,255 @@
 		end)
 	end)
 
+	-- ── Utility: CheatDetector, MatchHistoryViewer, SetEmote ──
+	-- CheatDetector: watches the other players and says so when one keeps moving faster than their walk speed
+	-- allows, holds altitude in mid air, stops falling over the void, or reports a console device. Strikes
+	-- build up and decay, so one laggy moment says nothing.
+	local STRICT = { Lenient = { speed = 10, hits = 6 }, Balanced = { speed = 6, hits = 4 }, Strict = { speed = 3, hits = 3 } }
+	feature("BwCheatDetector", "CheatDetector", function(undo, entry)
+		local seen = {}
+		local function state(player)
+			local record = seen[player]
+			if not record then
+				record = { speedAt = 0, speedStrikes = 0, flyStrikes = 0, fallStrikes = 0, told = {} }
+				seen[player] = record
+			end
+			return record
+		end
+		undo(players.PlayerRemoving:Connect(function(player)
+			seen[player] = nil
+		end))
+		local function tell(record, player, kind, text)
+			if (record.told[kind] or 0) > os.clock() then
+				return
+			end
+			record.told[kind] = os.clock() + 20
+			BW.state.cheatFlags = (BW.state.cheatFlags or 0) + 1
+			BW.state.cheatLast = player.Name .. " " .. text
+			toast("CheatDetector", player.Name .. " " .. text, 10)
+		end
+		local function exempt(player, character, root, humanoid)
+			if not character or not root or not humanoid or humanoid.Health <= 0 or character:FindFirstChildOfClass("ForceField") then
+				return true
+			end
+			if workspace:GetServerTimeNow() - (player:GetAttribute("LastTeleported") or 0) <= 1.5 then
+				return true
+			end
+			return humanoid.SeatPart ~= nil or (character:GetAttribute("InflatedBalloons") or 0) > 0
+		end
+		local function deviceCheck(player)
+			local device = player:GetAttribute("UserInputType")
+			if (player ~= me or BW.cheatTestSelf) and Config.BwCheatDevice and type(device) == "string" and (device:upper() == "GAMEPAD" or device:upper() == "CONSOLE") then
+				tell(state(player), player, "device", "may be cheating (device is set to console)")
+			end
+		end
+		local function watchDevice(player)
+			if player ~= me or BW.cheatTestSelf then
+				undo(player:GetAttributeChangedSignal("UserInputType"):Connect(function()
+					deviceCheck(player)
+				end))
+				deviceCheck(player)
+			end
+		end
+		for _, player in ipairs(players:GetPlayers()) do
+			watchDevice(player)
+		end
+		undo(players.PlayerAdded:Connect(watchDevice))
+		local params = RaycastParams.new()
+		params.FilterType = Enum.RaycastFilterType.Exclude
+		params.RespectCanCollide = true
+		task.spawn(function()
+			while entry.on and B.alive do
+				task.wait(0.12)
+				local rules = STRICT[Config.BwCheatStrictness] or STRICT.Balanced
+				local ping = me:GetNetworkPing()
+				local _, _, gameState = inventoryState()
+				if ping > 0.35 or not gameState.Game or gameState.Game.matchState ~= 1 then
+					continue
+				end
+				local now = os.clock()
+				for _, player in ipairs(players:GetPlayers()) do
+					local character = player.Character
+					local root = character and character.PrimaryPart
+					local humanoid = character and character:FindFirstChildOfClass("Humanoid")
+					-- BW.cheatTestSelf (test rig only) lets it judge me, since a private match has nobody else.
+					if player == me and not BW.cheatTestSelf then
+						continue
+					end
+					local record = state(player)
+					if exempt(player, character, root, humanoid) then
+						record.speedAt, record.speedStrikes, record.flyY, record.flyStrikes, record.fallY, record.fallStrikes = 0, 0, nil, 0, nil, 0
+						continue
+					end
+					local position, velocity = root.Position, root.AssemblyLinearVelocity
+					-- Speed: on the ground, further than walk speed (+ margin) allows over a quarter second.
+					if Config.BwCheatSpeed then
+						local window = 0.25 + math.clamp(ping, 0, 0.5)
+						if record.speedAt > 0 then
+							local elapsed = now - record.speedAt
+							if elapsed >= window then
+								if humanoid.FloorMaterial ~= Enum.Material.Air then
+									local limit = (math.max(humanoid.WalkSpeed, 20) + rules.speed) * (1 + math.clamp(ping, 0, 0.5))
+									local flat = Vector3.new(position.X - record.speedX, 0, position.Z - record.speedZ).Magnitude
+									if flat > limit * elapsed then
+										record.speedStrikes += 1
+										if record.speedStrikes > rules.hits then
+											tell(record, player, "speed", ("may be speeding (held over %d studs a second)"):format(limit))
+										end
+									elseif record.speedStrikes > 0 then
+										record.speedStrikes -= 1
+									end
+								end
+								record.speedAt, record.speedX, record.speedZ = now, position.X, position.Z
+							end
+						else
+							record.speedAt, record.speedX, record.speedZ = now, position.X, position.Z
+						end
+					end
+					-- Fly / AntiFall: nothing under them (18 / 300 studs) and the height does not change, or rises
+					-- again without upward speed.
+					if Config.BwCheatFly or Config.BwCheatAntiFall then
+						params.FilterDescendantsInstances = { character, me.Character, workspace.CurrentCamera }
+						local standing = blockAt(position - Vector3.new(0, 4, 0)) ~= nil
+						if Config.BwCheatFly then
+							if record.flyY and math.abs(position.Y - record.flyY) < 0.4 and not standing and not workspace:Raycast(position, Vector3.new(0, -18, 0), params) then
+								record.flyStrikes += 1
+								if record.flyStrikes > rules.hits * 3 then
+									tell(record, player, "fly", "may be using fly (held altitude in mid air)")
+								end
+							elseif record.flyStrikes > 0 then
+								record.flyStrikes -= 1
+							end
+							record.flyY = position.Y
+						end
+						if Config.BwCheatAntiFall then
+							if record.fallY then
+								local change = position.Y - record.fallY
+								local odd = (change > 3 and velocity.Y <= 1) or (math.abs(change) < 0.4 and velocity.Y > -5)
+								if odd and not standing and not workspace:Raycast(position, Vector3.new(0, -300, 0), params) then
+									record.fallStrikes += change > 3 and 2 or 1
+									if record.fallStrikes > rules.hits * 3 then
+										tell(record, player, "antifall", "may be using antifall (stopped falling over the void)")
+									end
+								elseif record.fallStrikes > 0 then
+									record.fallStrikes -= 1
+								end
+							end
+							record.fallY = position.Y
+						end
+					end
+				end
+			end
+		end)
+	end)
+
+	-- MatchHistoryViewer: opens the game's own match-history window for my account (RequestMatchHistory).
+	feature("BwMatchHistory", "MatchHistoryViewer", function(undo, entry)
+		task.spawn(function()
+			local ok, problem = pcall(function()
+				local app = gameRequire(me.PlayerScripts.TS.controllers.global["match-history"].ui["match-history-moderation-app"]).MatchHistoryModerationApp
+				local offline = gameRequire(replicatedStorage.TS.player["offline-player-util"]).OfflinePlayerUtil
+				local apps = gameRequire(replicatedStorage.rbxts_include.node_modules["@easy-games"]["game-core"].out.client.controllers["app-controller"]).AppController
+				setthreadidentity(2)
+				local player = offline.getOfflinePlayersByUserIds({ me.UserId }):expect()[1]
+				apps:openApp({ app = app, appId = "MatchHistoryApp" }, { player = player, matchHistory = {} })
+				setthreadidentity(8)
+				BW.state.historyOpened = true
+				local result = Game.remotes():Get("RequestMatchHistory"):CallServer(me.Name)
+				setthreadidentity(2)
+				BW.state.historyMatches = type(result) == "table" and type(result.matchHistory) == "table" and #result.matchHistory or -1
+				if BW.state.historyMatches > 0 and apps:isAppOpen("MatchHistoryApp") then
+					apps:closeApp("MatchHistoryApp")
+					apps:openApp({ app = app, appId = "MatchHistoryApp" }, { player = player, matchHistory = result.matchHistory })
+				end
+				setthreadidentity(8)
+			end)
+			setthreadidentity(8)
+			if not ok then
+				toast("MatchHistoryViewer", "Could not open match history: " .. tostring(problem), 5)
+				B.errors.MatchHistoryViewer = tostring(problem)
+			end
+			Config.BwMatchHistory = false
+		end)
+	end)
+
+	-- SetEmote: plays the chosen emote on my character (PlayingEmote attribute + its animation or picture).
+	feature("BwSetEmote", "SetEmote", function(undo, entry)
+		task.spawn(function()
+			local ok, problem = pcall(function()
+				local character = body()
+				local humanoid = character and character:FindFirstChildOfClass("Humanoid")
+				if not humanoid then
+					return
+				end
+				local metas = gameRequire(replicatedStorage.TS.locker.emote["emote-meta"]).EmoteMeta
+				local wanted, key, meta = tostring(Config.BwSetEmoteName or "nightmare"):lower(), nil, nil
+				for id, entryMeta in pairs(metas) do
+					if type(entryMeta) == "table" and (tostring(entryMeta.name):lower() == wanted or tostring(id):lower() == wanted) then
+						key, meta = id, entryMeta
+						break
+					end
+				end
+				if not meta then
+					error("no emote called " .. wanted)
+				end
+				character:SetAttribute("PlayingEmote", key)
+				local animation = meta.animation
+				if not animation and meta.emoteDisplayType then
+					local display = gameRequire(replicatedStorage.TS.locker.emote["emote-display-meta"]).EmoteDisplayMeta[meta.emoteDisplayType]
+					animation = display and display.animation
+				end
+				local track, billboard
+				if animation and animation.type then
+					local util = gameRequire(replicatedStorage.TS.animation["animation-util"]).GameAnimationUtil
+					setthreadidentity(2)
+					local object = util:getAnimation(animation.type)
+					setthreadidentity(8)
+					if object then
+						track = humanoid:LoadAnimation(object)
+						track.Looped = animation.looped or false
+						track:Play(nil, nil, animation.speed or 1)
+					end
+				end
+				local head = character:FindFirstChild("Head")
+				if not meta.animation and head and type(meta.image) == "string" then
+					billboard = Instance.new("BillboardGui")
+					billboard.Size = UDim2.fromScale(6, 2.5)
+					billboard.StudsOffset = Vector3.new(0, 2, 0)
+					billboard.AlwaysOnTop = true
+					billboard.Adornee = head
+					local image = Instance.new("ImageLabel")
+					image.AnchorPoint = Vector2.new(0.5, 1)
+					image.Position = UDim2.fromScale(0.5, 1)
+					image.Size = UDim2.fromScale(1, 1)
+					image.Image = meta.image
+					image.BackgroundTransparency = 1
+					image.ScaleType = Enum.ScaleType.Fit
+					image.Parent = billboard
+					billboard.Parent = head
+				end
+				BW.state.emotePlayed = tostring(key) .. (track and " (animation)" or billboard and " (picture)" or " (attribute only)")
+				task.delay(6, function()
+					if track then
+						track:Stop()
+						track:Destroy()
+					end
+					if billboard then
+						billboard:Destroy()
+					end
+					if character.Parent and character:GetAttribute("PlayingEmote") == key then
+						character:SetAttribute("PlayingEmote", nil)
+					end
+				end)
+			end)
+			setthreadidentity(8)
+			if not ok then
+				B.errors.SetEmote = tostring(problem)
+			end
+			Config.BwSetEmote = false
+		end)
+	end)
+
 	-- ── Private-match host helpers (test rig; the host panel's own calls) ──
 	--- Keep Inventory on Death on, team / emerald / diamond generators at `multiplier`.
 	function BW.customHost(multiplier)

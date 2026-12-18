@@ -2611,3 +2611,7 @@ LESSON: read where the reward is actually paid before copying a farm loop: the u
 - bw-50 (18 Dec 23:40): StunDisabler, FakeLag, NickHider, AutoShoot all `[~]` (built; mechanics checked alone; need an opponent / real trap). `setfflag` exists on Potassium.
   - A growing pile of `[~]` needs a real opponent: plan one `winstreak_1v1` session at the end to prove AutoShoot, ArmorSwitch Toggle, KitSpy, NoSlow, KeepSprint, AimAssist, HitBoxes together.
   - NEXT: StaffDetector, CheatDetector, AutoMatchDodge, MatchHistoryViewer, SetEmote; then Render tab, Legit tab, lobby tab; then SilentAim, HitregAdjuster, LongJump, InfiniteFly. Kits wait for the user.
+- bw-51 (18 Dec 23:55): MatchHistoryViewer `[x]`, SetEmote `[x]`, CheatDetector `[~]` (speed / fly / antifall / device only), AutoMatchDodge `[-]` (needs a pre-load hook, ranked only).
+  - AppController = `require(node_modules['@easy-games']['game-core'].out.client.controllers['app-controller']).AppController` (`:openApp({app, appId}, props)`, `:isAppOpen(id)`, `:closeApp(id)`), call at identity 2.
+  - `BW.cheatTestSelf = true` lets CheatDetector judge me (test rig).
+  - NEXT: StaffDetector (25 KB chunk), then the Render tab top to bottom, Legit tab, lobby tab; then SilentAim, HitregAdjuster, LongJump, InfiniteFly; then the 1v1 proving session. Kits wait for the user.

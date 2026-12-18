@@ -15,7 +15,7 @@ if not shared then
 end
 loadstring("getfenv().LPH_NO_VIRTUALIZE = function(...) return ... end")()
 
-local BeyRivals = { connections = {}, toggleRefreshers = {}, segmentRefreshers = {}, VERSION = "bw-50", alive = true }
+local BeyRivals = { connections = {}, toggleRefreshers = {}, segmentRefreshers = {}, VERSION = "bw-51", alive = true }
 if shared.BedWars then
 	pcall(shared.BedWars.detach)
 end
@@ -2411,7 +2411,7 @@ for key, value in pairs(PotentUniversal.DEFAULTS) do
 	Config[key] = value
 end
 -- BedWars settings.
-for key, value in pairs({ BwFishPlay = true, BwFishCatch = true, BwFishAim = 40, BwLaserJump = true, BwLaserEarly = 0, BwColorEsp = true, BwJumpMiddle = 0, BwRescueColor = true, BwRescueFading = true, BwSnowFinish = true, BwSnowDelay = 0, BwKeySnowFinish = "None", BwLaserFloat = true, BwFloatHeight = 4, BwFloatBefore = 0.6, BwThirdPerson = true, BwZoom = 40, BwSprint = false, BwVelocity = false, BwVelocityHorizontal = 0, BwVelocityVertical = 0, BwVelocityChanceMin = 100, BwVelocityChanceMax = 100, BwVelocityTargeting = false, BwVelocityAfk = false, BwVelocityAfkTime = 10, BwReach = false, BwReachSword = true, BwReachAttack = 18, BwReachAirMin = 100, BwReachAirMax = 100, BwReachBreak = true, BwReachBreakRange = 18, BwReachPlace = true, BwReachPlaceRange = 24, BwNoSlow = false, BwKeepSprint = false, BwClicker = false, BwClickerSword = true, BwClickerSwingMin = 20, BwClickerSwingMax = 20, BwClickerShop = false, BwClickerBlacklist = "", BwClickerShopDelay = 0.05, BwClickerBuyMin = 20, BwClickerBuyMax = 40, BwClickerPlace = true, BwClickerWool = false, BwClickerPlaceMin = 20, BwClickerPlaceMax = 20, BwTrigger = false, BwTriggerNpcs = true, BwTriggerRange = 18, BwTriggerAngle = 0, BwTriggerCpsMin = 7, BwTriggerCpsMax = 7, BwTriggerItems = true, BwTriggerContinue = false, BwTriggerContinueTime = 0.4, BwTriggerMouse = false, BwTriggerFirstHit = false, BwTriggerAfk = false, BwTriggerShow = false, BwAim = false, BwAimClick = true, BwAimMouse = false, BwAimStrafe = false, BwAimSpeedMin = 6, BwAimSpeedMax = 6, BwAimSmooth = 1, BwAimDistance = 30, BwAimShake = 0, BwAimAngle = 70, BwAimTarget = "Angle", BwAimArea = "Center", BwAura = false, BwAuraNpcs = true, BwAuraSwing = 0.42, BwAuraExtra = 3, BwAuraAngle = 180, BwAuraAirMin = 100, BwAuraAirMax = 100, BwAuraTarget = "Health", BwAuraMouse = false, BwAuraSwingOnly = false, BwAuraShow = true, BwAuraItems = false, BwSpeed = false, BwSpeedMode = "Blatant", BwSpeedValue = 23, BwSpeedWall = true, BwSpeedJump = false, BwSpeedAlwaysJump = false, BwFly = false, BwFlySpeed = 23, BwFlyVertical = 50, BwFlyWall = true, BwFlyTpDown = true, BwFastBreak = false, BwFastBreakSpeed = 0.25, BwFastBreakBed = false, BwFastBreakHive = false, BwCannon = false, BwCannonSpeed = 200, BwAntiVoidFlag = false, BwHighJump = false, BwHighJumpMode = "Impulse", BwHighJumpVelocity = 50, BwHighJumpOnce = true, BwInfJump = false, BwInfJumpMode = "Jump", BwInfJumpTpDown = false, BwHitBoxes = false, BwHitBoxesMode = "Sword", BwHitBoxesExpand = 14.4, BwHitBoxesShow = false, BwSpider = false, BwSpiderMode = "Velocity", BwSpiderSpeed = 30, BwSpiderClimb = false, BwNoFall = false, BwScaffold = false, BwScaffoldExpand = 1, BwScaffoldTower = true, BwScaffoldDown = true, BwScaffoldDiagonal = true, BwScaffoldItems = false, BwScaffoldMouse = false, BwAntiFall = false, BwAntiFallMode = "Teleport", BwProjAura = false, BwProjAuraRange = 50, BwProjAuraPart = "Root", BwProjAuraWalls = true, BwProjAuraAfk = false, BwProjAuraDelayMin = 0.1, BwProjAuraDelayMax = 0.2, BwProjAim = false, BwProjAimFov = 1000, BwProjAimRange = 1000, BwProjAimPart = "Root", BwKillaura = false, BwKillauraNpcs = true, BwKillauraSwing = 40, BwKillauraAttack = 19, BwKillauraAngle = 360, BwKillauraAirMin = 100, BwKillauraAirMax = 100, BwKillauraSwingMin = 0.11, BwKillauraSwingMax = 0.11, BwKillauraSpeed = 0, BwKillauraTarget = "Distance", BwKillauraMouse = false, BwKillauraAfk = false, BwKillauraNoSwing = false, BwKillauraFace = false, BwKillauraItems = false, BwKillauraSwingOnly = false, BwKillauraShow = true, BwAntiSuffocate = false, BwVoidDrop = false, BwVoidDropOwl = true, BwVoidDropReset = false, BwVoidDropPearl = false, BwPickUp = false, BwPickUpRange = 10, BwPickUpFeet = false, BwAntiAfk = false, BwKrystal = false, BwKrystalKit = true, BwCustomNext = "", BwCustomMap = "", BwFastPrompt = false, BwFastPromptMode = "Signal", BwFastPromptModifier = 50, BwPromptReach = false, BwPromptReachExtra = 5, BwPhasePlace = false, BwPhaseMine = false, BwFastConsume = false, BwFastConsumeTicks = 20, BwChestSteal = false, BwChestStealRange = 18, BwChestStealTeam = true, BwChestStealSkywars = true, BwChestSplit = false, BwChestSplitItems = "diamond,emerald", BwChestSplitRange = 18, BwChestSplitMinimum = 1, BwChestSplitEnemy = true, BwChestSplitDelay = 0.5, BwAutoSteal = false, BwAutoStealRange = 18, BwAutoStealDelay = 0, BwAutoStealGui = false, BwAutoConsume = false, BwAutoConsumeHealth = 70, BwAutoConsumeSpeed = true, BwAutoConsumeApple = true, BwAutoConsumeShield = true, BwAutoConsumeMushrooms = false, BwAutoConsumeMushroomSpeed = true, BwAutoConsumeMushroomHeal = true, BwAutoConsumeMushroomShield = true, BwAutoConsumeMushroomDizzy = false, BwAutoConsumeMushroomRange = 10, BwAutoConsumeMushroomDelay = 0.1, BwAutoBuy = false, BwAutoBuySword = false, BwAutoBuyArmor = true, BwAutoBuyAxe = false, BwAutoBuyPickaxe = false, BwAutoBuyUpgrades = true, BwAutoBuyUpgradeList = "ARMOR,DAMAGE", BwAutoBuyOnlyBedwars = true, BwAutoBuyGui = false, BwAutoBuySmart = true, BwAutoBuyItems = "", BwArmorSwitch = false, BwArmorSwitchMode = "Toggle", BwArmorSwitchRange = 30, BwArmorSwitchNpcs = true, BwAutoTool = false, BwAutoToolMode = "Break", BwAutoToolBack = false, BwAutoBank = false, BwAutoBankItems = "emerald,diamond,iron", BwAutoBankRange = 19, BwAutoBankDisplay = true, BwAutoBankWithdraw = false, BwAutoHotbar = false, BwAutoHotbarMode = "Toggle", BwAutoHotbarClear = false, BwAutoHotbarLayout = "", BwNuker = false, BwNukerBeds = true, BwNukerTesla = true, BwNukerBeehive = true, BwNukerOre = true, BwNukerBlocks = "", BwNukerRange = 30, BwNukerDelay = 0.25, BwNukerCrosshair = false, BwNukerOwn = false, BwNukerLegit = true, BwNukerAngle = 60, BwNukerTools = false, BwBedProtector = false, BwBedProtectorTrigger = "Toggle", BwBedProtectorRange = 15, BwBedProtectorWool = false, BwBedProtectorStrongest = false, BwBedProtectorBlacklist = "siege_tnt,tnt", BwBedProtectorLayers = 2, BwBlockIn = false, BwBlockInMode = "On bind", BwBlockInBedCheck = false, BwBlockInPatch = false, BwBlockInPlacement = "Legit", BwBlockInCenter = true, BwBlockInPriority = "Lowest cost", BwBlockInWool = false, BwBlockInBlacklist = "cannon,siege_tnt,tnt", BwCrosshairPlace = false, BwCrosshairPlacePreview = true, BwCrosshairPlaceFallback = false, BwBedAssist = false, BwBedAssistMode = "Camera", BwBedAssistSpeed = 7, BwBedAssistRange = 18, BwBedAssistAngle = 60, BwBedAssistMine = true, BwBedAssistBed = true, BwBedAssistTools = true, BwBedAssistPath = true, BwDeviceSpoofer = false, BwDeviceSpooferDevice = "Mobile", BwFreecam = false, BwFreecamSpeed = 50, BwKitSpy = false, BwKitSpyDetector = true, BwKitSpyBees = true, BwKitSpyFisher = true, BwAutoPearl = false, BwAutoPearlCheck = true, BwAutoPearlHeld = false, BwAutoPearlDelayLow = 0, BwAutoPearlDelayHigh = 0, BwAutoPearlBack = true, BwAutoPearlBackLow = 0.1, BwAutoPearlBackHigh = 0.2, BwClutch = false, BwClutchLethal = true, BwClutchFar = false, BwClutchBlocks = 5, BwClutchLimit = false, BwClutchMax = 4, BwClutchHeld = false, BwClutchFail = 100, BwStunDisabler = false, BwStunLasso = true, BwStunLassoChance = 100, BwStunLassoTargeting = false, BwStunEffects = true, BwStunDizzy = true, BwStunFear = true, BwStunVignettes = true, BwStunTraps = true, BwStunLandmines = true, BwStunTeleport = false, BwStunPortals = false, BwFakeLag = false, BwFakeLagLow = 250, BwFakeLagHigh = 400, BwFakeLagGhost = true, BwNickHider = false, BwNickHiderName = "hidden", BwNickHiderOthers = false, BwNickHiderTags = false, BwNickHiderLevel = false, BwAutoShoot = false, BwAutoShootProjectiles = "arrow,snowball", BwAutoShootRateLow = 0, BwAutoShootRateHigh = 0, BwAutoShootChargeLow = 0, BwAutoShootChargeHigh = 0, BwAutoShootSwitchLow = 0, BwAutoShootSwitchHigh = 0, BwAutoShootFov = 360, BwAutoQueue = false, BwAutoQueueMode = "bedwars_to1", BwAutoQueueDelay = 3 }) do
+for key, value in pairs({ BwFishPlay = true, BwFishCatch = true, BwFishAim = 40, BwLaserJump = true, BwLaserEarly = 0, BwColorEsp = true, BwJumpMiddle = 0, BwRescueColor = true, BwRescueFading = true, BwSnowFinish = true, BwSnowDelay = 0, BwKeySnowFinish = "None", BwLaserFloat = true, BwFloatHeight = 4, BwFloatBefore = 0.6, BwThirdPerson = true, BwZoom = 40, BwSprint = false, BwVelocity = false, BwVelocityHorizontal = 0, BwVelocityVertical = 0, BwVelocityChanceMin = 100, BwVelocityChanceMax = 100, BwVelocityTargeting = false, BwVelocityAfk = false, BwVelocityAfkTime = 10, BwReach = false, BwReachSword = true, BwReachAttack = 18, BwReachAirMin = 100, BwReachAirMax = 100, BwReachBreak = true, BwReachBreakRange = 18, BwReachPlace = true, BwReachPlaceRange = 24, BwNoSlow = false, BwKeepSprint = false, BwClicker = false, BwClickerSword = true, BwClickerSwingMin = 20, BwClickerSwingMax = 20, BwClickerShop = false, BwClickerBlacklist = "", BwClickerShopDelay = 0.05, BwClickerBuyMin = 20, BwClickerBuyMax = 40, BwClickerPlace = true, BwClickerWool = false, BwClickerPlaceMin = 20, BwClickerPlaceMax = 20, BwTrigger = false, BwTriggerNpcs = true, BwTriggerRange = 18, BwTriggerAngle = 0, BwTriggerCpsMin = 7, BwTriggerCpsMax = 7, BwTriggerItems = true, BwTriggerContinue = false, BwTriggerContinueTime = 0.4, BwTriggerMouse = false, BwTriggerFirstHit = false, BwTriggerAfk = false, BwTriggerShow = false, BwAim = false, BwAimClick = true, BwAimMouse = false, BwAimStrafe = false, BwAimSpeedMin = 6, BwAimSpeedMax = 6, BwAimSmooth = 1, BwAimDistance = 30, BwAimShake = 0, BwAimAngle = 70, BwAimTarget = "Angle", BwAimArea = "Center", BwAura = false, BwAuraNpcs = true, BwAuraSwing = 0.42, BwAuraExtra = 3, BwAuraAngle = 180, BwAuraAirMin = 100, BwAuraAirMax = 100, BwAuraTarget = "Health", BwAuraMouse = false, BwAuraSwingOnly = false, BwAuraShow = true, BwAuraItems = false, BwSpeed = false, BwSpeedMode = "Blatant", BwSpeedValue = 23, BwSpeedWall = true, BwSpeedJump = false, BwSpeedAlwaysJump = false, BwFly = false, BwFlySpeed = 23, BwFlyVertical = 50, BwFlyWall = true, BwFlyTpDown = true, BwFastBreak = false, BwFastBreakSpeed = 0.25, BwFastBreakBed = false, BwFastBreakHive = false, BwCannon = false, BwCannonSpeed = 200, BwAntiVoidFlag = false, BwHighJump = false, BwHighJumpMode = "Impulse", BwHighJumpVelocity = 50, BwHighJumpOnce = true, BwInfJump = false, BwInfJumpMode = "Jump", BwInfJumpTpDown = false, BwHitBoxes = false, BwHitBoxesMode = "Sword", BwHitBoxesExpand = 14.4, BwHitBoxesShow = false, BwSpider = false, BwSpiderMode = "Velocity", BwSpiderSpeed = 30, BwSpiderClimb = false, BwNoFall = false, BwScaffold = false, BwScaffoldExpand = 1, BwScaffoldTower = true, BwScaffoldDown = true, BwScaffoldDiagonal = true, BwScaffoldItems = false, BwScaffoldMouse = false, BwAntiFall = false, BwAntiFallMode = "Teleport", BwProjAura = false, BwProjAuraRange = 50, BwProjAuraPart = "Root", BwProjAuraWalls = true, BwProjAuraAfk = false, BwProjAuraDelayMin = 0.1, BwProjAuraDelayMax = 0.2, BwProjAim = false, BwProjAimFov = 1000, BwProjAimRange = 1000, BwProjAimPart = "Root", BwKillaura = false, BwKillauraNpcs = true, BwKillauraSwing = 40, BwKillauraAttack = 19, BwKillauraAngle = 360, BwKillauraAirMin = 100, BwKillauraAirMax = 100, BwKillauraSwingMin = 0.11, BwKillauraSwingMax = 0.11, BwKillauraSpeed = 0, BwKillauraTarget = "Distance", BwKillauraMouse = false, BwKillauraAfk = false, BwKillauraNoSwing = false, BwKillauraFace = false, BwKillauraItems = false, BwKillauraSwingOnly = false, BwKillauraShow = true, BwAntiSuffocate = false, BwVoidDrop = false, BwVoidDropOwl = true, BwVoidDropReset = false, BwVoidDropPearl = false, BwPickUp = false, BwPickUpRange = 10, BwPickUpFeet = false, BwAntiAfk = false, BwKrystal = false, BwKrystalKit = true, BwCustomNext = "", BwCustomMap = "", BwFastPrompt = false, BwFastPromptMode = "Signal", BwFastPromptModifier = 50, BwPromptReach = false, BwPromptReachExtra = 5, BwPhasePlace = false, BwPhaseMine = false, BwFastConsume = false, BwFastConsumeTicks = 20, BwChestSteal = false, BwChestStealRange = 18, BwChestStealTeam = true, BwChestStealSkywars = true, BwChestSplit = false, BwChestSplitItems = "diamond,emerald", BwChestSplitRange = 18, BwChestSplitMinimum = 1, BwChestSplitEnemy = true, BwChestSplitDelay = 0.5, BwAutoSteal = false, BwAutoStealRange = 18, BwAutoStealDelay = 0, BwAutoStealGui = false, BwAutoConsume = false, BwAutoConsumeHealth = 70, BwAutoConsumeSpeed = true, BwAutoConsumeApple = true, BwAutoConsumeShield = true, BwAutoConsumeMushrooms = false, BwAutoConsumeMushroomSpeed = true, BwAutoConsumeMushroomHeal = true, BwAutoConsumeMushroomShield = true, BwAutoConsumeMushroomDizzy = false, BwAutoConsumeMushroomRange = 10, BwAutoConsumeMushroomDelay = 0.1, BwAutoBuy = false, BwAutoBuySword = false, BwAutoBuyArmor = true, BwAutoBuyAxe = false, BwAutoBuyPickaxe = false, BwAutoBuyUpgrades = true, BwAutoBuyUpgradeList = "ARMOR,DAMAGE", BwAutoBuyOnlyBedwars = true, BwAutoBuyGui = false, BwAutoBuySmart = true, BwAutoBuyItems = "", BwArmorSwitch = false, BwArmorSwitchMode = "Toggle", BwArmorSwitchRange = 30, BwArmorSwitchNpcs = true, BwAutoTool = false, BwAutoToolMode = "Break", BwAutoToolBack = false, BwAutoBank = false, BwAutoBankItems = "emerald,diamond,iron", BwAutoBankRange = 19, BwAutoBankDisplay = true, BwAutoBankWithdraw = false, BwAutoHotbar = false, BwAutoHotbarMode = "Toggle", BwAutoHotbarClear = false, BwAutoHotbarLayout = "", BwNuker = false, BwNukerBeds = true, BwNukerTesla = true, BwNukerBeehive = true, BwNukerOre = true, BwNukerBlocks = "", BwNukerRange = 30, BwNukerDelay = 0.25, BwNukerCrosshair = false, BwNukerOwn = false, BwNukerLegit = true, BwNukerAngle = 60, BwNukerTools = false, BwBedProtector = false, BwBedProtectorTrigger = "Toggle", BwBedProtectorRange = 15, BwBedProtectorWool = false, BwBedProtectorStrongest = false, BwBedProtectorBlacklist = "siege_tnt,tnt", BwBedProtectorLayers = 2, BwBlockIn = false, BwBlockInMode = "On bind", BwBlockInBedCheck = false, BwBlockInPatch = false, BwBlockInPlacement = "Legit", BwBlockInCenter = true, BwBlockInPriority = "Lowest cost", BwBlockInWool = false, BwBlockInBlacklist = "cannon,siege_tnt,tnt", BwCrosshairPlace = false, BwCrosshairPlacePreview = true, BwCrosshairPlaceFallback = false, BwBedAssist = false, BwBedAssistMode = "Camera", BwBedAssistSpeed = 7, BwBedAssistRange = 18, BwBedAssistAngle = 60, BwBedAssistMine = true, BwBedAssistBed = true, BwBedAssistTools = true, BwBedAssistPath = true, BwDeviceSpoofer = false, BwDeviceSpooferDevice = "Mobile", BwFreecam = false, BwFreecamSpeed = 50, BwKitSpy = false, BwKitSpyDetector = true, BwKitSpyBees = true, BwKitSpyFisher = true, BwAutoPearl = false, BwAutoPearlCheck = true, BwAutoPearlHeld = false, BwAutoPearlDelayLow = 0, BwAutoPearlDelayHigh = 0, BwAutoPearlBack = true, BwAutoPearlBackLow = 0.1, BwAutoPearlBackHigh = 0.2, BwClutch = false, BwClutchLethal = true, BwClutchFar = false, BwClutchBlocks = 5, BwClutchLimit = false, BwClutchMax = 4, BwClutchHeld = false, BwClutchFail = 100, BwStunDisabler = false, BwStunLasso = true, BwStunLassoChance = 100, BwStunLassoTargeting = false, BwStunEffects = true, BwStunDizzy = true, BwStunFear = true, BwStunVignettes = true, BwStunTraps = true, BwStunLandmines = true, BwStunTeleport = false, BwStunPortals = false, BwFakeLag = false, BwFakeLagLow = 250, BwFakeLagHigh = 400, BwFakeLagGhost = true, BwNickHider = false, BwNickHiderName = "hidden", BwNickHiderOthers = false, BwNickHiderTags = false, BwNickHiderLevel = false, BwAutoShoot = false, BwAutoShootProjectiles = "arrow,snowball", BwAutoShootRateLow = 0, BwAutoShootRateHigh = 0, BwAutoShootChargeLow = 0, BwAutoShootChargeHigh = 0, BwAutoShootSwitchLow = 0, BwAutoShootSwitchHigh = 0, BwAutoShootFov = 360, BwCheatDetector = false, BwCheatStrictness = "Lenient", BwCheatSpeed = true, BwCheatFly = true, BwCheatAntiFall = true, BwCheatDevice = true, BwMatchHistory = false, BwSetEmote = false, BwSetEmoteName = "nightmare", BwAutoQueue = false, BwAutoQueueMode = "bedwars_to1", BwAutoQueueDelay = 3 }) do
 	Config[key] = value
 end
 Config.AntiAfk = false
@@ -5420,7 +5420,7 @@ local create, statusLabel, panel, nextOrder, makePage, rowBase, rowLabel, headin
 -- Ice fishing spots carry a "Catch Fish" prompt (range 10): pressing it when you stand in range is optional.
 ;(function()
 	local B = BeyRivals
-	B.VERSION = "bw-50"
+	B.VERSION = "bw-51"
 	B.errors = B.errors or {}
 	local BW = { log = {}, state = { rounds = 0, won = 0, lost = 0, presses = 0, insideFrames = 0, frames = 0 } }
 	B.bw = BW
@@ -10685,6 +10685,255 @@ end)()
 		end)
 	end)
 
+	-- ── Utility: CheatDetector, MatchHistoryViewer, SetEmote ──
+	-- CheatDetector: watches the other players and says so when one keeps moving faster than their walk speed
+	-- allows, holds altitude in mid air, stops falling over the void, or reports a console device. Strikes
+	-- build up and decay, so one laggy moment says nothing.
+	local STRICT = { Lenient = { speed = 10, hits = 6 }, Balanced = { speed = 6, hits = 4 }, Strict = { speed = 3, hits = 3 } }
+	feature("BwCheatDetector", "CheatDetector", function(undo, entry)
+		local seen = {}
+		local function state(player)
+			local record = seen[player]
+			if not record then
+				record = { speedAt = 0, speedStrikes = 0, flyStrikes = 0, fallStrikes = 0, told = {} }
+				seen[player] = record
+			end
+			return record
+		end
+		undo(players.PlayerRemoving:Connect(function(player)
+			seen[player] = nil
+		end))
+		local function tell(record, player, kind, text)
+			if (record.told[kind] or 0) > os.clock() then
+				return
+			end
+			record.told[kind] = os.clock() + 20
+			BW.state.cheatFlags = (BW.state.cheatFlags or 0) + 1
+			BW.state.cheatLast = player.Name .. " " .. text
+			toast("CheatDetector", player.Name .. " " .. text, 10)
+		end
+		local function exempt(player, character, root, humanoid)
+			if not character or not root or not humanoid or humanoid.Health <= 0 or character:FindFirstChildOfClass("ForceField") then
+				return true
+			end
+			if workspace:GetServerTimeNow() - (player:GetAttribute("LastTeleported") or 0) <= 1.5 then
+				return true
+			end
+			return humanoid.SeatPart ~= nil or (character:GetAttribute("InflatedBalloons") or 0) > 0
+		end
+		local function deviceCheck(player)
+			local device = player:GetAttribute("UserInputType")
+			if (player ~= me or BW.cheatTestSelf) and Config.BwCheatDevice and type(device) == "string" and (device:upper() == "GAMEPAD" or device:upper() == "CONSOLE") then
+				tell(state(player), player, "device", "may be cheating (device is set to console)")
+			end
+		end
+		local function watchDevice(player)
+			if player ~= me or BW.cheatTestSelf then
+				undo(player:GetAttributeChangedSignal("UserInputType"):Connect(function()
+					deviceCheck(player)
+				end))
+				deviceCheck(player)
+			end
+		end
+		for _, player in ipairs(players:GetPlayers()) do
+			watchDevice(player)
+		end
+		undo(players.PlayerAdded:Connect(watchDevice))
+		local params = RaycastParams.new()
+		params.FilterType = Enum.RaycastFilterType.Exclude
+		params.RespectCanCollide = true
+		task.spawn(function()
+			while entry.on and B.alive do
+				task.wait(0.12)
+				local rules = STRICT[Config.BwCheatStrictness] or STRICT.Balanced
+				local ping = me:GetNetworkPing()
+				local _, _, gameState = inventoryState()
+				if ping > 0.35 or not gameState.Game or gameState.Game.matchState ~= 1 then
+					continue
+				end
+				local now = os.clock()
+				for _, player in ipairs(players:GetPlayers()) do
+					local character = player.Character
+					local root = character and character.PrimaryPart
+					local humanoid = character and character:FindFirstChildOfClass("Humanoid")
+					-- BW.cheatTestSelf (test rig only) lets it judge me, since a private match has nobody else.
+					if player == me and not BW.cheatTestSelf then
+						continue
+					end
+					local record = state(player)
+					if exempt(player, character, root, humanoid) then
+						record.speedAt, record.speedStrikes, record.flyY, record.flyStrikes, record.fallY, record.fallStrikes = 0, 0, nil, 0, nil, 0
+						continue
+					end
+					local position, velocity = root.Position, root.AssemblyLinearVelocity
+					-- Speed: on the ground, further than walk speed (+ margin) allows over a quarter second.
+					if Config.BwCheatSpeed then
+						local window = 0.25 + math.clamp(ping, 0, 0.5)
+						if record.speedAt > 0 then
+							local elapsed = now - record.speedAt
+							if elapsed >= window then
+								if humanoid.FloorMaterial ~= Enum.Material.Air then
+									local limit = (math.max(humanoid.WalkSpeed, 20) + rules.speed) * (1 + math.clamp(ping, 0, 0.5))
+									local flat = Vector3.new(position.X - record.speedX, 0, position.Z - record.speedZ).Magnitude
+									if flat > limit * elapsed then
+										record.speedStrikes += 1
+										if record.speedStrikes > rules.hits then
+											tell(record, player, "speed", ("may be speeding (held over %d studs a second)"):format(limit))
+										end
+									elseif record.speedStrikes > 0 then
+										record.speedStrikes -= 1
+									end
+								end
+								record.speedAt, record.speedX, record.speedZ = now, position.X, position.Z
+							end
+						else
+							record.speedAt, record.speedX, record.speedZ = now, position.X, position.Z
+						end
+					end
+					-- Fly / AntiFall: nothing under them (18 / 300 studs) and the height does not change, or rises
+					-- again without upward speed.
+					if Config.BwCheatFly or Config.BwCheatAntiFall then
+						params.FilterDescendantsInstances = { character, me.Character, workspace.CurrentCamera }
+						local standing = blockAt(position - Vector3.new(0, 4, 0)) ~= nil
+						if Config.BwCheatFly then
+							if record.flyY and math.abs(position.Y - record.flyY) < 0.4 and not standing and not workspace:Raycast(position, Vector3.new(0, -18, 0), params) then
+								record.flyStrikes += 1
+								if record.flyStrikes > rules.hits * 3 then
+									tell(record, player, "fly", "may be using fly (held altitude in mid air)")
+								end
+							elseif record.flyStrikes > 0 then
+								record.flyStrikes -= 1
+							end
+							record.flyY = position.Y
+						end
+						if Config.BwCheatAntiFall then
+							if record.fallY then
+								local change = position.Y - record.fallY
+								local odd = (change > 3 and velocity.Y <= 1) or (math.abs(change) < 0.4 and velocity.Y > -5)
+								if odd and not standing and not workspace:Raycast(position, Vector3.new(0, -300, 0), params) then
+									record.fallStrikes += change > 3 and 2 or 1
+									if record.fallStrikes > rules.hits * 3 then
+										tell(record, player, "antifall", "may be using antifall (stopped falling over the void)")
+									end
+								elseif record.fallStrikes > 0 then
+									record.fallStrikes -= 1
+								end
+							end
+							record.fallY = position.Y
+						end
+					end
+				end
+			end
+		end)
+	end)
+
+	-- MatchHistoryViewer: opens the game's own match-history window for my account (RequestMatchHistory).
+	feature("BwMatchHistory", "MatchHistoryViewer", function(undo, entry)
+		task.spawn(function()
+			local ok, problem = pcall(function()
+				local app = gameRequire(me.PlayerScripts.TS.controllers.global["match-history"].ui["match-history-moderation-app"]).MatchHistoryModerationApp
+				local offline = gameRequire(replicatedStorage.TS.player["offline-player-util"]).OfflinePlayerUtil
+				local apps = gameRequire(replicatedStorage.rbxts_include.node_modules["@easy-games"]["game-core"].out.client.controllers["app-controller"]).AppController
+				setthreadidentity(2)
+				local player = offline.getOfflinePlayersByUserIds({ me.UserId }):expect()[1]
+				apps:openApp({ app = app, appId = "MatchHistoryApp" }, { player = player, matchHistory = {} })
+				setthreadidentity(8)
+				BW.state.historyOpened = true
+				local result = Game.remotes():Get("RequestMatchHistory"):CallServer(me.Name)
+				setthreadidentity(2)
+				BW.state.historyMatches = type(result) == "table" and type(result.matchHistory) == "table" and #result.matchHistory or -1
+				if BW.state.historyMatches > 0 and apps:isAppOpen("MatchHistoryApp") then
+					apps:closeApp("MatchHistoryApp")
+					apps:openApp({ app = app, appId = "MatchHistoryApp" }, { player = player, matchHistory = result.matchHistory })
+				end
+				setthreadidentity(8)
+			end)
+			setthreadidentity(8)
+			if not ok then
+				toast("MatchHistoryViewer", "Could not open match history: " .. tostring(problem), 5)
+				B.errors.MatchHistoryViewer = tostring(problem)
+			end
+			Config.BwMatchHistory = false
+		end)
+	end)
+
+	-- SetEmote: plays the chosen emote on my character (PlayingEmote attribute + its animation or picture).
+	feature("BwSetEmote", "SetEmote", function(undo, entry)
+		task.spawn(function()
+			local ok, problem = pcall(function()
+				local character = body()
+				local humanoid = character and character:FindFirstChildOfClass("Humanoid")
+				if not humanoid then
+					return
+				end
+				local metas = gameRequire(replicatedStorage.TS.locker.emote["emote-meta"]).EmoteMeta
+				local wanted, key, meta = tostring(Config.BwSetEmoteName or "nightmare"):lower(), nil, nil
+				for id, entryMeta in pairs(metas) do
+					if type(entryMeta) == "table" and (tostring(entryMeta.name):lower() == wanted or tostring(id):lower() == wanted) then
+						key, meta = id, entryMeta
+						break
+					end
+				end
+				if not meta then
+					error("no emote called " .. wanted)
+				end
+				character:SetAttribute("PlayingEmote", key)
+				local animation = meta.animation
+				if not animation and meta.emoteDisplayType then
+					local display = gameRequire(replicatedStorage.TS.locker.emote["emote-display-meta"]).EmoteDisplayMeta[meta.emoteDisplayType]
+					animation = display and display.animation
+				end
+				local track, billboard
+				if animation and animation.type then
+					local util = gameRequire(replicatedStorage.TS.animation["animation-util"]).GameAnimationUtil
+					setthreadidentity(2)
+					local object = util:getAnimation(animation.type)
+					setthreadidentity(8)
+					if object then
+						track = humanoid:LoadAnimation(object)
+						track.Looped = animation.looped or false
+						track:Play(nil, nil, animation.speed or 1)
+					end
+				end
+				local head = character:FindFirstChild("Head")
+				if not meta.animation and head and type(meta.image) == "string" then
+					billboard = Instance.new("BillboardGui")
+					billboard.Size = UDim2.fromScale(6, 2.5)
+					billboard.StudsOffset = Vector3.new(0, 2, 0)
+					billboard.AlwaysOnTop = true
+					billboard.Adornee = head
+					local image = Instance.new("ImageLabel")
+					image.AnchorPoint = Vector2.new(0.5, 1)
+					image.Position = UDim2.fromScale(0.5, 1)
+					image.Size = UDim2.fromScale(1, 1)
+					image.Image = meta.image
+					image.BackgroundTransparency = 1
+					image.ScaleType = Enum.ScaleType.Fit
+					image.Parent = billboard
+					billboard.Parent = head
+				end
+				BW.state.emotePlayed = tostring(key) .. (track and " (animation)" or billboard and " (picture)" or " (attribute only)")
+				task.delay(6, function()
+					if track then
+						track:Stop()
+						track:Destroy()
+					end
+					if billboard then
+						billboard:Destroy()
+					end
+					if character.Parent and character:GetAttribute("PlayingEmote") == key then
+						character:SetAttribute("PlayingEmote", nil)
+					end
+				end)
+			end)
+			setthreadidentity(8)
+			if not ok then
+				B.errors.SetEmote = tostring(problem)
+			end
+			Config.BwSetEmote = false
+		end)
+	end)
+
 	-- ── Private-match host helpers (test rig; the host panel's own calls) ──
 	--- Keep Inventory on Death on, team / emerald / diamond generators at `multiplier`.
 	function BW.customHost(multiplier)
@@ -11459,13 +11708,22 @@ end)()
 		UI.slider(page, "AutoShoot FOV", "BwAutoShootFov", 1, 360, 1, function(v)
 			return v .. " deg"
 		end)
+		heading(page, "Watching others", "left")
+		toggle(page, "CheatDetector", "BwCheatDetector", "Tells you when another player looks like they are cheating.")
+		UI.segmented(page, "Strictness", "BwCheatStrictness", { "Lenient", "Balanced", "Strict" })
+		toggle(page, "Check speed", "BwCheatSpeed")
+		toggle(page, "Check fly", "BwCheatFly")
+		toggle(page, "Check antifall", "BwCheatAntiFall")
+		toggle(page, "Check device", "BwCheatDevice", "Flags players whose device is set to console.")
+		toggle(page, "MatchHistoryViewer", "BwMatchHistory", "Opens the game's match history window.")
+		toggle(page, "SetEmote", "BwSetEmote", "Plays an emote on your character (name in the settings file, default nightmare).")
 		heading(page, "Other", "left")
 		toggle(page, "DeviceSpoofer", "BwDeviceSpoofer", "Shows you to the server as playing on another device.")
 		UI.segmented(page, "Device", "BwDeviceSpooferDevice", { "Mobile", "PC", "Gamepad" })
 		toggle(page, "Freecam", "BwFreecam", "Flies your camera around without moving you. WASD, E / Q up and down, Shift slow.")
 		UI.slider(page, "Freecam speed", "BwFreecamSpeed", 1, 150, 1, studs)
 		toggle(page, "KitSpy", "BwKitSpy", "Tells you when enemies dig something up, pick up a bee or catch a fish.")
-		failures(page, { "BwScaffold", "BwAutoQueue", "BwPickUp", "BwVoidDrop", "BwAntiSuffocate", "BwAntiAfk", "BwKrystal", "BwClutch", "BwAutoPearl", "BwDeviceSpoofer", "BwFreecam", "BwKitSpy", "BwStunDisabler", "BwFakeLag", "BwNickHider", "BwAutoShoot" })
+		failures(page, { "BwScaffold", "BwAutoQueue", "BwPickUp", "BwVoidDrop", "BwAntiSuffocate", "BwAntiAfk", "BwKrystal", "BwClutch", "BwAutoPearl", "BwDeviceSpoofer", "BwFreecam", "BwKitSpy", "BwStunDisabler", "BwFakeLag", "BwNickHider", "BwAutoShoot", "BwCheatDetector", "BwMatchHistory", "BwSetEmote" })
 	end
 	do
 		local page = makePage("Fishing", "Plays the fishing bar for you.", "Play")
