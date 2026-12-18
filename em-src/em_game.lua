@@ -14391,6 +14391,7 @@ end)()
 	end
 	task.spawn(function()
 		while EM.alive do
+			EM.baubleStaff.beat = os.clock()
 			pcall(function()
 				local body = localPlayer.Character
 				local base = body and body:FindFirstChild("HumanoidRootPart")
@@ -14462,10 +14463,16 @@ end)()
 				while os.clock() - began < 4.5 and spot.Parent and sparkling(spot) and staff.Parent == body do
 					task.wait(0.1)
 				end
-				pcall(function()
-					controls:InvokeServer("Up")
+				-- em-180: USER 18 Dec 07:45 "it's not collecting the sparkling spots". This call
+				-- used to be waited for, and one night the server never answered it (the staff
+				-- is taken away and handed back between rounds): the whole watcher stood still
+				-- from 02:26 on. Neither call is waited for any more.
+				task.spawn(function()
+					pcall(function()
+						controls:InvokeServer("Up")
+					end)
 				end)
-				task.wait(0.25)
+				task.wait(0.3)
 				local done = not (spot.Parent and sparkling(spot))
 				if done then
 					EM.baubleStaff.got += 1
