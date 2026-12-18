@@ -1851,7 +1851,7 @@
 					break
 				end
 				BW.steer = flat.Unit
-				BW.flyVertical = math.clamp((offset.Y + 5) / 8, -1, 1)
+				BW.flyVertical = math.clamp((offset.Y + 5) / 8, -0.3, 0.3)
 				Drive.note = "flying"
 				task.wait(0.05)
 			end
@@ -1870,9 +1870,20 @@
 		Config.BwFly = true
 		task.spawn(function()
 			local deadline = os.clock() + (seconds or 60)
+			local locked
 			while Drive.on and Drive.token == token and B.alive and os.clock() < deadline do
+				-- One target for the whole trip (bw-29 re-picked the nearest every poll and zig-zagged), and a slow
+				-- climb: the trip log showed the server taking the character over (a pull-back) seconds after a
+				-- 50 studs/s rise, and a fall into the void while it held it.
 				local list, root = targets(5000, false)
-				local target = pick(list, "Distance")
+				local target
+				for _, candidate in ipairs(list) do
+					if candidate.model == locked then
+						target = candidate
+					end
+				end
+				target = target or pick(list, "Distance")
+				locked = target and target.model
 				if not root or not target then
 					Drive.note = root and "no enemy alive" or "I am dead"
 					break
@@ -1883,13 +1894,13 @@
 				if flat.Magnitude <= (gap or 8) then
 					Drive.note = "arrived"
 					BW.steer = nil
-					BW.flyVertical = math.clamp((offset.Y + 1) / 4, -1, 1)
+					BW.flyVertical = math.clamp((offset.Y + 1) / 4, -0.3, 0.3)
 					if math.abs(offset.Y) < 4 then
 						break
 					end
 				else
 					BW.steer = flat.Unit
-					BW.flyVertical = math.clamp((offset.Y + 6) / 8, -1, 1)
+					BW.flyVertical = math.clamp((offset.Y + 6) / 8, -0.3, 0.3)
 					Drive.note = "flying"
 				end
 				task.wait(0.05)
