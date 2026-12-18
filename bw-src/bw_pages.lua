@@ -259,7 +259,19 @@
 		UI.slider(page, "Consume time", "BwFastConsumeTicks", 0, 40, 1, function(v)
 			return math.floor(v / 40 * 100) .. "% of normal"
 		end)
-		failures(page, { "BwFastPrompt", "BwPromptReach", "BwPhasePlace", "BwPhaseMine", "BwFastConsume" })
+		heading(page, "Chests", "left")
+		toggle(page, "ChestSteal", "BwChestSteal", "Grabs items from chests near you.")
+		UI.slider(page, "Chest range", "BwChestStealRange", 0, 18, 1, studs)
+		toggle(page, "Team check", "BwChestStealTeam", "Leaves your own team's chest alone.")
+		toggle(page, "Only SkyWars", "BwChestStealSkywars")
+		toggle(page, "AutoChestSplit", "BwChestSplit", "Stores the chosen items in your personal chest when you stand near one.")
+		UI.slider(page, "Split range", "BwChestSplitRange", 1, 18, 1, studs)
+		UI.slider(page, "Minimum", "BwChestSplitMinimum", 1, 64, 1, tostring, "Leaves the stack alone until you have at least this many.")
+		toggle(page, "Enemy base only", "BwChestSplitEnemy")
+		UI.slider(page, "Split delay", "BwChestSplitDelay", 0, 5, 0.1, function(v)
+			return v .. " s"
+		end)
+		failures(page, { "BwFastPrompt", "BwPromptReach", "BwPhasePlace", "BwPhaseMine", "BwFastConsume", "BwChestSteal", "BwChestSplit" })
 	end
 	do
 		local page = makePage("Utility", "Building and match helpers.", "Match")

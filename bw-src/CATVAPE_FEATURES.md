@@ -36,6 +36,7 @@ Also inside `bedwars.luau` and NOT features: their menu library ("dropdown" UI, 
 - 18 Dec: bw-27..31: Killaura seen working (Winstreak 1v1); AntiSuffocate, AutoVoidDrop, PickUpRange, Anti-AFK, InfiniteKrystal built, none proven yet.
 - 18 Dec 14:32: private custom match (USER showed the Custom > Create a Game menu) is now the no-opponent test place: `BW.customCreate` / `BW.customStart` (bw-32).
 - 18 Dec: bw-34: FastProxPrompt, PromptExtender (seen working), PhasePlace, PhaseMine, FastConsume; PickUpRange and AutoVoidDrop seen working in the private match.
+- 18 Dec: bw-35/36: ChestSteal, AutoChestSplit (seen working).
 - Counted by script: 202 entries (114 features + 87 kit handlers + AutoKit itself), 960 options.
 
 ## Order of work (next first)
@@ -1050,11 +1051,12 @@ Also inside `bedwars.luau` and NOT features: their menu library ("dropdown" UI, 
   - Wool only: toggle, default off
   - Blacklist: text list, default {'cannon','siege_tnt','tnt'}
 
-### [ ] ChestSteal
+### [~] ChestSteal
 - What: Grabs items from near chests.
 - Uses: `Controllers.AppController`, `Controllers.ClientScript`, `Controllers.GameQueryUtil`, `Controllers.Store`, `Storage.MatchState`, `BasePart`, `ChestApp`, `ChestFolderValue`, `ChestGetItem`, `ObservedChestFolder`, `SelectionBox`, `SetObservedChest`, `team-crate`
-- Method: _to be written when rebuilt_
-- Ours: not built · Test: —
+- Method: Loop: chests tagged `chest` within Range (not my team's with Team check; only in SkyWars queues with Only Skywars): `Inventory/SetObservedChest(folder)`, then `Inventory/ChestGetItem(folder, item)` for every Accessory in the chest's `ChestFolderValue` folder, then the observed chest is put back. Legit mode only does it while the chest window is open; a box is drawn on the chest.
+- Ours: bw-36 `BwChestSteal*`. NOT built: Legit mode, the box (Fill Color, Animate, Animation time), Visualize
+- Test: PRIVATE MATCH 18 Dec: the two calls it uses took 100 iron back out of my personal chest (0 -> 100). The loop itself on a map chest (8 tagged on this map) was not run: default is SkyWars only
 - Options:
   - Range: slider 0–18 studs, default 18
   - Fill Color: colour, sat 0, opacity 0.25
@@ -1159,11 +1161,12 @@ Also inside `bedwars.luau` and NOT features: their menu library ("dropdown" UI, 
   - Smart check: toggle, default on — Buys iron armor before iron axe
   - Item: text list (placeholder `priority/item/amount/after`)
 
-### [ ] AutoChestSplit
+### [x] AutoChestSplit
 - What: Puts your split items into your personal chest as soon as you stand at one
 - Uses: `Controllers.AppController`, `Controllers.ClientScript`, `Storage.Inventory.inventory.items`, `Storage.MatchState`, `BasePart`, `BedwarsItemShopApp`, `ChestApp`, `ChestGiveItem`, `PlayerGui`, `PrivateInventory`, `TeamUpgradeApp`, `personal-chest`, `team-crate`
-- Method: _to be written when rebuilt_
-- Ours: not built · Test: —
+- Method: Loop (0.1 s): within Range of a `personal-chest` (and, with Enemy base only, when the nearest `team-crate` is not my team's), every listed item with at least Minimum is stored with `Client:GetNamespace('Inventory'):Get('ChestGiveItem'):CallServer(personalFolder, tool)`; the folder is `PlayerGui.PrivateInventory[<name>_personal]` (fallback `ReplicatedStorage.Inventories`). Not while a shop / chest app is open.
+- Ours: bw-36 `BwChestSplit*` (Items is a comma-separated setting, no list widget yet; the 'app open' pause is not built)
+- Test: PRIVATE MATCH 18 Dec: 11 studs from my personal chest with Items = iron: 100 iron went into the chest in 0.4 s (chest then held iron x100)
 - Options:
   - Items: text list, default {'diamond','emerald'} — Which items count as the split, by item id
   - Range: slider 1–18 studs, default 18 — How close to the chest you have to be, the server stops taking items at about 20

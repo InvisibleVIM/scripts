@@ -2159,6 +2159,119 @@
 		end)
 	end)
 
+	-- ── World: ChestSteal, Inventory: AutoChestSplit ──
+	-- A chest (tags "chest", "team-crate", "personal-chest") points at a folder of items with its
+	-- ChestFolderValue; the items are Accessory children. Taking: Inventory/SetObservedChest(folder) then
+	-- Inventory/ChestGetItem(folder, item) for each. Storing: Inventory/ChestGiveItem(myPersonalFolder, tool).
+	local function chestPart(chest)
+		if chest:IsA("BasePart") then
+			return chest
+		end
+		return chest:IsA("Model") and (chest.PrimaryPart or chest:FindFirstChildWhichIsA("BasePart", true)) or nil
+	end
+	local function inventoryRemote(name)
+		return Game.remotes():GetNamespace("Inventory"):Get(name)
+	end
+	feature("BwChestSteal", "ChestSteal", function(undo, entry)
+		local collection = game:GetService("CollectionService")
+		local looted = {}
+		task.spawn(function()
+			while entry.on and B.alive do
+				task.wait(0.1)
+				local character, root = body()
+				local state = Game.store() and Game.store():getState()
+				local queue = tostring(state and state.Game and state.Game.queueType or "")
+				if not root or (Config.BwChestStealSkywars and not queue:find("skywars", 1, true)) then
+					continue
+				end
+				local range, mine = tonumber(Config.BwChestStealRange) or 18, team(me)
+				for _, chest in ipairs(collection:GetTagged("chest")) do
+					local part = chestPart(chest)
+					local folderValue = chest:FindFirstChild("ChestFolderValue")
+					local folder = folderValue and folderValue.Value
+					local friendly = Config.BwChestStealTeam and chest:GetAttribute("Team") ~= nil and tostring(chest:GetAttribute("Team")) == mine
+					if part and folder and not friendly and (part.Position - root.Position).Magnitude <= range and (looted[folder] or 0) < os.clock() then
+						local items = {}
+						for _, item in ipairs(folder:GetChildren()) do
+							if item:IsA("Accessory") then
+								table.insert(items, item)
+							end
+						end
+						if #items > 0 then
+							looted[folder] = os.clock() + 0.2
+							local observed = character:FindFirstChild("ObservedChestFolder")
+							local before = observed and observed.Value
+							pcall(function()
+								inventoryRemote("SetObservedChest"):SendToServer(folder)
+								for _, item in ipairs(items) do
+									task.spawn(pcall, function()
+										inventoryRemote("ChestGetItem"):CallServer(folder, item)
+									end)
+									BW.state.chestItems = (BW.state.chestItems or 0) + 1
+								end
+								if before ~= folder then
+									inventoryRemote("SetObservedChest"):SendToServer(before)
+								end
+							end)
+						end
+					end
+				end
+			end
+		end)
+	end)
+	feature("BwChestSplit", "AutoChestSplit", function(undo, entry)
+		local collection = game:GetService("CollectionService")
+		task.spawn(function()
+			local nextAt = 0
+			while entry.on and B.alive do
+				task.wait(0.1)
+				local _, root = body()
+				if not root or os.clock() < nextAt then
+					continue
+				end
+				local range, near = tonumber(Config.BwChestSplitRange) or 18, false
+				for _, chest in ipairs(collection:GetTagged("personal-chest")) do
+					local part = chestPart(chest)
+					if part and (part.Position - root.Position).Magnitude <= range then
+						near = true
+						break
+					end
+				end
+				if near and Config.BwChestSplitEnemy then
+					-- "Enemy base": the nearest team crate is not my team's.
+					local closest, gap
+					for _, crate in ipairs(collection:GetTagged("team-crate")) do
+						local part = chestPart(crate)
+						local distance = part and (part.Position - root.Position).Magnitude
+						if distance and (not gap or distance < gap) then
+							closest, gap = crate, distance
+						end
+					end
+					near = closest ~= nil and tostring(closest:GetAttribute("Team")) ~= team(me)
+				end
+				-- The personal chest's folder is under PlayerGui.PrivateInventory (seen live); older builds kept it
+				-- in ReplicatedStorage.Inventories.
+				local gui = me:FindFirstChildOfClass("PlayerGui")
+				local private = gui and gui:FindFirstChild("PrivateInventory")
+				local inventories = replicatedStorage:FindFirstChild("Inventories")
+				local personal = (private and private:FindFirstChild(me.Name .. "_personal")) or (inventories and inventories:FindFirstChild(me.Name .. "_personal"))
+				if not near or not personal then
+					continue
+				end
+				nextAt = os.clock() + (tonumber(Config.BwChestSplitDelay) or 0.5)
+				local wanted = "," .. tostring(Config.BwChestSplitItems or "diamond,emerald"):gsub("%s", "") .. ","
+				for _, item in ipairs(inventoryItems()) do
+					if item.tool and wanted:find("," .. item.itemType .. ",", 1, true) and (item.amount or 1) >= (tonumber(Config.BwChestSplitMinimum) or 1) then
+						task.spawn(pcall, function()
+							inventoryRemote("ChestGiveItem"):CallServer(personal, item.tool)
+						end)
+						BW.state.chestStored = (BW.state.chestStored or 0) + 1
+					end
+				end
+			end
+		end)
+	end)
+
 	-- ── Buying (the item shop's own call) ──
 	-- The shop's Buy button ends in Client:Get("BedwarsPurchaseItem"):CallServerAsync({itemType, shopId}); shopId
 	-- is the name of a shopkeeper part (tag BedwarsItemShop) within 20 studs of you.

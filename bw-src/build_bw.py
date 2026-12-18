@@ -28,6 +28,7 @@ DEFAULTS={'BwFishPlay':True,'BwFishCatch':True,'BwFishAim':40,'BwLaserJump':True
  'BwAntiSuffocate':False,'BwVoidDrop':False,'BwVoidDropOwl':True,'BwVoidDropReset':False,'BwVoidDropPearl':False,'BwPickUp':False,'BwPickUpRange':10,'BwPickUpFeet':False,'BwAntiAfk':False,'BwKrystal':False,'BwKrystalKit':True,
  'BwCustomNext':'','BwCustomMap':'',
  'BwFastPrompt':False,'BwFastPromptMode':'Signal','BwFastPromptModifier':50,'BwPromptReach':False,'BwPromptReachExtra':5,'BwPhasePlace':False,'BwPhaseMine':False,'BwFastConsume':False,'BwFastConsumeTicks':20,
+ 'BwChestSteal':False,'BwChestStealRange':18,'BwChestStealTeam':True,'BwChestStealSkywars':True,'BwChestSplit':False,'BwChestSplitItems':'diamond,emerald','BwChestSplitRange':18,'BwChestSplitMinimum':1,'BwChestSplitEnemy':True,'BwChestSplitDelay':0.5,
  'BwAutoQueue':False,'BwAutoQueueMode':'bedwars_to1','BwAutoQueueDelay':3}
 row=', '.join('%s = %s'%(k,lua(v)) for k,v in DEFAULTS.items())
 merge='-- BedWars settings.\nfor key, value in pairs({ '+row+' }) do\n\tConfig[key] = value\nend\n'
