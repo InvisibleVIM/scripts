@@ -15,7 +15,7 @@ if not shared then
 end
 loadstring("getfenv().LPH_NO_VIRTUALIZE = function(...) return ... end")()
 
-local BeyRivals = { connections = {}, toggleRefreshers = {}, segmentRefreshers = {}, VERSION = "em-176", alive = true }
+local BeyRivals = { connections = {}, toggleRefreshers = {}, segmentRefreshers = {}, VERSION = "em-177", alive = true }
 if shared.EpicMinigames then
 	pcall(shared.EpicMinigames.detach)
 end
@@ -11982,6 +11982,205 @@ local create, statusLabel, panel, nextOrder, makePage, rowBase, rowLabel, headin
 			healthLink:Disconnect()
 		end
 		log(("Skewer Shuffle: %d strikes: behind a wall in time %d, late %d, no cover %d; hurt %d times; %d walls seen at the end (lanes %.0f apart)"):format(strikes, madeIt, late, noCover, hurt, wallCount, pitch))
+	end
+
+	-- Conveyor Conundrum (em-177). USER 17 Dec 20:32: "make a handler for this minigame that
+	-- keeps going forward and avoiding the obstacles to stay on the conveyor". Watched for 22 s
+	-- of a round (Cyber Factory): the belt (`map.conveyor`, 115 long and 53 wide) carries you
+	-- at 12 studs a second towards the pit at its end, and crates (12 wide) and containers (24
+	-- wide) in `obsts` come down it at 14 studs a second, one every 1.75 s, 12 tall so they
+	-- cannot be jumped: one that catches you pushes you along to the pit.
+	-- This walks you up the belt against its pull and keeps you about a third of the way
+	-- down it (well clear of the pit, and far enough from where the crates come out to see
+	-- them coming), and steps sideways to the nearest gap the next crate leaves, choosing
+	-- the side that also clears the one after it when it can get there in time. Walking only.
+	EM.handlers["Conveyor Conundrum"] = function(round)
+		local model = round.model
+		local map = model:WaitForChild("map", 10)
+		local belts = map and map:WaitForChild("conveyor", 10)
+		local crates = model:WaitForChild("obsts", 10)
+		if not (belts and crates) then
+			log("Conveyor Conundrum: the belt or the obstacles were not found; left to you")
+			return
+		end
+		local belt
+		for _, piece in ipairs(belts:GetDescendants()) do
+			if piece:IsA("BasePart") and (not belt or piece.Size.X * piece.Size.Z > belt.Size.X * belt.Size.Z) then
+				belt = piece
+			end
+		end
+		if not belt then
+			log("Conveyor Conundrum: no belt part; left to you")
+			return
+		end
+		local function span(piece, way)
+			local frame, size = piece.CFrame, piece.Size / 2
+			return math.abs(frame.RightVector:Dot(way)) * size.X + math.abs(frame.UpVector:Dot(way)) * size.Y + math.abs(frame.LookVector:Dot(way)) * size.Z
+		end
+		-- Which way the belt carries: its own velocity, or its long side towards the pit.
+		local flow = flat(belt.AssemblyLinearVelocity)
+		local pull = flow.Magnitude
+		if pull < 1 then
+			local long = math.abs(belt.CFrame.RightVector.Y) < 0.5 and belt.Size.X >= belt.Size.Z and belt.CFrame.RightVector or belt.CFrame.LookVector
+			local pit = map:FindFirstChild("pit") or map:FindFirstChild("pit2")
+			flow = flat(long)
+			if pit and (pit.Position - belt.Position):Dot(flow) < 0 then
+				flow = -flow
+			end
+			pull = 12
+		end
+		flow = flow.Unit
+		local side = Vector3.new(-flow.Z, 0, flow.X)
+		local centre = belt.Position
+		local halfLong, halfWide = span(belt, flow), span(belt, side)
+		local edge = halfWide - 2.5
+		-- Where to hold: between a fifth and a third of the way down from where they come out.
+		local holdFar, holdNear = -halfLong + halfLong * 2 * 0.36, -halfLong + halfLong * 2 * 0.24
+		local seen = {}
+		local advancing = true
+		local dodges, pushed, lastGoal, nearest = 0, 0, nil, math.huge
+		local lastPushed = 0
+		log(("Conveyor Conundrum: belt %.0f long, %.0f wide, carrying at %.0f studs/s"):format(halfLong * 2, halfWide * 2, pull))
+		while round.live() do
+			local part, human = root(), humanoid()
+			if part and human then
+				local now = os.clock()
+				local speed = math.max(human.WalkSpeed, 8)
+				local off = part.Position - centre
+				local along, across = off:Dot(flow), off:Dot(side)
+				-- Every obstacle: where it is along and across the belt, how wide, how fast.
+				local list = {}
+				for _, crate in ipairs(crates:GetChildren()) do
+					local body = crate:FindFirstChild("middle")
+					if not (body and body:IsA("BasePart")) and crate:IsA("Model") then
+						body = crate.PrimaryPart or crate:FindFirstChildWhichIsA("BasePart")
+					end
+					if body and body:IsA("BasePart") then
+						local at = body.Position - centre
+						local track = seen[crate]
+						local place = at:Dot(flow)
+						if not track then
+							track = { place = place, time = now, pace = 14 }
+							seen[crate] = track
+						elseif now - track.time > 0.15 then
+							local measured = (place - track.place) / (now - track.time)
+							if measured > 2 and measured < 60 then
+								track.pace = measured
+							end
+							track.place, track.time = place, now
+						end
+						table.insert(list, { along = place, across = at:Dot(side), long = span(body, flow), wide = span(body, side), pace = track.pace })
+					end
+				end
+				for crate in pairs(seen) do
+					if not crate.Parent then
+						seen[crate] = nil
+					end
+				end
+				-- The ones still to pass me, soonest first, and any that is beside me now.
+				local coming, beside = {}, {}
+				for _, entry in ipairs(list) do
+					local front = entry.along + entry.long
+					local back = entry.along - entry.long
+					if back > along + 1.5 then
+						-- gone past
+					elseif front >= along - 1.5 then
+						table.insert(beside, entry)
+						entry.eta = 0
+						table.insert(coming, entry)
+					else
+						-- (I walk up the belt at my speed less its pull; it comes down at its pace.)
+						entry.eta = (along - 1.5 - front) / math.max(entry.pace + (advancing and speed - pull or -pull), 4)
+						if entry.eta < 4.5 then
+							table.insert(coming, entry)
+						end
+					end
+				end
+				table.sort(coming, function(a, b)
+					return a.eta < b.eta
+				end)
+				-- How far across I can go: not through something that is beside me.
+				local low, high = -edge, edge
+				for _, entry in ipairs(beside) do
+					if math.abs(across - entry.across) >= entry.wide + 1 then
+						if entry.across < across then
+							low = math.max(low, entry.across + entry.wide + 1.6)
+						else
+							high = math.min(high, entry.across - entry.wide - 1.6)
+						end
+					end
+				end
+				local function blocked(entry, spot)
+					return math.abs(spot - entry.across) < entry.wide + 2.6
+				end
+				local first, second = coming[1], coming[2]
+				local best, bestCost
+				local sideways = speed * 0.85
+				for spot = -edge, edge, 1 do
+					if spot >= low - 0.5 and spot <= high + 0.5 then
+						local cost = math.abs(spot - across) * 0.6 + math.max(math.abs(spot) - (edge - 4), 0) * 2
+						if first then
+							if blocked(first, spot) then
+								cost += 400
+							elseif math.abs(spot - across) > sideways * first.eta + 1 then
+								-- clear but too far to get to before it arrives
+								cost += 150 + (math.abs(spot - across) - sideways * first.eta) * 6
+							end
+						end
+						if second and blocked(second, spot) then
+							-- (Fine if there is time to step out again between the two.)
+							local between = second.eta - (first and first.eta or 0)
+							cost += between > 1.1 and 12 or 60
+						end
+						if lastGoal and math.abs(spot - lastGoal) < 1.5 then
+							cost -= 3
+						end
+						if not bestCost or cost < bestCost then
+							best, bestCost = spot, cost
+						end
+					end
+				end
+				best = best or math.clamp(across, low, high)
+				if lastGoal and math.abs(best - lastGoal) > 4 then
+					dodges += 1
+				end
+				lastGoal = best
+				if first then
+					nearest = math.min(nearest, first.eta)
+				end
+				-- Being shoved: something right behind me and I am going its way.
+				if first and first.eta == 0 and blocked(first, across) and flat(part.AssemblyLinearVelocity):Dot(flow) > pull * 0.9 then
+					if now - lastPushed > 1.5 then
+						pushed += 1
+					end
+					lastPushed = now
+				end
+				-- Up the belt when I am further down it than I want, coasting when far up it.
+				if along > holdFar then
+					advancing = true
+				elseif along < holdNear then
+					advancing = false
+				end
+				local sidestep = math.clamp((best - across) * 0.6, -1, 1)
+				local urgent = first and first.eta < 1.2 and blocked(first, across)
+				local forward = advancing and 1 or 0
+				if along > halfLong * 0.55 then
+					-- Close to the pit: getting up the belt comes first.
+					sidestep = math.clamp(sidestep, -0.55, 0.55)
+					forward = 1
+				elseif urgent then
+					forward = advancing and 0.5 or 0
+				end
+				local way = -flow * forward + side * sidestep
+				if way.Magnitude > 0.08 then
+					local goal = part.Position + way.Unit * 9
+					Move.to(Vector3.new(goal.X, part.Position.Y, goal.Z))
+				end
+				round.detail = ("%s; %d coming%s; %d side steps"):format(advancing and "walking up the belt" or "holding my place", #coming, first and (", next in %.1fs"):format(first.eta) or "", dodges)
+			end
+			runService.Heartbeat:Wait()
+		end
+		log(("Conveyor Conundrum: %d side steps, caught by an obstacle %d times, the closest call was %.1fs"):format(dodges, pushed, nearest == math.huge and 0 or nearest))
 	end
 
 	-- Avalanche. USER: "make a handler for that last minigame to jump over the avalanche
