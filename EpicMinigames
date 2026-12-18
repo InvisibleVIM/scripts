@@ -15,7 +15,7 @@ if not shared then
 end
 loadstring("getfenv().LPH_NO_VIRTUALIZE = function(...) return ... end")()
 
-local BeyRivals = { connections = {}, toggleRefreshers = {}, segmentRefreshers = {}, VERSION = "em-171", alive = true }
+local BeyRivals = { connections = {}, toggleRefreshers = {}, segmentRefreshers = {}, VERSION = "em-172", alive = true }
 if shared.EpicMinigames then
 	pcall(shared.EpicMinigames.detach)
 end
@@ -10814,7 +10814,7 @@ local create, statusLabel, panel, nextOrder, makePage, rowBase, rowLabel, headin
 		log(("Dizzying Decisions: %d cycles, walked onto the safe platform %d times, off it as the others dropped %d times; walking only"):format(cycles, walked, late))
 	end
 
-	-- Lights On (em-169). USER 14 Dec 09:31: "jump over and move out of the way of the white
+	-- Lights On (em-165). USER 14 Dec 09:31: "jump over and move out of the way of the white
 	-- lines". From the game's client module: a screen of tiles `tiles["<column>/<row>"]`, 14
 	-- columns by 14 rows; rows 1-3 are the floor you stand on, rows 4-14 run up the back wall.
 	-- A lit tile is Neon, and touching one while it is lit is a hit. `schedule` lists the
@@ -10832,6 +10832,17 @@ local create, statusLabel, panel, nextOrder, makePage, rowBase, rowLabel, headin
 	--    the neighbouring one and hop across as that one clears;
 	--  * before a cover you are walked to the side that stays dark;
 	--  * the two end columns, where a crossing line starts with no warning, are never used.
+	-- em-172. USER 17 Dec 20:10: "fix this minigames handler. it doesn't work right." The log:
+	-- out 11 s in, during the single tiles running down (the second pattern), 4 jumps, and my
+	-- own check said you were never on a lit tile. What that round showed was wrong:
+	--  * it walked everyone's way to columns 7/8 at the start, across columns it was not
+	--    watching, while tiles were already coming down. Now it stays in the column you are
+	--    in (moved in only from the outer five on each side) and watches every tile your feet
+	--    are over, also while walking;
+	--  * it would not jump while you were pressing a movement key. Now it jumps anyway;
+	--  * a step is 0.165 s on the real clock, not 0.15 (measured over a round);
+	--  * every hit is now written down from the game's own test (a body part touching a lit
+	--    floor tile), with the pattern and where you were, so the next miss names its cause.
 	EM.handlers["Lights On"] = function(round)
 		local model = round.model
 		local tiles = model:WaitForChild("tiles", 8)
@@ -10866,7 +10877,7 @@ local create, statusLabel, panel, nextOrder, makePage, rowBase, rowLabel, headin
 		local values = workspace:FindFirstChild("WorkspaceVals")
 		local bonus = values and values:FindFirstChild("isbonus")
 		local scale = bonus and bonus.Value and 0.8 or 1
-		local STEP, AIR = 0.16 * scale, 0.45
+		local STEP, AIR = 0.165 * scale, 0.45
 		local origin = tile(1, 1).Position
 		local columnStep = (tile(14, 1).Position - origin) / 13
 		local rowStep = (tile(1, 3).Position - origin) / 2
@@ -10894,7 +10905,66 @@ local create, statusLabel, panel, nextOrder, makePage, rowBase, rowLabel, headin
 			end
 		end)
 		local jumps, hops, hits, lastHit, coverMoves = 0, 0, 0, 0, 0
-		local stand, pairLow = 7, 7
+		local stand, other, range = nil, nil, "rest"
+		local entries = {}
+		for _, entry in ipairs(schedule:GetChildren()) do
+			if entry:IsA("NumberValue") then
+				table.insert(entries, { at = entry.Value, name = entry.Name })
+			end
+		end
+		table.sort(entries, function(a, b)
+			return a.at < b.at
+		end)
+		local function pattern()
+			if not base then
+				return "pattern unknown"
+			end
+			local into, name = os.clock() - base, "before the first pattern"
+			for _, entry in ipairs(entries) do
+				if entry.at <= into then
+					name = ("%s (%.1fs in)"):format(entry.name, into - entry.at)
+				end
+			end
+			return ("%s, %.1fs into the show"):format(name, into)
+		end
+		-- The game's own test for a hit: one of your parts touching a floor tile that is lit.
+		local links, struck, lastStruck = {}, 0, 0
+		local function strike(found, how)
+			local body = character()
+			if not (body and found:IsDescendantOf(body)) or os.clock() - lastStruck < 0.4 then
+				return
+			end
+			if body:FindFirstChildOfClass("ForceField") then
+				return
+			end
+			lastStruck = os.clock()
+			struck += 1
+			return how
+		end
+		for line = 1, 3 do
+			for index = 1, 14 do
+				local floorTile = tile(index, line)
+				if floorTile then
+					table.insert(links, floorTile.Touched:Connect(function(found)
+						if floorTile.Material == Enum.Material.Neon and strike(found, "touched") then
+							local human = humanoid()
+							log(("Lights On: HIT: your %s touched lit tile %d/%d; %s; %s; %s"):format(found.Name, index, line, pattern(), human and human.FloorMaterial == Enum.Material.Air and "in the air" or "on the floor", Move.yours() and "you were steering" or "I was steering"))
+						end
+					end))
+					table.insert(links, floorTile:GetPropertyChangedSignal("Material"):Connect(function()
+						if floorTile.Material ~= Enum.Material.Neon then
+							return
+						end
+						for _, found in ipairs(floorTile:GetTouchingParts()) do
+							if strike(found, "lit") then
+								log(("Lights On: HIT: tile %d/%d lit up under your %s; %s; %s"):format(index, line, found.Name, pattern(), Move.yours() and "you were steering" or "I was steering"))
+								break
+							end
+						end
+					end))
+				end
+			end
+		end
 		local fullSince = {}
 		local lastSide
 		while round.live() do
@@ -10906,10 +10976,15 @@ local create, statusLabel, panel, nextOrder, makePage, rowBase, rowLabel, headin
 				local atRow = offset:Dot(rowWay) / rowPitch + 1
 				local column = math.clamp(math.floor(atColumn + 0.5), 1, 14)
 				local row = math.clamp(math.floor(atRow + 0.5), 1, 3)
-				local mine = { column }
-				local aside = (atColumn - column) * pitch
-				if math.abs(aside) > pitch - 5 - 1.7 then
-					table.insert(mine, math.clamp(column + (aside > 0 and 1 or -1), 1, 14))
+				-- Every column whose tile my feet are over or about to be.
+				local mine = {}
+				for index = 1, 14 do
+					if math.abs(atColumn - index) * pitch < 5 + 1.7 then
+						table.insert(mine, index)
+					end
+				end
+				if #mine == 0 then
+					mine[1] = column
 				end
 				local grounded = human.FloorMaterial ~= Enum.Material.Air
 				-- Whole columns that are lit: a crossing line, or a cover once it has stayed.
@@ -10933,12 +11008,12 @@ local create, statusLabel, panel, nextOrder, makePage, rowBase, rowLabel, headin
 				if not base and anyLit and firstAt < math.huge then
 					base = now - firstAt
 				end
-				-- Which side a cover takes, from the clock (3 s early) or from what is lit.
+				-- Which side a cover takes, from the clock (5 s early) or from what is lit.
 				local side
 				if base then
 					for _, cover in ipairs(covers) do
 						local into = now - base - cover.at
-						if into > -3 and into < (8 * 0.45 + 8 * 0.15) * scale + 5.6 then
+						if into > -5 and into < (8 * 0.45 + 8 * 0.15) * 1.1 * scale + 5.8 then
 							side = cover.left and "left" or "right"
 						end
 					end
@@ -10950,18 +11025,28 @@ local create, statusLabel, panel, nextOrder, makePage, rowBase, rowLabel, headin
 						side = "right"
 					end
 				end
-				local low = side == "left" and 11 or (side == "right" and 3 or 7)
-				if low ~= pairLow then
-					pairLow = low
-					stand = math.abs(column - low) <= math.abs(column - (low + 1)) and low or low + 1
-					if side then
+				-- Where I may stand: clear of the cover when one is on or due, otherwise
+				-- anywhere but the outer five columns of each side (near enough to either
+				-- dark side to get there in time).
+				local low, high = 6, 9
+				if side == "left" then
+					low, high = 10, 13
+				elseif side == "right" then
+					low, high = 2, 5
+				end
+				local wanted = side or "rest"
+				if not stand or wanted ~= range then
+					if stand and side and (stand < low or stand > high) then
 						coverMoves += 1
 					end
+					range = wanted
+					stand = math.clamp(stand or column, low, high)
+					other = nil
 				end
-				if side ~= lastSide then
-					lastSide = side
+				if not other or other < low - 1 or other > high + 1 or math.abs(other - stand) ~= 1 then
+					other = stand + 1 <= high and stand + 1 or stand - 1
 				end
-				local other = stand == pairLow and pairLow + 1 or pairLow
+				lastSide = side
 				---The next lit stretch coming down a column onto a row: steps until it arrives
 				---and how many tiles deep it is.
 				local function coming(index, line)
@@ -10998,10 +11083,10 @@ local create, statusLabel, panel, nextOrder, makePage, rowBase, rowLabel, headin
 					wantJump = true
 				end
 				local goal
-				local onPair = column == pairLow or column == pairLow + 1
+				local onPair = column == stand or column == other
 				local inset = pitch / 2 - 2.1
 				if not onPair then
-					goal = place(stand, 2, stand == pairLow and inset or -inset)
+					goal = place(stand, 2, other > stand and inset or -inset)
 					round.detail = side and ("cover coming from the %s: walking to the dark side"):format(side) or "walking to my spot"
 				else
 					local ahead, deep = coming(stand, 2)
@@ -11025,10 +11110,11 @@ local create, statusLabel, panel, nextOrder, makePage, rowBase, rowLabel, headin
 					else
 						round.detail = soonest and ("a line is %d steps off"):format(soonest) or "clear"
 					end
-					goal = place(stand, 2, stand == pairLow and inset or -inset)
+					goal = place(stand, 2, other > stand and inset or -inset)
 				end
 				if wantJump and grounded then
-					Move.jump()
+					-- (Also while you are pressing a movement key: a jump does not fight that.)
+					Move.leap(human)
 					jumps += 1
 				end
 				if goal and flat(goal - part.Position).Magnitude > 0.6 then
@@ -11049,7 +11135,10 @@ local create, statusLabel, panel, nextOrder, makePage, rowBase, rowLabel, headin
 			runService.Heartbeat:Wait()
 		end
 		link:Disconnect()
-		log(("Lights On: %d jumps, %d side steps, %d walks away from a cover, on a lit tile %d times%s"):format(jumps, hops, coverMoves, hits, base and "" or "; the show's start was never seen"))
+		for _, made in ipairs(links) do
+			made:Disconnect()
+		end
+		log(("Lights On: %d jumps, %d side steps, %d walks away from a cover, hit %d times (the game's test), standing on a lit tile %d times%s"):format(jumps, hops, coverMoves, struck, hits, base and "" or "; the show's start was never seen"))
 	end
 
 	-- Shock Absorbers (em-169). USER 14 Dec 09:34: "for this minigame move to the button that
