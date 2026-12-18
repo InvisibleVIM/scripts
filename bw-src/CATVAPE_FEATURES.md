@@ -892,12 +892,12 @@ Also inside `bedwars.luau` and NOT features: their menu library ("dropdown" UI, 
   - Hide level: toggle, default off — Hides your level wherever it shows
   - Hide kit: toggle, default off — Hides your kit icon in the tab list
 
-### [~] PickUpRange
+### [x] PickUpRange
 - What: Picks up items from a farther distance
 - Uses: `Controllers.AudioManager`, `BasePart`, `ClientDropTime`, `ItemDrop`, `PickupItemDrop`
 - Method: Loop (0.1 s): every part tagged `ItemDrop` within Range (not just dropped by me: `ClientDropTime`) -> `Client:Get('PickupItemDrop'):CallServerAsync{itemDrop = part}`; plays the pickup sound.
 - Ours: bw-31 `BwPickUp*` (no sound)
-- Test: Two tries (9.0 and 9.3 studs from an iron drop, 5 s each) picked up nothing. The test never got me to 4-6 studs (the fly-to-point lands about 3 studs off), so it is still unknown whether the call works inside the server's own limit
+- Test: PRIVATE MATCH 18 Dec: walking toward an iron drop and asking each step, the server answered false at 9.3 and 8.3 studs and TRUE at 7.1 studs (the drop came to me without touching it). So the call works and the server's own limit is between 7.1 and 8.3 studs: the Range slider's top value of 10 gains nothing past about 8
 - Options:
   - Range: slider 1–10 studs, default 10
   - Feet Check: toggle, default off
