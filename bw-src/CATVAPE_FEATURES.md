@@ -415,11 +415,12 @@ Also inside `bedwars.luau` and NOT features: their menu library ("dropdown" UI, 
   - Blacklist: text list, default {'telepearl'} — Projectiles that are never aimed, glue counts as gloop
   - Milo check: toggle, default on — Skips Milo players while they are disguised as a block
 
-### [ ] ProjectileAura
+### [x] ProjectileAura
 - What: Shoots people around you
 - Uses: `Controllers.ClientScript`, `Controllers.IdUtil.`, `Controllers.SwordController`, `Storage.EquippedKit`, `Storage.Hand.Tool`, `BasePart`, `HandInvItem`, `ProjectileFire`, `SetInvItem`, `UpperTorso`
-- Method: _to be written when rebuilt_
-- Ours: not built · Test: —
+- Method: Loop (0.03 s): target in Range; for each carried launcher with ammo (item meta `projectileSource.ammoItemTypes`, `projectileType(ammo)`), solve the launch direction from `ProjectileMeta[projectile].launchVelocity` / `gravitationalAcceleration` (arrow: 240 / 35, lifetime 2.8 s) with the target's velocity, check the path is clear, put the launcher in hand on the server (`Client:Get('SetInvItem'):CallServerAsync{hand = tool}`), then `Client:Get('ProjectileFire'):CallServer(tool, ammo, projectile, origin, selfPosition, direction * speed, IdUtil.generateId(8), {shotId, drawDurationSec = max(1, maxStrengthChargeSec)}, serverTime - ping * 0.1)`; reply `.accepted`. Skipped within 0.5 s of a sword attack.
+- Ours: bw-25 `BwProjAura*`. NOT built: targets picker options (NPCs, Invisible, Priority), Target Part Torso/Random/Dynamic, the item list filter, their local projectile visual + hit watcher, the bow hand offset (`BowConstants`), 'skip after a sword attack'
+- Test: MATCH 18 Dec: bought a bow (24 iron) and 8 arrows (16 iron) with `BW.buy`, flew to 35 studs from an enemy: 3 shots sent, 3 accepted by the server, 1 took health off the target
 - Options:
   - (unnamed): targets picker (Players true, Walls true)
   - Target Part: dropdown {'Root','Head','Torso','Random','Dynamic'}, default Root — Random picks a new part for every shot Dynamic aims at the head with headshot bows (headhunter, tactical, or the Archer kit) and at the body with everything else

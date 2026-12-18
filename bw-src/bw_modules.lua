@@ -1580,6 +1580,145 @@
 		end)
 	end)
 
+	-- ── Blatant: ProjectileAura ──
+	-- Shoots what you carry (bow + arrows and other launchers) at an enemy in range without you aiming: the
+	-- launcher is put in your hand on the server (SetInvItem), and the shot itself is the game's ProjectileFire call
+	-- with a launch direction worked out from the projectile's speed and gravity and the target's own velocity.
+	function Game.projectileMeta()
+		return cached("ProjectileMeta", function()
+			return gameRequire(replicatedStorage.TS.projectile["projectile-meta"]).ProjectileMeta
+		end)
+	end
+	function Game.idUtil()
+		return cached("IdUtil", function()
+			return gameRequire(replicatedStorage.TS.util["id-util"]).IdUtil
+		end)
+	end
+	local function inventoryItems()
+		local store = Game.store()
+		local state = store and store:getState()
+		local inventory = state and state.Inventory and state.Inventory.observedInventory
+		return inventory and inventory.inventory and inventory.inventory.items or {}
+	end
+	BW.inventoryItems = inventoryItems
+	--- Launchers I carry that have ammunition: {item, source, ammo, projectile}.
+	local function launchers()
+		local metas, list, have = Game.items(), {}, {}
+		for _, item in ipairs(inventoryItems()) do
+			have[item.itemType] = item
+		end
+		for _, item in ipairs(inventoryItems()) do
+			local meta = metas and metas[item.itemType]
+			local source = meta and meta.projectileSource
+			if source and item.tool then
+				for _, ammo in ipairs(source.ammoItemTypes or { item.itemType }) do
+					if have[ammo] then
+						local projectile = type(source.projectileType) == "function" and source.projectileType(ammo) or source.projectileType
+						if projectile then
+							table.insert(list, { item = item, source = source, ammo = ammo, projectile = projectile })
+							break
+						end
+					end
+				end
+			end
+		end
+		return list
+	end
+	BW.launchers = launchers
+	--- Unit launch direction and flight time to hit `target` moving at `velocity`, or nil when out of range.
+	local function ballistic(origin, target, velocity, speed, gravity)
+		local aim, time = target, 0
+		for _ = 1, 3 do
+			local offset = aim - origin
+			local flat = Vector3.new(offset.X, 0, offset.Z)
+			local distance = flat.Magnitude
+			if distance < 0.01 then
+				return nil
+			end
+			local root = speed ^ 4 - gravity * (gravity * distance * distance + 2 * offset.Y * speed * speed)
+			if root < 0 then
+				return nil
+			end
+			local angle = math.atan2(speed * speed - math.sqrt(root), gravity * distance)
+			time = distance / (speed * math.cos(angle))
+			local direction = (flat.Unit * math.cos(angle) + Vector3.yAxis * math.sin(angle))
+			aim = target + velocity * time
+			if _ == 3 then
+				return direction, time
+			end
+		end
+	end
+	BW.ballistic = ballistic
+	feature("BwProjAura", "ProjectileAura", function(undo, entry)
+		local client = assert(Game.remotes(), "no remotes")
+		local ready = {}
+		local sightParams = RaycastParams.new()
+		sightParams.FilterType = Enum.RaycastFilterType.Exclude
+		task.spawn(function()
+			while entry.on and B.alive do
+				task.wait(0.03)
+				local character, root = body()
+				local metas = Game.projectileMeta()
+				if not root or not metas or (Config.BwProjAuraAfk and os.clock() - lastInput > 30) then
+					continue
+				end
+				local list = targets(tonumber(Config.BwProjAuraRange) or 50, false)
+				local target = pick(list, "Distance")
+				if not target then
+					continue
+				end
+				for _, launcher in ipairs(launchers()) do
+					local meta = metas[launcher.projectile]
+					local now = os.clock()
+					if not meta or type(meta.launchVelocity) ~= "number" or now < (ready[launcher.item.itemType] or 0) then
+						continue
+					end
+					local aimAt = target.part.Position
+					if Config.BwProjAuraPart == "Head" then
+						local head = target.model:FindFirstChild("Head")
+						aimAt = head and head.Position or aimAt
+					end
+					local origin = root.Position + Vector3.new(0, 1.5, 0)
+					local direction, time = ballistic(origin, aimAt, target.part.AssemblyLinearVelocity, meta.launchVelocity, meta.gravitationalAcceleration or 196.2)
+					if not direction or time > (meta.lifetimeSec or 3) then
+						continue
+					end
+					if Config.BwProjAuraWalls then
+						sightParams.FilterDescendantsInstances = { character, target.model, workspace.CurrentCamera }
+						if workspace:Raycast(origin, aimAt - origin, sightParams) then
+							continue
+						end
+					end
+					ready[launcher.item.itemType] = now + (launcher.source.fireDelaySec or 0.1) + between("BwProjAuraDelayMin", "BwProjAuraDelayMax")
+					local held = hand()
+					if held ~= launcher.item.tool then
+						local ok = pcall(function()
+							return client:Get("SetInvItem"):CallServerAsync({ hand = launcher.item.tool }):await()
+						end)
+						if not ok then
+							continue
+						end
+					end
+					local ok, result = pcall(function()
+						return client:Get("ProjectileFire"):CallServer(launcher.item.tool, launcher.ammo, launcher.projectile, origin, root.Position, direction * meta.launchVelocity, Game.idUtil().generateId(8), { shotId = Game.idUtil().generateId(8), drawDurationSec = math.max(1, launcher.source.maxStrengthChargeSec or 0) }, workspace:GetServerTimeNow() - me:GetNetworkPing() * 0.1)
+					end)
+					BW.state.shots = (BW.state.shots or 0) + 1
+					if ok and type(result) == "table" and result.accepted == true then
+						BW.state.shotsAccepted = (BW.state.shotsAccepted or 0) + 1
+						local before, life = target.life.Health, target.life
+						task.delay(time + 0.4, function()
+							if life.Health < before then
+								BW.state.shotsLanded = (BW.state.shotsLanded or 0) + 1
+							end
+						end)
+					elseif not ok then
+						B.errors.ProjectileAura = tostring(result)
+					end
+				end
+			end
+		end)
+	end)
+
 	-- ── Buying (the item shop's own call) ──
 	-- The shop's Buy button ends in Client:Get("BedwarsPurchaseItem"):CallServerAsync({itemType, shopId}); shopId
 	-- is the name of a shopkeeper part (tag BedwarsItemShop) within 20 studs of you.
