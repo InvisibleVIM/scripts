@@ -1380,6 +1380,101 @@
 		end)
 	end)
 
+	-- ── Utility: Scaffold ──
+	-- Blocks live on a 3-stud grid in the game's block engine: getBlockPosition(world) gives the cell,
+	-- getStore():getBlockAt(cell) what is in it. Each frame the cells under your feet and ahead of you (Expand)
+	-- are filled through the game's own block placer (blockPlacer.blockType = item, placeBlock(cell)), no faster
+	-- than the game's place rate. Tower: holding Space puts a block under you and lifts you.
+	function Game.blockEngine()
+		return cached("BlockEngine", function()
+			return gameRequire(replicatedStorage.rbxts_include.node_modules["@easy-games"]["block-engine"].out).BlockEngine
+		end)
+	end
+	local function blockItem(needHeld)
+		local tool, meta, kind = hand()
+		if kind == "block" and tool then
+			return tool.Name
+		end
+		if needHeld then
+			return nil
+		end
+		local store = Game.store()
+		local state = store and store:getState()
+		local inventory = state and state.Inventory and state.Inventory.observedInventory
+		local items, metas = inventory and inventory.inventory and inventory.inventory.items, Game.items()
+		local other
+		for _, item in ipairs(items or {}) do
+			if tostring(item.itemType):find("wool", 1, true) then
+				return item.itemType
+			end
+			if not other and metas and metas[item.itemType] and metas[item.itemType].block then
+				other = item.itemType
+			end
+		end
+		return other
+	end
+	BW.blockItem = blockItem
+	--- Place `itemType` in the cell that holds the world point. True when the game's placer was called.
+	function BW.placeAt(point, itemType)
+		local placement = Game.controller("BlockPlacementController")
+		local engine = Game.blockEngine()
+		-- The controller only has a placer while a block is in your hand, so this keeps one of its own (the
+		-- game's BlockPlacer class on the same engine).
+		local placer = engine and cached("BlockPlacer", function()
+			local class = gameRequire(replicatedStorage.rbxts_include.node_modules["@easy-games"]["block-engine"].out.client.placement["block-placer"]).BlockPlacer
+			return class.new(engine, "wool_white")
+		end)
+		if not (placer and engine) or (placement and placement.disabled) then
+			return false
+		end
+		local cell = engine:getBlockPosition(point)
+		if engine:getStore():getBlockAt(cell) then
+			return false
+		end
+		placer.blockType = itemType
+		task.spawn(placer.placeBlock, placer, cell)
+		BW.state.blocksPlaced = (BW.state.blocksPlaced or 0) + 1
+		return true
+	end
+	feature("BwScaffold", "Scaffold", function(undo, entry)
+		local nextAt = 0
+		local connection = runService.PreSimulation:Connect(function()
+			local _, root, life = body()
+			if not root or (Config.BwScaffoldMouse and not mouseDown) then
+				return
+			end
+			local item = blockItem(Config.BwScaffoldItems)
+			if not item then
+				return
+			end
+			local now = os.clock()
+			local jumping = Config.BwScaffoldTower and inputService:IsKeyDown(Enum.KeyCode.Space) and not inputService:GetFocusedTextBox()
+			local feet = root.Position - Vector3.new(0, life.HipHeight + root.Size.Y * 0.5 + 1.5, 0)
+			if Config.BwScaffoldDown and inputService:IsKeyDown(Enum.KeyCode.LeftShift) then
+				feet -= Vector3.new(0, 3, 0)
+			end
+			local direction = moveDirection(life)
+			if not Config.BwScaffoldDiagonal and direction ~= Vector3.zero then
+				direction = math.abs(direction.X) > math.abs(direction.Z) and Vector3.new(math.sign(direction.X), 0, 0) or Vector3.new(0, 0, math.sign(direction.Z))
+			end
+			if now >= nextAt then
+				for ahead = 0, math.max((tonumber(Config.BwScaffoldExpand) or 1) - 1, 0) do
+					if BW.placeAt(feet + direction * (ahead * 3), item) then
+						nextAt = now + 1 / 12
+						break
+					end
+				end
+			end
+			if jumping and direction == Vector3.zero then
+				local velocity = root.AssemblyLinearVelocity
+				root.AssemblyLinearVelocity = Vector3.new(velocity.X, 28, velocity.Z)
+			end
+		end)
+		undo(function()
+			connection:Disconnect()
+		end)
+	end)
+
 	-- ── Buying (the item shop's own call) ──
 	-- The shop's Buy button ends in Client:Get("BedwarsPurchaseItem"):CallServerAsync({itemType, shopId}); shopId
 	-- is the name of a shopkeeper part (tag BedwarsItemShop) within 20 studs of you.

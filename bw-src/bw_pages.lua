@@ -191,6 +191,24 @@
 		failures(page, { "BwNoSlow", "BwKeepSprint", "BwSpeed", "BwFly", "BwFastBreak", "BwCannon", "BwAntiVoidFlag", "BwHighJump", "BwInfJump", "BwHitBoxes", "BwSpider", "BwNoFall" })
 	end
 	do
+		local page = makePage("Utility", "Building and match helpers.", "Match")
+		heading(page, "Scaffold", "left", "Helps you make bridges: blocks appear under you as you walk.")
+		toggle(page, "Scaffold", "BwScaffold")
+		UI.slider(page, "Expand", "BwScaffoldExpand", 1, 6, 1, tostring)
+		toggle(page, "Tower", "BwScaffoldTower", "Goes up while you hold jump.")
+		toggle(page, "Downwards", "BwScaffoldDown", "Hold Left Shift to build one layer lower.")
+		toggle(page, "Diagonal", "BwScaffoldDiagonal")
+		toggle(page, "Limit to items", "BwScaffoldItems", "Only while a block is in your hand.")
+		toggle(page, "Require mouse down", "BwScaffoldMouse")
+		local placed = UI.kv(page, "Blocks placed")
+		live(function()
+			placed.Text = tostring(BW.state.blocksPlaced or 0)
+		end)
+		heading(page, "Queue", "right")
+		toggle(page, "AutoQueue", "BwAutoQueue", "In the lobby: joins the queue for the chosen mode.")
+		failures(page, { "BwScaffold", "BwAutoQueue" })
+	end
+	do
 		local page = makePage("Fishing", "Plays the fishing bar for you.", "Play")
 		heading(page, "Fishing bar", "left", "The same bar is used by the Fisherman kit and by ice fishing in the winter event.")
 		toggle(page, "Play the bar", "BwFishPlay", "Holds and lets go of the left mouse button so your bar stays over the fish. Nothing is sent to the game by this script; the game reports the catch itself, as when you play by hand.")

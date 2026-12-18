@@ -32,6 +32,7 @@ Also inside `bedwars.luau` and NOT features: their menu library ("dropdown" UI, 
 - 18 Dec: bw-15/16: Speed, Fly, FastBreak, CannonSpeed, AntiVoidFlag built; test driver `BW.drive.toEnemy(gap, seconds)` flies to the nearest enemy (USER 13:17: make test conditions happen). Fly seen working; the others partly (see each).
 - 18 Dec: bw-17: HighJump, InfiniteJump, HitBoxes; `BW.buy(itemType)` (the shop's own `BedwarsPurchaseItem` call) and `BW.drive.toPoint`. AntiFall and InfiniteFly are next (not read yet).
 - 18 Dec: bw-18: NoFall (Blatant mode) seen working; Spider built but did not climb in its first test. Iron collected by flying to an `ItemDrops` iron (x30); buy still unproven (died before the purchase).
+- 18 Dec: bw-20: Scaffold seen working; `BW.buy` proven (wool_white bought with collected iron).
 - Counted by script: 202 entries (114 features + 87 kit handlers + AutoKit itself), 960 options.
 
 ## Order of work (next first)
@@ -891,11 +892,12 @@ Also inside `bedwars.luau` and NOT features: their menu library ("dropdown" UI, 
   - Range: slider 1–10 studs, default 10
   - Feet Check: toggle, default off
 
-### [ ] Scaffold
+### [x] Scaffold
 - What: Helps you make bridges/scaffold walk.
 - Uses: `Controllers.BlockController`, `Controllers.BlockCpsController`, `Storage.Hand`, `Storage.Inventory.inventory.items`, `ImageLabel`, `SelectionBox`, `TextLabel`
-- Method: _to be written when rebuilt_
-- Ours: not built · Test: —
+- Method: Blocks are on a 3-stud grid: `BlockEngine:getBlockPosition(world)` -> cell, `getStore():getBlockAt(cell)`. Each frame the cell under the feet (and Expand cells ahead along MoveDirection) is filled with their own `BlockPlacer.new(BlockEngine, 'wool_white')`: `placer.blockType = item; placer:placeBlock(cell)`, wool first, at the game's place rate. Tower: Space held -> block under you + lift.
+- Ours: bw-20 `BwScaffold*` (own BlockPlacer instance: the controller's exists only while a block is held). NOT built: Tower mode 'Block up' (Jump only), Visual + Outline Color, HUD Position + Block Count HUD
+- Test: MATCH 18 Dec: walked 40 studs straight out over the void in 3.6 s with no height loss, 6 wool used (16 -> 10). Tower, Downwards and Expand > 1 not tried
 - Options:
   - Expand: slider 1–6, default 1
   - Tower: toggle, default on — Goes up while you hold jump
