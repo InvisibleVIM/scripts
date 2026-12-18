@@ -15,7 +15,7 @@ if not shared then
 end
 loadstring("getfenv().LPH_NO_VIRTUALIZE = function(...) return ... end")()
 
-local BeyRivals = { connections = {}, toggleRefreshers = {}, segmentRefreshers = {}, VERSION = "bw-61", alive = true }
+local BeyRivals = { connections = {}, toggleRefreshers = {}, segmentRefreshers = {}, VERSION = "bw-62", alive = true }
 if shared.BedWars then
 	pcall(shared.BedWars.detach)
 end
@@ -5420,7 +5420,7 @@ local create, statusLabel, panel, nextOrder, makePage, rowBase, rowLabel, headin
 -- Ice fishing spots carry a "Catch Fish" prompt (range 10): pressing it when you stand in range is optional.
 ;(function()
 	local B = BeyRivals
-	B.VERSION = "bw-61"
+	B.VERSION = "bw-62"
 	B.errors = B.errors or {}
 	local BW = { log = {}, state = { rounds = 0, won = 0, lost = 0, presses = 0, insideFrames = 0, frames = 0 } }
 	B.bw = BW
@@ -10262,7 +10262,7 @@ end)()
 				task.wait()
 				local state, ground = falling()
 				local character, root = body()
-				local busy = Config.BwFly or Config.BwInfiniteJump or (Config.BwAntiFall and Config.BwAntiFallMode ~= "Teleport")
+				local busy = Config.BwFly or Config.BwInfJump or (Config.BwAntiFall and Config.BwAntiFallMode ~= "Teleport")
 				if state ~= "void" or not root or busy then
 					since, thrown = nil, false
 					continue

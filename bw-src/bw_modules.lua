@@ -3985,7 +3985,7 @@
 				task.wait()
 				local state, ground = falling()
 				local character, root = body()
-				local busy = Config.BwFly or Config.BwInfiniteJump or (Config.BwAntiFall and Config.BwAntiFallMode ~= "Teleport")
+				local busy = Config.BwFly or Config.BwInfJump or (Config.BwAntiFall and Config.BwAntiFallMode ~= "Teleport")
 				if state ~= "void" or not root or busy then
 					since, thrown = nil, false
 					continue
