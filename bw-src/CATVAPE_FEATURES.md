@@ -50,6 +50,7 @@ Also inside `bedwars.luau` and NOT features: their menu library ("dropdown" UI, 
 - 18 Dec: bw-58/59: DamageIndicator, BedAlarm, PotionStatus (seen working), HitColor, ReachDisplay, BlockOverlay (built), HitFix (not needed any more).
 - 18 Dec: bw-60: ViewModel, MotionBlur, WinEffect (seen working), BedBreakEffect, FFlagEditor (built), TexturePacks (skipped).
 - 18 Dec: bw-61: SilentAim, AutoPearlAggro (built); LongJump, InfiniteFly, Shaders deferred; SkinChanger skipped (paid skins).
+- 18 Dec 1v1: ESP, Chams, ReachDisplay, HitColor proven on a real opponent; he left before AimAssist / AutoShoot / SilentAim could be tried.
 - Counted by script: 202 entries (114 features + 87 kit handlers + AutoKit itself), 960 options.
 
 ## Order of work (next first)
@@ -553,6 +554,7 @@ Also inside `bedwars.luau` and NOT features: their menu library ("dropdown" UI, 
   - Teammates: toggle, default on — Off leaves your own team out
   - Visible color: toggle, default off — Targets in plain sight get their own fill color, hidden ones keep the normal one. Not in Model and X-Ray
   - Visible fill color: colour, hue 0.33, sat 0.73
+- Test (1v1, 18 Dec): 1 highlight on the real opponent's character
 
 ### [~] CropESP
 - Uses: `BasePart`, `HarvestableCrop`
@@ -609,6 +611,7 @@ Also inside `bedwars.luau` and NOT features: their menu library ("dropdown" UI, 
   - Drawing: toggle, default off
   - Highlighted players: text list (placeholder `Username...`) — Highlights matching usernames or display names in a custom ESP color
   - Highlight color: colour, hue 0.85, sat 0.9, value 1
+- Test (1v1, 18 Dec): on a real opponent 348 studs away the tag read 'Vex  100/100  348m'
 
 ### [x] FPSBooster
 - Uses: `Controllers.AppController`, `Controllers.KillEffectController`, `Controllers.KillEffectController.killEffects`, `Controllers.NametagController`, `Controllers.NametagController.addGameNametag`, `Storage.Map`, `ArmorSlot`, `BasePart`, `EnvironmentDiffuseScale`, `EnvironmentSpecularScale`, `GlobalShadows`, `IsBackpack`, `LocalTransparencyModifier`, `MeshPart`, `NoArmorHide`, `PostEffect`, `ProjectileTargeting`, `SurfaceAppearance`
@@ -862,6 +865,7 @@ Also inside `bedwars.luau` and NOT features: their menu library ("dropdown" UI, 
 - Options:
   - Strictness: dropdown {'Lenient','Balanced','Strict'}, default first entry — Lenient never guesses, Strict catches more but can flag a laggy player
   - cK: toggle, default on — cK=='Device'and'Flags players whose device is set to console'or nil
+- Test (1v1, 18 Dec): flagged the opponent once: 'may be cheating (device is set to console)' (he really reports a console device, so that check does what it says; whether to call that cheating is their wording). No speed / fly flag on a normal player
 
 ### [x] Clutch
 - What: Automatically places blocks to save you from the void or fatal falls.
@@ -1481,7 +1485,7 @@ Also inside `bedwars.luau` and NOT features: their menu library ("dropdown" UI, 
 - Options:
   - FOV: slider 30–120 degrees, default 90
 
-### [~] HitColor
+### [x] HitColor
 - What: Changes the color of the flash players get when they take damage
 - Uses: `Events.EntityDamageEvent`
 - Method: On every damage event (`require(PlayerScripts.TS.lib.network).EntityDamageEventZap.On`) the hit entity's `_DamageHighlight_` Highlight gets your fill colour / opacity; reset to red 0.4 on off.
@@ -1489,6 +1493,7 @@ Also inside `bedwars.luau` and NOT features: their menu library ("dropdown" UI, 
 - Test: starts without error; needs someone to take damage: my two attempts to hurt myself by falling did not produce a damage event. Prove in the 1v1 session
 - Options:
   - Color: colour, hue 0, sat 1, value 1, opacity 0.6
+- Test (1v1, 18 Dec): 6 flashes recoloured; the opponent's damage flash was the chosen blue (0, 0.4, 1) instead of red
 
 ### [-] HitFix
 - Uses: `Controllers.GameQueryUtil`, `Controllers.SwordController`
@@ -1518,12 +1523,13 @@ Also inside `bedwars.luau` and NOT features: their menu library ("dropdown" UI, 
   - Render background: toggle, default on
   - Background Color: colour, value 0, opacity 0.5
 
-### [~] ReachDisplay
+### [x] ReachDisplay
 - What: Shows how far away you were from the last player you hit
 - Uses: `Events.EntityDamageEvent`
 - Method: On a damage event caused by me: distance between me and the hit entity, shown for 1 s.
 - Ours: bw-58 `BwReachDisplay` (a line in the readout column)
 - Test: line shows 'Reach  0.00 studs'; needs me to hit a player. Prove in the 1v1 session
+- Test (1v1, 18 Dec): after Killaura hit the opponent the line read 'Reach  13.53 studs'
 
 ### [x] TimeChanger
 - What: Changes the time of day in your world
