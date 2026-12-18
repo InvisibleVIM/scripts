@@ -29,6 +29,7 @@ Also inside `bedwars.luau` and NOT features: their menu library ("dropdown" UI, 
 - 18 Dec: bw-10: Sprint, Velocity, Reach, NoSlow, KeepSprint built (`bw-src/bw_modules.lua`), checked in the lobby only.
 - 18 Dec: bw-11: Reach got the hit-registration step; first match test (solo queue via `QueueController:joinQueue("bedwars_to1")`). Sprint, Velocity, Reach seen working; NoSlow, KeepSprint ran without error but their trigger did not come up.
 - 18 Dec: bw-12..14: AutoClicker, TriggerBot, SilentAura seen working in matches; AimAssist ran, effect unmeasured; HitregAdjuster deferred (needs their timing library read); SilentAim moved to the projectile batch. Lobby AutoQueue (Utility, Lobby) works: used for every test match.
+- 18 Dec: bw-15/16: Speed, Fly, FastBreak, CannonSpeed, AntiVoidFlag built; test driver `BW.drive.toEnemy(gap, seconds)` flies to the nearest enemy (USER 13:17: make test conditions happen). Fly seen working; the others partly (see each).
 - Counted by script: 202 entries (114 features + 87 kit handlers + AutoKit itself), 960 options.
 
 ## Order of work (next first)
@@ -219,25 +220,28 @@ Also inside `bedwars.luau` and NOT features: their menu library ("dropdown" UI, 
   - Show your desync position: toggle, default on
   - Visual Color: colour, sat 0, opacity 0.5
 
-### [ ] AntiVoidFlag
+### [~] AntiVoidFlag
 - What: Keeps you out of the void while you are lagged back, then puts you on the nearest ground
 - Uses: `Storage.Map`, `HumanoidRootPart`
-- Method: _to be written when rebuilt_
-- Ours: not built · Test: —
+- Method: Loop: if I am NOT the network owner of my root and nothing of `workspace.Map` is below -> zero velocity, jump state, `replicatesignal(ReplicatedStorage.Assets.Effects.snowball_rider.Handle.Seat.RemoteCreateSeatWeld, humanoid)`; once owner again -> put on the nearest ground within 18 studs (4 directions) and `replicatesignal(Seat.RemoteDestroySeatWeld)`.
+- Ours: bw-16 `BwAntiVoidFlag`
+- Test: MATCH 18 Dec: it fired (1,656 loop passes with the weld asked, 1 "back on the map" move) during flights over the void, and I did not die; whether each of those was a real server pull-back was NOT established. Needs a deliberate test: get pulled back over the void and watch
 
-### [ ] CannonSpeed
+### [~] CannonSpeed
 - Uses: `Controllers.CannonHandController`, `launchSelf`
-- Method: _to be written when rebuilt_
-- Ours: not built · Test: —
+- Method: `debug.setconstant` on `CannonHandController.launchSelf`: the first positive number constant is the launch speed (200).
+- Ours: bw-16 `BwCannon*`
+- Test: Not exercised: no cannon item in a solo match so far (needs one bought or a mode that has it)
 - Options:
   - Speed: slider 1–400 studs, default 200
   - Sync to legit speed: button
 
-### [ ] FastBreak
+### [~] FastBreak
 - What: Decreases block hit cooldown
 - Uses: `Controllers.BlockBreakController`, `Controllers.BlockBreakController.blockBreaker`, `Storage.BreakCallbacks`
-- Method: _to be written when rebuilt_
-- Ours: not built · Test: —
+- Method: Sets the block breaker's hit cooldown: `BlockBreakController.blockBreaker:setCooldown(value)` (0.3 normally); 0.3 again while the block under the mouse (`getMouseInfo(1).target.blockInstance`) is a bed / beehive when those checks are on.
+- Ours: bw-16 `BwFastBreak*`. NOT built: Use blacklist + Blocks list, Sync button (set the slider to 0.3)
+- Test: MATCH 18 Dec: `blockBreaker.cooldown` read back as 0.25 in the match; no block broken with it yet. (Failed in the lobby in bw-15 because the breaker only exists in a match: now waits.)
 - Options:
   - Sync to legit speed: button
   - Bed Check: toggle, default off — Doesn't increase speed if ur breaking a bed
@@ -245,11 +249,12 @@ Also inside `bedwars.luau` and NOT features: their menu library ("dropdown" UI, 
   - Use blacklist: toggle, default off
   - Blocks: text list
 
-### [ ] Fly
+### [x] Fly
 - What: Makes you go zoom
 - Uses: `Controllers.BalloonController`, `Controllers.InventoryDraggingController`, `Controllers.SprintController`, `Controllers.Store`, `Storage.AirTime`, `Storage.Inventory`, `Storage.MatchState`, `ImageRectOffset`, `InflatedBalloons`
-- Method: _to be written when rebuilt_
-- Ours: not built · Test: —
+- Method: PreSimulation while network owner: vertical velocity held at -0.02 plus (Space - LeftShift) * Vertical Speed, horizontal as Speed; TP Down: after 1.7 s off the ground the root is put on the ground below for 0.11 s and returned. They also block `BalloonController.deflateBalloon` and inflate a balloon if you carry one.
+- Ours: bw-16 `BwFly*`. NOT built: Pop Balloons / balloon handling, Show Progressbar, mobile jump button
+- Test: MATCH 18 Dec: flew 136 studs and then 64 studs across the void to enemies (about 16 studs/s closing), 3 ground touches, never pulled into the void, arrived at 5 studs
 - Options:
   - Speed: slider 1–23 studs, default 23
   - Vertical Speed: slider 1–150 studs, default 50
@@ -416,11 +421,12 @@ Also inside `bedwars.luau` and NOT features: their menu library ("dropdown" UI, 
   - AFK check: toggle, default off — Stops firing once you have not touched your mouse or keyboard for 30 seconds
   - Range: slider 1–50 studs, default 50
 
-### [ ] Speed
+### [~] Speed
 - What: Increases your movement with various methods
 - Uses: `Controllers.SprintController`, `Controllers.StatefulEntityKnockbackController`, `Controllers.WindWalkerController`, `Controllers.WindWalkerController.updateSpeed`, `Storage.Attacking`, `Storage.CannonFlight`, `Storage.CannonFlight.Root`, `Storage.FallDirection`, `AutoJump`, `constantSpeedMultiplier`, `moveSpeedMultiplier`
-- Method: _to be written when rebuilt_
-- Ours: not built · Test: —
+- Method: Blatant: PreSimulation, velocity stays at walk speed (20) and the root CFrame is slid forward by (speed - 20) * dt along MoveDirection, ray-checked against walls, only while network owner and not climbing; sets `StatefulEntityKnockbackController.lastImpulseTime = math.huge` so knockback does not cancel it. Legit: a `{moveSpeedMultiplier = speed / 20}` modifier on the sprint controller's modifier list. (They also swap constant 7 of `WindWalkerController.updateSpeed` and add speed-potion modifiers into the maths.)
+- Ours: bw-16 `BwSpeed*`. NOT built: Damage Boost / Auto calculate / Extra speed, the WindWalker constant swap, stacking with speed-potion modifiers; AutoJump uses "enemy within 20 studs" in place of their attacking flag
+- Test: MATCH 18 Dec: 20.0 studs/s measured over 1.5 s with the test driver steering (91 frames, in the air after a flight, so not a clean ground run; 23 expected). Legit mode not tried
 - Options:
   - Mode: dropdown { 'Blatant','Legit'}, default Blatant — Blatant - Heatseeker, moves your root forward every frame Legit - Raises your walkspeed through the games own speed system
   - Speed: slider 1–23 studs, default 23

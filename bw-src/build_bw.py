@@ -15,6 +15,9 @@ DEFAULTS={'BwFishPlay':True,'BwFishCatch':True,'BwFishAim':40,'BwLaserJump':True
  'BwTrigger':False,'BwTriggerNpcs':True,'BwTriggerRange':18,'BwTriggerAngle':0,'BwTriggerCpsMin':7,'BwTriggerCpsMax':7,'BwTriggerItems':True,'BwTriggerContinue':False,'BwTriggerContinueTime':0.4,'BwTriggerMouse':False,'BwTriggerFirstHit':False,'BwTriggerAfk':False,'BwTriggerShow':False,
  'BwAim':False,'BwAimClick':True,'BwAimMouse':False,'BwAimStrafe':False,'BwAimSpeedMin':6,'BwAimSpeedMax':6,'BwAimSmooth':1,'BwAimDistance':30,'BwAimShake':0,'BwAimAngle':70,'BwAimTarget':'Angle','BwAimArea':'Center',
  'BwAura':False,'BwAuraNpcs':True,'BwAuraSwing':0.42,'BwAuraExtra':3,'BwAuraAngle':180,'BwAuraAirMin':100,'BwAuraAirMax':100,'BwAuraTarget':'Health','BwAuraMouse':False,'BwAuraSwingOnly':False,'BwAuraShow':True,'BwAuraItems':False,
+ 'BwSpeed':False,'BwSpeedMode':'Blatant','BwSpeedValue':23,'BwSpeedWall':True,'BwSpeedJump':False,'BwSpeedAlwaysJump':False,
+ 'BwFly':False,'BwFlySpeed':23,'BwFlyVertical':50,'BwFlyWall':True,'BwFlyTpDown':True,
+ 'BwFastBreak':False,'BwFastBreakSpeed':0.25,'BwFastBreakBed':False,'BwFastBreakHive':False,'BwCannon':False,'BwCannonSpeed':200,'BwAntiVoidFlag':False,
  'BwAutoQueue':False,'BwAutoQueueMode':'bedwars_to1','BwAutoQueueDelay':3}
 row=', '.join('%s = %s'%(k,lua(v)) for k,v in DEFAULTS.items())
 merge='-- BedWars settings.\nfor key, value in pairs({ '+row+' }) do\n\tConfig[key] = value\nend\n'

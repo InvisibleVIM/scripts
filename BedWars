@@ -15,7 +15,7 @@ if not shared then
 end
 loadstring("getfenv().LPH_NO_VIRTUALIZE = function(...) return ... end")()
 
-local BeyRivals = { connections = {}, toggleRefreshers = {}, segmentRefreshers = {}, VERSION = "bw-14", alive = true }
+local BeyRivals = { connections = {}, toggleRefreshers = {}, segmentRefreshers = {}, VERSION = "bw-16", alive = true }
 if shared.BedWars then
 	pcall(shared.BedWars.detach)
 end
@@ -2411,7 +2411,7 @@ for key, value in pairs(PotentUniversal.DEFAULTS) do
 	Config[key] = value
 end
 -- BedWars settings.
-for key, value in pairs({ BwFishPlay = true, BwFishCatch = true, BwFishAim = 40, BwLaserJump = true, BwLaserEarly = 0, BwColorEsp = true, BwJumpMiddle = 0, BwRescueColor = true, BwRescueFading = true, BwSnowFinish = true, BwSnowDelay = 0, BwKeySnowFinish = "None", BwLaserFloat = true, BwFloatHeight = 4, BwFloatBefore = 0.6, BwThirdPerson = true, BwZoom = 40, BwSprint = false, BwVelocity = false, BwVelocityHorizontal = 0, BwVelocityVertical = 0, BwVelocityChanceMin = 100, BwVelocityChanceMax = 100, BwVelocityTargeting = false, BwVelocityAfk = false, BwVelocityAfkTime = 10, BwReach = false, BwReachSword = true, BwReachAttack = 18, BwReachAirMin = 100, BwReachAirMax = 100, BwReachBreak = true, BwReachBreakRange = 18, BwReachPlace = true, BwReachPlaceRange = 24, BwNoSlow = false, BwKeepSprint = false, BwClicker = false, BwClickerSword = true, BwClickerSwingMin = 20, BwClickerSwingMax = 20, BwClickerShop = false, BwClickerBlacklist = "", BwClickerShopDelay = 0.05, BwClickerBuyMin = 20, BwClickerBuyMax = 40, BwClickerPlace = true, BwClickerWool = false, BwClickerPlaceMin = 20, BwClickerPlaceMax = 20, BwTrigger = false, BwTriggerNpcs = true, BwTriggerRange = 18, BwTriggerAngle = 0, BwTriggerCpsMin = 7, BwTriggerCpsMax = 7, BwTriggerItems = true, BwTriggerContinue = false, BwTriggerContinueTime = 0.4, BwTriggerMouse = false, BwTriggerFirstHit = false, BwTriggerAfk = false, BwTriggerShow = false, BwAim = false, BwAimClick = true, BwAimMouse = false, BwAimStrafe = false, BwAimSpeedMin = 6, BwAimSpeedMax = 6, BwAimSmooth = 1, BwAimDistance = 30, BwAimShake = 0, BwAimAngle = 70, BwAimTarget = "Angle", BwAimArea = "Center", BwAura = false, BwAuraNpcs = true, BwAuraSwing = 0.42, BwAuraExtra = 3, BwAuraAngle = 180, BwAuraAirMin = 100, BwAuraAirMax = 100, BwAuraTarget = "Health", BwAuraMouse = false, BwAuraSwingOnly = false, BwAuraShow = true, BwAuraItems = false, BwAutoQueue = false, BwAutoQueueMode = "bedwars_to1", BwAutoQueueDelay = 3 }) do
+for key, value in pairs({ BwFishPlay = true, BwFishCatch = true, BwFishAim = 40, BwLaserJump = true, BwLaserEarly = 0, BwColorEsp = true, BwJumpMiddle = 0, BwRescueColor = true, BwRescueFading = true, BwSnowFinish = true, BwSnowDelay = 0, BwKeySnowFinish = "None", BwLaserFloat = true, BwFloatHeight = 4, BwFloatBefore = 0.6, BwThirdPerson = true, BwZoom = 40, BwSprint = false, BwVelocity = false, BwVelocityHorizontal = 0, BwVelocityVertical = 0, BwVelocityChanceMin = 100, BwVelocityChanceMax = 100, BwVelocityTargeting = false, BwVelocityAfk = false, BwVelocityAfkTime = 10, BwReach = false, BwReachSword = true, BwReachAttack = 18, BwReachAirMin = 100, BwReachAirMax = 100, BwReachBreak = true, BwReachBreakRange = 18, BwReachPlace = true, BwReachPlaceRange = 24, BwNoSlow = false, BwKeepSprint = false, BwClicker = false, BwClickerSword = true, BwClickerSwingMin = 20, BwClickerSwingMax = 20, BwClickerShop = false, BwClickerBlacklist = "", BwClickerShopDelay = 0.05, BwClickerBuyMin = 20, BwClickerBuyMax = 40, BwClickerPlace = true, BwClickerWool = false, BwClickerPlaceMin = 20, BwClickerPlaceMax = 20, BwTrigger = false, BwTriggerNpcs = true, BwTriggerRange = 18, BwTriggerAngle = 0, BwTriggerCpsMin = 7, BwTriggerCpsMax = 7, BwTriggerItems = true, BwTriggerContinue = false, BwTriggerContinueTime = 0.4, BwTriggerMouse = false, BwTriggerFirstHit = false, BwTriggerAfk = false, BwTriggerShow = false, BwAim = false, BwAimClick = true, BwAimMouse = false, BwAimStrafe = false, BwAimSpeedMin = 6, BwAimSpeedMax = 6, BwAimSmooth = 1, BwAimDistance = 30, BwAimShake = 0, BwAimAngle = 70, BwAimTarget = "Angle", BwAimArea = "Center", BwAura = false, BwAuraNpcs = true, BwAuraSwing = 0.42, BwAuraExtra = 3, BwAuraAngle = 180, BwAuraAirMin = 100, BwAuraAirMax = 100, BwAuraTarget = "Health", BwAuraMouse = false, BwAuraSwingOnly = false, BwAuraShow = true, BwAuraItems = false, BwSpeed = false, BwSpeedMode = "Blatant", BwSpeedValue = 23, BwSpeedWall = true, BwSpeedJump = false, BwSpeedAlwaysJump = false, BwFly = false, BwFlySpeed = 23, BwFlyVertical = 50, BwFlyWall = true, BwFlyTpDown = true, BwFastBreak = false, BwFastBreakSpeed = 0.25, BwFastBreakBed = false, BwFastBreakHive = false, BwCannon = false, BwCannonSpeed = 200, BwAntiVoidFlag = false, BwAutoQueue = false, BwAutoQueueMode = "bedwars_to1", BwAutoQueueDelay = 3 }) do
 	Config[key] = value
 end
 Config.AntiAfk = false
@@ -5420,7 +5420,7 @@ local create, statusLabel, panel, nextOrder, makePage, rowBase, rowLabel, headin
 -- Ice fishing spots carry a "Catch Fish" prompt (range 10): pressing it when you stand in range is optional.
 ;(function()
 	local B = BeyRivals
-	B.VERSION = "bw-14"
+	B.VERSION = "bw-16"
 	B.errors = B.errors or {}
 	local BW = { log = {}, state = { rounds = 0, won = 0, lost = 0, presses = 0, insideFrames = 0, frames = 0 } }
 	B.bw = BW
@@ -7037,6 +7037,330 @@ end)()
 		end)
 	end)
 
+	-- ── Blatant: Speed and Fly ──
+	-- The server lets a walking player cover about 23 studs a second. Both features leave the humanoid's own
+	-- speed alone (velocity stays at 20) and add the rest by sliding the root forward each physics step, stopping
+	-- short of walls. Only while this client simulates the character (network owner): after a server pull-back
+	-- it does not, and pushing then makes the pull-back worse.
+	local moveParams = RaycastParams.new()
+	moveParams.RespectCanCollide = true
+	moveParams.FilterType = Enum.RaycastFilterType.Exclude
+	local function slide(root, character, step, wallCheck)
+		if step.Magnitude <= 0 then
+			return
+		end
+		if wallCheck then
+			moveParams.FilterDescendantsInstances = { character, workspace.CurrentCamera }
+			local hit = workspace:Raycast(root.Position, step, moveParams)
+			if hit then
+				step = hit.Position + hit.Normal - root.Position
+			end
+		end
+		root.CFrame += step
+	end
+	local function owned(root)
+		local ok, mine = pcall(isnetworkowner, root)
+		return not ok or mine
+	end
+	local flying = false
+	BW.steer = nil -- test driver: a direction to walk in when no key is held
+	local function moveDirection(life)
+		local direction = life.MoveDirection
+		if direction == Vector3.zero and BW.steer then
+			return BW.steer
+		end
+		return direction
+	end
+	feature("BwSpeed", "Speed", function(undo, entry)
+		local sprint = Game.controller("SprintController")
+		local modifiers = sprint and sprint:getMovementStatusModifier()
+		local legit, handle
+		-- The game cancels extra movement for a moment after knockback (lastImpulseTime); Blatant mode switches that off.
+		local knock = Game.controller("StatefulEntityKnockbackController")
+		undo(function()
+			if handle then
+				pcall(handle.Destroy, handle)
+			end
+			if knock then
+				knock.lastImpulseTime = time()
+			end
+		end)
+		local connection = runService.PreSimulation:Connect(function(dt)
+			local character, root, life = body()
+			if not root or flying then
+				return
+			end
+			local speed = tonumber(Config.BwSpeedValue) or 23
+			if Config.BwSpeedMode == "Legit" then
+				-- The game's own speed system: a modifier on the sprint controller, as a speed potion adds one.
+				if not handle and modifiers then
+					legit = { moveSpeedMultiplier = speed / 20 }
+					handle = modifiers:addModifier(legit)
+				elseif legit and legit.moveSpeedMultiplier ~= speed / 20 then
+					legit.moveSpeedMultiplier = speed / 20
+					modifiers:updateModifiers()
+				end
+				return
+			end
+			if handle then
+				pcall(handle.Destroy, handle)
+				handle, legit = nil, nil
+			end
+			if knock and knock.lastImpulseTime ~= math.huge then
+				knock.lastImpulseTime = math.huge
+			end
+			local direction = moveDirection(life)
+			local state = life:GetState()
+			if direction == Vector3.zero or not owned(root) or state == Enum.HumanoidStateType.Climbing then
+				return
+			end
+			local walk = math.min(life.WalkSpeed, 20)
+			slide(root, character, direction * (math.max(speed - walk, 0) * dt), Config.BwSpeedWall)
+			root.AssemblyLinearVelocity = Vector3.new(direction.X * walk, root.AssemblyLinearVelocity.Y, direction.Z * walk)
+			BW.state.speedFrames = (BW.state.speedFrames or 0) + 1
+			if Config.BwSpeedJump and (state == Enum.HumanoidStateType.Running or state == Enum.HumanoidStateType.Landed) and (Config.BwSpeedAlwaysJump or enemyNear(20)) then
+				life:ChangeState(Enum.HumanoidStateType.Jumping)
+			end
+		end)
+		undo(function()
+			connection:Disconnect()
+		end)
+	end)
+	-- Fly: gravity is cancelled by holding the root's vertical velocity (Space up, Left Shift down). The server
+	-- counts time off the ground; "TP Down" touches the ground under you every 1.7 s and comes straight back.
+	local FLY_AIR_TIME = 1.7
+	feature("BwFly", "Fly", function(undo, entry)
+		flying = true
+		local airSince, parked, parkedUntil = os.clock(), nil, 0
+		BW.flyVertical = 0 -- test driver: -1..1
+		undo(function()
+			flying = false
+			BW.flyVertical = 0
+		end)
+		local connection = runService.PreSimulation:Connect(function(dt)
+			local character, root, life = body()
+			if not root or not owned(root) then
+				return
+			end
+			local now = os.clock()
+			if life.FloorMaterial ~= Enum.Material.Air then
+				airSince = now
+			end
+			local up = (inputService:IsKeyDown(Enum.KeyCode.Space) and not inputService:GetFocusedTextBox()) and 1 or 0
+			local down = (inputService:IsKeyDown(Enum.KeyCode.LeftShift) and not inputService:GetFocusedTextBox()) and -1 or 0
+			local vertical = math.clamp(up + down + (BW.flyVertical or 0), -1, 1) * (tonumber(Config.BwFlyVertical) or 50)
+			local direction = moveDirection(life)
+			if parked then
+				if now >= parkedUntil then
+					root.CFrame = CFrame.lookAlong(Vector3.new(root.Position.X, parked, root.Position.Z), root.CFrame.LookVector)
+					parked, airSince = nil, now
+				else
+					vertical = 0
+				end
+			elseif Config.BwFlyTpDown and now - airSince > FLY_AIR_TIME then
+				moveParams.FilterDescendantsInstances = { character, workspace.CurrentCamera }
+				local ground = workspace:Raycast(root.Position, Vector3.new(0, -1000, 0), moveParams)
+				if ground then
+					local standing = life.HipHeight + root.Size.Y * 0.5 + (life.RigType == Enum.HumanoidRigType.R6 and 2 or 0)
+					parked, parkedUntil = root.Position.Y, now + 0.11
+					root.CFrame = CFrame.lookAlong(Vector3.new(root.Position.X, ground.Position.Y + standing, root.Position.Z), root.CFrame.LookVector)
+					BW.state.flyTouches = (BW.state.flyTouches or 0) + 1
+					vertical = 0
+				end
+			end
+			local speed = tonumber(Config.BwFlySpeed) or 23
+			slide(root, character, direction * (math.max(speed - 20, 0) * dt), Config.BwFlyWall)
+			root.AssemblyLinearVelocity = Vector3.new(direction.X * 20, -0.02 + vertical, direction.Z * 20)
+			BW.state.flyFrames = (BW.state.flyFrames or 0) + 1
+		end)
+		undo(function()
+			connection:Disconnect()
+		end)
+	end)
+
+	-- ── Blatant: FastBreak ──
+	-- The block breaker waits `cooldown` between hits (0.3 s normally): it is set to the chosen time while you
+	-- are on a block that is allowed, and back to 0.3 otherwise.
+	feature("BwFastBreak", "FastBreak", function(undo, entry)
+		local controller = assert(Game.controller("BlockBreakController"), "no BlockBreakController")
+		local breaker
+		undo(function()
+			if breaker then
+				pcall(breaker.setCooldown, breaker, 0.3)
+			end
+		end)
+		task.spawn(function()
+			local last
+			-- The breaker only exists in a match: in the lobby this waits instead of failing (a failure would
+			-- switch the feature off and the saved setting would stay off in the match).
+			while entry.on and B.alive and not (controller.blockBreaker and type(controller.blockBreaker.setCooldown) == "function") do
+				task.wait(1)
+			end
+			breaker = controller.blockBreaker
+			while entry.on and B.alive do
+				local wanted = tonumber(Config.BwFastBreakSpeed) or 0.25
+				if Config.BwFastBreakBed or Config.BwFastBreakHive then
+					local ok, info = pcall(function()
+						return breaker.clientManager:getBlockSelector():getMouseInfo(1)
+					end)
+					local block = ok and info and info.target and info.target.blockInstance
+					local name = block and block.Name
+					if (Config.BwFastBreakBed and name == "bed") or (Config.BwFastBreakHive and name == "beehive") then
+						wanted = 0.3
+					end
+				end
+				if wanted ~= last then
+					last = wanted
+					breaker:setCooldown(wanted)
+				end
+				task.wait(0.05)
+			end
+		end)
+	end)
+
+	-- ── Blatant: CannonSpeed ──
+	-- The launch speed of a cannon ride is a number constant inside CannonHandController.launchSelf (200).
+	feature("BwCannon", "CannonSpeed", function(undo, entry)
+		local controller = assert(Game.controller("CannonHandController"), "no CannonHandController")
+		local class = getmetatable(controller)
+		local launch = class and type(class.__index) == "table" and rawget(class.__index, "launchSelf") or controller.launchSelf
+		assert(type(launch) == "function" and islclosure(launch), "launchSelf cannot be edited here")
+		local slot, legit
+		for index, value in pairs(debug.getconstants(launch)) do
+			if type(value) == "number" and value > 0 then
+				slot, legit = index, value
+				break
+			end
+		end
+		assert(slot, "no launch speed found in launchSelf")
+		BW.state.cannonLegit = legit
+		undo(function()
+			debug.setconstant(launch, slot, legit)
+		end)
+		task.spawn(function()
+			while entry.on and B.alive do
+				local wanted = tonumber(Config.BwCannonSpeed) or 200
+				if debug.getconstant(launch, slot) ~= wanted then
+					debug.setconstant(launch, slot, wanted)
+				end
+				task.wait(0.2)
+			end
+		end)
+	end)
+
+	-- ── Blatant: AntiVoidFlag ──
+	-- When the server pulls you back it takes over your character (you stop being its network owner). If that
+	-- happens over the void you fall with no control. This asks for a seat weld through the snowball rider's own
+	-- seat signal, which hands the character back; once it is yours again you are put on the nearest block edge.
+	feature("BwAntiVoidFlag", "AntiVoidFlag", function(undo, entry)
+		assert(type(replicatesignal) == "function", "this executor cannot replicate signals")
+		local seat = replicatedStorage.Assets.Effects.snowball_rider.Handle.Seat
+		local held = false
+		undo(function()
+			if held then
+				pcall(replicatesignal, seat.RemoteDestroySeatWeld)
+			end
+		end)
+		local down = Vector3.new(0, -1000, 0)
+		local params = RaycastParams.new()
+		params.FilterType = Enum.RaycastFilterType.Include
+		local function nearestGround(from)
+			local best, bestGap
+			for _, side in ipairs({ Vector3.xAxis, Vector3.zAxis, -Vector3.xAxis, -Vector3.zAxis }) do
+				for reach = 1, 18 do
+					local hit = workspace:Raycast(from + Vector3.new(0, 500, 0) + side * reach, down, params)
+					if hit then
+						local gap = (Vector3.new(from.X, 0, from.Z) - Vector3.new(hit.Position.X, 0, hit.Position.Z)).Magnitude
+						if not bestGap or gap < bestGap then
+							best, bestGap = hit.Position, gap
+						end
+						break
+					end
+				end
+			end
+			return best
+		end
+		task.spawn(function()
+			while entry.on and B.alive do
+				local _, root, life = body()
+				local map = workspace:FindFirstChild("Map")
+				if root and map then
+					params.FilterDescendantsInstances = { map }
+					local mine = owned(root)
+					if not mine and not workspace:Raycast(root.Position, down, params) then
+						root.AssemblyLinearVelocity = Vector3.zero
+						life:ChangeState(Enum.HumanoidStateType.Jumping)
+						if pcall(replicatesignal, seat.RemoteCreateSeatWeld, life) then
+							held = true
+							BW.state.voidFlags = (BW.state.voidFlags or 0) + 1
+						end
+					elseif held and mine then
+						local ground = nearestGround(root.Position)
+						if ground then
+							root.AssemblyLinearVelocity = Vector3.new(0, 2.5, 0)
+							root.CFrame = CFrame.lookAlong(ground + Vector3.new(0, 2.5, 0), root.CFrame.LookVector)
+							BW.state.voidSaves = (BW.state.voidSaves or 0) + 1
+							log("AntiVoidFlag: back on the map")
+						end
+						pcall(replicatesignal, seat.RemoteDestroySeatWeld)
+						held = false
+					end
+				end
+				task.wait()
+			end
+		end)
+	end)
+
+	-- ── Test driver (not a feature: used to make test conditions happen) ──
+	-- USER 18 Dec 13:17: "don't wait for things to happen, make them happen ... Walk, bridge or fly to the nearest
+	-- enemy and test on them." Flies (Fly + Speed switches are turned on for the trip) toward the nearest enemy
+	-- and stops `gap` studs away.
+	local Drive = { on = false, note = "" }
+	BW.drive = Drive
+	function Drive.stop()
+		Drive.on = false
+		BW.steer, BW.flyVertical = nil, 0
+	end
+	function Drive.toEnemy(gap, seconds)
+		Drive.stop()
+		Drive.on = true
+		local token = {}
+		Drive.token = token
+		Config.BwFly = true
+		task.spawn(function()
+			local deadline = os.clock() + (seconds or 60)
+			while Drive.on and Drive.token == token and B.alive and os.clock() < deadline do
+				local list, root = targets(5000, false)
+				local target = pick(list, "Distance")
+				if not root or not target then
+					Drive.note = root and "no enemy alive" or "I am dead"
+					break
+				end
+				local offset = target.part.Position - root.Position
+				local flat = Vector3.new(offset.X, 0, offset.Z)
+				Drive.distance = offset.Magnitude
+				if flat.Magnitude <= (gap or 8) then
+					Drive.note = "arrived"
+					BW.steer = nil
+					BW.flyVertical = math.clamp((offset.Y + 1) / 4, -1, 1)
+					if math.abs(offset.Y) < 4 then
+						break
+					end
+				else
+					BW.steer = flat.Unit
+					BW.flyVertical = math.clamp((offset.Y + 6) / 8, -1, 1)
+					Drive.note = "flying"
+				end
+				task.wait(0.05)
+			end
+			if Drive.token == token then
+				BW.steer, BW.flyVertical = nil, 0
+				Drive.on = false
+				Config.BwFly = false
+			end
+		end)
+	end
+
 	-- ── Queueing (Utility: AutoQueue, lobby and match) ──
 	-- The game's own Play button ends in QueueController:joinQueue(queueType); it only works for the party
 	-- leader while the party is not queued (store state Party.queueState == 0).
@@ -7223,7 +7547,30 @@ end)()
 		heading(page, "Sprinting", "left")
 		toggle(page, "NoSlow", "BwNoSlow", "Prevents you from being slowed down.")
 		toggle(page, "KeepSprint", "BwKeepSprint", "Lets you sprint with a speed potion.")
-		failures(page, { "BwNoSlow", "BwKeepSprint" })
+		heading(page, "Speed", "left", "Blatant moves you forward every frame; Legit raises your speed through the game's own speed system.")
+		toggle(page, "Speed", "BwSpeed")
+		UI.segmented(page, "Mode", "BwSpeedMode", { "Blatant", "Legit" })
+		UI.slider(page, "Speed", "BwSpeedValue", 1, 23, 1, studs)
+		toggle(page, "Wall check", "BwSpeedWall")
+		toggle(page, "AutoJump", "BwSpeedJump", "Jumps while an enemy is near.")
+		toggle(page, "Always jump", "BwSpeedAlwaysJump")
+		heading(page, "Fly", "right", "Space goes up, Left Shift goes down.")
+		toggle(page, "Fly", "BwFly")
+		UI.slider(page, "Speed", "BwFlySpeed", 1, 23, 1, studs)
+		UI.slider(page, "Vertical speed", "BwFlyVertical", 1, 150, 1, studs)
+		toggle(page, "Wall check", "BwFlyWall")
+		toggle(page, "TP down", "BwFlyTpDown", "Touches the ground under you every 1.7 s so the server does not count you as in the air too long.")
+		heading(page, "Breaking and cannons", "right")
+		toggle(page, "FastBreak", "BwFastBreak", "Decreases the block hit cooldown.")
+		UI.slider(page, "Break speed", "BwFastBreakSpeed", 0, 0.3, 0.01, function(v)
+			return v .. " s"
+		end)
+		toggle(page, "Bed check", "BwFastBreakBed", "No faster while breaking a bed.")
+		toggle(page, "Blacklist beehive", "BwFastBreakHive")
+		toggle(page, "CannonSpeed", "BwCannon", "Makes you go faster with a cannon.")
+		UI.slider(page, "Cannon speed", "BwCannonSpeed", 1, 400, 5, studs)
+		toggle(page, "AntiVoidFlag", "BwAntiVoidFlag", "Takes your character back when the server pulls you back over the void, and puts you on the nearest edge.")
+		failures(page, { "BwNoSlow", "BwKeepSprint", "BwSpeed", "BwFly", "BwFastBreak", "BwCannon", "BwAntiVoidFlag" })
 	end
 	do
 		local page = makePage("Fishing", "Plays the fishing bar for you.", "Play")
