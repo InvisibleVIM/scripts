@@ -31,6 +31,7 @@ Also inside `bedwars.luau` and NOT features: their menu library ("dropdown" UI, 
 - 18 Dec: bw-12..14: AutoClicker, TriggerBot, SilentAura seen working in matches; AimAssist ran, effect unmeasured; HitregAdjuster deferred (needs their timing library read); SilentAim moved to the projectile batch. Lobby AutoQueue (Utility, Lobby) works: used for every test match.
 - 18 Dec: bw-15/16: Speed, Fly, FastBreak, CannonSpeed, AntiVoidFlag built; test driver `BW.drive.toEnemy(gap, seconds)` flies to the nearest enemy (USER 13:17: make test conditions happen). Fly seen working; the others partly (see each).
 - 18 Dec: bw-17: HighJump, InfiniteJump, HitBoxes; `BW.buy(itemType)` (the shop's own `BedwarsPurchaseItem` call) and `BW.drive.toPoint`. AntiFall and InfiniteFly are next (not read yet).
+- 18 Dec: bw-18: NoFall (Blatant mode) seen working; Spider built but did not climb in its first test. Iron collected by flying to an `ItemDrops` iron (x30); buy still unproven (died before the purchase).
 - Counted by script: 202 entries (114 features + 87 kit handlers + AutoKit itself), 960 options.
 
 ## Order of work (next first)
@@ -367,11 +368,12 @@ Also inside `bedwars.luau` and NOT features: their menu library ("dropdown" UI, 
   - Camera Direction: toggle, default off
   - Show Progressbar: toggle, default on
 
-### [ ] NoFall
+### [x] NoFall
 - What: Prevents taking fall damage.
 - Uses: `Controllers.ClientScript`, `Storage.CannonFlight`, `Storage.Desyncing`, `Storage.Hand.Tool`, `Storage.Map`, `Storage.MatchState`, `Storage.RootPart`, `GroundHit`, `ProjectileFire`, `fall-damage-controller`
-- Method: _to be written when rebuilt_
-- Ours: not built · Test: —
+- Method: Has a Mode dropdown the option scan missed (Blatant / Legit). Blatant: disables the humanoid `StateChanged` connections whose source is `fall-damage-controller`; in a fall faster than 45 studs/s it sets velocity (0, 2.5, 0) + state Landed for one frame, restores the velocity and sends `Client:Get("GroundHit"):SendToServer(nil, Vector3(0, vy, 0), serverTime)` at most every 0.1 s. Legit: throws a fireball / telepearl at the ground (`ProjectileFire`) with tool switching.
+- Ours: bw-18 `BwNoFall` = Blatant mode only. NOT built: Legit mode and all its options (Fall Damage, Health Trigger, Fireball, Telepearl, Legit switch, Switch back, Switch back delay)
+- Test: MATCH 18 Dec: 46-stud fall with it on: health 100 -> 100 (4 resets); same fall with it off: 100 -> 56
 - Options:
   - Fall Damage: slider 0–100 hp, default 0 — How much health a long fall still takes, 0 takes none NoFall lets the fall count again from the exact height that lands you on this much damage
   - Health Trigger: slider 0.1–100 hp, default 10 — Only uses an item when the fall would take at least this much health Counted from the highest point of the fall, including how much higher you are still going
@@ -441,11 +443,12 @@ Also inside `bedwars.luau` and NOT features: their menu library ("dropdown" UI, 
   - Auto calculate: toggle, default on — Works the extra speed out from the knockback you took and your ping
   - Extra speed: slider 1–40 studs, default 10 — Added on top of your speed while the boost lasts
 
-### [ ] Spider
+### [~] Spider
 - What: Lets you climb straight up walls by walking into them
 - Uses: `Storage.Desyncing`, `TrussPart`
-- Method: _to be written when rebuilt_
-- Ours: not built · Test: —
+- Method: PreSimulation: ray 2.5 studs along MoveDirection from the feet; an upright surface (normal.Y == 0) -> Y velocity = Speed (Velocity), impulse (Impulse) or CFrame += Speed * dt (CFrame); Part mode keeps an invisible 2x2x2 TrussPart on the wall in front of you. Optional Climbing state.
+- Ours: bw-18 `BwSpider*`
+- Test: MATCH 18 Dec: steered into a wall 28 studs away: 55 frames counted on the wall but the character ended 2.5 studs LOWER after 4 s. Not working as tested (or the wall was a low ledge): look again with a known tall wall
 - Options:
   - Mode: dropdown {'Velocity','Impulse', 'CFrame','Part'}, default Velocity — Velocity - Sets your upward speed while touching a wall Impulse - Same as velocity but pushes with a force CFrame - Moves you up directly Part - Puts an invisible ladder in front of you
   - Climb state: toggle, default off — Puts your character in the climbing state while going up

@@ -1234,6 +1234,152 @@
 		end)
 	end)
 
+	-- ── Blatant: Spider ──
+	-- Walking into a wall carries you up it: a short ray along your walking direction finds an upright surface,
+	-- and your upward speed is held while it is there. "Part" instead keeps an unseen ladder in front of you.
+	feature("BwSpider", "Spider", function(undo, entry)
+		local truss
+		local climbing = false
+		local params = RaycastParams.new()
+		params.RespectCanCollide = true
+		undo(function()
+			if truss then
+				truss:Destroy()
+			end
+		end)
+		local connection = runService.PreSimulation:Connect(function(dt)
+			local character, root, life = body()
+			if not root then
+				return
+			end
+			local mode = Config.BwSpiderMode
+			if mode == "Part" then
+				if not (truss and truss.Parent) then
+					truss = Instance.new("TrussPart")
+					truss.Size, truss.Transparency, truss.Anchored = Vector3.new(2, 2, 2), 1, true
+					truss.Parent = workspace.CurrentCamera
+				end
+			elseif truss then
+				truss:Destroy()
+				truss = nil
+			end
+			local direction = moveDirection(life)
+			if not truss and direction == Vector3.zero then
+				if climbing then
+					local velocity = root.AssemblyLinearVelocity
+					root.AssemblyLinearVelocity = Vector3.new(velocity.X, 0, velocity.Z)
+					climbing = false
+				end
+				return
+			end
+			local ignore = { character, workspace.CurrentCamera }
+			for _, player in ipairs(players:GetPlayers()) do
+				if player.Character then
+					table.insert(ignore, player.Character)
+				end
+			end
+			params.FilterDescendantsInstances = ignore
+			local feet = root.Position - Vector3.new(0, life.HipHeight - 0.5, 0)
+			if truss then
+				local hit = workspace:Raycast(feet, root.CFrame.LookVector * 2, params)
+				truss.Position = hit and (hit.Position - hit.Normal * 0.9) or Vector3.zero
+				return
+			end
+			local hit = workspace:Raycast(feet, direction * 2.5, params)
+			local velocity = root.AssemblyLinearVelocity
+			if climbing and not hit then
+				root.AssemblyLinearVelocity = Vector3.new(velocity.X, 0, velocity.Z)
+			end
+			climbing = hit ~= nil and hit.Normal.Y == 0
+			if not climbing then
+				return
+			end
+			BW.state.spiderFrames = (BW.state.spiderFrames or 0) + 1
+			if Config.BwSpiderClimb then
+				life:ChangeState(Enum.HumanoidStateType.Climbing)
+			end
+			local speed = tonumber(Config.BwSpiderSpeed) or 30
+			if mode == "CFrame" then
+				root.AssemblyLinearVelocity = Vector3.new(velocity.X, 0, velocity.Z)
+				root.CFrame += Vector3.new(0, speed * dt, 0)
+			elseif mode == "Impulse" then
+				root.AssemblyLinearVelocity = Vector3.new(velocity.X, 0, velocity.Z)
+				root:ApplyImpulse(Vector3.new(0, speed * root.AssemblyMass, 0))
+			else
+				root.AssemblyLinearVelocity = Vector3.new(velocity.X, speed, velocity.Z)
+			end
+		end)
+		undo(function()
+			connection:Disconnect()
+		end)
+	end)
+
+	-- ── Blatant: NoFall ──
+	-- Fall damage is worked out on your own client (the fall-damage controller listens to your humanoid's state
+	-- changes) and reported with the GroundHit remote. Blatant mode switches those listeners off, and during a
+	-- long fall it "lands" you in mid-air for one frame (state Landed, speed back the next frame) and reports
+	-- that small landing itself, so the fall the server knows about never grows.
+	feature("BwNoFall", "NoFall", function(undo, entry)
+		local groundHit = assert(Game.remotes(), "no remotes"):Get("GroundHit")
+		local frozen = {}
+		local function freeze(life)
+			for _, connection in ipairs(getconnections(life.StateChanged)) do
+				local source = type(connection.Function) == "function" and debug.info(connection.Function, "s") or nil
+				if connection.Enabled ~= false and source and source:find("fall-damage-controller", 1, true) then
+					connection:Disable()
+					table.insert(frozen, connection)
+				end
+			end
+		end
+		undo(function()
+			for _, connection in ipairs(frozen) do
+				pcall(connection.Enable, connection)
+			end
+		end)
+		local seen
+		local lastSpeed, lastSent, busy = 0, 0, false
+		local connection = runService.PostSimulation:Connect(function()
+			local _, root, life = body()
+			if not root or busy then
+				lastSpeed = 0
+				return
+			end
+			if life ~= seen then
+				seen = life
+				task.delay(0.5, function()
+					if entry.on and life.Parent then
+						freeze(life)
+					end
+				end)
+			end
+			if life.FloorMaterial ~= Enum.Material.Air then
+				lastSpeed = 0
+				return
+			end
+			local velocity = root.AssemblyLinearVelocity
+			if lastSpeed < -45 then
+				busy = true
+				root.AssemblyLinearVelocity = Vector3.new(0, 2.5, 0)
+				life:ChangeState(Enum.HumanoidStateType.Landed)
+				runService.PreRender:Wait()
+				busy = false
+				if entry.on and root.Parent then
+					root.AssemblyLinearVelocity = velocity
+					local now = os.clock()
+					if now - lastSent >= 0.1 then
+						lastSent = now
+						groundHit:SendToServer(nil, Vector3.new(0, lastSpeed, 0), workspace:GetServerTimeNow())
+						BW.state.fallResets = (BW.state.fallResets or 0) + 1
+					end
+				end
+			end
+			lastSpeed = velocity.Y
+		end)
+		undo(function()
+			connection:Disconnect()
+		end)
+	end)
+
 	-- ── Buying (the item shop's own call) ──
 	-- The shop's Buy button ends in Client:Get("BedwarsPurchaseItem"):CallServerAsync({itemType, shopId}); shopId
 	-- is the name of a shopkeeper part (tag BedwarsItemShop) within 20 studs of you.

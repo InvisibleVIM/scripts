@@ -178,12 +178,17 @@
 		toggle(page, "InfiniteJump", "BwInfJump", "Lets you jump again while in the air.")
 		UI.segmented(page, "InfiniteJump mode", "BwInfJumpMode", { "Jump", "Velocity" })
 		toggle(page, "InfiniteJump TP down", "BwInfJumpTpDown")
+		toggle(page, "Spider", "BwSpider", "Lets you climb straight up walls by walking into them.")
+		UI.segmented(page, "Spider mode", "BwSpiderMode", { "Velocity", "Impulse", "CFrame", "Part" })
+		UI.slider(page, "Spider speed", "BwSpiderSpeed", 0, 100, 1, studs)
+		toggle(page, "Climb state", "BwSpiderClimb", "Puts your character in the climbing state while going up.")
+		toggle(page, "NoFall", "BwNoFall", "Prevents taking fall damage.")
 		heading(page, "HitBoxes", "right", "Makes enemies easier to hit with your own swings.")
 		toggle(page, "HitBoxes", "BwHitBoxes")
 		UI.segmented(page, "HitBoxes mode", "BwHitBoxesMode", { "Sword", "Player" })
 		UI.slider(page, "Expand", "BwHitBoxesExpand", 0, 14.4, 0.1, studs)
 		toggle(page, "Show box", "BwHitBoxesShow", "Player mode: draws the bigger box on every enemy.")
-		failures(page, { "BwNoSlow", "BwKeepSprint", "BwSpeed", "BwFly", "BwFastBreak", "BwCannon", "BwAntiVoidFlag", "BwHighJump", "BwInfJump", "BwHitBoxes" })
+		failures(page, { "BwNoSlow", "BwKeepSprint", "BwSpeed", "BwFly", "BwFastBreak", "BwCannon", "BwAntiVoidFlag", "BwHighJump", "BwInfJump", "BwHitBoxes", "BwSpider", "BwNoFall" })
 	end
 	do
 		local page = makePage("Fishing", "Plays the fishing bar for you.", "Play")
