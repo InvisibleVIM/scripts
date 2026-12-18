@@ -48,6 +48,7 @@ Also inside `bedwars.luau` and NOT features: their menu library ("dropdown" UI, 
 - 18 Dec: bw-54: BedPlates, HeadBlockESP, FPSBooster (seen working), CropESP (no crops to show).
 - 18 Dec: bw-55..57: Legit page: 8 readouts, FPSUnlocker, FOV, TimeChanger, CrossHair, NoClickDelay (seen working). bw-57 fixes features not fully switching off.
 - 18 Dec: bw-58/59: DamageIndicator, BedAlarm, PotionStatus (seen working), HitColor, ReachDisplay, BlockOverlay (built), HitFix (not needed any more).
+- 18 Dec: bw-60: ViewModel, MotionBlur, WinEffect (seen working), BedBreakEffect, FFlagEditor (built), TexturePacks (skipped).
 - Counted by script: 202 entries (114 features + 87 kit handlers + AutoKit itself), 960 options.
 
 ## Order of work (next first)
@@ -1319,9 +1320,10 @@ Also inside `bedwars.luau` and NOT features: their menu library ("dropdown" UI, 
   - Render background: toggle, default on
   - Background Color: colour, hue 0.8333, sat 0.0385, value 0.102, opacity 0.4
 
-### [ ] FFlagEditor
-- Method: _to be written when rebuilt_
-- Ours: not built · Test: —
+### [~] FFlagEditor
+- Method: Applies a saved list of `Name=Value` Roblox flags with setfflag (prefixes stripped), imports / exports json (also packed to the clipboard), reset.
+- Ours: bw-60 `BwFFlagEditor`: flags from the setting `BwFFlags` and from `BedWars/fflags.json`. NOT built: list editor, export, reset
+- Test: starts and applies 0 flags with an empty list. I did not set a real flag on your client on my own
 - Options:
   - Flags: text list — One flag per entry as Name=Value, click a flag to leave it out without deleting it Saved with your profile, so it travels with an exported config
   - FFlags: text box
@@ -1360,11 +1362,12 @@ Also inside `bedwars.luau` and NOT features: their menu library ("dropdown" UI, 
 - Ours: `BwMemory`: one text line in our readout column at the top left (bw-55); their draggable widget, background and colour options are NOT built
 - Test: PRIVATE MATCH 18 Dec: '3791 MB'
 
-### [ ] MotionBlur
+### [x] MotionBlur
 - What: Adds smooth camera motion blur when turning
 - Uses: `BlurEffect`, `CatMotionBlur`, `CatMotionLink`, `In-game`, `PlayerGui`, `ScreenGui`
-- Method: _to be written when rebuilt_
-- Ours: not built · Test: —
+- Method: In-game: a BlurEffect whose size follows how fast the camera turns (Strength, Max blur, Smoothness) plus your movement (Movement amount). Shader app: hands the motion to an outside program through two coloured pixels.
+- Ours: bw-60 `BwMotionBlur*`: In-game mode. NOT built: Shader app mode
+- Test: PRIVATE MATCH 18 Dec: spinning the camera gave a peak blur of 13.6 (cap 14); the effect is removed after off
 - Options:
   - Mode: dropdown {'In-game','Shader app'}, default first entry — Shader app hands the camera motion to motionblur.exe, which smears the picture along your turn. Without that program running it does nothing
   - Strength: slider 0.5–10, default 3 — How long a smear camera movement leaves
@@ -1384,11 +1387,12 @@ Also inside `bedwars.luau` and NOT features: their menu library ("dropdown" UI, 
 - Ours: `BwSpeedmeter`: one text line in our readout column at the top left (bw-55); their draggable widget, background and colour options are NOT built
 - Test: PRIVATE MATCH 18 Dec: '0.0 studs/s' standing still (moving value not read)
 
-### [ ] TexturePacks
+### [-] TexturePacks
 - What: Gives you custom looks for items and uis
 - Uses: `AbsoluteSize`, `BasePart`, `BaseScript`, `BillboardGui`, `CooldownId`, `DiamondShield`, `EmeraldShield`, `EmeraldShieldKit`, `EntityUtil`, `FatCat`, `ForceField`, `ImageLabel`
-- Method: _to be written when rebuilt_
-- Ours: not built · Test: —
+- Method: Sword / item texture packs (11 named packs) swapped onto held items and an optional custom hotbar UI; 159 KB of pack data in their file.
+- Ours: not built
+- Test: skipped for now: it is mostly their own image-asset tables; come back at the end if wanted
 - Options:
   - Sword packs: toggle, default on
   - Texture pack: dropdown {'Normal','Acidic','Devourer','Enlightened','FatCat','Fury','Makima','Marin-Kitsawaba', 'Moon4Real','Nebula','Onyx','Prime','Simply','Vile','VioletsDreams','Wichtiger'}, default first entry
@@ -1407,10 +1411,11 @@ Also inside `bedwars.luau` and NOT features: their menu library ("dropdown" UI, 
   - Range: slider 1–100 studs, default 70
   - Volume multiplier: slider 0.1–2, default 1.4
 
-### [ ] BedBreakEffect
+### [~] BedBreakEffect
 - Uses: `Controllers.ClientScript`, `BedBreakEffectTriggered`, `BedwarsBedBreak`
-- Method: _to be written when rebuilt_
-- Ours: not built · Test: —
+- Method: On `BedwarsBedBreak`: fires the game's own `BedBreakEffectTriggered` client handler (firesignal) with the effect you picked.
+- Ours: bw-60 `BwBedBreakEffect` + setting `BwBedBreakEffectName` (first effect when empty; no drop-down)
+- Test: starts without error and resolves an effect ('snake'); no bed was broken while it was on, so the effect has not been seen
 - Options:
   - Effect: dropdown cr, default first entry
 
@@ -1517,11 +1522,12 @@ Also inside `bedwars.luau` and NOT features: their menu library ("dropdown" UI, 
 - Options:
   - Time: slider 0–24, default 12
 
-### [ ] ViewModel
+### [x] ViewModel
 - What: Moves, resizes and restyles your first person hand
 - Uses: `Controllers.InventoryViewmodelController`, `Controllers.ScaleModel.scaleTool`, `Controllers.Store`, `Controllers.ViewmodelController`, `Controllers.ViewmodelController.`, `Controllers.ViewmodelController.playAnimation`, `Storage.MatchState`, `BasePart`, `ConstantManager_DEPTH_OFFSET`, `ConstantManager_HORIZONTAL_OFFSET`, `ConstantManager_VERTICAL_OFFSET`, `HumanoidRootPart`, `LowerTorso`, `RightHand`, `RightWrist`, `viewmodel-controller`
-- Method: _to be written when rebuilt_
-- Ours: not built · Test: —
+- Method: Offsets: attributes `ConstantManager_DEPTH_OFFSET / HORIZONTAL_OFFSET / VERTICAL_OFFSET` on the viewmodel-controller script; Size: `Viewmodel:ScaleTo` (+ torso joint correction, held tools rescaled); Rotation X/Y/Z on the right wrist; No Bobbing drops the FP_WALK animation; Visuals highlights the held item.
+- Ours: bw-60 `BwViewModel*`. NOT built: Visuals (+ colours), the torso-joint correction and tool rescale when sized
+- Test: PRIVATE MATCH 18 Dec: offsets 0/0/0 -> -0.8/0.8/-0.2 -> 0/0/0 after off; hand model scale 1.5 while on -> 1 after off. Rotation and No Bobbing not looked at
 - Options:
   - Depth: slider 0–2, default 0.8
   - Horizontal: slider 0–2, default 0.8
@@ -1533,11 +1539,12 @@ Also inside `bedwars.luau` and NOT features: their menu library ("dropdown" UI, 
   - Fill Color: colour, sat 0, opacity 0.5
   - Outline Color: colour, value 0
 
-### [ ] WinEffect
+### [x] WinEffect
 - What: Allows you to select any clientside win effect
 - Uses: `Controllers.ClientScript`, `Events.MatchEndEvent`, `WinEffectTriggered`
-- Method: _to be written when rebuilt_
-- Ours: not built · Test: —
+- Method: At the end of a match: calls the game's `WinEffectTriggered` client handlers (getconnections) with the effect you picked and you as the winner.
+- Ours: bw-60 `BwWinEffect` + setting `BwWinEffectName` (first effect when empty; no drop-down); match end is read from the store's matchState
+- Test: PRIVATE MATCH 18 Dec: played through the game's handlers by a test call ('dust_devil'), no error. I did not look at the screen, and a real match end has not triggered it yet
 - Options:
   - Effects: dropdown cs, default first entry
 

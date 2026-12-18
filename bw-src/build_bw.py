@@ -61,6 +61,8 @@ DEFAULTS={'BwFishPlay':True,'BwFishCatch':True,'BwFishAim':40,'BwLaserJump':True
  'BwFpsUnlocker':False,'BwFov':False,'BwFovValue':90,'BwTimeChanger':False,'BwTimeChangerTime':12,'BwCrossHair':False,'BwCrossHairMouse':False,'BwCrossHairLength':8,'BwCrossHairGap':4,'BwCrossHairRotation':0,'BwCrossHairDot':0,'BwCrossHairT':False,'BwCrossHairOutline':True,'BwNoClickDelay':False,'BwNoClickDelayCps':20,'BwNoClickDelayLock':False,'BwNoClickDelayDrill':True,
  'BwHitColor':False,'BwHitColorHue':0,'BwHitColorOpacity':0.6,'BwReachDisplay':False,'BwDamageIndicator':False,'BwDamageIndicatorSize':28,'BwDamageIndicatorHue':0.01,'BwDamageIndicatorHold':0.4,'BwDamageIndicatorOutline':True,'BwHitFix':False,'BwBlockOverlay':False,'BwBlockOverlayThickness':0.04,
  'BwBedAlarm':False,'BwBedAlarmHighlight':True,'BwBedAlarmRange':70,'BwBedAlarmVolume':1.4,'BwPotionStatus':False,'BwPotionStatusPositive':True,
+ 'BwViewModel':False,'BwViewModelDepth':0.8,'BwViewModelHorizontal':0.8,'BwViewModelVertical':-0.2,'BwViewModelSize':1,'BwViewModelRotX':0,'BwViewModelRotY':0,'BwViewModelRotZ':0,'BwViewModelNoBob':True,
+ 'BwMotionBlur':False,'BwMotionBlurStrength':3,'BwMotionBlurMove':0,'BwMotionBlurMax':14,'BwMotionBlurSmooth':100,'BwBedBreakEffect':False,'BwBedBreakEffectName':'','BwWinEffect':False,'BwWinEffectName':'','BwFFlagEditor':False,'BwFFlags':'',
  'BwAutoQueue':False,'BwAutoQueueMode':'bedwars_to1','BwAutoQueueDelay':3}
 row=', '.join('%s = %s'%(k,lua(v)) for k,v in DEFAULTS.items())
 merge='-- BedWars settings.\nfor key, value in pairs({ '+row+' }) do\n\tConfig[key] = value\nend\n'

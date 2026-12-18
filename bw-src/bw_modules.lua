@@ -6009,6 +6009,240 @@
 		end)
 	end)
 
+	-- ── Legit: ViewModel, MotionBlur, BedBreakEffect, WinEffect, FFlagEditor ──
+	-- ViewModel: moves / resizes / turns your first-person hand. Offsets are attributes the game's viewmodel
+	-- script reads (ConstantManager_*_OFFSET); size and rotation are applied to the Viewmodel in the camera.
+	feature("BwViewModel", "ViewModel", function(undo, entry)
+		local script = me.PlayerScripts.TS.controllers.global.viewmodel["viewmodel-controller"]
+		local wristBefore, applied
+		local function apply()
+			script:SetAttribute("ConstantManager_DEPTH_OFFSET", -(tonumber(Config.BwViewModelDepth) or 0.8))
+			script:SetAttribute("ConstantManager_HORIZONTAL_OFFSET", tonumber(Config.BwViewModelHorizontal) or 0.8)
+			script:SetAttribute("ConstantManager_VERTICAL_OFFSET", tonumber(Config.BwViewModelVertical) or -0.2)
+			local model = workspace.CurrentCamera and workspace.CurrentCamera:FindFirstChild("Viewmodel")
+			local hand = model and model:FindFirstChild("RightHand")
+			local wrist = hand and hand:FindFirstChild("RightWrist")
+			if model and wrist and wrist:IsA("Motor6D") then
+				if applied ~= model then
+					applied, wristBefore = model, wrist.C1
+				end
+				local size = tonumber(Config.BwViewModelSize) or 1
+				if math.abs(model:GetScale() - size) > 0.001 then
+					model:ScaleTo(size)
+				end
+				wrist.C1 = wristBefore * CFrame.Angles(math.rad(tonumber(Config.BwViewModelRotX) or 0), math.rad(tonumber(Config.BwViewModelRotY) or 0), math.rad(tonumber(Config.BwViewModelRotZ) or 0))
+				BW.state.viewModelApplied = true
+			end
+		end
+		local alive = true
+		task.spawn(function()
+			while alive and entry.on do
+				pcall(apply)
+				task.wait(0.25)
+			end
+		end)
+		local controller = Game.controller("ViewmodelController")
+		if Config.BwViewModelNoBob and type(controller) == "table" and type(controller.playAnimation) == "function" then
+			local walk
+			pcall(function()
+				walk = gameRequire(replicatedStorage.TS.animation["animation-type"]).AnimationType.FP_WALK
+			end)
+			if walk ~= nil then
+				swap(undo, controller, "playAnimation", function(original)
+					return function(self, animation, ...)
+						if entry.on and animation == walk then
+							return
+						end
+						return original(self, animation, ...)
+					end
+				end)
+			end
+		end
+		undo(function()
+			alive = false
+			for _, name in ipairs({ "ConstantManager_DEPTH_OFFSET", "ConstantManager_HORIZONTAL_OFFSET", "ConstantManager_VERTICAL_OFFSET" }) do
+				script:SetAttribute(name, 0)
+			end
+			if applied and applied.Parent then
+				applied:ScaleTo(1)
+				local hand = applied:FindFirstChild("RightHand")
+				local wrist = hand and hand:FindFirstChild("RightWrist")
+				if wrist and wristBefore then
+					wrist.C1 = wristBefore
+				end
+			end
+			BW.state.viewModelApplied = false
+		end)
+	end)
+
+	-- MotionBlur: a blur that grows with how fast you turn the camera (and optionally how fast you move).
+	feature("BwMotionBlur", "MotionBlur", function(undo, entry)
+		local blur = Instance.new("BlurEffect")
+		blur.Name = "BwMotionBlur"
+		blur.Size = 0
+		blur.Parent = game:GetService("Lighting")
+		undo(blur)
+		local lastLook, lastSpot, current = nil, nil, 0
+		undo(runService.RenderStepped:Connect(function(delta)
+			local camera = workspace.CurrentCamera
+			if not camera then
+				return
+			end
+			local look, spot = camera.CFrame.LookVector, camera.CFrame.Position
+			if not lastLook then
+				lastLook, lastSpot = look, spot
+				return
+			end
+			local step = math.clamp(delta, 0.001, 0.1)
+			local strength = tonumber(Config.BwMotionBlurStrength) or 3
+			local scale = strength >= 3 and 1 + (strength - 3) * (3 / 7) or strength / 3
+			local turn = (look - lastLook).Magnitude * (math.deg(1) / 240) / step / camera.FieldOfView * camera.ViewportSize.Y * scale
+			local move = (tonumber(Config.BwMotionBlurMove) or 0) > 0 and (spot - lastSpot).Magnitude / step * (tonumber(Config.BwMotionBlurMove) or 0) * 0.002 or 0
+			local wanted = math.clamp(turn * 0.63 + move, 0, tonumber(Config.BwMotionBlurMax) or 14)
+			lastLook, lastSpot = look, spot
+			current += (wanted - current) * (1 - math.exp(-(tonumber(Config.BwMotionBlurSmooth) or 100) * delta))
+			blur.Size = current < 0.05 and 0 or current
+			BW.state.motionBlurPeak = math.max(BW.state.motionBlurPeak or 0, blur.Size)
+		end))
+	end)
+
+	-- BedBreakEffect: when a bed breaks, the bed-break effect you picked is played on your screen (the game's
+	-- own BedBreakEffectTriggered handler is fired with your effect).
+	feature("BwBedBreakEffect", "BedBreakEffect", function(undo, entry)
+		if type(firesignal) ~= "function" then
+			error("this executor can't trigger the game's bed break effect")
+		end
+		local metas = gameRequire(replicatedStorage.TS.locker["bed-break-effect"]["bed-break-effect-meta"]).BedBreakEffectMeta
+		local function chosen()
+			local wanted = tostring(Config.BwBedBreakEffectName or ""):lower()
+			local first
+			for id, meta in pairs(metas) do
+				first = first or id
+				if tostring(meta.name):lower() == wanted or tostring(id):lower() == wanted then
+					return id
+				end
+			end
+			return first
+		end
+		BW.state.bedBreakEffect = tostring(chosen())
+		local client = Game.remotes()
+		local connection
+		task.spawn(function()
+			local ok, remote = pcall(function()
+				return client:WaitFor("BedwarsBedBreak"):expect()
+			end)
+			setthreadidentity(8)
+			if not ok or not entry.on then
+				return
+			end
+			connection = remote:Connect(function(data)
+				local trigger = client:Get("BedBreakEffectTriggered")
+				local instance = trigger and trigger.instance or (trigger and trigger.Remote and trigger.Remote.instance)
+				if not instance or not data.brokenBedTeam then
+					return
+				end
+				local spot = data.bedBlockPosition * 3
+				pcall(firesignal, instance.OnClientEvent, { player = data.player, cframe = CFrame.new(spot), effectType = chosen(), teamId = data.brokenBedTeam.id, centerBedPosition = spot })
+				BW.state.bedBreakPlayed = (BW.state.bedBreakPlayed or 0) + 1
+			end)
+		end)
+		undo(function()
+			if connection then
+				pcall(function()
+					connection:Disconnect()
+				end)
+			end
+		end)
+	end)
+
+	-- WinEffect: at the end of a match the win effect you picked is played on your screen (the game's own
+	-- WinEffectTriggered handlers are called with it).
+	feature("BwWinEffect", "WinEffect", function(undo, entry)
+		local metas = gameRequire(replicatedStorage.TS.locker["win-effect"]["win-effect-meta"]).WinEffectMeta
+		local function chosen()
+			local wanted = tostring(Config.BwWinEffectName or ""):lower()
+			local first
+			for id, meta in pairs(metas) do
+				first = first or id
+				if tostring(meta.name):lower() == wanted or tostring(id):lower() == wanted then
+					return id
+				end
+			end
+			return first
+		end
+		BW.state.winEffect = tostring(chosen())
+		local function play()
+			local trigger = Game.remotes():Get("WinEffectTriggered")
+			local instance = trigger and (trigger.instance or (trigger.Remote and trigger.Remote.instance))
+			if not instance then
+				return false
+			end
+			for _, connection in ipairs(getconnections(instance.OnClientEvent)) do
+				if type(connection.Function) == "function" then
+					task.spawn(pcall, connection.Function, { winEffectType = chosen(), winningPlayer = me })
+				end
+			end
+			setthreadidentity(8)
+			BW.state.winEffectPlayed = (BW.state.winEffectPlayed or 0) + 1
+			return true
+		end
+		BW.winEffectTest = play
+		undo(function()
+			BW.winEffectTest = nil
+		end)
+		task.spawn(function()
+			local last
+			while entry.on and B.alive do
+				local _, _, state = inventoryState()
+				local now = state.Game and state.Game.matchState
+				if now == 2 and last ~= 2 and last ~= nil then
+					pcall(play)
+				end
+				last = now
+				task.wait(0.25)
+			end
+		end)
+	end)
+
+	-- FFlagEditor: applies the Roblox flags listed in the setting BwFFlags ("Name=Value, Name=Value") and in
+	-- the file BedWars/fflags.json. They take effect in the next game you join; restart Roblox to drop them.
+	feature("BwFFlagEditor", "FFlagEditor", function(undo, entry)
+		if type(setfflag) ~= "function" then
+			error("this executor can't set fflags")
+		end
+		local prefixes = { "DFFlag", "DFInt", "DFLog", "DFString", "SFFlag", "FFlag", "FInt", "FLog", "FString" }
+		local pairsToSet = {}
+		for text in tostring(Config.BwFFlags or ""):gmatch("[^,]+") do
+			local name, value = text:match("^%s*(.-)%s*=%s*(.-)%s*$")
+			if name and name ~= "" and value ~= "" then
+				pairsToSet[name] = value
+			end
+		end
+		pcall(function()
+			if isfile("BedWars/fflags.json") then
+				for name, value in pairs(game:GetService("HttpService"):JSONDecode(readfile("BedWars/fflags.json"))) do
+					pairsToSet[tostring(name)] = tostring(value)
+				end
+			end
+		end)
+		local applied = 0
+		for name, value in pairs(pairsToSet) do
+			for _, prefix in ipairs(prefixes) do
+				if name:sub(1, #prefix) == prefix then
+					name = name:sub(#prefix + 1)
+					break
+				end
+			end
+			if pcall(setfflag, name, value) then
+				applied += 1
+			end
+		end
+		BW.state.fflagsApplied = applied
+		if applied > 0 then
+			toast("FFlagEditor", ("Applied %d fflag%s, join a new game for them to take effect"):format(applied, applied == 1 and "" or "s"), 12)
+		end
+	end)
+
 	-- ── Private-match host helpers (test rig; the host panel's own calls) ──
 	--- Keep Inventory on Death on, team / emerald / diamond generators at `multiplier`.
 	function BW.customHost(multiplier)
