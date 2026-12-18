@@ -15,7 +15,7 @@ if not shared then
 end
 loadstring("getfenv().LPH_NO_VIRTUALIZE = function(...) return ... end")()
 
-local BeyRivals = { connections = {}, toggleRefreshers = {}, segmentRefreshers = {}, VERSION = "em-180", alive = true }
+local BeyRivals = { connections = {}, toggleRefreshers = {}, segmentRefreshers = {}, VERSION = "em-181", alive = true }
 if shared.EpicMinigames then
 	pcall(shared.EpicMinigames.detach)
 end
@@ -15406,6 +15406,13 @@ local create, statusLabel, panel, nextOrder, makePage, rowBase, rowLabel, headin
 		meleeReach(round, "Sword")
 	end
 	EM.handlers["Solo Swordsman"] = function(round)
+		meleeReach(round, "Sword")
+	end
+	-- em-181. USER 18 Dec 07:57: "make the sword reach apply to brickbattle". Brickbattle's
+	-- Sword is the same kind of tool (a Handle that hits what it touches), so with it in your
+	-- hand players inside the fist and sword reach are reported as touched. The other
+	-- Brickbattle weapons are left as they are.
+	EM.handlers["Brickbattle"] = function(round)
 		meleeReach(round, "Sword")
 	end
 	-- Drawing the Line. USER: "make a handler for this. i have to trace the line on the

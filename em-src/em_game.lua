@@ -10005,6 +10005,13 @@
 	EM.handlers["Solo Swordsman"] = function(round)
 		meleeReach(round, "Sword")
 	end
+	-- em-181. USER 18 Dec 07:57: "make the sword reach apply to brickbattle". Brickbattle's
+	-- Sword is the same kind of tool (a Handle that hits what it touches), so with it in your
+	-- hand players inside the fist and sword reach are reported as touched. The other
+	-- Brickbattle weapons are left as they are.
+	EM.handlers["Brickbattle"] = function(round)
+		meleeReach(round, "Sword")
+	end
 	-- Drawing the Line. USER: "make a handler for this. i have to trace the line on the
 	-- ground"; em-21..38 traced the WRONG line (USER: "it's not doing it right"): the ropes on
 	-- AtchPart are the line you have drawn so far, not the one to copy. From the game's own
