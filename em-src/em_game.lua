@@ -14018,6 +14018,81 @@ end)()
 	end)
 end)()
 
+-- ── Baubles taken from anywhere (em-174) ─────────────────────────────────────────
+-- USER 17 Dec 20:22: "make it so that baubles are collected from anywhere on the map. add a
+-- toggle for their collection ... it shouldn't teleport to them or anything. see if you can
+-- just collect it from anywhere."
+-- From the game's own drops code (PlayerScripts ... dropsModule): a bauble that is out is
+-- picked up by YOUR client, when one of your parts touches the item's part, and your client
+-- then tells the server which item it was. So the touch is reported for you from wherever
+-- you stand and the game's own pick-up code does the rest; your character does not move.
+-- Tried live and NOT possible from afar: getting a bauble OUT of a sparkling spot with the
+-- Bauble Staff. From 132 and from 807 studs the staff did nothing, and the server never
+-- asks where you are pointing, so it goes by where you stand. Those still need you there.
+;(function()
+	local EM = BeyRivals
+	EM.baubleTake = { tried = 0, taken = 0 }
+	local asked = {}
+	task.spawn(function()
+		while EM.alive do
+			pcall(function()
+				local stuff = workspace:FindFirstChild("Stuff")
+				local body = localPlayer.Character
+				local base = body and body:FindFirstChild("HumanoidRootPart")
+				if not (Config.EmBaubleCollect and stuff and base and firetouchinterest) then
+					return
+				end
+				local now = os.clock()
+				for _, item in ipairs(stuff:GetChildren()) do
+					if item:IsA("Model") and item.Name:sub(1, 5) == "_Item" then
+						local bauble
+						for _, part in ipairs(item:GetChildren()) do
+							if part:IsA("BasePart") and part.Name:lower():find("bauble", 1, true) then
+								bauble = part
+								break
+							end
+						end
+						local state = asked[item]
+						if bauble and (not state or (now - state.at > 1.5 and state.times < 6)) then
+							if not state then
+								state = { times = 0, from = (bauble.Position - base.Position).Magnitude, name = bauble.Name }
+								asked[item] = state
+								EM.baubleTake.tried += 1
+								local charge = localPlayer:FindFirstChild("Misc") and localPlayer.Misc:FindFirstChild("baublecharge26")
+								state.before = charge and charge.Value
+							end
+							state.at = now
+							state.times += 1
+							for _, part in ipairs(item:GetDescendants()) do
+								if part:IsA("BasePart") and part:FindFirstChildOfClass("TouchTransmitter") then
+									pcall(firetouchinterest, base, part, 0)
+									pcall(firetouchinterest, base, part, 1)
+								end
+							end
+						end
+					end
+				end
+				for item, state in pairs(asked) do
+					if not item.Parent then
+						asked[item] = nil
+						EM.baubleTake.taken += 1
+						local charge = localPlayer:FindFirstChild("Misc") and localPlayer.Misc:FindFirstChild("baublecharge26")
+						pcall(function()
+							appendfile("EpicMinigames/log.txt", os.date("%H:%M:%S ") .. ("Baubles: a %s %.0f studs away was touched for you %d time(s) and is gone; your bauble count %s -> %s"):format(state.name, state.from, state.times, tostring(state.before), tostring(charge and charge.Value)) .. "\n")
+						end)
+					elseif state.times >= 6 and not state.told then
+						state.told = true
+						pcall(function()
+							appendfile("EpicMinigames/log.txt", os.date("%H:%M:%S ") .. ("Baubles: a %s %.0f studs away did not go after 6 touches from afar; left for you to walk to"):format(state.name, state.from) .. "\n")
+						end)
+					end
+				end
+			end)
+			task.wait(0.3)
+		end
+	end)
+end)()
+
 -- ── Pets and aura off while hiding (em-137) ────────────────────────────────────────────
 -- USER: "two minigames. the zombie one and the hide hunt one. for both of those. remove my pets
 -- and aura effects. bring them back as soon as the minigame is over." A pet trailing behind and
