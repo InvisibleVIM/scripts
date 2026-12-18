@@ -14280,19 +14280,36 @@ end)()
 					return
 				end
 				local now = os.clock()
-				for _, item in ipairs(stuff:GetChildren()) do
-					if item:IsA("Model") and item.Name:sub(1, 5) == "_Item" then
+				-- em-179: USER 17 Dec 20:38 "it's not the same type of thing is why i think. it's
+				-- infront of me": what a LOBBY spot gives is a big one, a model `_ItemBig` straight
+				-- under workspace (an unseen `Ro` to touch and a `Handle` to look at, nothing
+				-- named bauble). Tried on that one: taken from 19 studs without moving, and the
+				-- bauble count went 259 -> 268. So every `_ItemBig` is taken too, wherever the
+				-- game puts it.
+				local items = {}
+				for _, holder in ipairs({ stuff, workspace }) do
+					for _, item in ipairs(holder:GetChildren()) do
+						if item:IsA("Model") and item.Name:sub(1, 5) == "_Item" then
+							table.insert(items, item)
+						end
+					end
+				end
+				for _, item in ipairs(items) do
+					do
 						local bauble
-						for _, part in ipairs(item:GetChildren()) do
+						for _, part in ipairs(item:GetDescendants()) do
 							if part:IsA("BasePart") and part.Name:lower():find("bauble", 1, true) then
 								bauble = part
 								break
 							end
 						end
+						if not bauble and item.Name == "_ItemBig" then
+							bauble = item:FindFirstChild("Ro") or item:FindFirstChildWhichIsA("BasePart", true)
+						end
 						local state = asked[item]
 						if bauble and (not state or (now - state.at > 1.5 and state.times < 6)) then
 							if not state then
-								state = { times = 0, from = (bauble.Position - base.Position).Magnitude, name = bauble.Name }
+								state = { times = 0, from = (bauble.Position - base.Position).Magnitude, name = item.Name == "_ItemBig" and "big bauble" or bauble.Name }
 								asked[item] = state
 								EM.baubleTake.tried += 1
 								local charge = localPlayer:FindFirstChild("Misc") and localPlayer.Misc:FindFirstChild("baublecharge26")

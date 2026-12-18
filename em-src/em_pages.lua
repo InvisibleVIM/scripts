@@ -111,7 +111,7 @@
 		toggle(page, "Pets and aura off while hiding", "EmHideCosmetics", "Hide Hunt and Outbreak: your pets and aura effects are taken off when the round starts and put back the moment it ends.")
 		toggle(page, "Mark quest items", "EmItemEsp")
 		toggle(page, "Mark baubles", "EmBaubleEsp", "The Christmas baubles that come up around the lobby and inside minigames get a highlight you can see through walls, with their colour and distance.")
-		toggle(page, "Collect baubles from anywhere", "EmBaubleCollect", "Every bauble that is out, in the lobby or in a minigame, is picked up for you from wherever you stand. Your character does not move. Getting one out of a sparkling spot still needs you there with the Bauble Staff.")
+		toggle(page, "Collect baubles from anywhere", "EmBaubleCollect", "Every bauble that is out, the small ones and the big ones the lobby spots give, is picked up for you from wherever you stand. Your character does not move. Getting one out of a sparkling spot still needs you there with the Bauble Staff.")
 		toggle(page, "Use the Bauble Staff at sparkling spots", "EmBaubleStaff", "When you come near a sparkling spot the staff is taken out, used until the bauble is out, and what you were holding is put back (or nothing, if your hands were empty).")
 		UI.slider(page, "Sparkling spot: how near", "EmBaubleReach", 4, 40, 1, function(v)
 			return v .. " studs"
