@@ -49,6 +49,11 @@ DEFAULTS={'BwFishPlay':True,'BwFishCatch':True,'BwFishAim':40,'BwLaserJump':True
  'BwNickHider':False,'BwNickHiderName':'hidden','BwNickHiderOthers':False,'BwNickHiderTags':False,'BwNickHiderLevel':False,
  'BwAutoShoot':False,'BwAutoShootProjectiles':'arrow,snowball','BwAutoShootRateLow':0,'BwAutoShootRateHigh':0,'BwAutoShootChargeLow':0,'BwAutoShootChargeHigh':0,'BwAutoShootSwitchLow':0,'BwAutoShootSwitchHigh':0,'BwAutoShootFov':360,
  'BwCheatDetector':False,'BwCheatStrictness':'Lenient','BwCheatSpeed':True,'BwCheatFly':True,'BwCheatAntiFall':True,'BwCheatDevice':True,'BwMatchHistory':False,'BwSetEmote':False,'BwSetEmoteName':'nightmare',
+ 'BwStaffDetector':False,'BwStaffMode':'Notify','BwStaffViewer':False,'BwStaffUsers':True,'BwStaffGroup':True,'BwStaffClan':True,'BwStaffChat':True,
+ 'BwEsp':False,'BwEspSelf':False,'BwEspTeam':True,'BwEspDistanceCheck':False,'BwEspMaxDistance':250,'BwEspName':True,'BwEspDisplayName':True,'BwEspHealth':True,'BwEspDistance':True,'BwEspHeld':False,'BwEspScale':1,
+ 'BwChams':False,'BwChamsFill':True,'BwChamsFillAlpha':50,'BwChamsOutline':True,'BwChamsOutlineAlpha':0,'BwChamsWalls':True,'BwChamsTeam':True,
+ 'BwBedEsp':False,'BwBedEspBox':True,'BwBedEspThickness':1,'BwBedEspTeamColor':True,'BwBedEspName':True,'BwBedEspHealth':True,'BwBedEspDistance':True,'BwBedEspHideOwn':True,'BwBedEspDistanceCheck':False,'BwBedEspMaxDistance':250,
+ 'BwItemEsp':False,'BwItemEspName':True,'BwItemEspAmount':True,'BwItemEspDistance':False,'BwItemEspScale':1,'BwItemEspAllowed':'','BwStorageEsp':False,'BwStorageEspItems':'','BwStorageEspBackground':True,
  'BwAutoQueue':False,'BwAutoQueueMode':'bedwars_to1','BwAutoQueueDelay':3}
 row=', '.join('%s = %s'%(k,lua(v)) for k,v in DEFAULTS.items())
 merge='-- BedWars settings.\nfor key, value in pairs({ '+row+' }) do\n\tConfig[key] = value\nend\n'

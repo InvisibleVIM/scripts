@@ -2615,3 +2615,8 @@ LESSON: read where the reward is actually paid before copying a farm loop: the u
   - AppController = `require(node_modules['@easy-games']['game-core'].out.client.controllers['app-controller']).AppController` (`:openApp({app, appId}, props)`, `:isAppOpen(id)`, `:closeApp(id)`), call at identity 2.
   - `BW.cheatTestSelf = true` lets CheatDetector judge me (test rig).
   - NEXT: StaffDetector (25 KB chunk), then the Render tab top to bottom, Legit tab, lobby tab; then SilentAim, HitregAdjuster, LongJump, InfiniteFly; then the 1v1 proving session. Kits wait for the user.
+- bw-52/bw-53 (19 Dec 00:15): new Render page: ESP, Chams, BedESP, ItemESP, StorageESP `[x]` (simple text-tag / Highlight versions; what is missing is listed per entry), StaffDetector `[~]`.
+  - Test switches: `BW.chamsTestSelf`, `BW.staffTestSelf`, `Config.BwEspSelf`.
+  - ALL BEDS DISAPPEAR after a while in a match (sudden death): bed features must be tested early; `BW.customRestart()` gives a fresh match on a NEW server (the hub re-loads itself there).
+  - Team name of a bed: `TeamController:getTeamById(tostring(bed:GetAttribute("TeamId"))).name` (Blue/Orange/Pink/Yellow); the Roblox Team objects carry no id attribute.
+  - NEXT Render: BedPlates, CropESP, FPSBooster, HeadBlockESP, KitESP (kit: skip), KitDisplay (draft only), Shaders (168 KB: do a small version last), SkinChanger, KitSkinChanger. Then Legit tab, lobby tab.

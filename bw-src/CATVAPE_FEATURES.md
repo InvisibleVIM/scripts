@@ -44,6 +44,7 @@ Also inside `bedwars.luau` and NOT features: their menu library ("dropdown" UI, 
 - 18 Dec: bw-49: DeviceSpoofer, Freecam, Clutch (seen working), AutoPearl, KitSpy (built).
 - 18 Dec: bw-50: StunDisabler, FakeLag, NickHider, AutoShoot (built, mechanics checked, none proven against the real thing).
 - 18 Dec: bw-51: MatchHistoryViewer, SetEmote (seen working), CheatDetector (partly), AutoMatchDodge (skipped, reason noted).
+- 18 Dec: bw-52/53: Render page: ESP, Chams, BedESP, ItemESP, StorageESP (seen working, simplified), StaffDetector (built).
 - Counted by script: 202 entries (114 features + 87 kit handlers + AutoKit itself), 960 options.
 
 ## Order of work (next first)
@@ -484,10 +485,11 @@ Also inside `bedwars.luau` and NOT features: their menu library ("dropdown" UI, 
   - Moon cycle: dropdown {'Auto','New','Waxing Crescent','First Quarter','Waxing Gibbous','Full','Waning Gibbous','Last Quarter','Waning Crescent'}, default Auto — Auto tracks the real lunar phase; applies in Night time
   - Quality: dropdown {'Low','Balanced','High', 'Ultra'}, default High
 
-### [ ] BedESP
+### [x] BedESP
 - Uses: `Controllers.BlockController`, `BasePart`, `MaxHealth`, `TeamId`
-- Method: _to be written when rebuilt_
-- Ours: not built · Test: —
+- Method: Every bed: bounding box, name (team), health bar / text, distance, in the team colour; own bed hidden; optional distance limit.
+- Ours: bw-53 `BwBedEsp*` (SelectionBox + text tag). NOT built: health bar, text background, per-part scales, custom colours
+- Test: PRIVATE MATCH 18 Dec: 3 beds tagged with my own hidden, 4 with it shown: 'Orange bed 24/24 380m', 'Pink bed 24/24 380m', 'Yellow bed 24/24 537m', 'Blue bed 24/24 39m'
 - Options:
   - Bounding box: toggle, default on
   - Box thickness: slider 1–4 px, default 1
@@ -520,11 +522,12 @@ Also inside `bedwars.luau` and NOT features: their menu library ("dropdown" UI, 
   - Scale: slider 0.5–2, default 1 — Scales the size of the bed defense icons
   - Exclude own bed: toggle, default off — Hides the bed defense plate above your own team's bed
 
-### [ ] Chams
+### [x] Chams
 - What: Highlights players and NPCs through walls
 - Uses: `Controllers.StatefulEntityUtil`, `Controllers.StatefulEntityUtil.uuidToClientEntity`, `BasePart`, `CatvapeChams`, `CatvapeModels`, `EntityUUID`, `ForceField`, `HumanoidRootPart`, `MeshPart`, `ScreenGui`, `SpecialMesh`, `SpotLight`, `SurfaceAppearance`, `ViewportFrame`
-- Method: _to be written when rebuilt_
-- Ours: not built · Test: —
+- Method: Styles Highlight / Model / X-Ray / ForceField / Neon / Grid ...: fill + outline colours, through walls, teammates, separate colour for visible targets; Model styles redraw the character.
+- Ours: bw-53 `BwChams*`: the Highlight style only (team colour). NOT built: the other styles, Visible color, NPC targets
+- Test: PRIVATE MATCH 18 Dec through a test switch on myself: 1 Highlight on my character. Not seen on another player (alone)
 - Options:
   - (unnamed): targets picker (Players true)
   - Style: dropdown {'Highlight','Model','X-Ray','ForceField', 'Neon','Grid','Scanlines','Hex'}, default X-Ray
@@ -549,10 +552,11 @@ Also inside `bedwars.luau` and NOT features: their menu library ("dropdown" UI, 
   - Transparency: slider 0–1, default 0.5
   - Scale: slider 0.1–1.5, default 1
 
-### [ ] ESP
+### [x] ESP
 - Uses: `Controllers.InventoryUtil.getInventory`, `Controllers.StatefulEntityUtil`, `Controllers.StatefulEntityUtil.`, `Controllers.Store`, `BasePart`, `EntityUUID`, `EqBoots`, `EqChest`, `EqEnchant`, `EqHand`, `EqHelm`, `EqRank`, `EspLegacy`, `FetchRanks`, `HealthBorder`, `HealthLine`
-- Method: _to be written when rebuilt_
-- Ours: not built · Test: —
+- Method: Modern style: 2D box (corners / full / rounded / dot), name tag with inline distance + health, health bar, device logo, held item, enchant and rank icons, highlighted players; Legacy style: Drawing-based 2D / 3D / skeleton with equipment and inventory counts.
+- Ours: bw-53 `BwEsp*`: a text tag over the head (name, health, distance, held item) in the team colour. NOT built: boxes, health bar, device / enchant / rank icons, Legacy style, inventory counts, highlighted players
+- Test: PRIVATE MATCH 18 Dec with Show self: tag read 'UnveiledVIM 100/100 0m / Wood Sword'; gone after off. Not seen on another player (alone)
 - Options:
   - Style: dropdown {'Modern','Legacy'}, default Modern — Modern is the current look Legacy is the old script ESP and NameTags
   - (unnamed): targets picker (Players true)
@@ -630,10 +634,11 @@ Also inside `bedwars.luau` and NOT features: their menu library ("dropdown" UI, 
   - Through walls: toggle, default on — Draws the blocked range and ceiling blocks through obstacles
   - Fill color: colour, hue 0, sat 0.85, value 1, opacity 0.35
 
-### [ ] ItemESP
+### [x] ItemESP
 - Uses: `Storage.Map`, `BasePart`, `ItemDrop`, `ItemDrops`, `PlacedByUserId`
-- Method: _to be written when rebuilt_
-- Ours: not built · Test: —
+- Method: A tag on every item drop (name, icon, amount, distance, box), optional traps / pots / beehives, an allow list.
+- Ours: bw-53 `BwItemEsp*`: name, amount, distance, allow list. NOT built: icons, boxes, traps, pots, beehives, text background / shadow
+- Test: PRIVATE MATCH 18 Dec: 12 drops in the world, 12 tagged, e.g. 'Iron x100'
 - Options:
   - Name: toggle, default on — Shows the item name
   - Name scale: slider 0.1–2, default 1
@@ -703,11 +708,12 @@ Also inside `bedwars.luau` and NOT features: their menu library ("dropdown" UI, 
 - Options:
   - cy[cU]: dropdown cV, default first entry
 
-### [ ] StorageESP
+### [x] StorageESP
 - What: Displays items in chests
 - Uses: `AbsoluteContentSize`, `BillboardGui`, `ChestFolderValue`, `ImageLabel`, `ObjectValue`, `TextLabel`, `UIListLayout`
-- Method: _to be written when rebuilt_
-- Ours: not built · Test: —
+- Method: Above every chest: the icons and amounts of the listed items inside it.
+- Ours: bw-53 `BwStorageEsp*`: text lines (item name x amount) instead of icons; empty list = everything
+- Test: PRIVATE MATCH 18 Dec: after putting my iron in the team crate: 1 chest tagged 'Iron x210'
 - Options:
   - Item: text list
   - Background: toggle, default on
@@ -728,10 +734,11 @@ Also inside `bedwars.luau` and NOT features: their menu library ("dropdown" UI, 
   - Show your desync position: toggle, default on
   - Visual Color: colour, sat 0, opacity 0.5
 
-### [ ] StaffDetector
+### [~] StaffDetector
 - Uses: `AbsoluteSize`, `ClanTag`, `ImageLabel`, `StaffViewer`, `StaffViewerPopover`, `StringValue`, `TextLabel`, `UIListLayout`, `UISizeConstraint`
-- Method: _to be written when rebuilt_
-- Ours: not built · Test: —
+- Method: For every player: known staff user ids, rank >= 100 in group 5774246 (role name shown), staff clan tags (gg, gg2, dv, dv2), staff chat tags (MOD, ADMIN, AC MOD ...). First detection -> Notify / switch profile / Uninject (unload after 9 s). Player viewer lists spectators and roles (compact or full card).
+- Ours: bw-53 `BwStaff*`: the four checks, Notify and Uninject, a plain text viewer. NOT built: Profile action, the card-style viewer / Compact, one switch per check on the page (they are settings)
+- Test: PRIVATE MATCH 18 Dec, judging myself through a test switch: nothing flagged normally; with a staff clan tag faked on me -> flagged 'Clan (gg)'. Never seen on a real staff member; group-rank and chat-tag checks not exercised
 - Options:
   - Mode: dropdown b4, default Notify — What to do when a staff member is detected
   - Profile: dropdown GetProfiles(), default default — Profile to switch to when Action is set to Profile

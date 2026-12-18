@@ -4657,6 +4657,470 @@
 		end)
 	end)
 
+	-- ── Utility: StaffDetector · Render: ESP, Chams, BedESP, ItemESP, StorageESP ──
+	local guiRoot = gethui and gethui() or game:GetService("CoreGui")
+	--- A text tag floating over `part`; `update()` returns the text (and optionally a colour) every 0.2 s.
+	local function tag(undo, part, offset, size)
+		local billboard = Instance.new("BillboardGui")
+		billboard.Name = "BwTag"
+		billboard.AlwaysOnTop = true
+		billboard.Size = UDim2.fromOffset(220, 46)
+		billboard.StudsOffset = offset or Vector3.new(0, 3, 0)
+		billboard.Adornee = part
+		local label = Instance.new("TextLabel")
+		label.Size = UDim2.fromScale(1, 1)
+		label.BackgroundTransparency = 1
+		label.TextColor3 = Color3.new(1, 1, 1)
+		label.TextStrokeTransparency = 0.3
+		label.Font = Enum.Font.GothamMedium
+		label.TextSize = size or 13
+		label.RichText = true
+		label.Text = ""
+		label.Parent = billboard
+		billboard.Parent = guiRoot
+		return billboard, label
+	end
+	local function teamColor(player)
+		return player and player.Team and player.TeamColor.Color or Color3.new(1, 1, 1)
+	end
+
+	-- StaffDetector: tells you (or unloads the hub) when someone who looks like staff is in the match:
+	-- a short list of known accounts, rank 100+ in the game's group, staff clan tags, staff chat tags.
+	local STAFF_USERS = { [1502104539] = true, [3826146717] = true, [4531785383] = true, [1049767300] = true, [4926350670] = true, [653085195] = true, [184655415] = true, [2752307430] = true, [5087196317] = true, [5744061325] = true, [1536265275] = true }
+	local STAFF_CLANS = { gg = true, gg2 = true, dv = true, dv2 = true }
+	local STAFF_TAGS = { ["AC MOD"] = true, ["AC MANAGER"] = true, ["LEAD MOD"] = true, ["SR MOD"] = true, ["JR MOD"] = true, MOD = true, ADMIN = true, STAFF = true, DEV = true, OWNER = true, MANAGER = true, DIRECTOR = true, ENGINEER = true }
+	feature("BwStaffDetector", "StaffDetector", function(undo, entry)
+		local ranks, alerted, tracked = {}, {}, {}
+		local label
+		pcall(function()
+			local gui = Instance.new("ScreenGui")
+			gui.Name = "BwStaff"
+			gui.ResetOnSpawn = false
+			label = Instance.new("TextLabel")
+			label.AnchorPoint = Vector2.new(1, 0)
+			label.Position = UDim2.new(1, -12, 0, 120)
+			label.Size = UDim2.fromOffset(260, 80)
+			label.BackgroundTransparency = 0.5
+			label.BackgroundColor3 = Color3.fromRGB(22, 33, 42)
+			label.TextColor3 = Color3.new(1, 1, 1)
+			label.Font = Enum.Font.GothamMedium
+			label.TextSize = 12
+			label.TextYAlignment = Enum.TextYAlignment.Top
+			label.Text = ""
+			label.Parent = gui
+			gui.Parent = guiRoot
+			undo(gui)
+		end)
+		local function role(player)
+			if Config.BwStaffUsers and STAFF_USERS[player.UserId] then
+				return "Staff"
+			end
+			if Config.BwStaffGroup then
+				if ranks[player.UserId] == nil then
+					local ok, rank = pcall(player.GetRankInGroup, player, 5774246)
+					ranks[player.UserId] = ok and type(rank) == "number" and rank or false
+				end
+				local rank = ranks[player.UserId]
+				if rank and rank >= 100 then
+					local ok, name = pcall(player.GetRoleInGroup, player, 5774246)
+					return ok and name ~= "" and name or ("Staff (" .. rank .. ")")
+				end
+			end
+			if Config.BwStaffClan then
+				local clan = player:GetAttribute("ClanTag")
+				if type(clan) == "string" and STAFF_CLANS[clan:lower()] then
+					return "Clan (" .. clan .. ")"
+				end
+			end
+			if Config.BwStaffChat then
+				local tags = player:FindFirstChild("Tags")
+				for _, value in ipairs(tags and tags:GetChildren() or {}) do
+					if value:IsA("StringValue") then
+						local text = value.Value:gsub("<[^>]+>", " "):gsub("[^%w]+", " "):match("^%s*(.-)%s*$"):upper()
+						if STAFF_TAGS[text] then
+							return text
+						end
+					end
+				end
+			end
+			return nil
+		end
+		local function refresh()
+			if not label then
+				return
+			end
+			local lines, watchers = {}, 0
+			for player, info in pairs(tracked) do
+				watchers += info.spectator and 1 or 0
+				table.insert(lines, player.DisplayName .. "  " .. info.role .. (info.spectator and "  (spectating)" or ""))
+			end
+			label.Visible = Config.BwStaffViewer == true
+			label.Text = (#lines == 0 and "NOBODY WATCHING" or table.concat(lines, "\n")) .. "\nSPECTATORS: " .. watchers
+		end
+		local function check(player)
+			if player == me and not BW.staffTestSelf then
+				return
+			end
+			local found = role(player)
+			local spectator = player:GetAttribute("Spectator") == true
+			if not found and not spectator then
+				tracked[player] = nil
+			else
+				tracked[player] = { role = found or "Spectator", spectator = spectator }
+			end
+			refresh()
+			if found and not alerted[player] then
+				alerted[player] = true
+				BW.state.staffFound = (BW.state.staffFound or 0) + 1
+				BW.state.staffLast = player.Name .. " (" .. found .. ")"
+				toast("StaffDetector", ("A potential staff member %s (@%s) %s (%s)"):format(player.DisplayName, player.Name, spectator and "started spectating you" or "is in your game", found), 20)
+				if Config.BwStaffMode == "Uninject" then
+					toast("StaffDetector", "Unloading the script in 9 seconds", 9)
+					task.delay(9, function()
+						pcall(B.detach)
+					end)
+				end
+			end
+		end
+		BW.staffCheck = check
+		local function watch(player)
+			undo(player:GetAttributeChangedSignal("Spectator"):Connect(function()
+				check(player)
+			end))
+			undo(player:GetAttributeChangedSignal("ClanTag"):Connect(function()
+				check(player)
+			end))
+			undo(player.DescendantAdded:Connect(function(object)
+				if object.Name == "Tags" or (object.Parent and object.Parent.Name == "Tags") then
+					check(player)
+				end
+			end))
+			task.spawn(check, player)
+		end
+		for _, player in ipairs(players:GetPlayers()) do
+			watch(player)
+		end
+		undo(players.PlayerAdded:Connect(watch))
+		undo(players.PlayerRemoving:Connect(function(player)
+			tracked[player], alerted[player] = nil, nil
+			refresh()
+		end))
+		refresh()
+	end)
+
+	-- ESP: a name tag (name, health, distance, held item) over every other player, through walls.
+	feature("BwEsp", "ESP", function(undo, entry)
+		local tags = {}
+		local function clear(player)
+			if tags[player] then
+				tags[player].billboard:Destroy()
+				tags[player] = nil
+			end
+		end
+		undo(function()
+			for player in pairs(tags) do
+				clear(player)
+			end
+		end)
+		undo(players.PlayerRemoving:Connect(clear))
+		task.spawn(function()
+			while entry.on and B.alive do
+				local _, root = body()
+				for _, player in ipairs(players:GetPlayers()) do
+					local character = player.Character
+					local head = character and character:FindFirstChild("Head")
+					local theirRoot = character and character.PrimaryPart
+					local show = head and theirRoot and (player ~= me or Config.BwEspSelf) and (Config.BwEspTeam or player == me or team(player) ~= team(me))
+					local distance = show and root and (theirRoot.Position - root.Position).Magnitude or 0
+					if show and Config.BwEspDistanceCheck and distance > (tonumber(Config.BwEspMaxDistance) or 250) then
+						show = false
+					end
+					if not show then
+						clear(player)
+					else
+						local record = tags[player]
+						if not record or record.head ~= head then
+							clear(player)
+							local billboard, label = tag(undo, head, Vector3.new(0, 2.4, 0), 13)
+							record = { billboard = billboard, label = label, head = head }
+							tags[player] = record
+						end
+						local parts = {}
+						if Config.BwEspName then
+							table.insert(parts, Config.BwEspDisplayName and player.DisplayName or player.Name)
+						end
+						if Config.BwEspHealth then
+							local health, most = character:GetAttribute("Health"), character:GetAttribute("MaxHealth")
+							if type(health) == "number" then
+								table.insert(parts, ("%d/%d"):format(health, most or 100))
+							end
+						end
+						if Config.BwEspDistance then
+							table.insert(parts, ("%dm"):format(distance))
+						end
+						local second = ""
+						if Config.BwEspHeld then
+							local holder = character:FindFirstChild("HandInvItem")
+							local held = holder and holder.Value
+							local meta = held and Game.items() and Game.items()[held.Name]
+							second = held and ("\n" .. (meta and meta.displayName or held.Name)) or ""
+						end
+						record.label.Text = table.concat(parts, "  ") .. second
+						record.label.TextColor3 = teamColor(player)
+						record.label.TextSize = 13 * (tonumber(Config.BwEspScale) or 1)
+					end
+				end
+				BW.state.espTags = 0
+				for _ in pairs(tags) do
+					BW.state.espTags += 1
+				end
+				task.wait(0.2)
+			end
+		end)
+	end)
+
+	-- Chams: a Highlight on every other player's character (fill + outline, through walls or not).
+	feature("BwChams", "Chams", function(undo, entry)
+		local lights = {}
+		local function clear(player)
+			if lights[player] then
+				lights[player]:Destroy()
+				lights[player] = nil
+			end
+		end
+		undo(function()
+			for player in pairs(lights) do
+				clear(player)
+			end
+		end)
+		undo(players.PlayerRemoving:Connect(clear))
+		task.spawn(function()
+			while entry.on and B.alive do
+				BW.state.chams = 0
+				for _, player in ipairs(players:GetPlayers()) do
+					local character = player.Character
+					local show = character and (player ~= me or BW.chamsTestSelf) and (Config.BwChamsTeam or team(player) ~= team(me) or player == me)
+					if not show then
+						clear(player)
+					else
+						local light = lights[player]
+						if not light or light.Adornee ~= character then
+							clear(player)
+							light = Instance.new("Highlight")
+							light.Adornee = character
+							light.Parent = guiRoot
+							lights[player] = light
+						end
+						local color = teamColor(player)
+						light.FillColor, light.OutlineColor = color, color
+						light.FillTransparency = Config.BwChamsFill and (tonumber(Config.BwChamsFillAlpha) or 50) / 100 or 1
+						light.OutlineTransparency = Config.BwChamsOutline and (tonumber(Config.BwChamsOutlineAlpha) or 0) / 100 or 1
+						light.DepthMode = Config.BwChamsWalls and Enum.HighlightDepthMode.AlwaysOnTop or Enum.HighlightDepthMode.Occluded
+						BW.state.chams += 1
+					end
+				end
+				task.wait(0.3)
+			end
+		end)
+	end)
+
+	-- BedESP: a box, the team name, health and distance on every bed (your own hidden by default).
+	feature("BwBedEsp", "BedESP", function(undo, entry)
+		local shown = {}
+		local function clear(bed)
+			local record = shown[bed]
+			if record then
+				record.billboard:Destroy()
+				record.box:Destroy()
+				shown[bed] = nil
+			end
+		end
+		undo(function()
+			for bed in pairs(shown) do
+				clear(bed)
+			end
+		end)
+		task.spawn(function()
+			while entry.on and B.alive do
+				local _, root = body()
+				local mine = "Team" .. tostring(me:GetAttribute("Team") or -1) .. "NoBreak"
+				local live = {}
+				for _, bed in ipairs(game:GetService("CollectionService"):GetTagged("bed")) do
+					local distance = root and (bed.Position - root.Position).Magnitude or 0
+					local show = bed:IsA("BasePart") and not (Config.BwBedEspHideOwn and bed:GetAttribute(mine)) and not (Config.BwBedEspDistanceCheck and distance > (tonumber(Config.BwBedEspMaxDistance) or 250))
+					if show then
+						live[bed] = true
+						local record = shown[bed]
+						if not record then
+							local billboard, label = tag(undo, bed, Vector3.new(0, 3.5, 0), 13)
+							local box = Instance.new("SelectionBox")
+							box.Adornee = bed
+							box.Parent = guiRoot
+							record = { billboard = billboard, label = label, box = box }
+							shown[bed] = record
+						end
+						local color = Color3.new(1, 1, 1)
+						local teamId = bed:GetAttribute("TeamId")
+						local name = "Bed"
+						-- Team name from the game's TeamController, colour from the Roblox team of that name.
+						local okTeam, info = pcall(function()
+							return Game.controller("TeamController"):getTeamById(tostring(teamId))
+						end)
+						setthreadidentity(8)
+						if okTeam and info and info.name then
+							name = info.name .. " bed"
+							local side = game:GetService("Teams"):FindFirstChild(info.name)
+							if side and Config.BwBedEspTeamColor then
+								color = side.TeamColor.Color
+							end
+						end
+						local parts = {}
+						if Config.BwBedEspName then
+							table.insert(parts, name)
+						end
+						if Config.BwBedEspHealth then
+							table.insert(parts, ("%s/%s"):format(tostring(bed:GetAttribute("Health")), tostring(bed:GetAttribute("MaxHealth"))))
+						end
+						if Config.BwBedEspDistance then
+							table.insert(parts, ("%dm"):format(distance))
+						end
+						record.label.Text = table.concat(parts, "  ")
+						record.label.TextColor3 = color
+						record.box.Visible = Config.BwBedEspBox == true
+						record.box.Color3 = color
+						record.box.LineThickness = 0.03 * (tonumber(Config.BwBedEspThickness) or 1)
+					end
+				end
+				BW.state.bedEsp = 0
+				for bed in pairs(shown) do
+					if not live[bed] or not bed.Parent then
+						clear(bed)
+					else
+						BW.state.bedEsp += 1
+					end
+				end
+				task.wait(0.3)
+			end
+		end)
+	end)
+
+	-- ItemESP: a tag on every dropped item (name, amount, distance); "Allowed items" narrows it.
+	feature("BwItemEsp", "ItemESP", function(undo, entry)
+		local shown = {}
+		local function clear(drop)
+			if shown[drop] then
+				shown[drop].billboard:Destroy()
+				shown[drop] = nil
+			end
+		end
+		undo(function()
+			for drop in pairs(shown) do
+				clear(drop)
+			end
+		end)
+		task.spawn(function()
+			while entry.on and B.alive do
+				local _, root = body()
+				local folder = workspace:FindFirstChild("ItemDrops")
+				local live, metas = {}, Game.items() or {}
+				local allowed = tostring(Config.BwItemEspAllowed or "")
+				for _, drop in ipairs(folder and folder:GetChildren() or {}) do
+					local part = drop:IsA("BasePart") and drop or drop:FindFirstChildWhichIsA("BasePart", true)
+					if part and (allowed == "" or listed(allowed, drop.Name)) then
+						live[drop] = true
+						local record = shown[drop]
+						if not record then
+							local billboard, label = tag(undo, part, Vector3.new(0, 1.6, 0), 12)
+							record = { billboard = billboard, label = label }
+							shown[drop] = record
+						end
+						local meta = metas[drop.Name]
+						local parts = {}
+						if Config.BwItemEspName then
+							table.insert(parts, meta and meta.displayName or drop.Name)
+						end
+						if Config.BwItemEspAmount then
+							local amount = drop:GetAttribute("Amount") or part:GetAttribute("Amount")
+							if amount and amount > 1 then
+								table.insert(parts, "x" .. amount)
+							end
+						end
+						if Config.BwItemEspDistance and root then
+							table.insert(parts, ("%dm"):format((part.Position - root.Position).Magnitude))
+						end
+						record.label.Text = table.concat(parts, " ")
+						record.label.TextSize = 12 * (tonumber(Config.BwItemEspScale) or 1)
+					end
+				end
+				BW.state.itemEsp = 0
+				for drop in pairs(shown) do
+					if not live[drop] then
+						clear(drop)
+					else
+						BW.state.itemEsp += 1
+					end
+				end
+				task.wait(0.3)
+			end
+		end)
+	end)
+
+	-- StorageESP: lists what is inside every chest above it ("Item" narrows it to the listed item types).
+	feature("BwStorageEsp", "StorageESP", function(undo, entry)
+		local shown = {}
+		local function clear(chest)
+			if shown[chest] then
+				shown[chest].billboard:Destroy()
+				shown[chest] = nil
+			end
+		end
+		undo(function()
+			for chest in pairs(shown) do
+				clear(chest)
+			end
+		end)
+		task.spawn(function()
+			while entry.on and B.alive do
+				local metas, live = Game.items() or {}, {}
+				local wanted = tostring(Config.BwStorageEspItems or "")
+				for _, chest in ipairs(game:GetService("CollectionService"):GetTagged("chest")) do
+					local part = chestPart(chest)
+					local folderValue = chest:FindFirstChild("ChestFolderValue")
+					local folder = folderValue and folderValue.Value
+					local lines = {}
+					for _, item in ipairs(folder and folder:GetChildren() or {}) do
+						if item:IsA("Accessory") and (wanted == "" or listed(wanted, item.Name)) then
+							local meta = metas[item.Name]
+							table.insert(lines, (meta and meta.displayName or item.Name) .. " x" .. tostring(item:GetAttribute("Amount") or 1))
+						end
+					end
+					if part and #lines > 0 then
+						live[chest] = true
+						local record = shown[chest]
+						if not record then
+							local billboard, label = tag(undo, part, Vector3.new(0, 3, 0), 12)
+							label.BackgroundColor3 = Color3.fromRGB(22, 33, 42)
+							record = { billboard = billboard, label = label }
+							shown[chest] = record
+						end
+						record.label.BackgroundTransparency = Config.BwStorageEspBackground and 0.5 or 1
+						record.billboard.Size = UDim2.fromOffset(180, 16 * #lines + 6)
+						record.label.Text = table.concat(lines, "\n")
+					end
+				end
+				BW.state.storageEsp = 0
+				for chest in pairs(shown) do
+					if not live[chest] then
+						clear(chest)
+					else
+						BW.state.storageEsp += 1
+					end
+				end
+				task.wait(0.5)
+			end
+		end)
+	end)
+
 	-- ── Private-match host helpers (test rig; the host panel's own calls) ──
 	--- Keep Inventory on Death on, team / emerald / diamond generators at `multiplier`.
 	function BW.customHost(multiplier)
