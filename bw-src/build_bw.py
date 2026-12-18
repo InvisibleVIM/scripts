@@ -2,13 +2,16 @@
 import re
 S='/home/claude/scripts/bf-src/'; D='/home/claude/scripts/bw-src/'
 pre=open(S+'shell_pre.lua').read(); post=open(S+'shell_post.lua').read()
-game=open(D+'bw_game.lua').read(); pages=open(D+'bw_pages.lua').read()
+game=open(D+'bw_game.lua').read()+open(D+'bw_modules.lua').read(); pages=open(D+'bw_pages.lua').read()
 version=re.search(r'B\.VERSION = "([^"]+)"',game).group(1)
 def lua(v):
     if isinstance(v,bool): return 'true' if v else 'false'
     if isinstance(v,(int,float)): return repr(v)
     return '"'+str(v)+'"'
-DEFAULTS={'BwFishPlay':True,'BwFishCatch':True,'BwFishAim':40,'BwLaserJump':True,'BwLaserEarly':0,'BwColorEsp':True,'BwJumpMiddle':0,'BwRescueColor':True,'BwRescueFading':True,'BwSnowFinish':True,'BwSnowDelay':0,'BwKeySnowFinish':'None','BwLaserFloat':True,'BwFloatHeight':4,'BwFloatBefore':0.6,'BwThirdPerson':True,'BwZoom':40}
+DEFAULTS={'BwFishPlay':True,'BwFishCatch':True,'BwFishAim':40,'BwLaserJump':True,'BwLaserEarly':0,'BwColorEsp':True,'BwJumpMiddle':0,'BwRescueColor':True,'BwRescueFading':True,'BwSnowFinish':True,'BwSnowDelay':0,'BwKeySnowFinish':'None','BwLaserFloat':True,'BwFloatHeight':4,'BwFloatBefore':0.6,'BwThirdPerson':True,'BwZoom':40,
+ 'BwSprint':False,'BwVelocity':False,'BwVelocityHorizontal':0,'BwVelocityVertical':0,'BwVelocityChanceMin':100,'BwVelocityChanceMax':100,'BwVelocityTargeting':False,'BwVelocityAfk':False,'BwVelocityAfkTime':10,
+ 'BwReach':False,'BwReachSword':True,'BwReachAttack':18,'BwReachAirMin':100,'BwReachAirMax':100,'BwReachBreak':True,'BwReachBreakRange':18,'BwReachPlace':True,'BwReachPlaceRange':24,
+ 'BwNoSlow':False,'BwKeepSprint':False}
 row=', '.join('%s = %s'%(k,lua(v)) for k,v in DEFAULTS.items())
 merge='-- BedWars settings.\nfor key, value in pairs({ '+row+' }) do\n\tConfig[key] = value\nend\n'
 assert pre.count('--@BF_DEFAULTS@\n')==1
@@ -25,7 +28,7 @@ getgenv().BedWarsCompile = fn and 'ok-%s' or tostring(err)
 if not fn then return end
 if not isfolder('Potent') then makefolder('Potent') end
 if not isfolder('Potent/scripts') then makefolder('Potent/scripts') end
-writefile('Potent/scripts/BedWars.lua', source)
+writefile('Potent/scripts/BedWarsPotent.lua', source)
 if getgenv().BedWarsWriteOnly then getgenv().BedWarsWriteOnly = nil return end
 task.spawn(fn)
 ''' % version

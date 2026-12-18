@@ -11,6 +11,66 @@
 			end
 		end)
 	end
+	local function studs(v)
+		return v .. (v == 1 and " stud" or " studs")
+	end
+	local function percent(v)
+		return v .. "%"
+	end
+	local function failures(page, keys)
+		local line = UI.infoLine(page, 36)
+		live(function()
+			local text = ""
+			for _, key in ipairs(keys) do
+				local entry = BW.features.list[key]
+				if entry and entry.failed then
+					text = text .. entry.name .. " could not start: " .. entry.failed .. "\n"
+				end
+			end
+			line.Text = text
+		end)
+	end
+	do
+		local page = makePage("Combat", "Fighting other players.", "Match")
+		heading(page, "Sprint", "left")
+		toggle(page, "Sprint", "BwSprint", "Keeps you sprinting all the time, also after you respawn.")
+		heading(page, "Velocity", "left", "Reduces the knockback you take.")
+		toggle(page, "Velocity", "BwVelocity")
+		UI.slider(page, "Horizontal", "BwVelocityHorizontal", 0, 100, 1, percent)
+		UI.slider(page, "Vertical", "BwVelocityVertical", 0, 100, 1, percent)
+		UI.slider(page, "Chance from", "BwVelocityChanceMin", 0, 100, 1, percent, "Chance of the reduction taking effect: a value between the two is picked for every knockback.")
+		UI.slider(page, "Chance to", "BwVelocityChanceMax", 0, 100, 1, percent)
+		toggle(page, "Only when targeting", "BwVelocityTargeting", "Only while an enemy player is within 50 studs.")
+		toggle(page, "AFK check", "BwVelocityAfk", "Takes full knockback while you stand still and have not pressed anything for the AFK time.")
+		UI.slider(page, "AFK time", "BwVelocityAfkTime", 1, 60, 1, function(v)
+			return v .. " s"
+		end)
+		local taken = UI.kv(page, "Knockbacks reduced")
+		live(function()
+			taken.Text = tostring(BW.state.knockbacks or 0)
+		end)
+		heading(page, "Reach", "right", "Attack, break and place from further away.")
+		toggle(page, "Reach", "BwReach")
+		toggle(page, "Sword reach", "BwReachSword")
+		UI.slider(page, "Attack range", "BwReachAttack", 1, 18, 0.1, studs)
+		UI.slider(page, "Air reach hit chance from", "BwReachAirMin", 0, 100, 1, percent, "Chance for a hit from past normal reach to go out while the target is off the ground, picked between the two on every swing.")
+		UI.slider(page, "Air reach hit chance to", "BwReachAirMax", 0, 100, 1, percent)
+		toggle(page, "Break reach", "BwReachBreak")
+		UI.slider(page, "Break range", "BwReachBreakRange", 1, 30, 0.1, studs)
+		toggle(page, "Placement reach", "BwReachPlace")
+		UI.slider(page, "Place range", "BwReachPlaceRange", 1, 60, 1, studs)
+		UI.button(page, "Sync to legit range", function()
+			BW.reachLegit()
+		end)
+		failures(page, { "BwSprint", "BwVelocity", "BwReach" })
+	end
+	do
+		local page = makePage("Blatant", "Movement and the things a spectator would notice.", "Match")
+		heading(page, "Sprinting", "left")
+		toggle(page, "NoSlow", "BwNoSlow", "Prevents you from being slowed down.")
+		toggle(page, "KeepSprint", "BwKeepSprint", "Lets you sprint with a speed potion.")
+		failures(page, { "BwNoSlow", "BwKeepSprint" })
+	end
 	do
 		local page = makePage("Fishing", "Plays the fishing bar for you.", "Play")
 		heading(page, "Fishing bar", "left", "The same bar is used by the Fisherman kit and by ice fishing in the winter event.")
