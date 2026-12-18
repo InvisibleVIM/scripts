@@ -44,6 +44,10 @@ DEFAULTS={'BwFishPlay':True,'BwFishCatch':True,'BwFishAim':40,'BwLaserJump':True
  'BwDeviceSpoofer':False,'BwDeviceSpooferDevice':'Mobile','BwFreecam':False,'BwFreecamSpeed':50,'BwKitSpy':False,'BwKitSpyDetector':True,'BwKitSpyBees':True,'BwKitSpyFisher':True,
  'BwAutoPearl':False,'BwAutoPearlCheck':True,'BwAutoPearlHeld':False,'BwAutoPearlDelayLow':0,'BwAutoPearlDelayHigh':0,'BwAutoPearlBack':True,'BwAutoPearlBackLow':0.1,'BwAutoPearlBackHigh':0.2,
  'BwClutch':False,'BwClutchLethal':True,'BwClutchFar':False,'BwClutchBlocks':5,'BwClutchLimit':False,'BwClutchMax':4,'BwClutchHeld':False,'BwClutchFail':100,
+ 'BwStunDisabler':False,'BwStunLasso':True,'BwStunLassoChance':100,'BwStunLassoTargeting':False,'BwStunEffects':True,'BwStunDizzy':True,'BwStunFear':True,'BwStunVignettes':True,'BwStunTraps':True,'BwStunLandmines':True,'BwStunTeleport':False,'BwStunPortals':False,
+ 'BwFakeLag':False,'BwFakeLagLow':250,'BwFakeLagHigh':400,'BwFakeLagGhost':True,
+ 'BwNickHider':False,'BwNickHiderName':'hidden','BwNickHiderOthers':False,'BwNickHiderTags':False,'BwNickHiderLevel':False,
+ 'BwAutoShoot':False,'BwAutoShootProjectiles':'arrow,snowball','BwAutoShootRateLow':0,'BwAutoShootRateHigh':0,'BwAutoShootChargeLow':0,'BwAutoShootChargeHigh':0,'BwAutoShootSwitchLow':0,'BwAutoShootSwitchHigh':0,'BwAutoShootFov':360,
  'BwAutoQueue':False,'BwAutoQueueMode':'bedwars_to1','BwAutoQueueDelay':3}
 row=', '.join('%s = %s'%(k,lua(v)) for k,v in DEFAULTS.items())
 merge='-- BedWars settings.\nfor key, value in pairs({ '+row+' }) do\n\tConfig[key] = value\nend\n'

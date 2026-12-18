@@ -42,6 +42,7 @@ Also inside `bedwars.luau` and NOT features: their menu library ("dropdown" UI, 
 - 18 Dec: bw-48: BedAssist, BedProtector, Block-In (seen working), CrosshairPlace (phone feature, wraps run), AutoFish (kit not owned).
 - USER 18 Dec 15:35: kit handlers go LAST and only the ones the user names (he will get those kits). Do not build them unasked.
 - 18 Dec: bw-49: DeviceSpoofer, Freecam, Clutch (seen working), AutoPearl, KitSpy (built).
+- 18 Dec: bw-50: StunDisabler, FakeLag, NickHider, AutoShoot (built, mechanics checked, none proven against the real thing).
 - Counted by script: 202 entries (114 features + 87 kit handlers + AutoKit itself), 960 options.
 
 ## Order of work (next first)
@@ -714,11 +715,12 @@ Also inside `bedwars.luau` and NOT features: their menu library ("dropdown" UI, 
 
 ## Utility (Match)
 
-### [ ] FakeLag
+### [~] FakeLag
 - What: Fakes lag to the server, can be used to avoid some anti-cheats
 - Uses: `BoxHandleAdornment`, `PhysicsSenderMaxBandwidthBps`, `S2PhysicsSenderRate`
-- Method: _to be written when rebuilt_
-- Ours: not built · Test: —
+- Method: Cycle: `setfflag('PhysicsSenderMaxBandwidthBps','0')` + `S2PhysicsSenderRate '0'` for a random Latency (250-400 ms), then the normal values for ~5 frames; a box marks the last position the server got; a bar shows the hold.
+- Ours: bw-50 `BwFakeLag*`. NOT built: Show bar, Visual Color
+- Test: PRIVATE MATCH 18 Dec: setfflag exists on this executor; 5 hold cycles in 2.2 s, normal values restored after off. Whether the server really sees the lag was not measured (nobody to watch me)
 - Options:
   - Mode: dropdown {'Dynamic'}, default first entry
   - Show bar: toggle, default on
@@ -798,10 +800,11 @@ Also inside `bedwars.luau` and NOT features: their menu library ("dropdown" UI, 
   - Delay: slider 0–10 s, default 0 — How long to wait after the match ends, or after your final death when you are solo, before queueing
   - Random: toggle, default off — Chooses a random mode
 
-### [ ] AutoShoot
+### [~] AutoShoot
 - Uses: `Controllers.AbilityController.cooldownController`, `Controllers.ClientScript`, `Controllers.GameAnimationUtil`, `Controllers.IdUtil.generateId`, `Controllers.Store`, `Controllers.SwordController`, `Controllers.ViewmodelController`, `Controllers.ViewmodelController.playAnimation`, `Storage.Hand.Tool`, `Storage.Hand.Type`, `Storage.Inventory.hotbar`, `Storage.Inventory.hotbarSlot`, `InventorySelectHotbarSlot`, `ProjectileFire`
-- Method: _to be written when rebuilt_
-- Ours: not built · Test: —
+- Method: While the held item is a sword swung within the last 0.2 s (for Charge Delay): each launcher on the hotbar whose ammo is in Projectiles (arrow, snowball; kit items optional) and that is off cooldown is switched to and fired at the first enemy inside FOV (ProjectileFire with a solved arc), then the sword is selected again; Fire Rate / Switch Delay are random waits.
+- Ours: bw-50 `BwAutoShoot*` (ranges are settings, only FOV is on the page; server-side hand switch). NOT built: Use Kit Items, Auto Frosty, wall check
+- Test: starts without error; needs an enemy in front of me while swinging: not exercised
 - Options:
   - (unnamed): targets picker (Players true, Walls true)
   - Projectiles: text list, default {'arrow','snowball'}
@@ -891,10 +894,11 @@ Also inside `bedwars.luau` and NOT features: their menu library ("dropdown" UI, 
 - Method: _to be written when rebuilt_
 - Ours: not built · Test: —
 
-### [ ] NickHider
+### [~] NickHider
 - Uses: `Controllers.GamePlayerUtil.getGamePlayer`, `GuiObject`, `PlayerGui`, `PlayerKitFrame`, `PlayerName`
-- Method: _to be written when rebuilt_
-- Ours: not built · Test: —
+- Method: Collects my name / display name (everyone's with Hide others) and replaces them in every TextLabel / TextButton / TextBox under PlayerGui, CoreGui, the hub's gui and my character (re-applied when the text changes); wraps the game player object's getUsername / getDisplayName / getClanTag / getLevel; Hide kit hides my kit icon in the tab list.
+- Ours: bw-50 `BwNickHider*` (name comes from the setting `BwNickHiderName`, no text box yet). NOT built: Hide kit
+- Test: PRIVATE MATCH 18 Dec: starts, the game's lookups are wrapped, 1 text replaced; but no label in my PlayerGui showed my name at that moment, so the on-screen effect has not really been seen. Re-check with the tab list open
 - Options:
   - Name: text box, default `hidden`
   - Hide others: toggle, default off — Hides every player's username and level
@@ -938,11 +942,12 @@ Also inside `bedwars.luau` and NOT features: their menu library ("dropdown" UI, 
 - Options:
   - Emote: dropdown cC, default nightmare
 
-### [ ] StunDisabler
+### [~] StunDisabler
 - What: Stops lassos, debuffs and traps from taking control of you
 - Uses: `Controllers.ClientScript.`, `Controllers.ClientScript.Get`, `Controllers.VignetteController`, `Controllers.VignetteController.enableOnScreenEffects`, `StatusEffect_dizzy`, `StatusEffect_werewolf_fear`, `StepOnTeleportBlock`, `StepOnVoidPortal`, `TriggerInvisibleLandmine`, `dizzy-status`, `werewolf-fear-status`
-- Method: _to be written when rebuilt_
-- Ours: not built · Test: —
+- Method: Anti lasso: an Accessory with a `Rope` child added to my character -> my root is anchored until it is destroyed (+0.5 s), with Chance / Only when targeting. Anti effect: `RunService:UnbindFromRenderStep('dizzy-status' / 'werewolf-fear-status')` when those status effects start; VignetteController.enableOnScreenEffects = false + destroyAllVignettes. Trap disabler: the remote lookup `Client:Get(name)` answers a do-nothing object for TriggerInvisibleLandmine / StepOnTeleportBlock / StepOnVoidPortal.
+- Ours: bw-50 `BwStun*` (options are read when it is switched on)
+- Test: PRIVATE MATCH 18 Dec, mechanics only: landmine report swallowed while on and real again after off (teleport-block report untouched, its default); vignettes true -> false -> true; the dizzy handler ran when I set the dizzy attribute on myself. No lasso, toad, werewolf or trap was there to prove it against the real thing
 - Options:
   - Anti lasso: toggle, default on — Prevents you from getting pulled by lasso projectile.
   - Chance: slider 0–100 %, default 100

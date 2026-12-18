@@ -4044,6 +4044,370 @@
 		end))
 	end)
 
+	-- ── Utility: StunDisabler, FakeLag, NickHider, AutoShoot ──
+	-- StunDisabler: lasso (an Accessory with a Rope lands on me -> I anchor myself until it is gone), the
+	-- client-side halves of dizzy / werewolf fear (their RenderStep bindings are unbound), screen vignettes off,
+	-- and the "I stepped on it" reports for landmines / teleport blocks / void portals are swallowed.
+	feature("BwStunDisabler", "StunDisabler", function(undo, entry)
+		local anchored = {}
+		local function watch(character)
+			undo(character.ChildAdded:Connect(function(child)
+				if not Config.BwStunLasso or not child:IsA("Accessory") or not child:FindFirstChild("Rope") or math.random(1, 100) > (tonumber(Config.BwStunLassoChance) or 100) then
+					return
+				end
+				if Config.BwStunLassoTargeting and #targets(50, false) == 0 then
+					return
+				end
+				local root = character.PrimaryPart
+				if not root then
+					return
+				end
+				root.Anchored = true
+				anchored[root] = child
+				BW.state.lassos = (BW.state.lassos or 0) + 1
+				child.Destroying:Once(function()
+					task.wait(0.5)
+					if anchored[root] == child then
+						if root.Parent then
+							root.Anchored = false
+						end
+						anchored[root] = nil
+					end
+				end)
+			end))
+			for _, effect in ipairs({ { "StatusEffect_dizzy", "dizzy-status", "BwStunDizzy" }, { "StatusEffect_werewolf_fear", "werewolf-fear-status", "BwStunFear" } }) do
+				undo(character:GetAttributeChangedSignal(effect[1]):Connect(function()
+					if Config.BwStunEffects and Config[effect[3]] then
+						task.defer(pcall, runService.UnbindFromRenderStep, runService, effect[2])
+						BW.state.stunEffects = (BW.state.stunEffects or 0) + 1
+					end
+				end))
+			end
+		end
+		if me.Character then
+			watch(me.Character)
+		end
+		undo(me.CharacterAdded:Connect(function(character)
+			task.delay(1, function()
+				if entry.on and me.Character == character then
+					watch(character)
+				end
+			end)
+		end))
+		undo(function()
+			for root in pairs(anchored) do
+				if root.Parent then
+					root.Anchored = false
+				end
+			end
+		end)
+		if Config.BwStunEffects and Config.BwStunVignettes then
+			local vignettes = Game.controller("VignetteController")
+			if vignettes then
+				local before = vignettes.enableOnScreenEffects
+				vignettes.enableOnScreenEffects = false
+				pcall(function()
+					vignettes:destroyAllVignettes()
+				end)
+				setthreadidentity(8)
+				BW.state.vignettesOff = true
+				undo(function()
+					vignettes.enableOnScreenEffects = before
+					BW.state.vignettesOff = false
+				end)
+			end
+		end
+		if Config.BwStunTraps then
+			local client = Game.remotes()
+			local silent = { SendToServer = function() end }
+			swap(undo, client, "Get", function(original)
+				return function(self, name, ...)
+					if entry.on and Config.BwStunTraps and ((name == "TriggerInvisibleLandmine" and Config.BwStunLandmines) or (name == "StepOnTeleportBlock" and Config.BwStunTeleport) or (name == "StepOnVoidPortal" and Config.BwStunPortals)) then
+						BW.state.trapsDropped = (BW.state.trapsDropped or 0) + 1
+						return silent
+					end
+					return original(self, name, ...)
+				end
+			end)
+		end
+	end)
+
+	-- FakeLag: holds my movement packets back for a random 250-400 ms, lets them through for a few frames,
+	-- and so on (setfflag PhysicsSenderMaxBandwidthBps / S2PhysicsSenderRate). A box shows where the server has me.
+	feature("BwFakeLag", "FakeLag", function(undo, entry)
+		if type(setfflag) ~= "function" then
+			error("this executor has no setfflag, FakeLag cannot hold packets back")
+		end
+		local function paused(yes)
+			pcall(setfflag, "PhysicsSenderMaxBandwidthBps", yes and "0" or "38760")
+			pcall(setfflag, "S2PhysicsSenderRate", yes and "0" or "15")
+			BW.state.fakeLagPaused = yes
+		end
+		undo(function()
+			paused(false)
+		end)
+		local ghost = Instance.new("Part")
+		ghost.Size = Vector3.one
+		ghost.Transparency = 1
+		ghost.Anchored, ghost.CanCollide, ghost.CanTouch, ghost.CanQuery = true, false, false, false
+		ghost.Parent = workspace
+		local box = Instance.new("BoxHandleAdornment")
+		box.AlwaysOnTop = true
+		box.Size = Vector3.new(2.5, 6, 2.5)
+		box.CFrame = CFrame.new(0, -0.5, 0)
+		box.ZIndex = 10
+		box.Transparency = 0.5
+		box.Adornee = ghost
+		box.Parent = ghost
+		undo(ghost)
+		task.spawn(function()
+			while entry.on and B.alive do
+				local _, root = body()
+				box.Visible = Config.BwFakeLagGhost == true
+				if root then
+					ghost.CFrame = CFrame.new(root.Position)
+					paused(false)
+					for _ = 1, 5 do
+						runService.PostSimulation:Wait()
+					end
+					if not entry.on then
+						break
+					end
+					local hold = between("BwFakeLagLow", "BwFakeLagHigh") / 1000
+					paused(true)
+					BW.state.fakeLagCycles = (BW.state.fakeLagCycles or 0) + 1
+					task.wait(hold)
+				else
+					paused(false)
+					task.wait(0.1)
+				end
+			end
+			paused(false)
+		end)
+	end)
+
+	-- NickHider: my name (and, with Hide others, everyone's) is replaced wherever it is written on my screen,
+	-- and the game's own name / level / clan tag lookups answer the fake name.
+	feature("BwNickHider", "NickHider", function(undo, entry)
+		local fake = tostring(Config.BwNickHiderName or "hidden")
+		if fake == "" then
+			fake = "hidden"
+		end
+		local names = {}
+		local function collect(player)
+			for _, name in ipairs({ player.Name, player.DisplayName }) do
+				if name ~= "" and not fake:lower():find(name:lower(), 1, true) then
+					names[name:lower()] = true
+				end
+			end
+		end
+		for _, player in ipairs(players:GetPlayers()) do
+			if player == me or Config.BwNickHiderOthers then
+				collect(player)
+			end
+		end
+		local original, written, busy = {}, {}, nil
+		local function replace(label)
+			if busy == label then
+				return
+			end
+			local ok, text = pcall(function()
+				return label.Text
+			end)
+			if not ok or type(text) ~= "string" or written[label] == text then
+				return
+			end
+			local lower, changed = text:lower(), text
+			for name in pairs(names) do
+				local from = 1
+				while true do
+					local first, last = changed:lower():find(name, from, true)
+					if not first then
+						break
+					end
+					changed = changed:sub(1, first - 1) .. fake .. changed:sub(last + 1)
+					from = first + #fake
+				end
+			end
+			if changed == text then
+				return
+			end
+			if original[label] == nil then
+				original[label] = text
+				undo(label:GetPropertyChangedSignal("Text"):Connect(function()
+					if entry.on then
+						replace(label)
+					end
+				end))
+			end
+			written[label] = changed
+			busy = label
+			pcall(function()
+				label.Text = changed
+			end)
+			busy = nil
+			BW.state.nickReplaced = (BW.state.nickReplaced or 0) + 1
+		end
+		local function visit(object)
+			if object:IsA("TextLabel") or object:IsA("TextButton") or object:IsA("TextBox") then
+				replace(object)
+			end
+		end
+		local function watch(container)
+			if not container then
+				return
+			end
+			undo(container.DescendantAdded:Connect(function(object)
+				if entry.on then
+					visit(object)
+				end
+			end))
+			task.spawn(function()
+				for index, object in ipairs(container:GetDescendants()) do
+					visit(object)
+					if index % 400 == 0 then
+						task.wait()
+					end
+				end
+			end)
+		end
+		watch(me:FindFirstChildOfClass("PlayerGui"))
+		watch(me.Character)
+		undo(me.CharacterAdded:Connect(watch))
+		pcall(watch, game:GetService("CoreGui"))
+		undo(function()
+			for label, text in pairs(original) do
+				if label.Parent then
+					busy = label
+					pcall(function()
+						label.Text = text
+					end)
+				end
+			end
+			busy = nil
+		end)
+		-- The game's own lookups.
+		pcall(function()
+			local util = gameRequire(replicatedStorage.TS.player["player-util"]).GamePlayerUtil
+			setthreadidentity(2)
+			local gamePlayer = util.getGamePlayer(me)
+			setthreadidentity(8)
+			local meta = gamePlayer and getmetatable(gamePlayer)
+			local class = type(meta) == "table" and type(rawget(meta, "__index")) == "table" and rawget(meta, "__index") or nil
+			if not class then
+				return
+			end
+			local function hidden(self)
+				local player = self:getPlayer()
+				return player and (player == me or Config.BwNickHiderOthers)
+			end
+			for _, method in ipairs({ "getUsername", "getDisplayName" }) do
+				swap(undo, class, method, function(before)
+					return function(self, ...)
+						if entry.on and hidden(self) then
+							return fake
+						end
+						return before(self, ...)
+					end
+				end)
+			end
+			swap(undo, class, "getClanTag", function(before)
+				return function(self, ...)
+					if entry.on and Config.BwNickHiderTags and self:getPlayer() == me then
+						return ""
+					end
+					return before(self, ...)
+				end
+			end)
+			swap(undo, class, "getLevel", function(before)
+				return function(self, ...)
+					local player = self:getPlayer()
+					if entry.on and player and (Config.BwNickHiderOthers or (player == me and Config.BwNickHiderLevel)) then
+						return -1
+					end
+					return before(self, ...)
+				end
+			end)
+			BW.state.nickHooks = true
+		end)
+		setthreadidentity(8)
+	end)
+
+	-- AutoShoot: while you are swinging your sword at someone, the bow / snowballs on your hotbar are fired at
+	-- the enemy in front of you too (same ProjectileFire call as ProjectileAura), then the sword comes back.
+	feature("BwAutoShoot", "AutoShoot", function(undo, entry)
+		local ready = {}
+		task.spawn(function()
+			local swingingSince, wait
+			while entry.on and B.alive do
+				task.wait(0.02)
+				local character, root = body()
+				local sword = Game.controller("SwordController")
+				local held, _, kind = hand()
+				local swinging = root and kind == "sword" and sword and type(sword.lastSwing) == "number" and os.clock() - sword.lastSwing < 0.2
+				if not swinging then
+					swingingSince = nil
+					continue
+				end
+				if not swingingSince then
+					swingingSince, wait = os.clock(), between("BwAutoShootChargeLow", "BwAutoShootChargeHigh")
+				end
+				if os.clock() - swingingSince < wait then
+					continue
+				end
+				local camera = workspace.CurrentCamera
+				local fov = tonumber(Config.BwAutoShootFov) or 360
+				local target
+				for _, candidate in ipairs((targets(60, false))) do
+					local offset = candidate.part.Position - camera.CFrame.Position
+					if fov >= 360 or offset.Unit:Dot(camera.CFrame.LookVector) >= math.cos(math.rad(fov / 2)) then
+						target = candidate
+						break
+					end
+				end
+				if not target then
+					continue
+				end
+				local onHotbar = {}
+				local _, observed = inventoryState()
+				for _, slot in ipairs(observed.hotbar or {}) do
+					if slot.item and slot.item.tool then
+						onHotbar[slot.item.tool] = true
+					end
+				end
+				local metas, client, fired = Game.projectileMeta(), Game.remotes(), false
+				for _, launcher in ipairs(launchers()) do
+					local meta = metas[launcher.projectile]
+					if meta and type(meta.launchVelocity) == "number" and onHotbar[launcher.item.tool] and listed(Config.BwAutoShootProjectiles, launcher.ammo) and os.clock() >= (ready[launcher.item.itemType] or 0) then
+						local origin = root.Position + Vector3.new(0, 1.5, 0)
+						local direction, time = ballistic(origin, target.part.Position, target.part.AssemblyLinearVelocity, meta.launchVelocity, meta.gravitationalAcceleration or 196.2)
+						if direction and time <= (meta.lifetimeSec or 3) then
+							ready[launcher.item.itemType] = os.clock() + (launcher.source.fireDelaySec or 0.1) + between("BwAutoShootRateLow", "BwAutoShootRateHigh")
+							local ok, result = pcall(function()
+								client:Get("SetInvItem"):CallServerAsync({ hand = launcher.item.tool }):await()
+								return client:Get("ProjectileFire"):CallServer(launcher.item.tool, launcher.ammo, launcher.projectile, origin, root.Position, direction * meta.launchVelocity, Game.idUtil().generateId(8), { shotId = Game.idUtil().generateId(8), drawDurationSec = math.max(1, launcher.source.maxStrengthChargeSec or 0) }, workspace:GetServerTimeNow() - me:GetNetworkPing() * 0.1)
+							end)
+							setthreadidentity(8)
+							BW.state.autoShots = (BW.state.autoShots or 0) + 1
+							if ok and type(result) == "table" and result.accepted == true then
+								BW.state.autoShotsAccepted = (BW.state.autoShotsAccepted or 0) + 1
+							end
+							fired = true
+							task.wait(between("BwAutoShootSwitchLow", "BwAutoShootSwitchHigh"))
+						end
+					end
+				end
+				if fired and held and held.Parent then
+					pcall(function()
+						client:Get("SetInvItem"):CallServerAsync({ hand = held })
+					end)
+					setthreadidentity(8)
+					swingingSince = nil
+				end
+			end
+		end)
+	end)
+
 	-- ── Private-match host helpers (test rig; the host panel's own calls) ──
 	--- Keep Inventory on Death on, team / emerald / diamond generators at `multiplier`.
 	function BW.customHost(multiplier)

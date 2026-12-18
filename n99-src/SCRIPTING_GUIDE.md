@@ -2608,3 +2608,6 @@ LESSON: read where the reward is actually paid before copying a farm loop: the u
   - telepearl = 2 emeralds, no kit. Emerald island can sit higher than the bridge: finish with InfiniteJump + real Space presses (VirtualInputManager) while steering; got 4 emeralds.
   - Edge finder for fall tests: from near the bed, scan 16 directions for clear 7-stud rays and the nearest spot with no floor; walk there, then steer off for 0.9 s.
   - NEXT: AutoShoot, CheatDetector, NickHider, StunDisabler, FakeLag, StaffDetector, AutoMatchDodge, MatchHistoryViewer, SetEmote; then Render and Legit tabs, lobby tab. Kits: wait for the user.
+- bw-50 (18 Dec 23:40): StunDisabler, FakeLag, NickHider, AutoShoot all `[~]` (built; mechanics checked alone; need an opponent / real trap). `setfflag` exists on Potassium.
+  - A growing pile of `[~]` needs a real opponent: plan one `winstreak_1v1` session at the end to prove AutoShoot, ArmorSwitch Toggle, KitSpy, NoSlow, KeepSprint, AimAssist, HitBoxes together.
+  - NEXT: StaffDetector, CheatDetector, AutoMatchDodge, MatchHistoryViewer, SetEmote; then Render tab, Legit tab, lobby tab; then SilentAim, HitregAdjuster, LongJump, InfiniteFly. Kits wait for the user.
