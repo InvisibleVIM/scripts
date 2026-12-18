@@ -26,6 +26,7 @@ DEFAULTS={'BwFishPlay':True,'BwFishCatch':True,'BwFishAim':40,'BwLaserJump':True
  'BwProjAim':False,'BwProjAimFov':1000,'BwProjAimRange':1000,'BwProjAimPart':'Root',
  'BwKillaura':False,'BwKillauraNpcs':True,'BwKillauraSwing':40,'BwKillauraAttack':19,'BwKillauraAngle':360,'BwKillauraAirMin':100,'BwKillauraAirMax':100,'BwKillauraSwingMin':0.11,'BwKillauraSwingMax':0.11,'BwKillauraSpeed':0,'BwKillauraTarget':'Distance','BwKillauraMouse':False,'BwKillauraAfk':False,'BwKillauraNoSwing':False,'BwKillauraFace':False,'BwKillauraItems':False,'BwKillauraSwingOnly':False,'BwKillauraShow':True,
  'BwAntiSuffocate':False,'BwVoidDrop':False,'BwVoidDropOwl':True,'BwVoidDropReset':False,'BwVoidDropPearl':False,'BwPickUp':False,'BwPickUpRange':10,'BwPickUpFeet':False,'BwAntiAfk':False,'BwKrystal':False,'BwKrystalKit':True,
+ 'BwCustomNext':'','BwCustomMap':'',
  'BwAutoQueue':False,'BwAutoQueueMode':'bedwars_to1','BwAutoQueueDelay':3}
 row=', '.join('%s = %s'%(k,lua(v)) for k,v in DEFAULTS.items())
 merge='-- BedWars settings.\nfor key, value in pairs({ '+row+' }) do\n\tConfig[key] = value\nend\n'

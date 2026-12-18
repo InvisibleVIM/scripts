@@ -2233,6 +2233,61 @@
 		log("Queue " .. tostring(queueType) .. ": " .. (ok and "asked" or tostring(problem)))
 		return ok, problem
 	end
+	-- ── Private custom match (a match with nobody else in it) ──
+	-- USER 18 Dec 14:32 (with a picture of the Custom menu): "click custom. then create a game. and pick a map.
+	-- then start it. you'll end up in a solo match." The menu's Create Match button ends in
+	-- LobbyCustomMatchesController:createMatch(queueType, mapId, {mapName, liveServerInfo = {visibilityMode, title},
+	-- isMapSave}); mapId "" is Random, "to4_Sandbox" the Sandbox map. In the match the host picks a team
+	-- (CustomMatches/SelectTeam with the team's name) and presses START MATCH (CustomMatches/StartGame).
+	function BW.customCreate(queueType, mapId, mapName)
+		local controller = Game.controller("LobbyCustomMatchesController")
+		if not controller then
+			return false, "only in the lobby"
+		end
+		local ok, result = pcall(function()
+			return controller:createMatch(queueType or "bedwars_to4", mapId or "", {
+				mapName = mapName or (mapId == "to4_Sandbox" and "Sandbox" or "Random"),
+				liveServerInfo = { visibilityMode = "private", title = me.Name .. "'s Game" },
+				isMapSave = false,
+			}):expect()
+		end)
+		log("Custom match " .. tostring(queueType) .. " / " .. tostring(mapId) .. ": " .. tostring(ok and result or result))
+		return ok and result == true, result
+	end
+	function BW.customStart(teamName)
+		local remotes = Game.remotes():GetNamespace("CustomMatches")
+		local picked = pcall(function()
+			return remotes:Get("SelectTeam"):CallServerAsync(teamName or "Blue"):expect()
+		end)
+		local started = pcall(function()
+			return remotes:Get("StartGame"):CallServerAsync():expect()
+		end)
+		return picked, started
+	end
+	function BW.customRestart()
+		return pcall(function()
+			return Game.remotes():GetNamespace("CustomMatches"):Get("RestartCustomMatch"):CallServerAsync():expect()
+		end)
+	end
+	-- Set BwCustomNext to a queue type ("bedwars_to4") and BwCustomMap to a map id before going to the lobby: the
+	-- match is created on arrival, and in it the team is picked and the match started.
+	task.spawn(function()
+		task.wait(4)
+		local wanted = Config.BwCustomNext
+		if type(wanted) ~= "string" or wanted == "" then
+			return
+		end
+		if game.PlaceId == 6872265039 then
+			BW.customCreate(wanted, Config.BwCustomMap or "")
+		else
+			local state = Game.store() and Game.store():getState()
+			if state and state.Game and state.Game.customMatch and state.Game.customMatch.hostUserId == me.UserId and state.Game.matchState == 0 then
+				Config.BwCustomNext = ""
+				BW.customStart("Blue")
+			end
+		end
+	end)
+
 	feature("BwAutoQueue", "AutoQueue", function(undo, entry)
 		task.spawn(function()
 			task.wait(tonumber(Config.BwAutoQueueDelay) or 3)
