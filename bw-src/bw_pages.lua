@@ -70,6 +70,20 @@
 			Config[prefix .. "TargetPriority"] = option.id
 		end, "Which targets come first; the target mode decides among equals.")
 	end
+	--- A dropdown for a fixed list of choices (CatVape's longer dropdowns do not fit a segmented row).
+	local function choice(page, label, key, list, note)
+		UI.cycler(page, label, function()
+			local options = {}
+			for _, name in ipairs(list) do
+				table.insert(options, { id = name, name = name })
+			end
+			return options
+		end, function()
+			return tostring(Config[key] or list[1])
+		end, function(option)
+			Config[key] = option.id
+		end, note)
+	end
 	local function textField(page, label, key, note)
 		heading(page, label, "left", note)
 		local row = UI.rowBase(page, 30, false)
@@ -161,7 +175,7 @@
 		toggle(page, "SilentAim", "BwSilentAim", "Your arrows and other projectiles fly at the enemy without you aiming exactly.")
 		targetRows(page, "BwSilentAim", nil)
 		UI.segmented(page, "Target Mode", "BwSilentAimMode", { "Distance", "Mouse" })
-		UI.segmented(page, "Target Part", "BwSilentAimPart", { "Root", "Head", "Torso" })
+		choice(page, "Target Part", "BwSilentAimPart", { "Root", "Head", "Torso", "Left arm", "Right arm", "Left leg", "Right leg", "Closest", "Random", "Dynamic" }, "Closest: the body part nearest your mouse. Random: a part per target, changed every second. Dynamic: head with headshot bows, body otherwise.")
 		UI.slider(page, "FOV", "BwSilentAimFov", 1, 1000, 1, function(v)
 			return v .. " px"
 		end, "How far from your mouse a target can be on screen.")
@@ -258,7 +272,8 @@
 			return v .. " degrees"
 		end)
 		UI.segmented(page, "Target mode", "BwAimTarget", { "Angle", "Distance", "Health" })
-		UI.segmented(page, "Target area", "BwAimArea", { "Center", "Head" })
+		UI.segmented(page, "Target area", "BwAimArea", { "Center", "Closest", "Head" })
+		UI.segmented(page, "Mode", "BwAimMode", { "Simple", "Adaptive" })
 		heading(page, "SilentAura", "right", "Attacks the nearest target in reach without turning you.")
 		toggle(page, "SilentAura", "BwAura")
 		targetRows(page, "BwAura", nil)
@@ -379,7 +394,7 @@
 		heading(page, "ProjectileAura", "right", "Shoots people around you with the bow or other launcher you carry.")
 		toggle(page, "ProjectileAura", "BwProjAura")
 		UI.slider(page, "Range", "BwProjAuraRange", 1, 50, 1, studs)
-		UI.segmented(page, "Target part", "BwProjAuraPart", { "Root", "Head" })
+		choice(page, "Target Part", "BwProjAuraPart", { "Root", "Head", "Torso", "Random", "Dynamic" }, "Random picks a new part for every shot. Dynamic aims at the head with headshot bows.")
 		targetRows(page, "BwProjAura", nil)
 		toggle(page, "AFK check", "BwProjAuraAfk")
 		textField(page, "Projectiles", "BwProjAuraProjectiles", "What it may shoot, with commas.")
@@ -400,7 +415,7 @@
 			return v .. " px"
 		end, "How far from your crosshair a target can be on screen.")
 		UI.slider(page, "Aimbot range", "BwProjAimRange", 1, 1000, 1, studs)
-		UI.segmented(page, "Aimbot target part", "BwProjAimPart", { "Root", "Head" })
+		choice(page, "Target Part", "BwProjAimPart", { "Root", "Head", "Torso", "Left arm", "Right arm", "Left leg", "Right leg", "Closest", "Random", "Dynamic" }, "Closest: the body part nearest your mouse. Random: a part per target, changed every second. Dynamic: head with headshot bows, body otherwise.")
 		toggle(page, "Show FOV", "BwProjAimShowFov", "Draws a circle around your mouse showing the FOV range (when the FOV is under 1000).")
 		UI.slider(page, "FOV color: hue", "BwProjAimFovHue", 0, 1, 0.01, tostring)
 		UI.slider(page, "FOV color: strength", "BwProjAimFovSat", 0, 1, 0.01, tostring)

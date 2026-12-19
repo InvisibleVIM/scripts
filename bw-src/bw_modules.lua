@@ -563,6 +563,74 @@
 	end
 	BW.kitTargets = kitTargets
 	local KIT_TARGETED = { BwKitArachne = true, BwKitCard = true, BwKitCogsworth = true, BwKitConqueror = true, BwKitDrill = true, BwKitEldric = true, BwKitElektra = true, BwKitEmber = true, BwKitFalconer = true, BwKitHannah = true, BwKitKaida = true, BwKitLasso = true, BwKitLumen = true, BwKitMarrow = true, BwKitMartin = true, BwKitMimic = true, BwKitNyx = true, BwKitRamil = true, BwKitShielder = true, BwKitSigrid = true, BwKitSkoll = true, BwKitSmoke = true, BwKitTerra = true, BwKitTrap = true, BwKitTrixie = true, BwKitVoidKnight = true, BwKitVulcan = true, BwKitWhim = true, BwKitZeno = true }
+	--- CatVape's body-part choice. choice: Root, Head, Torso, Left arm, Right arm, Left leg, Right leg,
+	--- Closest (part nearest the mouse), Random (a part per target, changed every second), Dynamic (head with
+	--- headshot bows - headhunter, tactical, or the Archer kit - and the body with everything else).
+	local PART_GROUPS = {
+		Torso = { "UpperTorso", "LowerTorso" },
+		["Left arm"] = { "LeftUpperArm", "LeftLowerArm", "LeftHand" },
+		["Right arm"] = { "RightUpperArm", "RightLowerArm", "RightHand" },
+		["Left leg"] = { "LeftUpperLeg", "LeftLowerLeg", "LeftFoot" },
+		["Right leg"] = { "RightUpperLeg", "RightLowerLeg", "RightFoot" },
+	}
+	local PART_RANDOM = { "Head", "Torso", "Left arm", "Right arm", "Left leg", "Right leg" }
+	local partPicks = {}
+	local function nearestPartToMouse(model)
+		local camera = workspace.CurrentCamera
+		if not camera then
+			return nil
+		end
+		local mouse = (inputService.TouchEnabled and not inputService.MouseEnabled) and camera.ViewportSize * 0.5 or inputService:GetMouseLocation()
+		local best, nearest
+		for _, part in ipairs(model:GetChildren()) do
+			if part:IsA("BasePart") then
+				local point, visible = camera:WorldToViewportPoint(part.Position)
+				local gap = (Vector2.new(point.X, point.Y) - mouse).Magnitude
+				if visible and (not nearest or gap < nearest) then
+					best, nearest = part, gap
+				end
+			end
+		end
+		return best
+	end
+	local function headshotWeapon(itemName)
+		itemName = tostring(itemName or "")
+		return itemName:find("headhunter", 1, true) ~= nil or itemName:find("tactical", 1, true) ~= nil or tostring(me:GetAttribute("PlayingAsKits")) == "archer"
+	end
+	local function partOf(target, choice, itemName)
+		local model = target.model
+		if choice == "Dynamic" then
+			choice = headshotWeapon(itemName) and "Head" or "Root"
+		end
+		if choice == "Random" then
+			local now = os.clock()
+			local held = partPicks[model]
+			if not held or now > held.untilAt then
+				for other in pairs(partPicks) do
+					if not other.Parent then
+						partPicks[other] = nil
+					end
+				end
+				held = { value = PART_RANDOM[math.random(1, #PART_RANDOM)], untilAt = now + 1 }
+				partPicks[model] = held
+			end
+			choice = held.value
+		end
+		if choice == "Closest" then
+			return nearestPartToMouse(model) or target.part
+		end
+		if choice == "Head" then
+			return model:FindFirstChild("Head") or target.part
+		end
+		for _, name in ipairs(PART_GROUPS[choice] or {}) do
+			local part = model:FindFirstChild(name)
+			if part and part:IsA("BasePart") then
+				return part
+			end
+		end
+		return target.part
+	end
+	BW.partOf, BW.nearestPartToMouse, BW.headshotWeapon = partOf, nearestPartToMouse, headshotWeapon
 	local function pick(list, mode)
 		local best, bestScore
 		for _, target in ipairs(list) do
@@ -742,7 +810,7 @@
 	-- after each of your sword swings (SwordController.lastSwing).
 	feature("BwAim", "AimAssist", function(undo, entry)
 		local sword = Game.controller("SwordController")
-		local speed, speedAt, locked = 6, 0, nil
+		local speed, speedAt, locked, lockedAt = 6, 0, nil, 0
 		-- Show aim direction: a small arrow beside the cursor pointing at the spot being aimed for
 		local pointerGui = Instance.new("ScreenGui")
 		pointerGui.Name, pointerGui.IgnoreGuiInset, pointerGui.ResetOnSpawn, pointerGui.DisplayOrder = "PotentAimArrow", true, false, 45
@@ -797,14 +865,15 @@
 			end
 			local now = os.clock()
 			if target.model ~= locked or now - speedAt > 1 then
+				if target.model ~= locked then
+					lockedAt = now
+				end
 				locked, speedAt, speed = target.model, now, between("BwAimSpeedMin", "BwAimSpeedMax")
 			end
 			local camera = workspace.CurrentCamera
 			local aimAt = target.part.Position
-			if Config.BwAimArea == "Head" then
-				local head = target.model:FindFirstChild("Head")
-				aimAt = head and head.Position or aimAt
-			end
+			local areaPart = (Config.BwAimArea == "Closest" and nearestPartToMouse(target.model)) or (Config.BwAimArea == "Head" and target.model:FindFirstChild("Head")) or nil
+			aimAt = areaPart and areaPart.Position or aimAt
 			if launcher then
 				local shot = Game.projectileMeta()[launcher.projectile]
 				local origin = camera.CFrame.Position
@@ -830,10 +899,17 @@
 				aimAt += Vector3.new(random:NextNumber(-1, 1), random:NextNumber(-1, 1), random:NextNumber(-1, 1)) * shake
 			end
 			local wanted = CFrame.lookAt(camera.CFrame.Position, aimAt)
-			local step = math.clamp(speed / math.max(tonumber(Config.BwAimSmooth) or 1, 1) * dt, 0, 1)
-			if Config.BwAimStrafe and inputService:IsKeyDown(Enum.KeyCode.A) ~= inputService:IsKeyDown(Enum.KeyCode.D) then
-				step = math.clamp(step * 1.5, 0, 1)
+			-- Simple: steady speed. Adaptive: eases in over the first second on a new target.
+			local strafing = Config.BwAimStrafe and (inputService:IsKeyDown(Enum.KeyCode.A) or inputService:IsKeyDown(Enum.KeyCode.D))
+			local rate
+			if Config.BwAimMode == "Adaptive" then
+				local since = math.min(now - (lockedAt or now), 1)
+				local ease = since < 0.5 and 4 * since * since * since or 1 - math.pow(-2 * since + 2, 3) * 0.5
+				rate = speed * 0.1 * ease + (1 - ease) + (strafing and 10 or 5)
+			else
+				rate = speed + (strafing and 10 or 0)
 			end
+			local step = math.clamp(rate / math.max(tonumber(Config.BwAimSmooth) or 1, 1) * dt, 0, 1)
 			camera.CFrame = camera.CFrame:Lerp(wanted, step)
 			BW.state.aimFrames = (BW.state.aimFrames or 0) + 1
 		end)
@@ -2264,10 +2340,14 @@
 						continue
 					end
 					local aimAt = target.part.Position
-					if Config.BwProjAuraPart == "Head" then
-						local head = target.model:FindFirstChild("Head")
-						aimAt = head and head.Position or aimAt
+					local wantedPart = Config.BwProjAuraPart
+					if wantedPart == "Random" then
+						wantedPart = ({ "Root", "Head", "Torso" })[math.random(1, 3)]
+					elseif wantedPart == "Dynamic" then
+						wantedPart = headshotWeapon(toolName) and "Head" or "Root"
 					end
+					local aimPart = (wantedPart == "Head" and target.model:FindFirstChild("Head")) or (wantedPart == "Torso" and (target.model:FindFirstChild("UpperTorso") or target.model:FindFirstChild("Torso"))) or nil
+					aimAt = aimPart and aimPart:IsA("BasePart") and aimPart.Position or aimAt
 					local origin = root.Position + Vector3.new(0, 1.5, 0)
 					local direction, time = ballistic(origin, aimAt, target.part.AssemblyLinearVelocity, meta.launchVelocity, meta.gravitationalAcceleration or 196.2)
 					if not direction or time > (meta.lifetimeSec or 3) then
@@ -2444,10 +2524,8 @@
 					return values
 				end
 				local aimAt = best.part.Position
-				if Config.BwProjAimPart == "Head" then
-					local head = best.model:FindFirstChild("Head")
-					aimAt = head and head.Position or aimAt
-				end
+				local heldNow = hand()
+				aimAt = partOf(best, Config.BwProjAimPart or "Root", heldNow and heldNow.Name).Position
 				local speed = velocity.Magnitude
 				local meta = Game.projectileMeta()[lastProjectile]
 				local charge = Config.BwProjAimCharge and meta and type(meta.launchVelocity) == "number"
@@ -8781,11 +8859,8 @@
 				if math.random(1, 100) <= between("BwSilentAimHeadLow", "BwSilentAimHeadHigh") then
 					wanted = "Head"
 				end
-				if wanted == "Head" then
-					part = best.model:FindFirstChild("Head") or part
-				elseif wanted == "Torso" then
-					part = best.model:FindFirstChild("UpperTorso") or part
-				end
+				local heldNow = hand()
+				part = BW.partOf(best, wanted or "Root", heldNow and heldNow.Name)
 				local speed = values.initialVelocity.Magnitude
 				local moving = best.part.AssemblyLinearVelocity
 				local lead = Vector3.new(moving.X, 0, moving.Z) * (tonumber(Config.BwSilentAimLeadH) or 1) + Vector3.new(0, moving.Y, 0) * (tonumber(Config.BwSilentAimLeadV) or 1)

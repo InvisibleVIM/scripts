@@ -2870,3 +2870,10 @@ LESSON: read where the reward is actually paid before copying a farm loop: the u
 - Counter names: Killaura = `BW.state.killHits`; SilentAura = `auraHits`; projectiles = `shots`, `shotsAccepted`, `shotsLanded`. MISTAKE: read auraHits for Killaura and thought it was broken. Dump "every numeric BW.state key that changed" instead of guessing a counter.
 - This custom match is old: hits and landed arrows no longer lower the guardian's health (450 -> 450). Start a fresh custom match before any test that needs damage as proof.
 - NOT done: ESP and Chams Targets block (Players / NPCs / Ignore invisible / Ignore behind walls decide who gets drawn; `BwChamsWalls` already means "through walls", so use other key names there).
+
+### BedWars bw-105 (2026-12-19): target parts, AimAssist Adaptive
+- `partOf(target, choice, itemName)` / `BW.partOf` = CatVape's GetPart (groups: Torso UpperTorso/LowerTorso; arms and legs upper/lower/hand-or-foot; Closest = part nearest the mouse; Random = per target, new every second; Dynamic = Head when the held item name contains "headhunter" or "tactical" or the kit is archer, else Root). ProjectileAura's own rule: Random = new part (Root / Head / Torso) every shot; Torso = UpperTorso or Torso.
+- AimAssist: Mode Simple = (speed + 10 while strafing) / smoothing; Adaptive = (speed * 0.1 * ease + (1 - ease) + (strafing and 10 or 5)) / smoothing with a cubic in-out ease over the first second on a new target; Target area Closest. My old "x1.5 while strafing" was wrong.
+- Pages: `choice(page, label, key, list, note)` = dropdown for long lists.
+- `/lobby` from the custom match disconnected the roblox-mcp client and it did not come back within a few minutes: bw-105 is built, on the PC as deploy.lua and pushed, but NOT loaded or tested. list-clients first next run; if still none, say so to the user (the connector has to be run again) and keep doing code-only work.
+- Still open in item (2): Shaders weather list (Rain / Thunderstorm / Superstorm / Snow), ESP + Chams Targets block.
