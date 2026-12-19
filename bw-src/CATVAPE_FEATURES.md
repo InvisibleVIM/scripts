@@ -258,7 +258,7 @@ Also inside `bedwars.luau` and NOT features: their menu library ("dropdown" UI, 
 - Uses: `Controllers.CannonHandController`, `launchSelf`
 - Method: `debug.setconstant` on `CannonHandController.launchSelf`: the first positive number constant is the launch speed (200).
 - Ours: bw-16 `BwCannon*`
-- Test: Not exercised: no cannon item in a solo match so far (needs one bought or a mode that has it)
+- Test: Constant swap PROVEN both ways 18 Dec (200 -> 500 while on, back to 200 when off). The flight was NOT exercised: `/i cannon` gives the item but my block placer does not place it (answer true, no block, count unchanged), so launchSelf(cannonBlock) had nothing to launch from. Needs a cannon placed by hand.
 - Options:
   - Speed: slider 1–400 studs, default 200
   - Sync to legit speed: button
@@ -305,7 +305,7 @@ Also inside `bedwars.luau` and NOT features: their menu library ("dropdown" UI, 
 - Uses: `Controllers.SwordController`, `Controllers.SwordController.swingSwordInRegion`, `Storage.RemoteHooks.SwordHit`, `Storage.SwordDistance`, `HitBox`, `SelectionBox`, `WeldConstraint`
 - Method: Sword: `debug.setconstant` on `SwordController.swingSwordInRegion`, the 3.8 constant becomes Expand / 3. Player: a non-solid Part `HitBox` of (3,6,3) + Expand × 0.2 welded to each enemy root (optionally shown).
 - Ours: bw-17 `BwHitBoxes*`. NOT built: their `Set('HitBoxes', on)` call into the hit-registration helper (ours applies that step whenever Reach is on)
-- Test: MATCH 18 Dec: Sword mode constant 3.8 -> 4.8 -> 3.8; Player mode put boxes on 7 enemies. With Sword mode on, TriggerBot landed 4 of 33 swings on an enemy; the same fight with it off was not run, so its own effect is not isolated
+- Test: Sword mode swap PROVEN both ways 18 Dec (3.8 -> 4.8 while on with Expand 14.4, back to 3.8 when off). Real extra reach NOT measured: the creature walks into melee range by itself, so on and off look the same; needs a player standing still. Player mode not exercised.
 - Options:
   - Expand: slider 0–14.4 studs, default 14.4
   - Show box: toggle, default off — Draws the bigger hitbox on every enemy so you can see it
@@ -330,12 +330,12 @@ Also inside `bedwars.luau` and NOT features: their menu library ("dropdown" UI, 
   - Mode: dropdown {'Velocity','Jump'}, default Jump — Jump - Every jump press jumps again Velocity - Every second press gives you a normal jump's worth of upward speed
   - TP down: toggle, default off — After 1.7 seconds in the air, touches the ground for a moment and returns, so you don't get flagged for floating
 
-### [~] KeepSprint
+### [x] KeepSprint
 - What: Lets you sprint with a speed potion.
 - Uses: `Controllers.SprintController`, `blockSprint`, `blockSprinting`
 - Method: `debug.setconstant` on `SprintController.startSprinting`: the constant `blockSprint` becomes `blockSprinting`, so the speed-potion block is never read. Slot found by value (5 today).
 - Ours: bw-10 `BwKeepSprint`
-- Test: MATCH 18 Dec: constant edit held all match, no error; no speed potion used, so the effect itself is unseen
+- Test: PROVEN 18 Dec: after a speed potion the game sets blockSprint = true; startSprinting with it off: not sprinting, walk 21; on: sprinting, walk 30; off again: not sprinting, walk 21. Constant swap blockSprint <-> blockSprinting checked both ways.
 
 ### [x] Killaura
 - What: Attack players around you\nwithout aiming at them.
@@ -413,12 +413,12 @@ Also inside `bedwars.luau` and NOT features: their menu library ("dropdown" UI, 
   - Switch back: toggle, default on — Goes back to what you were holding after the throw
   - Switch back delay: range slider 0–2, default 0.1–0.2 — Random wait in seconds between both ends before switching back
 
-### [~] NoSlow
+### [x] NoSlow
 - What: Prevents you from being slowed down
 - Uses: `Controllers.SprintController`
 - Method: Wraps `addModifier` of `SprintController:getMovementStatusModifier()` so `moveSpeedMultiplier` is never below 1, and removes slow modifiers already present.
 - Ours: bw-10 `BwNoSlow`
-- Test: MATCH 18 Dec: hook active all match, no error; no slow was triggered (not eaten/charged anything), so the effect itself is unseen
+- Test: PROVEN 18 Dec: walk speed while drawing a bow: off 14.0 -> 4.9 (1 slow entry), on 14.0 -> 14.0 (0 slow entries), off again 14.0 -> 4.9.
 
 ### [x] ProjectileAimbot
 - What: Aims your projectiles at the target for you
@@ -1436,11 +1436,11 @@ Also inside `bedwars.luau` and NOT features: their menu library ("dropdown" UI, 
   - Range: slider 1–100 studs, default 70
   - Volume multiplier: slider 0.1–2, default 1.4
 
-### [~] BedBreakEffect
+### [x] BedBreakEffect
 - Uses: `Controllers.ClientScript`, `BedBreakEffectTriggered`, `BedwarsBedBreak`
 - Method: On `BedwarsBedBreak`: fires the game's own `BedBreakEffectTriggered` client handler (firesignal) with the effect you picked.
 - Ours: bw-60 `BwBedBreakEffect` + setting `BwBedBreakEffectName` (first effect when empty; no drop-down)
-- Test: starts without error and resolves an effect ('snake'); no bed was broken while it was on, so the effect has not been seen
+- Test: PROVEN 18 Dec: `/bed create orange`, bed broken with 12 hits while on: our handler played the effect once (snake), 5 new particle / sound objects appeared. Off: not shown (the second bed would not break before the match ended), the listener is disconnected in the undo. NOTE: breaking a created bed ended the private match a little later (back to the lobby).
 - Options:
   - Effect: dropdown cr, default first entry
 
