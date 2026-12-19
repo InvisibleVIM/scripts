@@ -2202,9 +2202,18 @@
 			return gameRequire(replicatedStorage.rbxts_include.node_modules["@easy-games"]["block-engine"].out).BlockEngine
 		end)
 	end
-	local function blockItem(needHeld)
+	local function blockItem(needHeld, banned)
 		local tool, meta, kind = hand()
-		if kind == "block" and tool then
+		local function barred(name)
+			local lower = tostring(name):lower()
+			for word in tostring(banned or ""):lower():gmatch("[^,%s]+") do
+				if lower == word or lower:find(word, 1, true) then
+					return true
+				end
+			end
+			return false
+		end
+		if kind == "block" and tool and not barred(tool.Name) then
 			return tool.Name
 		end
 		if needHeld then
@@ -2216,6 +2225,9 @@
 		local items, metas = inventory and inventory.inventory and inventory.inventory.items, Game.items()
 		local other
 		for _, item in ipairs(items or {}) do
+			if barred(item.itemType) then
+				continue
+			end
 			if tostring(item.itemType):find("wool", 1, true) then
 				return item.itemType
 			end
@@ -2249,6 +2261,14 @@
 		return true
 	end
 	feature("BwScaffold", "Scaffold", function(undo, entry)
+		local jumpOff
+		undo(function()
+			if jumpOff then
+				pcall(function()
+					jumpOff:SetStateEnabled(Enum.HumanoidStateType.Jumping, true)
+				end)
+			end
+		end)
 		local nextAt = 0
 		local towerCell, towerAt = nil, 0
 		-- Visual: an outlined box on the cell the next block goes into. Block Count: how many of that block are left.
@@ -2318,8 +2338,40 @@
 				direction = math.abs(direction.X) > math.abs(direction.Z) and Vector3.new(math.sign(direction.X), 0, 0) or Vector3.new(0, 0, math.sign(direction.Z))
 			end
 			draw(item, feet, direction)
-			if jumping and direction == Vector3.zero then
-				-- Tower: your own jump lifts you; one block goes into the lowest free cell under your feet each
+			local blockUp = Config.BwScaffoldTowerMode == "Block up"
+			if jumpOff and (not jumping or not blockUp) then
+				pcall(function()
+					jumpOff:SetStateEnabled(Enum.HumanoidStateType.Jumping, true)
+				end)
+				jumpOff = nil
+			end
+			if jumping and not blockUp then
+				-- Tower mode "Jump": Space pushes you up at 38 studs a second and the scaffold fills in under you
+				-- (only while a block is within a few studs under your feet: without that the push outruns the
+				-- placing and carries you up into open air)
+				local engine = Game.blockEngine()
+				local store = engine and engine:getStore()
+				local soles = root.Position.Y - life.HipHeight - root.Size.Y * 0.5
+				local supported = false
+				if store then
+					for drop = 1.5, 5.5, 2 do
+						if store:getBlockAt(engine:getBlockPosition(Vector3.new(root.Position.X, soles - drop, root.Position.Z))) then
+							supported = true
+							break
+						end
+					end
+				end
+				if supported then
+					local velocity = root.AssemblyLinearVelocity
+					root.AssemblyLinearVelocity = Vector3.new(velocity.X, 38, velocity.Z)
+				end
+			end
+			if jumping and blockUp then
+				if jumpOff ~= life then
+					jumpOff = life
+					life:SetStateEnabled(Enum.HumanoidStateType.Jumping, false)
+				end
+				-- Tower mode "Block up": no jump; one block goes into the lowest free cell under your feet each
 				-- time you are clear of it. It must touch a block, be at or below your feet, and the same cell is
 				-- not asked for twice within half a second (bw-20 asked every frame and burned 21 wool).
 				local engine = Game.blockEngine()
@@ -2332,7 +2384,7 @@
 				while store:getBlockAt(cell) and cell.Y * 3 - 1.5 <= soles + 3 do
 					cell += Vector3.yAxis
 				end
-				if life.FloorMaterial ~= Enum.Material.Air and owned(root) then
+				if life.MoveDirection.Magnitude < 0.1 and life.FloorMaterial ~= Enum.Material.Air and owned(root) then
 					root.CFrame = CFrame.new(cell.X * 3, root.Position.Y, cell.Z * 3) * root.CFrame.Rotation
 				end
 				local touching = false
@@ -4065,8 +4117,27 @@
 			until select(2, carried(currency)) >= price or os.clock() > limit
 		end
 		BW.bankCover = cover
+		--- "Withdraw now": everything on the whitelist comes out of the personal chest, when it is in range.
+		function BW.bankWithdrawNow()
+			local folder = personalFolder()
+			if not folder or not nearTagged("personal-chest", range()) then
+				pcall(function()
+					UI.toast("AutoBank", "Not near your personal chest", 5)
+				end)
+				return false
+			end
+			local seen = {}
+			for _, item in ipairs(folder:GetChildren()) do
+				if not seen[item.Name] and listed(Config.BwAutoBankItems, bankName(item.Name)) then
+					seen[item.Name] = true
+					withdraw(folder, item.Name, 6)
+				end
+			end
+			return true
+		end
 		undo(function()
 			BW.bankCover = nil
+			BW.bankWithdrawNow = nil
 		end)
 		-- The game's own shop buttons: wrap the purchase call so it first pulls the price from the bank.
 		pcall(function()
@@ -5487,7 +5558,7 @@
 					label.Parent = gui
 					gui.Parent = (gethui and gethui()) or game:GetService("CoreGui")
 				end
-				local name = blockItem(Config.BwClutchHeld)
+				local name = blockItem(Config.BwClutchHeld, Config.BwClutchBlacklist)
 				local _, total = carried(name or "")
 				label.Text = name and (tostring(total) .. " blocks") or "no blocks"
 				label.TextColor3 = (total or 0) > 8 and Color3.new(1, 1, 1) or Color3.fromRGB(229, 72, 77)
@@ -5510,7 +5581,7 @@
 				-- a block can only go next to another one: the lowest free cell under the feet that rests on a block
 				local engine = Game.blockEngine()
 				local store = engine and engine:getStore()
-				local item = store and blockItem(Config.BwClutchHeld)
+				local item = store and blockItem(Config.BwClutchHeld, Config.BwClutchBlacklist)
 				if item then
 					local soles = root.Position.Y - life.HipHeight - root.Size.Y * 0.5
 					local cell = engine:getBlockPosition(Vector3.new(root.Position.X, soles - 1.5, root.Position.Z))
@@ -5541,7 +5612,7 @@
 			if not go or now < failUntil or Config.BwFly or (Config.BwClutchLimit and used >= (tonumber(Config.BwClutchMax) or 4)) then
 				return
 			end
-			local item = blockItem(Config.BwClutchHeld)
+			local item = blockItem(Config.BwClutchHeld, Config.BwClutchBlacklist)
 			if not item then
 				return
 			end
@@ -5802,9 +5873,29 @@
 			busy = nil
 			BW.state.nickReplaced = (BW.state.nickReplaced or 0) + 1
 		end
+		local hiddenKits = {}
+		undo(function()
+			for frame, visible in pairs(hiddenKits) do
+				pcall(function()
+					frame.Visible = visible
+				end)
+			end
+		end)
 		local function visit(object)
 			if object:IsA("TextLabel") or object:IsA("TextButton") or object:IsA("TextBox") then
 				replace(object)
+			end
+			-- Hide kit: my row's kit icon in the tab list
+			if Config.BwNickHiderHideKit and object.Name == "PlayerKitFrame" and object:IsA("GuiObject") and hiddenKits[object] == nil then
+				task.defer(function()
+					local label = object.Parent and object.Parent:FindFirstChild("PlayerName", true)
+					local text = label and (label:IsA("TextLabel") or label:IsA("TextButton")) and label.Text or nil
+					if entry.on and Config.BwNickHiderHideKit and text and (text:find(fake, 1, true) or text:find(me.Name, 1, true) or text:find(me.DisplayName, 1, true)) then
+						hiddenKits[object] = object.Visible
+						object.Visible = false
+						BW.state.nickKitHidden = (BW.state.nickKitHidden or 0) + 1
+					end
+				end)
 			end
 		end
 		local function watch(container)
@@ -5981,7 +6072,7 @@
 	-- CheatDetector: watches the other players and says so when one keeps moving faster than their walk speed
 	-- allows, holds altitude in mid air, stops falling over the void, or reports a console device. Strikes
 	-- build up and decay, so one laggy moment says nothing.
-	local STRICT = { Lenient = { speed = 10, hits = 6 }, Balanced = { speed = 6, hits = 4 }, Strict = { speed = 3, hits = 3 } }
+	local STRICT = { Lenient = { speed = 10, reach = 3, hits = 6, interval = 0.06 }, Balanced = { speed = 6, reach = 2, hits = 4, interval = 0.04 }, Strict = { speed = 3, reach = 1, hits = 3, interval = 0.02 } }
 	feature("BwCheatDetector", "CheatDetector", function(undo, entry)
 		local seen = {}
 		local function state(player)
@@ -6011,7 +6102,11 @@
 			if workspace:GetServerTimeNow() - (player:GetAttribute("LastTeleported") or 0) <= 1.5 then
 				return true
 			end
-			return humanoid.SeatPart ~= nil or (character:GetAttribute("InflatedBalloons") or 0) > 0
+			local record = seen[player]
+			if record and os.clock() - (record.lastDamaged or 0) < 1.5 then
+				return true
+			end
+			return humanoid.SeatPart ~= nil or (character:GetAttribute("InflatedBalloons") or 0) > 0 or character:FindFirstChildOfClass("VehicleSeat") ~= nil
 		end
 		local function deviceCheck(player)
 			local device = player:GetAttribute("UserInputType")
@@ -6031,6 +6126,244 @@
 			watchDevice(player)
 		end
 		undo(players.PlayerAdded:Connect(watchDevice))
+		-- Killaura, Reach, FastBreak, Scaffold, ChestSteal: ported from CatVape 19f6dfc67b on 2026-12-19, untested
+		-- (a private match has no second player to set them off). Same events, limits and strike counts.
+		local function rulesNow()
+			return STRICT[Config.BwCheatStrictness] or STRICT.Balanced
+		end
+		local function strike(record, key)
+			record[key] = (record[key] or 0) + 1
+			task.delay(45, function()
+				if entry.on and seen[record.player] == record and (record[key] or 0) > 0 then
+					record[key] -= 1
+				end
+			end)
+		end
+		local function heldBy(player)
+			local ok, inventory = pcall(function()
+				return gameRequire(replicatedStorage.TS.inventory["inventory-util"]).InventoryUtil.getInventory(player)
+			end)
+			setthreadidentity(8)
+			if ok and type(inventory) == "table" then
+				return inventory.hand and inventory.hand.tool or nil, inventory
+			end
+			return nil, nil
+		end
+		pcall(function()
+			BW.onDamage(undo, function(entity, _, damageType, _, fromEntity)
+				if damageType ~= 0 or not fromEntity then
+					return
+				end
+				local now = os.clock()
+				local attacker = players:GetPlayerFromCharacter(fromEntity)
+				local victim = entity and players:GetPlayerFromCharacter(entity)
+				if victim then
+					state(victim).lastDamaged = now
+				end
+				local ping = me:GetNetworkPing()
+				if not attacker or attacker == me or ping > 0.35 then
+					return
+				end
+				local record, rules = state(attacker), rulesNow()
+				record.player = attacker
+				local tool, meta, looked
+				if Config.BwCheatDetectorKillaura and ((record.auraSwing or 0) == 0 or now - record.auraSwing >= 0.05) then
+					record.auraSwing = now
+					tool = heldBy(attacker)
+					meta = tool and (Game.items() or {})[tool.Name] or nil
+					looked = true
+					local speed = (meta and meta.sword and meta.sword.attackSpeed) or 0.3
+					local last = record.auraAttack or 0
+					record.auraAttack = now
+					if last > 0 then
+						if now - last >= speed - rules.interval then
+							if (record.auraStrikes or 0) > 0 then
+								record.auraStrikes -= 1
+							end
+						else
+							strike(record, "auraStrikes")
+							if record.auraStrikes > rules.hits then
+								tell(record, attacker, "killaura", "may be using killaura (swung faster than the weapon allows)")
+							end
+						end
+					end
+				end
+				if not Config.BwCheatDetectorReach then
+					return
+				end
+				local from, to = fromEntity.PrimaryPart, entity and entity.PrimaryPart
+				if not from or not to then
+					return
+				end
+				if workspace:GetServerTimeNow() - (attacker:GetAttribute("LastTeleported") or 0) <= 1 or now - (record.lastDamaged or 0) < 1.5 then
+					return
+				end
+				if not looked then
+					tool = heldBy(attacker)
+					meta = tool and (Game.items() or {})[tool.Name] or nil
+				end
+				local constant = Game.combatConstant()
+				local reach = (meta and meta.sword and meta.sword.attackRange) or (constant and constant.RAYCAST_SWORD_CHARACTER_DISTANCE) or 14.4
+				local limit = (reach + rules.reach) * (1 + ping)
+				local gap = (from.Position - to.Position).Magnitude
+				if gap <= limit then
+					if (record.reachStrikes or 0) > 0 then
+						record.reachStrikes -= 1
+					end
+				else
+					strike(record, "reachStrikes")
+					if record.reachStrikes >= 3 then
+						tell(record, attacker, "reach", ("may be using reach (landed hits from %d studs)"):format(math.round(gap)))
+					end
+				end
+			end)
+		end)
+		pcall(function()
+			local zap = Game.network().BreakBlockEventZap
+			local disconnect = zap.On(function(...)
+				local breaker = select(4, ...)
+				if not Config.BwCheatDetectorFastBreak or typeof(breaker) ~= "Instance" or breaker == me then
+					return
+				end
+				local ping = me:GetNetworkPing()
+				if ping > 0.35 then
+					return
+				end
+				local now = os.clock()
+				local record = state(breaker)
+				record.player = breaker
+				local last = record.breakAt or 0
+				record.breakAt = now
+				if last == 0 or now - last < 0.02 then
+					return
+				end
+				local tool = heldBy(breaker)
+				local meta = tool and (Game.items() or {})[tool.Name] or nil
+				local best = 2
+				for _, value in pairs(meta and meta.breakBlock or {}) do
+					if type(value) == "number" and value > best then
+						best = value
+					end
+				end
+				local floor = math.max(0.3 - best * 0.02 - math.clamp(ping, 0, 0.2), 0.08)
+				if now - last >= floor then
+					if (record.breakStrikes or 0) > 0 then
+						record.breakStrikes -= 1
+					end
+				else
+					strike(record, "breakStrikes")
+					if record.breakStrikes >= rulesNow().hits then
+						tell(record, breaker, "fastbreak", ("may be using fastbreak (broke blocks under %d ms apart)"):format(math.round(floor * 1000)))
+					end
+				end
+				setthreadidentity(8)
+			end)
+			undo(function()
+				if type(disconnect) == "function" then
+					disconnect()
+				end
+			end)
+		end)
+		undo(game:GetService("CollectionService"):GetInstanceAddedSignal("block"):Connect(function(block)
+			if not Config.BwCheatDetectorScaffold and not Config.BwCheatAntiFall then
+				return
+			end
+			task.defer(function()
+				if not entry.on then
+					return
+				end
+				local placer = players:GetPlayerByUserId(block:GetAttribute("PlacedByUserId") or 0)
+				if not placer or placer == me then
+					return
+				end
+				local now = os.clock()
+				local record = state(placer)
+				record.player = placer
+				record.lastPlaced = now
+				if not Config.BwCheatDetectorScaffold or me:GetNetworkPing() > 0.35 then
+					return
+				end
+				local tool, inventory = heldBy(placer)
+				local metas = Game.items() or {}
+				local meta = tool and metas[tool.Name] or nil
+				if not meta or meta.block or not (inventory and inventory.items) then
+					return
+				end
+				local hasBlock = false
+				for _, item in pairs(inventory.items) do
+					if metas[item.itemType] and metas[item.itemType].block then
+						hasBlock = true
+						break
+					end
+				end
+				if not hasBlock then
+					return
+				end
+				strike(record, "scaffoldStrikes")
+				if record.scaffoldStrikes >= rulesNow().hits + 2 then
+					tell(record, placer, "scaffold", "may be using scaffold (placed blocks without holding one)")
+				end
+			end)
+		end))
+		do
+			local bursts, watched = {}, {}
+			local function chestAdded(chest)
+				task.spawn(function()
+					local value = chest:WaitForChild("ChestFolderValue", 10)
+					local folder = value and value.Value or nil
+					if not folder or not entry.on or not chest:IsA("BasePart") or watched[folder] then
+						return
+					end
+					watched[folder] = folder.ChildRemoved:Connect(function(child)
+						if not Config.BwCheatDetectorChestSteal or not child:IsA("Accessory") or not folder.Parent or not chest.Parent then
+							return
+						end
+						local now = os.clock()
+						local burst = bursts[folder]
+						if not burst then
+							burst = { time = now + 0.05, count = 0, told = false }
+							bursts[folder] = burst
+						elseif now > burst.time then
+							burst.time, burst.count, burst.told = now + 0.05, 0, false
+						end
+						burst.count += 1
+						if burst.count < 6 or burst.told then
+							return
+						end
+						burst.told = true
+						local nearest, nearestGap = nil, 120
+						for _, player in ipairs(players:GetPlayers()) do
+							local root = player.Character and player.Character.PrimaryPart
+							local life = player.Character and player.Character:FindFirstChildOfClass("Humanoid")
+							if root and life and life.Health > 0 then
+								local gap = (chest.Position - root.Position).Magnitude
+								if gap < nearestGap then
+									nearest, nearestGap = player, gap
+								end
+							end
+						end
+						if nearest and nearest ~= me and nearestGap >= 16 then
+							local record = state(nearest)
+							if now >= (record.chestTold or 0) then
+								record.chestTold = now + 15
+								record.told.chest = 0
+								tell(record, nearest, "chest", ("may be using cheststeal (emptied a chest from %d studs)"):format(math.round(nearestGap)))
+							end
+						end
+					end)
+				end)
+			end
+			undo(game:GetService("CollectionService"):GetInstanceAddedSignal("chest"):Connect(chestAdded))
+			undo(function()
+				for folder, connection in pairs(watched) do
+					connection:Disconnect()
+					watched[folder] = nil
+				end
+			end)
+			for _, chest in ipairs(game:GetService("CollectionService"):GetTagged("chest")) do
+				chestAdded(chest)
+			end
+		end
 		local params = RaycastParams.new()
 		params.FilterType = Enum.RaycastFilterType.Exclude
 		params.RespectCanCollide = true
@@ -6102,7 +6435,7 @@
 							if record.fallY then
 								local change = position.Y - record.fallY
 								local odd = (change > 3 and velocity.Y <= 1) or (math.abs(change) < 0.4 and velocity.Y > -5)
-								if odd and not standing and not workspace:Raycast(position, Vector3.new(0, -300, 0), params) then
+								if odd and now - (record.lastPlaced or 0) >= 2 and not standing and not workspace:Raycast(position, Vector3.new(0, -300, 0), params) then
 									record.fallStrikes += change > 3 and 2 or 1
 									if record.fallStrikes > rules.hits * 3 then
 										tell(record, player, "antifall", "may be using antifall (stopped falling over the void)")
@@ -7626,6 +7959,36 @@
 			BW.state.fpsChanges = 0
 		end)
 		BW.state.fpsChanges = 0
+		if Config.BwFPSBoosterNoTextures then
+			-- map and placed blocks: smooth plastic, face textures hidden, colours kept
+			local function strip(block)
+				if block:IsA("BasePart") then
+					set(block, "Material", Enum.Material.SmoothPlastic)
+				end
+				for _, child in ipairs(block:GetDescendants()) do
+					if child:IsA("Texture") or child:IsA("Decal") then
+						set(child, "Transparency", 1)
+					elseif child:IsA("BasePart") then
+						set(child, "Material", Enum.Material.SmoothPlastic)
+					end
+				end
+			end
+			local tags = game:GetService("CollectionService")
+			undo(tags:GetInstanceAddedSignal("block"):Connect(function(block)
+				task.defer(strip, block)
+			end))
+			task.spawn(function()
+				for index, block in ipairs(tags:GetTagged("block")) do
+					if not entry.on then
+						return
+					end
+					strip(block)
+					if index % 300 == 0 then
+						task.wait()
+					end
+				end
+			end)
+		end
 		if Config.BwFpsQuality then
 			set(settings().Rendering, "QualityLevel", Enum.QualityLevel.Level01)
 		end
@@ -8467,6 +8830,7 @@
 			boostUntil = os.clock() + 2.5
 			BW.state.longJump = ("boost %.0f"):format(boost)
 		end)
+		local jumpBar
 		undo(runService.PreSimulation:Connect(function(delta)
 			local _, now = body()
 			if not now then
@@ -8474,6 +8838,30 @@
 				return
 			end
 			local left = boostUntil - os.clock()
+			if Config.BwLongJumpShowProgressbar ~= false then
+				if not jumpBar then
+					local gui = Instance.new("ScreenGui")
+					gui.Name, gui.ResetOnSpawn = "BwLongJumpBar", false
+					local back = Instance.new("Frame")
+					back.AnchorPoint, back.Position, back.Size = Vector2.new(0.5, 0.5), UDim2.new(0.5, 0, 0.5, 60), UDim2.fromOffset(180, 16)
+					back.BackgroundColor3, back.BackgroundTransparency, back.BorderSizePixel = Color3.fromRGB(26, 25, 26), 0.25, 0
+					Instance.new("UICorner", back).CornerRadius = UDim.new(0, 4)
+					local fill = Instance.new("Frame")
+					fill.Name, fill.Size, fill.BorderSizePixel, fill.BackgroundColor3 = "Fill", UDim2.fromScale(0, 1), 0, Color3.fromRGB(5, 133, 104)
+					Instance.new("UICorner", fill).CornerRadius = UDim.new(0, 4)
+					fill.Parent = back
+					local text = Instance.new("TextLabel")
+					text.Name, text.Size, text.BackgroundTransparency, text.TextColor3, text.TextSize, text.Font = "Text", UDim2.fromScale(1, 1), 1, Color3.new(1, 1, 1), 12, Enum.Font.Arial
+					text.Parent = back
+					back.Parent = gui
+					gui.Parent = (gethui and gethui()) or game:GetService("CoreGui")
+					undo(gui)
+					jumpBar = back
+				end
+				local part = boostUntil == 0 and 0 or math.clamp(1 - left / 2.5, 0, 1)
+				jumpBar.Fill.Size = UDim2.fromScale(part, 1)
+				jumpBar.Text.Text = boostUntil == 0 and "LongJump (Waiting)" or ("LongJump %d%%"):format(part * 100)
+			end
 			if boostUntil == 0 then
 				-- nothing has gone off yet: stay put so the blast hits where it was aimed
 				now.CFrame = CFrame.lookAlong(hold, now.CFrame.LookVector)

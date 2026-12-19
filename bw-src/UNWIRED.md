@@ -5,26 +5,20 @@ Made by `bw-src/add_missing_rows.py` from the live option list of the reference 
 - **AutoClicker**: Touch place (toggle)
 - **SilentAim**: Show FOV (toggle); FOV color (color); FOV thickness (slider); FOV filled (toggle); Server side only (toggle)
 - **AntiFall**: Work on flag (toggle)
-- **LongJump**: Show Progressbar (toggle)
 - **Shaders**: Mode (dropdown); Moon cycle (dropdown)
 - **BedESP**: Box style (dropdown); Color (color); Name color (color)
 - **BedPlates**: Background Color (color)
 - **Chams**: NPCs (toggle); Priority; Fill color (color); Outline color (color); Show self (toggle); Visible fill color (color)
 - **CropESP**: Text Color (color)
 - **ESP**: Priority (dropdown, part of Targets); Team check (toggle); Name color (color); Name scale (slider); Distance scale (slider); Distance color (color); Armor (toggle); Box name (toggle); Show background (toggle); Font Asset (textbox); Drawing (toggle)
-- **FPSBooster**: No textures (toggle)
 - **HeadBlockESP**: Outline color (color)
 - **ItemESP**: Name scale (slider); Icon scale (slider); Amount scale (slider); Amount color (color)
 - **StaffDetector**: Profile (dropdown); Compact (toggle)
-- **CheatDetector**: Killaura (toggle); Reach (toggle); FastBreak (toggle); Scaffold (toggle); ChestSteal (toggle)
-- **Clutch**: Blacklist (list)
-- **NickHider**: Hide kit (toggle)
-- **Scaffold**: Tower mode (dropdown); Fill Color (color)
+- **Scaffold**: Fill Color (color)
 - **SetEmote**: Emote (dropdown)
 - **BedProtector**: Limit to blocks (toggle); No Animation (toggle)
 - **CrosshairPlace**: Hold to place (toggle); Place CPS (range)
 - **Nuker**: Show block breaking (toggle)
-- **AutoBank**: Withdraw now (toggle)
 - **AutoConsume**: Animation (toggle)
 
 ## Could not be added by the script
@@ -225,3 +219,11 @@ Made by `bw-src/add_missing_rows.py` from the live option list of the reference 
 ## Added by hand (bw-113)
 
 - Killaura: Size; BedESP: Background transparency; ItemESP: Distance scale; BedAssist: Shake; Block-In: Placement speed; AutoTool: Delay (range); Chams: Targets
+
+## Ported from CatVape, untested
+
+Same game calls, arguments, conditions and timings as the reference handler; could not be triggered here. Re-check when the reference updates.
+
+| Module / setting | Reference commit | Ported |
+|---|---|---|
+| CheatDetector: Killaura, Reach, FastBreak, Scaffold, ChestSteal checks | 19f6dfc67b | 2026-12-19 |
