@@ -83,7 +83,7 @@ if not shared then
 end
 loadstring("getfenv().LPH_NO_VIRTUALIZE = function(...) return ... end")()
 
-local BeyRivals = { connections = {}, toggleRefreshers = {}, segmentRefreshers = {}, VERSION = "bw-107", alive = true }
+local BeyRivals = { connections = {}, toggleRefreshers = {}, segmentRefreshers = {}, VERSION = "bw-108", alive = true }
 if shared.BedWars then
 	pcall(shared.BedWars.detach)
 end
@@ -5493,7 +5493,7 @@ local create, statusLabel, panel, nextOrder, makePage, rowBase, rowLabel, headin
 -- Ice fishing spots carry a "Catch Fish" prompt (range 10): pressing it when you stand in range is optional.
 ;(function()
 	local B = BeyRivals
-	B.VERSION = "bw-107"
+	B.VERSION = "bw-108"
 	B.errors = B.errors or {}
 	local BW = { log = {}, state = { rounds = 0, won = 0, lost = 0, presses = 0, insideFrames = 0, frames = 0 } }
 	B.bw = BW
@@ -22451,7 +22451,7 @@ end)()
 		failures(page, { "BwKillaura" })
 	end
 	do
-		local page = makePage("World", "Prompts, blocks and the things around you.", "Match")
+		local page = makePage("Match world", "Prompts, blocks and the things around you.", "Match")
 		heading(page, "Prompts", "left")
 		toggle(page, "FastProxPrompt", "BwFastPrompt", "Shortens how long you have to hold proximity prompts.")
 		UI.segmented(page, "Prompt mode", "BwFastPromptMode", { "Signal", "Property" })

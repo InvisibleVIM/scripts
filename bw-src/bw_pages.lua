@@ -513,7 +513,7 @@
 		failures(page, { "BwKillaura" })
 	end
 	do
-		local page = makePage("World", "Prompts, blocks and the things around you.", "Match")
+		local page = makePage("Match world", "Prompts, blocks and the things around you.", "Match")
 		heading(page, "Prompts", "left")
 		toggle(page, "FastProxPrompt", "BwFastPrompt", "Shortens how long you have to hold proximity prompts.")
 		UI.segmented(page, "Prompt mode", "BwFastPromptMode", { "Signal", "Property" })
