@@ -945,6 +945,7 @@
 				end)
 				setthreadidentity(8)
 				BW.state.auraHits = (BW.state.auraHits or 0) + 1
+				BW.state.auraVictim, BW.state.auraVictimAt = target.model, os.clock()
 				-- Did it count? The target's health a moment later says so.
 				local before, life, far = target.life.Health, target.life, target.distance
 				task.delay(0.35, function()
@@ -11881,9 +11882,17 @@
 			if not store then
 				return
 			end
-			local feetY = root.Position.Y - (life.HipHeight + 1.5)
-			local cell = Vector3.new(math.round(root.Position.X / 3) * 3, math.round(feetY / 3) * 3, math.round(root.Position.Z / 3) * 3)
-			if not store:getBlockAt(engine:getBlockPosition(cell)) then
+			-- The pad goes into the first empty cell that is wholly below your feet and has something under it:
+			-- a cell your legs are still inside, or one hanging in the air, is refused by the server.
+			local feetY = root.Position.Y - (life.HipHeight + 1)
+			local cell = Vector3.new(math.round(root.Position.X / 3) * 3, math.floor((feetY - 2.9) / 3 + 0.5) * 3, math.round(root.Position.Z / 3) * 3)
+			for _ = 1, 2 do
+				if store:getBlockAt(engine:getBlockPosition(cell - Vector3.new(0, 3, 0))) then
+					break
+				end
+				cell -= Vector3.new(0, 3, 0)
+			end
+			if not store:getBlockAt(engine:getBlockPosition(cell)) and store:getBlockAt(engine:getBlockPosition(cell - Vector3.new(0, 3, 0))) then
 				nextAt = now + math.max(tonumber(Config.BwKitGingerPlaceDelay) or 0, 1 / 12)
 				if BW.placeAt(cell, "gumdrop_bounce_pad") then
 					BW.state.gingerPads = (BW.state.gingerPads or 0) + 1
@@ -11917,7 +11926,9 @@
 									hitBlock(pad)
 									task.wait(0.26)
 								end
-								BW.state.gingerBroken = (BW.state.gingerBroken or 0) + 1
+								if not pad.Parent then
+									BW.state.gingerBroken = (BW.state.gingerBroken or 0) + 1
+								end
 							end)
 						end
 						if Config.BwKitGingerJump and life then
@@ -11994,6 +12005,404 @@
 						BW.state.umaThrows = (BW.state.umaThrows or 0) + 1
 						BW.state.umaAnswer = tostring(ok and type(result) == "table" and (result.accepted and "accepted" or "refused") or result)
 						task.wait(1.5)
+					end
+				end
+			end
+		end)
+	end)
+	-- Collect-what-the-kit-spawns handlers. Their objects only exist while somebody plays the kit.
+	local kitTags = game:GetService("CollectionService")
+	local function kitPart(thing)
+		if thing:IsA("BasePart") then
+			return thing
+		end
+		return thing:IsA("Model") and (thing.PrimaryPart or thing:FindFirstChildWhichIsA("BasePart", true)) or nil
+	end
+	local function kitGrounded(character)
+		local ok, blocked = pcall(function()
+			local util = gameRequire(replicatedStorage.TS["status-effect"]["status-effect-util"]).StatusEffectUtil
+			return util:isActive(character, "grounded") or util:isActive(character, "frosted")
+		end)
+		setthreadidentity(8)
+		return ok and blocked == true
+	end
+	local function kitCollectShow(animation, sound)
+		pcall(function()
+			local animations = gameRequire(replicatedStorage.TS.animation["animation-type"]).AnimationType
+			gameRequire(replicatedStorage.TS.animation["animation-util"]).GameAnimationUtil:playAnimation(me.Character, animations[animation])
+			if sound then
+				local sounds = gameRequire(replicatedStorage.TS.sound["game-sound"]).GameSound
+				local sample = Instance.new("Sound")
+				sample.SoundId, sample.Volume, sample.PlayOnRemove = sounds[sound], 0.6, true
+				sample.Parent = workspace
+				sample:Destroy()
+			end
+		end)
+		setthreadidentity(8)
+	end
+	--- Runs `step(root, character)` every 0.1 s while the feature is on.
+	local function kitLoop(entry, step)
+		task.spawn(function()
+			while entry.on and B.alive do
+				task.wait(0.1)
+				local character, root = body()
+				if root then
+					step(root, character)
+				end
+			end
+		end)
+	end
+	--- Holds a proximity prompt for the player ("Streamer mode").
+	local function kitPrompts(undo, entry, promptName, wanted)
+		undo(game:GetService("ProximityPromptService").PromptShown:Connect(function(prompt)
+			if prompt.Name == promptName and wanted() then
+				task.wait(0.1)
+				if entry.on and wanted() and prompt.Parent then
+					prompt:InputHoldBegin()
+				end
+			end
+		end))
+	end
+	feature("BwKitLucia", "Lucia", function(undo, entry)
+		kitLoop(entry, function(root)
+			if not carried("candy") then
+				return
+			end
+			for _, pinata in ipairs(kitTags:GetTagged(me.Name .. ":pinata")) do
+				local part = kitPart(pinata)
+				if part and (Config.BwKitLuciaLegit ~= true or (part.Position - root.Position).Magnitude <= 6) then
+					if not carried("candy") then
+						break
+					end
+					pcall(function()
+						Game.remotes():Get("DepositCoins"):CallServer(pinata)
+					end)
+					setthreadidentity(8)
+					BW.state.luciaDeposits = (BW.state.luciaDeposits or 0) + 1
+				end
+			end
+		end)
+	end)
+	feature("BwKitMetal", "Metal", function(undo, entry)
+		local done = {}
+		local function holding()
+			local held = hand()
+			return Config.BwKitMetalHeld ~= true or (held and held.Name == "metal_detector")
+		end
+		kitPrompts(undo, entry, "hidden-metal-prompt", function()
+			return Config.BwKitMetalStreamer == true and holding()
+		end)
+		kitLoop(entry, function(root)
+			if Config.BwKitMetalStreamer == true or not holding() then
+				return
+			end
+			local range = tonumber(Config.BwKitMetalRange) or 8
+			for _, metal in ipairs(kitTags:GetTagged("hidden-metal")) do
+				local part = metal:FindFirstChild("Part")
+				if part and os.clock() > (done[metal] or 0) and (part.Position - root.Position).Magnitude <= range then
+					task.wait(tonumber(Config.BwKitMetalDelay) or 0.2)
+					local _, now = body()
+					if entry.on and now and metal.Parent and part.Parent and (part.Position - now.Position).Magnitude <= range then
+						if Config.BwKitMetalAnimation ~= false then
+							kitCollectShow("SHOVEL_DIG", "SNAP_TRAP_CONSUME_MARK")
+						end
+						pcall(function()
+							Game.remotes():Get("CollectCollectableEntity"):SendToServer({ id = metal:GetAttribute("Id") })
+						end)
+						setthreadidentity(8)
+						done[metal] = os.clock() + 1
+						BW.state.metalCollected = (BW.state.metalCollected or 0) + 1
+					end
+				end
+			end
+		end)
+	end)
+	feature("BwKitCobalt", "Cobalt", function(undo, entry)
+		kitLoop(entry, function(root)
+			local controller = Game.controller("BatteryEffectsController")
+			if not (controller and controller.liveBatteries and type(controller.getBatteryInfo) == "function") then
+				return
+			end
+			local now = workspace:GetServerTimeNow()
+			for id, battery in pairs(controller.liveBatteries) do
+				if (battery.position - root.Position).Magnitude <= 10 then
+					local info = controller:getBatteryInfo(id)
+					if info and info.activateTime < now and info.consumeTime + 0.1 < now then
+						info.consumeTime = now
+						pcall(function()
+							Game.remotes():Get("ConsumeBattery"):SendToServer({ batteryId = id })
+						end)
+						BW.state.cobaltEaten = (BW.state.cobaltEaten or 0) + 1
+					end
+				end
+			end
+			setthreadidentity(8)
+		end)
+	end)
+	feature("BwKitGrim", "Grim", function(undo, entry)
+		local last = 0
+		kitLoop(entry, function(root, character)
+			if os.clock() - last < (tonumber(Config.BwKitGrimDelay) or 0.1) or character:GetAttribute("GrimReaperChannel") then
+				return
+			end
+			local health, most = character:GetAttribute("Health"), character:GetAttribute("MaxHealth")
+			if not (health and most and most > 0 and health <= most * (tonumber(Config.BwKitGrimHealth) or 25) / 100) then
+				return
+			end
+			local range = tonumber(Config.BwKitGrimRange) or 12
+			for _, soul in ipairs(kitTags:GetTagged("GrimSoul")) do
+				if (soul:GetPivot().Position - root.Position).Magnitude <= range then
+					pcall(function()
+						Game.remotes():Get("ConsumeGrimReaperSoul"):CallServer({ secret = soul:GetAttribute("GrimReaperSoulSecret") })
+					end)
+					setthreadidentity(8)
+					last = os.clock()
+					BW.state.grimSouls = (BW.state.grimSouls or 0) + 1
+					break
+				end
+			end
+		end)
+	end)
+	feature("BwKitNecromancer", "Necromancer", function(undo, entry)
+		local done, nextAt = {}, 0
+		kitLoop(entry, function(root)
+			if os.clock() < nextAt then
+				return
+			end
+			local range = tonumber(Config.BwKitNecroRange) or 12
+			for _, stone in ipairs(kitTags:GetTagged("Gravestone")) do
+				local secret = stone:GetAttribute("GravestoneSecret")
+				if secret and not done[stone] and (stone:GetPivot().Position - root.Position).Magnitude <= range then
+					done[stone] = true
+					nextAt = os.clock() + (tonumber(Config.BwKitNecroDelay) or 0.3)
+					pcall(function()
+						Game.remotes():Get("ActivateGravestone"):CallServer({
+							secret = secret,
+							position = stone:GetAttribute("GravestonePosition"),
+							skeletonData = {
+								associatedPlayerUserId = stone:GetAttribute("GravestonePlayerUserId"),
+								armorType = stone:GetAttribute("ArmorType"),
+								weaponType = stone:GetAttribute("SwordType"),
+								bowType = stone:GetAttribute("BowType"),
+							},
+						})
+					end)
+					setthreadidentity(8)
+					BW.state.necroStones = (BW.state.necroStones or 0) + 1
+					break
+				end
+			end
+		end)
+	end)
+	feature("BwKitMiner", "Miner", function(undo, entry)
+		kitLoop(entry, function(root)
+			for _, statue in ipairs(kitTags:GetTagged("petrified-player")) do
+				local part = kitPart(statue)
+				if part and (Config.BwKitMinerLegit ~= true or (part.Position - root.Position).Magnitude <= 6) then
+					pcall(function()
+						Game.remotes():Get("DestroyPetrifiedPlayer"):SendToServer({ petrifyId = statue:GetAttribute("PetrifyId") })
+					end)
+					BW.state.minerBroken = (BW.state.minerBroken or 0) + 1
+				end
+			end
+			setthreadidentity(8)
+		end)
+	end)
+	--- Shared by Warden and Star Collector: both pick up tagged entities through their controller.
+	local function kitEntities(entry, tagName, controllerName, rangeKey, fallback, delayKey, animationKey, stateKey, skip)
+		local done = {}
+		kitLoop(entry, function(root)
+			if skip and skip() then
+				return
+			end
+			local controller = Game.controller(controllerName)
+			if not (controller and type(controller.collectEntity) == "function") then
+				return
+			end
+			local range = tonumber(Config[rangeKey]) or fallback
+			for _, thing in ipairs(kitTags:GetTagged(tagName)) do
+				local part = thing.PrimaryPart
+				if part and os.clock() > (done[thing] or 0) and (part.Position - root.Position).Magnitude <= range then
+					if delayKey then
+						task.wait(tonumber(Config[delayKey]) or 0.2)
+					end
+					local _, now = body()
+					part = thing.PrimaryPart
+					if entry.on and now and thing.Parent and part and (part.Position - now.Position).Magnitude <= range then
+						if animationKey and Config[animationKey] ~= false then
+							kitCollectShow("PUNCH")
+						end
+						pcall(function()
+							controller:collectEntity(me, thing, thing.Name)
+						end)
+						setthreadidentity(8)
+						done[thing] = os.clock() + (delayKey and 1 or math.huge)
+						BW.state[stateKey] = (BW.state[stateKey] or 0) + 1
+					end
+				end
+			end
+		end)
+	end
+	feature("BwKitWarden", "Warden", function(undo, entry)
+		kitEntities(entry, "jailor_soul", "JailorController", "BwKitWardenRange", 25, nil, nil, "wardenSouls")
+	end)
+	feature("BwKitStar", "StarCollector", function(undo, entry)
+		kitPrompts(undo, entry, "stars_ProximityPrompt", function()
+			return Config.BwKitStarStreamer == true
+		end)
+		kitEntities(entry, "stars", "StarCollectorController", "BwKitStarRange", 12, "BwKitStarDelay", "BwKitStarAnimation", "starsCollected", function()
+			return Config.BwKitStarStreamer == true
+		end)
+	end)
+	feature("BwKitZephyr", "Zephyr", function(undo, entry)
+		local watched, watching
+		local jumps, nextAt, floorAt = 0, 0, os.clock()
+		undo(function()
+			if watching then
+				watching:Disconnect()
+			end
+		end)
+		undo(runService.PreSimulation:Connect(function()
+			local _, root, life = body()
+			if not (root and life) then
+				return
+			end
+			if life ~= watched then
+				if watching then
+					watching:Disconnect()
+				end
+				watched, jumps = life, 0
+				watching = life.StateChanged:Connect(function(old, new)
+					if new == Enum.HumanoidStateType.Landed then
+						jumps = 0
+					elseif old == Enum.HumanoidStateType.Freefall and new == Enum.HumanoidStateType.Jumping then
+						jumps += 1
+					end
+				end)
+			end
+			local now = os.clock()
+			if life.FloorMaterial ~= Enum.Material.Air then
+				floorAt = now
+				return
+			end
+			-- Only matters while Fly or InfiniteJump is about to pull you down to the ground.
+			local pulling = (Config.BwFly == true and Config.BwFlyTpDown == true) or (Config.BwInfJump == true and Config.BwInfJumpTpDown == true)
+			if not pulling or now < nextAt then
+				return
+			end
+			local controller = Game.controller("JumpHeightController")
+			if jumps < (controller and controller.allowedAirJumps or 0) and 1.7 - (now - floorAt) <= (tonumber(Config.BwKitZephyrLead) or 0.15) then
+				nextAt = now + 0.25
+				pcall(function()
+					Game.remotes():Get("NotifyAirJump"):SendToServer()
+				end)
+				setthreadidentity(8)
+				life:ChangeState(Enum.HumanoidStateType.Jumping)
+				floorAt = now
+				BW.state.zephyrJumps = (BW.state.zephyrJumps or 0) + 1
+			end
+		end))
+	end)
+	feature("BwKitHannah", "Hannah", function(undo, entry)
+		local tried = {}
+		kitLoop(entry, function(root, character)
+			if kitGrounded(character) then
+				return
+			end
+			local threshold = 0.3
+			pcall(function()
+				local balance = gameRequire(replicatedStorage.TS.balance["balance-file"]).BalanceFile
+				threshold = balance.HANNAH_BASE_EXECUTE_THRESHOLD + balance.HANNAH_MAX_COMBO * balance.HANNAH_COMBO_EXECUTE_BOOST
+			end)
+			setthreadidentity(8)
+			local list = targets(tonumber(Config.BwKitHannahRange) or 30, Config.BwKitHannahNpcs == true)
+			table.sort(list, function(a, b)
+				if Config.BwKitHannahSort == "Distance" then
+					return a.distance < b.distance
+				end
+				return a.life.Health < b.life.Health
+			end)
+			local now = os.clock()
+			for _, target in ipairs(list) do
+				local model = target.model
+				local health, most = model:GetAttribute("Health") or target.life.Health, model:GetAttribute("MaxHealth") or target.life.MaxHealth
+				local auraOnly = Config.BwKitHannahAura == true and not (BW.state.auraVictim == model and now - (BW.state.auraVictimAt or 0) < 1)
+				if model:HasTag("HannahExecuteInteraction") and health <= most * threshold and not auraOnly and now - (tried[model] or 0) >= 0.3 then
+					tried[model] = now
+					local ok, answer = pcall(function()
+						return Game.remotes():Get("HannahPromptTrigger"):CallServer({ user = me, victimEntity = model })
+					end)
+					setthreadidentity(8)
+					BW.state.hannahTries = (BW.state.hannahTries or 0) + 1
+					if ok and answer then
+						local icon = model:FindFirstChild("Hannah Execution Icon")
+						if icon then
+							icon:Destroy()
+						end
+					end
+					break
+				end
+			end
+		end)
+	end)
+	feature("BwKitEvelynn", "Evelynn", function(undo, entry)
+		local last = 0
+		kitLoop(entry, function(root, character)
+			if os.clock() - last < (tonumber(Config.BwKitEvelynnDelay) or 0.1) or kitGrounded(character) then
+				return
+			end
+			local range = tonumber(Config.BwKitEvelynnRange) or 60
+			local enemies = Config.BwKitEvelynnEnemy == true and targets(range + 20, false) or nil
+			for _, soul in ipairs(kitTags:GetTagged("EvelynnSoul")) do
+				local spot = soul:GetPivot().Position
+				if (spot - root.Position).Magnitude <= range then
+					local wanted = enemies == nil
+					for _, enemy in ipairs(enemies or {}) do
+						if (enemy.part.Position - spot).Magnitude <= 18 then
+							wanted = true
+							break
+						end
+					end
+					if wanted then
+						pcall(function()
+							Game.remotes():Get("UseSpirit"):CallServer({ secret = soul:GetAttribute("SpiritSecret") })
+						end)
+						setthreadidentity(8)
+						last = os.clock()
+						BW.state.evelynnSpirits = (BW.state.evelynnSpirits or 0) + 1
+						break
+					end
+				end
+			end
+		end)
+	end)
+	feature("BwKitElder", "Elder", function(undo, entry)
+		local done = {}
+		kitPrompts(undo, entry, "treeOrb", function()
+			return Config.BwKitElderStreamer == true
+		end)
+		kitLoop(entry, function(root)
+			if Config.BwKitElderStreamer == true then
+				return
+			end
+			local range = tonumber(Config.BwKitElderRange) or 12
+			for _, orb in ipairs(kitTags:GetTagged("treeOrb")) do
+				if orb.Parent and os.clock() > (done[orb] or 0) and (orb:GetPivot().Position - root.Position).Magnitude <= range then
+					task.wait(tonumber(Config.BwKitElderDelay) or 0.2)
+					local _, now = body()
+					if entry.on and now and orb.Parent and (orb:GetPivot().Position - now.Position).Magnitude <= range then
+						if Config.BwKitElderAnimation ~= false then
+							kitCollectShow("PUNCH", "CROP_HARVEST")
+						end
+						local ok, taken = pcall(function()
+							return Game.remotes():Get("ConsumeTreeOrb"):CallServer({ treeOrbSecret = orb:GetAttribute("TreeOrbSecret") })
+						end)
+						setthreadidentity(8)
+						if ok and taken then
+							orb:Destroy()
+						end
+						done[orb] = os.clock() + 1
+						BW.state.elderOrbs = (BW.state.elderOrbs or 0) + 1
 					end
 				end
 			end

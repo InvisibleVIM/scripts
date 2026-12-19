@@ -2794,3 +2794,10 @@ LESSON: read where the reward is actually paid before copying a farm loop: the u
 ### BedWars bw-90 (2026-12-19): GingerbreadMan, Uma
 - BwKitGingerbread (place pad under you; `LaunchPadController.attemptLaunch` hooked: break the pad after a launch, jump after launch) and BwKitUma (summon via abilities `summon_attack_spirit` / `summon_heal_spirit`, throw "attack_spirit" / "heal_spirit" at emerald / diamond drops) are built. Bounce pads place without the kit; Uma needs the kit. CatVape's Uma "Animation" toggle is not built.
 - I keep ending up wedged in a tower cell after testing beside a guardian (cannot walk or jump). Before a movement test: `ResetCharacter`, or move to open ground first.
+
+### BedWars bw-91 (2026-12-19): 12 collector kits, GingerbreadMan proven
+- Helpers after BwKitUma: `kitTags`, `kitPart`, `kitGrounded(character)` (StatusEffectUtil grounded / frosted), `kitCollectShow(animation, sound)`, `kitLoop(entry, step)`, `kitPrompts(undo, entry, promptName, wanted)`, `kitEntities(...)` (controller:collectEntity for Warden / StarCollector). Killaura now records `BW.state.auraVictim / auraVictimAt` (used by Hannah "only killaura target").
+- Paths: `TS.animation["animation-type"].AnimationType`, `TS.animation["animation-util"].GameAnimationUtil`, `TS.sound["game-sound"].GameSound` (values are asset ids; game-core has no SoundManager export, play with a Sound), `TS["status-effect"]["status-effect-util"].StatusEffectUtil`, `TS.balance["balance-file"].BalanceFile` (Hannah 0.25 + 3 * 0.06).
+- MISTAKE: tested building at the team spawn. Nothing can be placed within about 10 studs of the spawn (wool, pads, anything; no error). Walk at least 12 studs away before any placement test.
+- A block under you is only accepted when the cell is wholly below your feet and has support under it.
+- MISTAKE: printed a whole one-line defaults dict with grep. Use `grep -c` or cut -c1-200 on build_bw.py.

@@ -131,3 +131,9 @@ Items that `/i` gives (checked against the item table): bee, bee_net, beehive, c
 |---|---|---|
 | GingerbreadMan | BwKitGingerbread | built; RAW: a gumdrop_bounce_pad PLACES without the kit (6 -> 5, block in the world). The auto-place loop and the break-after-launch hook were not shown: I stood wedged in a tower cell and could not jump |
 | Uma | BwKitUma | built; summon abilities report usable but no spirit became ready without the kit (ReadySummoned* stayed nil, stones untouched) - needs the kit |
+
+### bw-91
+| Kit | Feature key | Status |
+|---|---|---|
+| GingerbreadMan | BwKitGingerbread | PROVEN with the item, no kit: 12 s on = 10 pads placed under me, 10 launches, climbed 74 studs; off = 0 calls. Only 2 of the 10 pads were broken: each launch carries me out of reach before the pickaxe finishes. Cell choice fixed (first empty cell wholly below the feet with support under it). Nothing can be built within ~10 studs of the team spawn |
+| Lucia, Metal, Cobalt, Grim, Necromancer, Miner, Warden, StarCollector, Zephyr, Hannah, Evelynn, Elder | BwKitLucia, BwKitMetal, BwKitCobalt, BwKitGrim, BwKitNecromancer, BwKitMiner, BwKitWarden, BwKitStar, BwKitZephyr, BwKitHannah, BwKitEvelynn, BwKitElder | built from CatVape's logic with its options, under "Collectors (need the kit)". All 12 load and idle with no error; every remote and module they use exists. NOT proven: their objects only exist while somebody plays the kit. Not built: the three "Sync to legit range" buttons (Metal, Grim, Evelynn, Elder) |
