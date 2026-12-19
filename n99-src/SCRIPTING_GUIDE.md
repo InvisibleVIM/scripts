@@ -2790,3 +2790,7 @@ LESSON: read where the reward is actually paid before copying a farm loop: the u
 - `BW.toHotbar(itemType)` puts an item on the hotbar and in hand. LESSON: quick_move's `slot.index` is the index in the game's SLOT list (`slotOf(tool)` -> {container, index}), NOT the position in `observedInventory.inventory.items` (index 3 of the item list moved the wool instead of the staff).
 - Eldric WORKS without the kit (WARLOCK_LINK + WarlockLinkTarget -> true, 66 damage in 5 s). Lumen charges and swings (SwordChargeController) but showed no damage from 27 studs.
 - The guardian at (105,54,525) stands on a raised island: after bridging at base height I end 20 below it and must tower up beside it.
+
+### BedWars bw-90 (2026-12-19): GingerbreadMan, Uma
+- BwKitGingerbread (place pad under you; `LaunchPadController.attemptLaunch` hooked: break the pad after a launch, jump after launch) and BwKitUma (summon via abilities `summon_attack_spirit` / `summon_heal_spirit`, throw "attack_spirit" / "heal_spirit" at emerald / diamond drops) are built. Bounce pads place without the kit; Uma needs the kit. CatVape's Uma "Animation" toggle is not built.
+- I keep ending up wedged in a tower cell after testing beside a guardian (cannot walk or jump). Before a movement test: `ResetCharacter`, or move to open ground first.

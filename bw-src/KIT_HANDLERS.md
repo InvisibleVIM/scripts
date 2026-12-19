@@ -125,3 +125,9 @@ Items that `/i` gives (checked against the item table): bee, bee_net, beehive, c
 |---|---|
 | Eldric | PROVEN without the kit: staff in hand, 1 link, server answered true, guardian 450 -> 384 hp in 5 s |
 | Lumen | charges and swings by itself (4 swings in 7 s, no error); no damage seen on a guardian 27 studs away and 11 above me - effect not shown |
+
+### bw-90
+| Kit | Feature key | Status |
+|---|---|---|
+| GingerbreadMan | BwKitGingerbread | built; RAW: a gumdrop_bounce_pad PLACES without the kit (6 -> 5, block in the world). The auto-place loop and the break-after-launch hook were not shown: I stood wedged in a tower cell and could not jump |
+| Uma | BwKitUma | built; summon abilities report usable but no spirit became ready without the kit (ReadySummoned* stayed nil, stones untouched) - needs the kit |

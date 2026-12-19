@@ -11864,6 +11864,142 @@
 		end)
 	end)
 
+	-- GingerbreadMan: keeps a gumdrop bounce pad under you, and breaks a pad again after it has launched you.
+	feature("BwKitGingerbread", "GingerbreadMan", function(undo, entry)
+		local nextAt = 0
+		undo(runService.Heartbeat:Connect(function()
+			if Config.BwKitGingerPlace == false then
+				return
+			end
+			local _, root, life = body()
+			local now = os.clock()
+			if not root or now < nextAt or not carried("gumdrop_bounce_pad") then
+				return
+			end
+			local engine = Game.blockEngine()
+			local store = engine and engine:getStore()
+			if not store then
+				return
+			end
+			local feetY = root.Position.Y - (life.HipHeight + 1.5)
+			local cell = Vector3.new(math.round(root.Position.X / 3) * 3, math.round(feetY / 3) * 3, math.round(root.Position.Z / 3) * 3)
+			if not store:getBlockAt(engine:getBlockPosition(cell)) then
+				nextAt = now + math.max(tonumber(Config.BwKitGingerPlaceDelay) or 0, 1 / 12)
+				if BW.placeAt(cell, "gumdrop_bounce_pad") then
+					BW.state.gingerPads = (BW.state.gingerPads or 0) + 1
+				end
+			end
+		end))
+		local pads = Game.controller("LaunchPadController")
+		if pads and type(pads.attemptLaunch) == "function" then
+			swap(undo, pads, "attemptLaunch", function(original)
+				return function(self, pad, ...)
+					local before = self and self.lastLaunch or 0
+					local result = original(self, pad, ...)
+					local launched = self and self.lastLaunch and self.lastLaunch ~= before
+					if entry.on and (Config.BwKitGingerSuccess == false or launched) then
+						local _, root, life = body()
+						if Config.BwKitGingerBreak ~= false and root and typeof(pad) == "Instance" and pad:IsA("BasePart") and (Config.BwKitGingerOwn == false or pad:GetAttribute("PlacedByUserId") == me.UserId) and (pad.Position - root.Position).Magnitude <= (tonumber(Config.BwKitGingerRange) or 30) then
+							task.delay(tonumber(Config.BwKitGingerBreakDelay) or 0.05, function()
+								if not (entry.on and pad.Parent) then
+									return
+								end
+								if Config.BwKitGingerLegit then
+									local tool = breakTool(pad.Name)
+									if tool then
+										selectOnHotbar(tool)
+									end
+								end
+								for _ = 1, 12 do
+									if not pad.Parent then
+										break
+									end
+									hitBlock(pad)
+									task.wait(0.26)
+								end
+								BW.state.gingerBroken = (BW.state.gingerBroken or 0) + 1
+							end)
+						end
+						if Config.BwKitGingerJump and life then
+							life:ChangeState(Enum.HumanoidStateType.Jumping)
+						end
+						BW.state.gingerLaunches = (BW.state.gingerLaunches or 0) + 1
+					end
+					return result
+				end
+			end)
+		end
+	end)
+
+	-- Uma: summons spirits when you run out and throws them at emeralds / diamonds lying nearby.
+	feature("BwKitUma", "Uma", function(undo, entry)
+		local collection = game:GetService("CollectionService")
+		local sight = RaycastParams.new()
+		sight.FilterType = Enum.RaycastFilterType.Exclude
+		task.spawn(function()
+			while entry.on and B.alive do
+				task.wait(0.1)
+				local character, root = body()
+				if not root then
+					continue
+				end
+				local staff
+				if Config.BwKitUmaHeld ~= false then
+					local held = hand()
+					staff = held and held.Name == "spirit_staff" and held or nil
+				else
+					local item = carried("spirit_staff")
+					staff = item and item.tool
+				end
+				local attack, heal = me:GetAttribute("ReadySummonedAttackSpirits") or 0, me:GetAttribute("ReadySummonedHealSpirits") or 0
+				if Config.BwKitUmaSummon and carried("summon_stone") then
+					pcall(function()
+						local abilities = Game.abilities()
+						if Config.BwKitUmaAttack ~= false and attack < 1 then
+							abilities:useAbility("summon_attack_spirit")
+						end
+						if Config.BwKitUmaHeal ~= false and heal < 1 then
+							abilities:useAbility("summon_heal_spirit")
+						end
+					end)
+					setthreadidentity(8)
+				end
+				local spirit = (Config.BwKitUmaAttack ~= false and attack > 0 and "attack_spirit") or (Config.BwKitUmaHeal ~= false and heal > 0 and "heal_spirit") or nil
+				if not (staff and spirit and Config.BwKitUmaDrops ~= false) then
+					continue
+				end
+				local range = (tonumber(Config.BwKitUmaRange) or 50) + 1
+				local best, gap
+				for _, drop in ipairs(collection:GetTagged("ItemDrop")) do
+					if drop:IsA("BasePart") and ((drop.Name == "emerald" and Config.BwKitUmaEmerald ~= false) or (drop.Name == "diamond" and Config.BwKitUmaDiamond ~= false)) then
+						local distance = (drop.Position - root.Position).Magnitude
+						if distance <= range and (not gap or distance < gap) then
+							sight.FilterDescendantsInstances = { workspace.CurrentCamera, character, drop }
+							if not workspace:Raycast(root.Position, drop.Position - root.Position, sight) then
+								best, gap = drop, distance
+							end
+						end
+					end
+				end
+				local meta = best and Game.projectileMeta()[spirit]
+				if meta then
+					local origin = root.Position + Vector3.new(0, 1.5, 0)
+					local direction = ballistic(origin, best.Position, Vector3.zero, meta.launchVelocity, meta.gravitationalAcceleration or 196.2)
+					if direction then
+						local ok, result = pcall(function()
+							local ids = Game.idUtil()
+							return Game.remotes():Get("ProjectileFire"):CallServer(staff, nil, spirit, origin, root.Position, direction * meta.launchVelocity, ids.generateId(8), { shotId = ids.generateId(8), drawDurationSec = 1 }, workspace:GetServerTimeNow() - 0.045)
+						end)
+						setthreadidentity(8)
+						BW.state.umaThrows = (BW.state.umaThrows or 0) + 1
+						BW.state.umaAnswer = tostring(ok and type(result) == "table" and (result.accepted and "accepted" or "refused") or result)
+						task.wait(1.5)
+					end
+				end
+			end
+		end)
+	end)
+
 	-- ── Kits: KitExtender ──
 	-- Pushes kit movement abilities further: each ability's own controller method is wrapped and an extra
 	-- shove is added after it (strength = (multiplier - 1) x that ability's base push). Kaida's summon circle
