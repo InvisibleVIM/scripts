@@ -4003,7 +4003,7 @@
 				task.wait()
 				local state, ground = falling()
 				local character, root = body()
-				local busy = Config.BwFly or Config.BwInfJump or (Config.BwAntiFall and Config.BwAntiFallMode ~= "Teleport")
+				local busy = Config.BwFly or Config.BwInfJump or Config.BwLongJump or (Config.BwAntiFall and Config.BwAntiFallMode ~= "Teleport")
 				if state ~= "void" or not root or busy then
 					since, thrown = nil, false
 					continue
@@ -5858,6 +5858,90 @@
 		end)
 	end
 	BW.onDamage = onDamage
+
+	-- LongJump: blows something up at your own feet (fireball thrown straight down, or TNT placed in your
+	-- cell) and rides the blast: for 2.5 s you are carried forward. Holds you still until the blast lands.
+	feature("BwLongJump", "LongJump", function(undo, entry)
+		local character, root = body()
+		if not root then
+			error("not alive")
+		end
+		local launcher
+		for _, name in ipairs({ "fireball", "tnt" }) do
+			local item = carried(name)
+			if item and item.tool then
+				launcher = { name = name, item = item }
+				break
+			end
+		end
+		if not launcher then
+			error("needs a fireball or TNT")
+		end
+		local camera = workspace.CurrentCamera
+		local look = (Config.BwLongJumpCamera and camera or root).CFrame.LookVector
+		local flat = Vector3.new(look.X, 0, look.Z)
+		local direction = flat.Magnitude > 0.01 and flat.Unit or Vector3.zAxis
+		local hold = root.Position
+		local started = os.clock()
+		local boostUntil, boost = 0, 0
+		BW.state.longJump = "waiting for the blast (" .. launcher.name .. ")"
+		onDamage(undo, function(entity, damage, damageType, fromPosition, fromEntity)
+			if boostUntil > 0 or entity ~= me.Character or (fromEntity and fromEntity ~= me.Character) then
+				return
+			end
+			local util = Game.knockbackUtil()
+			local ok, velocity = pcall(function()
+				return util.calculateKnockbackVelocity(Vector3.one, 1, { vertical = 0, horizontal = 1 })
+			end)
+			setthreadidentity(8)
+			boost = math.min((ok and typeof(velocity) == "Vector3" and velocity.Magnitude * 1.1 or 20), tonumber(Config.BwLongJumpSpeed) or 37)
+			boostUntil = os.clock() + 2.5
+			BW.state.longJump = ("boost %.0f"):format(boost)
+		end)
+		undo(runService.PreSimulation:Connect(function(delta)
+			local _, now = body()
+			if not now then
+				Config.BwLongJump = false
+				return
+			end
+			local left = boostUntil - os.clock()
+			if boostUntil == 0 then
+				-- nothing has gone off yet: stay put so the blast hits where it was aimed
+				now.CFrame = CFrame.lookAlong(hold, now.CFrame.LookVector)
+				now.AssemblyLinearVelocity = Vector3.zero
+				if os.clock() - started > 6 then
+					BW.state.longJump = "no blast within 6 s"
+					Config.BwLongJump = false
+				end
+			elseif left > 0 then
+				if left > 1.1 then
+					now.CFrame += direction * (boost * delta)
+				end
+				now.AssemblyLinearVelocity = direction * 20 + Vector3.new(0, 15, 0)
+			else
+				BW.state.longJump = "done"
+				Config.BwLongJump = false
+			end
+		end))
+		task.spawn(function()
+			local client = Game.remotes()
+			if launcher.name == "fireball" then
+				pcall(function()
+					client:Get("SetInvItem"):CallServerAsync({ hand = launcher.item.tool }):await()
+					task.wait(0.1)
+					local ids = Game.idUtil()
+					local origin = hold - direction * 0.1
+					local result = client:Get("ProjectileFire"):CallServer(launcher.item.tool, "fireball", "fireball", origin, origin, Vector3.new(0, -60, 0), ids.generateId(8), { shotId = ids.generateId(8), drawDurationSec = 1 }, workspace:GetServerTimeNow() - 0.045)
+					BW.state.longJumpFire = type(result) == "table" and tostring(result.accepted) or tostring(result)
+				end)
+			else
+				local cell = Vector3.new(math.round(hold.X / 3) * 3, math.round((hold.Y - 1.5) / 3) * 3, math.round(hold.Z / 3) * 3)
+				local ok, result = pcall(BW.placeAt, cell, "tnt")
+				BW.state.longJumpFire = tostring(ok) .. " " .. tostring(result)
+			end
+			setthreadidentity(8)
+		end)
+	end)
 
 	-- HitColor: the flash a damaged player gets (a Highlight named _DamageHighlight_) in your own colour.
 	feature("BwHitColor", "HitColor", function(undo, entry)

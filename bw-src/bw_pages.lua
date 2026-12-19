@@ -203,6 +203,9 @@
 		UI.slider(page, "HighJump velocity", "BwHighJumpVelocity", 1, 150, 1, studs)
 		toggle(page, "Auto disable", "BwHighJumpOnce", "Jumps once and turns itself off; otherwise every jump is boosted while you hold Space.")
 		toggle(page, "InfiniteJump", "BwInfJump", "Lets you jump again while in the air.")
+		toggle(page, "LongJump", "BwLongJump", "Needs a fireball or TNT: sets it off at your feet and rides the blast forward. Switches itself off after.")
+		UI.slider(page, "LongJump speed", "BwLongJumpSpeed", 1, 37, 1, function(v) return v .. " studs" end)
+		toggle(page, "Camera direction", "BwLongJumpCamera", "Jumps where the camera looks instead of where you face.")
 		UI.segmented(page, "InfiniteJump mode", "BwInfJumpMode", { "Jump", "Velocity" })
 		toggle(page, "InfiniteJump TP down", "BwInfJumpTpDown")
 		toggle(page, "AntiFall", "BwAntiFall", "Prevents you from falling from lethal heights.")
@@ -233,7 +236,7 @@
 		UI.segmented(page, "HitBoxes mode", "BwHitBoxesMode", { "Sword", "Player" })
 		UI.slider(page, "Expand", "BwHitBoxesExpand", 0, 14.4, 0.1, studs)
 		toggle(page, "Show box", "BwHitBoxesShow", "Player mode: draws the bigger box on every enemy.")
-		failures(page, { "BwNoSlow", "BwKeepSprint", "BwSpeed", "BwFly", "BwFastBreak", "BwCannon", "BwAntiVoidFlag", "BwHighJump", "BwInfJump", "BwHitBoxes", "BwSpider", "BwNoFall", "BwAntiFall", "BwProjAura", "BwProjAim" })
+		failures(page, { "BwNoSlow", "BwKeepSprint", "BwSpeed", "BwFly", "BwFastBreak", "BwCannon", "BwAntiVoidFlag", "BwHighJump", "BwInfJump", "BwLongJump", "BwHitBoxes", "BwSpider", "BwNoFall", "BwAntiFall", "BwProjAura", "BwProjAim" })
 	end
 	do
 		local page = makePage("Killaura", "Attacks players around you.", "Match")

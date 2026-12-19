@@ -387,12 +387,12 @@ Also inside `bedwars.luau` and NOT features: their menu library ("dropdown" UI, 
   - Swing only: toggle, default off — Only attacks while swinging manually
 - Test (1v1 no. 2, 18 Dec): 15 of my hits registered in about 70 s (ReachDisplay last 8.13 studs); I took 10
 
-### [-] LongJump
+### [x] LongJump
 - What: Lets you jump farther
 - Uses: `Controllers.AbilityController`, `Controllers.AnimationUtil`, `Controllers.AudioManager`, `Controllers.BlockBreakController.blockBreaker`, `Controllers.BlockController`, `Controllers.BlockPlacementController`, `Controllers.CatController`, `Controllers.ClientScript`, `Controllers.IdUtil`, `Controllers.ItemSkinMeta.getItemSkinMeta`, `Controllers.KnockbackUtil.calculateKnockbackVelocity`, `Controllers.SprintController`, `Controllers.SwordController`, `Controllers.SwordController.`, `AimCannon`, `CanDashNext`, `DamageBlock`, `DenyBlockBreak`, `HandInvItem`, `IsCasting`, `LaunchSelfFromCannon`, `ProjectileFire`, `SetInvItem`
 - Method: READ, not built: it only moves you after self-inflicted knockback (their EntityDamageEvent where `fromEntity` is my own character) or a grappling hook: for 2.5 s the root is slid along the knockback direction at the knockback speed (`KnockbackUtil.calculateKnockbackVelocity`) x 1.1, velocity held at walk speed, then it freezes you in place until the next boost. The damage comes from per-item handlers (fireball, TNT, etc.: table not read yet) that throw the item at your own feet. Needs those handlers + a bought fireball to build and test
-- Ours: not built
-- Test: deferred to the end: it only moves you after self-inflicted knockback (fireball / TNT / kit items) or a grappling hook, so it needs those items and the knockback path first
+- Ours: bw-66 `BwLongJump`, `BwLongJumpSpeed` (1-37), `BwLongJumpCamera` (Blatant page). Holds you still, fires a fireball straight down at your feet (ProjectileFire) or places TNT in your own cell, and on your own damage event carries you forward for 2.5 s (CFrame += dir * boost * dt for the first 1.4 s, velocity dir*20 + 15 up); switches itself off after, or after 6 s without a blast. AutoPearl stands down while it runs. NOT built: grappling hook, cannon, jade hammer / dao / cat (kits), progress bar
+- Test: PROVEN with a fireball in a private match (`/i fireball 8`, `/sethealth @s 500`): blast 0.4 s after switching on, 100 studs travelled flat in 3.0 s, peak +34 studs, 16 damage taken, switch back to off by itself, no hold left after (0.0 studs drift in 2 s). TNT path NOT tested (fireball is picked first).
 - Options:
   - Speed: slider 1–37 studs, default 37
   - Camera Direction: toggle, default off
