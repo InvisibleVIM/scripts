@@ -5633,117 +5633,675 @@
 		refresh()
 	end)
 
-	-- ESP: a name tag (name, health, distance, held item) over every other player, through walls.
+	-- ESP. Modern: a box (corners / full / rounded / dot, 2D, 3D or skeleton), health bar, name tag with icons,
+	-- equipment and inventory, all drawn on one screen layer. Legacy: the old plain name tag over the head.
 	feature("BwEsp", "ESP", function(undo, entry)
-		local tags = {}
-		local function clear(player)
-			if tags[player] then
-				tags[player].billboard:Destroy()
-				tags[player] = nil
+		local BONES = {
+			{ "Head", "UpperTorso" }, { "UpperTorso", "LowerTorso" },
+			{ "UpperTorso", "LeftUpperArm" }, { "LeftUpperArm", "LeftLowerArm" }, { "LeftLowerArm", "LeftHand" },
+			{ "UpperTorso", "RightUpperArm" }, { "RightUpperArm", "RightLowerArm" }, { "RightLowerArm", "RightHand" },
+			{ "LowerTorso", "LeftUpperLeg" }, { "LeftUpperLeg", "LeftLowerLeg" }, { "LeftLowerLeg", "LeftFoot" },
+			{ "LowerTorso", "RightUpperLeg" }, { "RightUpperLeg", "RightLowerLeg" }, { "RightLowerLeg", "RightFoot" },
+		}
+		local DEVICES = { PC = "PC", GAMEPAD = "Console", MOBILE = "Mobile" }
+		local layer = Instance.new("ScreenGui")
+		layer.Name, layer.ResetOnSpawn, layer.IgnoreGuiInset, layer.DisplayOrder = "PotentEsp", false, true, 40
+		layer.Parent = guiRoot
+		undo(layer)
+		local records, legacy = {}, {}
+		local enchantImages, rankImages, ranks = nil, nil, {}
+		local function frame(parent, color)
+			local made = Instance.new("Frame")
+			made.BorderSizePixel, made.BackgroundColor3 = 0, color or Color3.new(1, 1, 1)
+			made.Parent = parent
+			return made
+		end
+		local function text(parent)
+			local label = Instance.new("TextLabel")
+			label.AutomaticSize, label.BackgroundColor3, label.BorderSizePixel = Enum.AutomaticSize.XY, Color3.new(0, 0, 0), 0
+			label.RichText, label.TextStrokeTransparency, label.TextColor3 = true, 0.5, Color3.new(1, 1, 1)
+			local pad = Instance.new("UIPadding")
+			pad.PaddingLeft, pad.PaddingRight, pad.PaddingTop, pad.PaddingBottom = UDim.new(0, 4), UDim.new(0, 4), UDim.new(0, 2), UDim.new(0, 2)
+			pad.Parent = label
+			label.Parent = parent
+			return label
+		end
+		local function build()
+			local record = { corners = {}, bones = {}, icons = {} }
+			record.holder = Instance.new("Frame")
+			record.holder.BackgroundTransparency, record.holder.Size = 1, UDim2.fromScale(1, 1)
+			record.holder.Parent = layer
+			record.box = frame(record.holder)
+			record.stroke = Instance.new("UIStroke")
+			record.stroke.Parent = record.box
+			record.round = Instance.new("UICorner")
+			record.round.Parent = record.box
+			for index = 1, 8 do
+				record.corners[index] = frame(record.holder)
+			end
+			record.dot = frame(record.holder)
+			record.dot.AnchorPoint = Vector2.new(0.5, 0.5)
+			local circle = Instance.new("UICorner")
+			circle.CornerRadius = UDim.new(1, 0)
+			circle.Parent = record.dot
+			record.barBack = frame(record.holder, Color3.new(0, 0, 0))
+			record.barFill = frame(record.barBack, Color3.fromRGB(70, 196, 126))
+			record.barFill.AnchorPoint, record.barFill.Position = Vector2.new(0, 1), UDim2.fromScale(0, 1)
+			record.name = text(record.holder)
+			record.name.AnchorPoint = Vector2.new(0.5, 1)
+			record.info = text(record.holder)
+			record.info.AnchorPoint = Vector2.new(0.5, 0)
+			record.row = Instance.new("Frame")
+			record.row.BackgroundTransparency, record.row.AnchorPoint, record.row.AutomaticSize = 1, Vector2.new(0.5, 1), Enum.AutomaticSize.X
+			local list = Instance.new("UIListLayout")
+			list.FillDirection, list.Padding = Enum.FillDirection.Horizontal, UDim.new(0, 2)
+			list.Parent = record.row
+			record.row.Parent = record.holder
+			for index = 1, 14 do
+				record.bones[index] = frame(record.holder)
+				record.bones[index].AnchorPoint = Vector2.new(0.5, 0.5)
+			end
+			record.cube = Instance.new("BoxHandleAdornment")
+			record.cube.AlwaysOnTop, record.cube.ZIndex, record.cube.Size = true, 5, Vector3.new(4, 6, 2)
+			record.cube.Parent = layer
+			record.outline = Instance.new("SelectionBox")
+			record.outline.Parent = layer
+			return record
+		end
+		local function drop(key)
+			local record = records[key]
+			if record then
+				record.holder:Destroy()
+				record.cube:Destroy()
+				record.outline:Destroy()
+				records[key] = nil
+			end
+			if legacy[key] then
+				legacy[key].billboard:Destroy()
+				legacy[key] = nil
 			end
 		end
 		undo(function()
-			for player in pairs(tags) do
-				clear(player)
+			for key in pairs(records) do
+				drop(key)
+			end
+			for key in pairs(legacy) do
+				drop(key)
 			end
 		end)
-		undo(players.PlayerRemoving:Connect(clear))
-		task.spawn(function()
-			while entry.on and B.alive do
-				local _, root = body()
-				for _, player in ipairs(players:GetPlayers()) do
-					local character = player.Character
-					local head = character and character:FindFirstChild("Head")
-					local theirRoot = character and character.PrimaryPart
-					local show = head and theirRoot and (player ~= me or Config.BwEspSelf) and (Config.BwEspTeam or player == me or team(player) ~= team(me))
-					local distance = show and root and (theirRoot.Position - root.Position).Magnitude or 0
-					if show and Config.BwEspDistanceCheck and distance > (tonumber(Config.BwEspMaxDistance) or 250) then
-						show = false
+		undo(players.PlayerRemoving:Connect(drop))
+		local function hue(prefix, fallback)
+			return Color3.fromHSV(tonumber(Config[prefix .. "Hue"]) or fallback, tonumber(Config[prefix .. "Sat"]) or 0, 1)
+		end
+		--- Who is shown: other players by the settings, and with the test switch the map's creatures too.
+		local function subjects(root)
+			local list = {}
+			for _, player in ipairs(players:GetPlayers()) do
+				local character = player.Character
+				local theirRoot = character and character.PrimaryPart
+				if theirRoot and character:FindFirstChild("Head") and (player ~= me or Config.BwEspSelf) and (Config.BwEspTeam or player == me or team(player) ~= team(me)) then
+					table.insert(list, { key = player, player = player, character = character, root = theirRoot })
+				end
+			end
+			if BW.testNpcs then
+				for _, model in ipairs(game:GetService("CollectionService"):GetTagged("entity")) do
+					if model:IsA("Model") and model.PrimaryPart and not players:GetPlayerFromCharacter(model) then
+						table.insert(list, { key = model, character = model, root = model.PrimaryPart })
 					end
-					if not show then
-						clear(player)
-					else
-						local record = tags[player]
-						if not record or record.head ~= head then
-							clear(player)
-							local billboard, label = tag(undo, head, Vector3.new(0, 2.4, 0), 13)
-							record = { billboard = billboard, label = label, head = head }
-							tags[player] = record
+				end
+			end
+			local limit = Config.BwEspDistanceCheck and (tonumber(Config.BwEspMaxDistance) or 250) or math.huge
+			for index = #list, 1, -1 do
+				list[index].distance = root and (list[index].root.Position - root.Position).Magnitude or 0
+				if list[index].distance > limit then
+					table.remove(list, index)
+				end
+			end
+			return list
+		end
+		--- The slow part (texts, icons), a few times a second.
+		local function describe(subject, record)
+			local player, character = subject.player, subject.character
+			local name = player and (Config.BwEspDisplayName and player.DisplayName or player.Name) or character.Name
+			local health, most = character:GetAttribute("Health"), character:GetAttribute("MaxHealth")
+			record.ratio = type(health) == "number" and math.clamp(health / math.max(most or 100, 1), 0, 1) or 1
+			local healthText = type(health) == "number" and ("%d"):format(health) or nil
+			local distanceText = ("%dm"):format(subject.distance)
+			local device = Config.BwEspDevice and player and DEVICES[tostring(player:GetAttribute("UserInputType"))] or nil
+			local top, under = {}, {}
+			if device then
+				table.insert(top, "[" .. device .. "]")
+			end
+			if Config.BwEspName then
+				table.insert(top, name)
+			end
+			local healthSize = math.max(math.floor(13 * (tonumber(Config.BwEspScale) or 1) * (tonumber(Config.BwEspHealthScale) or 1)), 6)
+			for _, piece in ipairs({ Config.BwEspHealth and healthText and ('<font size="%d" color="rgb(110,230,140)">%s</font>'):format(healthSize, healthText) or false, Config.BwEspDistance and distanceText or false }) do
+				if piece then
+					table.insert(Config.BwEspInline ~= false and top or under, piece)
+				end
+			end
+			local items = player and (Config.BwEspHeld or Config.BwEspEquipment or Config.BwEspInventory) and Game.items() or nil
+			local images = {}
+			if items then
+				local ok, inventory = pcall(function()
+					return gameRequire(replicatedStorage.TS.inventory["inventory-util"]).InventoryUtil.getInventory(player)
+				end)
+				setthreadidentity(8)
+				if ok and type(inventory) == "table" then
+					local handMeta = inventory.hand and items[inventory.hand.itemType]
+					if Config.BwEspHeld and handMeta then
+						table.insert(under, handMeta.displayName or inventory.hand.itemType)
+					end
+					if Config.BwEspEquipment then
+						if handMeta and handMeta.image then
+							table.insert(images, handMeta.image)
 						end
-						local parts = {}
-						if Config.BwEspName then
-							table.insert(parts, Config.BwEspDisplayName and player.DisplayName or player.Name)
-						end
-						if Config.BwEspHealth then
-							local health, most = character:GetAttribute("Health"), character:GetAttribute("MaxHealth")
-							if type(health) == "number" then
-								table.insert(parts, ("%d/%d"):format(health, most or 100))
+						for _, piece in pairs(inventory.armor or {}) do
+							local meta = type(piece) == "table" and items[piece.itemType]
+							if meta and meta.image then
+								table.insert(images, meta.image)
 							end
 						end
-						if Config.BwEspDistance then
-							table.insert(parts, ("%dm"):format(distance))
+						local kit = player:GetAttribute("PlayingAsKits") or player:GetAttribute("PlayingAsKit")
+						if kit and kit ~= "none" then
+							table.insert(under, "kit: " .. tostring(kit))
 						end
-						local second = ""
-						if Config.BwEspHeld then
-							local holder = character:FindFirstChild("HandInvItem")
-							local held = holder and holder.Value
-							local meta = held and Game.items() and Game.items()[held.Name]
-							second = held and ("\n" .. (meta and meta.displayName or held.Name)) or ""
+					end
+					if Config.BwEspInventory then
+						local wanted, counts, order = tostring(Config.BwEspInventoryItems or ""), {}, {}
+						for _, item in ipairs(inventory.items or {}) do
+							if wanted == "" or listed(wanted, item.itemType) then
+								if not counts[item.itemType] then
+									table.insert(order, item.itemType)
+								end
+								counts[item.itemType] = (counts[item.itemType] or 0) + (item.amount or 1)
+							end
 						end
-						record.label.Text = table.concat(parts, "  ") .. second
-						record.label.TextColor3 = teamColor(player)
-						record.label.TextSize = 13 * (tonumber(Config.BwEspScale) or 1)
+						local parts = {}
+						for _, itemType in ipairs(order) do
+							table.insert(parts, ("%s x%d"):format(items[itemType] and items[itemType].displayName or itemType, counts[itemType]))
+						end
+						if #parts > 0 then
+							table.insert(under, table.concat(parts, ", "))
+						end
 					end
 				end
-				BW.state.espTags = 0
-				for _ in pairs(tags) do
+			end
+			if Config.BwEspEnchant and player then
+				if not enchantImages then
+					enchantImages = {}
+					pcall(function()
+						for _, meta in pairs(gameRequire(replicatedStorage.TS.enchant["enchant-meta"]).EnchantMeta) do
+							enchantImages["StatusEffect_" .. tostring(meta.statusEffect):gsub("_%d+$", "")] = meta.image
+						end
+					end)
+					setthreadidentity(8)
+				end
+				for attribute in pairs(character:GetAttributes()) do
+					local image = enchantImages[(attribute:gsub("_%d+$", ""))]
+					if image then
+						table.insert(images, image)
+						break
+					end
+				end
+			end
+			if Config.BwEspRank and player then
+				-- asked once per player
+				if ranks[player] == nil then
+					ranks[player] = ""
+					task.spawn(function()
+						local ok, result = pcall(function()
+							return Game.remotes():Get("FetchRanks"):CallServer({ player.UserId })
+						end)
+						setthreadidentity(8)
+						local division = ok and type(result) == "table" and result[1] and result[1].rankDivision
+						if division then
+							pcall(function()
+								rankImages = rankImages or gameRequire(replicatedStorage.TS.rank["rank-meta"]).RankMeta
+								ranks[player] = rankImages[division] and rankImages[division].image or ""
+							end)
+							setthreadidentity(8)
+						end
+					end)
+				elseif ranks[player] ~= "" then
+					table.insert(images, ranks[player])
+				end
+			end
+			local size = math.floor(22 * (tonumber(Config.BwEspIconScale) or 1))
+			for index, image in ipairs(images) do
+				local icon = record.icons[index]
+				if not icon then
+					icon = Instance.new("ImageLabel")
+					icon.BackgroundTransparency, icon.ScaleType = 1, Enum.ScaleType.Fit
+					icon.Parent = record.row
+					record.icons[index] = icon
+				end
+				icon.Image, icon.Size, icon.Visible = image, UDim2.fromOffset(size, size), true
+			end
+			for index = #images + 1, #record.icons do
+				record.icons[index].Visible = false
+			end
+			record.iconCount, record.iconSize = #images, size
+			record.name.Text = table.concat(top, "  ")
+			record.info.Text = table.concat(under, "\n")
+			local marked = player and Config.BwEspHighlighted and Config.BwEspHighlighted ~= "" and (listed(Config.BwEspHighlighted, player.Name) or listed(Config.BwEspHighlighted, player.DisplayName))
+			record.color = marked and hue("BwEspHighlight", 0.83) or (player and teamColor(player) or Color3.fromRGB(255, 170, 60))
+			record.teamColor = player and teamColor(player) or record.color
+		end
+		local nextDescribe = 0
+		undo(runService.RenderStepped:Connect(function()
+			local camera = workspace.CurrentCamera
+			local _, root = body()
+			if not camera then
+				return
+			end
+			local modern = Config.BwEspStyle ~= "Legacy"
+			local now = os.clock()
+			local slow = now >= nextDescribe
+			if slow then
+				nextDescribe = now + 0.2
+			end
+			local live = {}
+			local list = subjects(root)
+			for _, subject in ipairs(list) do
+				live[subject.key] = true
+				if not modern then
+					if records[subject.key] then
+						records[subject.key].holder:Destroy()
+						records[subject.key].cube:Destroy()
+						records[subject.key].outline:Destroy()
+						records[subject.key] = nil
+					end
+					local head = subject.character:FindFirstChild("Head") or subject.root
+					local old = legacy[subject.key]
+					if not old or old.head ~= head then
+						if old then
+							old.billboard:Destroy()
+						end
+						local billboard, label = tag(undo, head, Vector3.new(0, 2.4, 0), 13)
+						old = { billboard = billboard, label = label, head = head }
+						legacy[subject.key] = old
+					end
+					if slow then
+						local parts = {}
+						if Config.BwEspName then
+							table.insert(parts, subject.player and (Config.BwEspDisplayName and subject.player.DisplayName or subject.player.Name) or subject.character.Name)
+						end
+						local health = subject.character:GetAttribute("Health")
+						if Config.BwEspHealth and type(health) == "number" then
+							table.insert(parts, ("%d/%d"):format(health, subject.character:GetAttribute("MaxHealth") or 100))
+						end
+						if Config.BwEspDistance then
+							table.insert(parts, ("%dm"):format(subject.distance))
+						end
+						old.label.Text = table.concat(parts, "  ")
+						old.label.TextColor3 = subject.player and teamColor(subject.player) or Color3.fromRGB(255, 170, 60)
+						old.label.TextSize = 13 * (tonumber(Config.BwEspScale) or 1)
+					end
+					continue
+				end
+				if legacy[subject.key] then
+					legacy[subject.key].billboard:Destroy()
+					legacy[subject.key] = nil
+				end
+				local record = records[subject.key]
+				if not record then
+					record = build()
+					records[subject.key] = record
+					describe(subject, record)
+				elseif slow then
+					describe(subject, record)
+				end
+				local centre = subject.root.Position
+				local topPoint, topOn = camera:WorldToViewportPoint(centre + Vector3.new(0, 3.2, 0))
+				local bottomPoint = camera:WorldToViewportPoint(centre - Vector3.new(0, 3.2, 0))
+				local onScreen = topOn and topPoint.Z > 0
+				record.holder.Visible = onScreen
+				local mode = Config.BwEspMode or "2D"
+				local showBox = Config.BwEspBox ~= false
+				local boxColor = (tonumber(Config.BwEspBoxSat) or 0) > 0 and hue("BwEspBox", 0) or record.color
+				local fillAlpha = tonumber(Config.BwEspTransparency) or 0.5
+				-- 3D: a real box around the body
+				record.cube.Adornee = (showBox and mode == "3D" and Config.BwEspFilled) and subject.root or nil
+				record.cube.Color3, record.cube.Transparency = boxColor, fillAlpha
+				record.outline.Adornee = (showBox and mode == "3D") and subject.character or nil
+				record.outline.Color3, record.outline.LineThickness = boxColor, 0.02 * (tonumber(Config.BwEspBoxThickness) or 1)
+				if not onScreen then
+					continue
+				end
+				local height = math.abs(bottomPoint.Y - topPoint.Y)
+				local width = height * 0.55
+				local left, top = topPoint.X - width / 2, math.min(topPoint.Y, bottomPoint.Y)
+				local thick = math.clamp(tonumber(Config.BwEspBoxThickness) or 1, 1, 4)
+				local style = Config.BwEspBoxStyle or "Corners"
+				local flat = showBox and mode == "2D"
+				record.box.Visible = flat and (style == "Full" or style == "Rounded")
+				if record.box.Visible then
+					record.box.Position, record.box.Size = UDim2.fromOffset(left, top), UDim2.fromOffset(width, height)
+					record.box.BackgroundColor3, record.box.BackgroundTransparency = boxColor, Config.BwEspFilled and fillAlpha or 1
+					record.stroke.Color, record.stroke.Thickness = boxColor, thick
+					record.round.CornerRadius = UDim.new(0, style == "Rounded" and math.max(width * 0.12, 3) or 0)
+				end
+				local cornersOn = flat and style == "Corners"
+				local arm = math.max(width * 0.25, 3)
+				for index, corner in ipairs(record.corners) do
+					corner.Visible = cornersOn
+					if cornersOn then
+						local right, low, upright = index % 2 == 0, index > 4, index == 3 or index == 4 or index == 7 or index == 8
+						corner.BackgroundColor3 = boxColor
+						corner.Size = upright and UDim2.fromOffset(thick, arm) or UDim2.fromOffset(arm, thick)
+						local x = right and (left + width - (upright and thick or arm)) or left
+						local y = low and (top + height - (upright and arm or thick)) or top
+						corner.Position = UDim2.fromOffset(x, y)
+					end
+				end
+				record.dot.Visible = flat and style == "Dot"
+				if record.dot.Visible then
+					local size = 4 + thick * 3
+					record.dot.Size, record.dot.Position, record.dot.BackgroundColor3 = UDim2.fromOffset(size, size), UDim2.fromOffset(topPoint.X, (topPoint.Y + bottomPoint.Y) / 2), record.teamColor
+				end
+				-- skeleton
+				local bonesOn = showBox and mode == "Skeleton"
+				for index, bone in ipairs(record.bones) do
+					local first = bonesOn and subject.character:FindFirstChild(BONES[index][1])
+					local second = first and subject.character:FindFirstChild(BONES[index][2])
+					if first and second then
+						local a, aOn = camera:WorldToViewportPoint(first.Position)
+						local b, bOn = camera:WorldToViewportPoint(second.Position)
+						bone.Visible = aOn and bOn
+						if bone.Visible then
+							local delta = Vector2.new(b.X - a.X, b.Y - a.Y)
+							bone.Size, bone.Position = UDim2.fromOffset(delta.Magnitude, thick), UDim2.fromOffset((a.X + b.X) / 2, (a.Y + b.Y) / 2)
+							bone.Rotation, bone.BackgroundColor3 = math.deg(math.atan2(delta.Y, delta.X)), boxColor
+						end
+					else
+						bone.Visible = false
+					end
+				end
+				-- health bar on the left
+				record.barBack.Visible = Config.BwEspHealthBar ~= false and subject.character:GetAttribute("Health") ~= nil
+				if record.barBack.Visible then
+					local barWidth = math.clamp(tonumber(Config.BwEspHealthBarWidth) or 2, 1, 6)
+					record.barBack.Position, record.barBack.Size = UDim2.fromOffset(left - barWidth - 3, top), UDim2.fromOffset(barWidth, height)
+					record.barFill.Size = UDim2.fromScale(1, record.ratio or 1)
+					record.barFill.BackgroundColor3 = Color3.fromHSV((record.ratio or 1) * 0.33, 0.8, 0.9)
+				end
+				-- texts
+				local scale = tonumber(Config.BwEspScale) or 1
+				local font = Enum.Font.GothamBold
+				pcall(function()
+					font = Enum.Font[Config.BwEspFont or "GothamBold"]
+				end)
+				local backAlpha = Config.BwEspBackground and (tonumber(Config.BwEspBackAlpha) or 0.6) or 1
+				for _, label in ipairs({ record.name, record.info }) do
+					label.Font, label.TextSize, label.BackgroundTransparency = font, math.max(math.floor(13 * scale), 6), backAlpha
+				end
+				record.name.TextColor3, record.info.TextColor3 = record.color, Color3.new(1, 1, 1)
+				record.name.Visible = record.name.Text ~= ""
+				record.name.Position = UDim2.fromOffset(topPoint.X, top - 3)
+				record.info.Visible = record.info.Text ~= ""
+				record.info.Position = UDim2.fromOffset(topPoint.X, top + height + 3)
+				record.row.Visible = (record.iconCount or 0) > 0
+				record.row.Size = UDim2.fromOffset(0, record.iconSize or 22)
+				record.row.Position = UDim2.fromOffset(topPoint.X, top - 5 - (record.name.Visible and record.name.AbsoluteSize.Y or 0))
+			end
+			BW.state.espTags = 0
+			for key in pairs(records) do
+				if not live[key] then
+					drop(key)
+				else
 					BW.state.espTags += 1
 				end
-				task.wait(0.2)
 			end
-		end)
+			for key in pairs(legacy) do
+				if not live[key] then
+					drop(key)
+				else
+					BW.state.espTags += 1
+				end
+			end
+		end))
 	end)
 
-	-- Chams: a Highlight on every other player's character (fill + outline, through walls or not).
+	-- Chams. Highlight: fill + outline on the character. X-Ray / Model: a live copy of the character drawn on
+	-- a screen layer over everything (Model only while they are behind a wall). ForceField / Neon: a glowing
+	-- shell on every body part. Grid / Scanlines: lines drawn on every body part, through walls.
 	feature("BwChams", "Chams", function(undo, entry)
-		local lights = {}
+		local lights, shells, copies = {}, {}, {}
+		local view = Instance.new("ViewportFrame")
+		view.Name, view.BackgroundTransparency, view.Size, view.Ambient, view.LightColor = "PotentChams", 1, UDim2.fromScale(1, 1), Color3.new(1, 1, 1), Color3.new(1, 1, 1)
+		local screen = Instance.new("ScreenGui")
+		screen.Name, screen.IgnoreGuiInset, screen.ResetOnSpawn, screen.DisplayOrder = "PotentChams", true, false, 30
+		view.Parent = screen
+		screen.Parent = guiRoot
+		undo(screen)
+		local function clearShell(player)
+			for _, object in ipairs(shells[player] or {}) do
+				object:Destroy()
+			end
+			shells[player] = nil
+		end
+		local function clearCopy(player)
+			if copies[player] then
+				copies[player].model:Destroy()
+				copies[player] = nil
+			end
+		end
 		local function clear(player)
 			if lights[player] then
 				lights[player]:Destroy()
 				lights[player] = nil
 			end
+			clearShell(player)
+			clearCopy(player)
 		end
 		undo(function()
-			for player in pairs(lights) do
-				clear(player)
+			for _, set in ipairs({ lights, shells, copies }) do
+				for player in pairs(set) do
+					clear(player)
+				end
 			end
 		end)
 		undo(players.PlayerRemoving:Connect(clear))
+		local sight = RaycastParams.new()
+		sight.FilterType = Enum.RaycastFilterType.Exclude
+		local function inSight(character)
+			local camera = workspace.CurrentCamera
+			local theirRoot = character.PrimaryPart
+			if not camera or not theirRoot then
+				return false
+			end
+			sight.FilterDescendantsInstances = { character, me.Character, camera }
+			return workspace:Raycast(camera.CFrame.Position, theirRoot.Position - camera.CFrame.Position, sight) == nil
+		end
+		local function bodyParts(character)
+			local list = {}
+			for _, part in ipairs(character:GetChildren()) do
+				if part:IsA("BasePart") and part.Name ~= "HumanoidRootPart" then
+					table.insert(list, part)
+				end
+			end
+			return list
+		end
+		--- ForceField / Neon / Grid / Scanlines: one shell (and its lines) per body part.
+		local function shell(player, character, style, color, walls)
+			local key = style .. tostring(walls)
+			if shells[player] and shells[player].key == key and shells[player].character == character then
+				for _, object in ipairs(shells[player]) do
+					if object:IsA("BoxHandleAdornment") then
+						object.Color3 = color
+					elseif object:IsA("SurfaceGui") then
+						for _, line in ipairs(object:GetChildren()) do
+							line.BackgroundColor3 = color
+						end
+					end
+				end
+				return
+			end
+			clearShell(player)
+			local made = { key = key, character = character }
+			for _, part in ipairs(bodyParts(character)) do
+				if style == "ForceField" or style == "Neon" then
+					local box = Instance.new("BoxHandleAdornment")
+					box.Adornee, box.Size, box.AlwaysOnTop, box.ZIndex = part, part.Size + Vector3.new(0.08, 0.08, 0.08), walls, 4
+					box.Color3, box.Transparency = color, style == "Neon" and 0.15 or 0.65
+					box.Parent = guiRoot
+					table.insert(made, box)
+				else
+					for _, face in ipairs({ Enum.NormalId.Front, Enum.NormalId.Back, Enum.NormalId.Left, Enum.NormalId.Right }) do
+						local surface = Instance.new("SurfaceGui")
+						surface.Adornee, surface.Face, surface.AlwaysOnTop, surface.LightInfluence = part, face, walls, 0
+						surface.CanvasSize = Vector2.new(60, 60)
+						for row = 0, 5 do
+							local line = Instance.new("Frame")
+							line.BorderSizePixel, line.BackgroundColor3 = 0, color
+							line.Size, line.Position = UDim2.new(1, 0, 0, 3), UDim2.fromOffset(0, row * 11 + 2)
+							line.Parent = surface
+						end
+						if style == "Grid" then
+							for column = 0, 5 do
+								local line = Instance.new("Frame")
+								line.BorderSizePixel, line.BackgroundColor3 = 0, color
+								line.Size, line.Position = UDim2.new(0, 3, 1, 0), UDim2.fromOffset(column * 11 + 2, 0)
+								line.Parent = surface
+							end
+						end
+						surface.Parent = guiRoot
+						table.insert(made, surface)
+					end
+				end
+			end
+			shells[player] = made
+		end
+		--- X-Ray / Model: a copy of the character inside the screen layer, moved with the real one every frame.
+		local function copy(player, character, flat, color)
+			local record = copies[player]
+			if not record or record.character ~= character or record.flat ~= flat then
+				clearCopy(player)
+				local was = character.Archivable
+				character.Archivable = true
+				local ok, model = pcall(character.Clone, character)
+				character.Archivable = was
+				if not ok or not model then
+					return
+				end
+				record = { model = model, character = character, flat = flat, pairs = {} }
+				for _, object in ipairs(model:GetDescendants()) do
+					if object:IsA("LuaSourceContainer") or object:IsA("BillboardGui") or object:IsA("Sound") or object:IsA("ParticleEmitter") then
+						object:Destroy()
+					elseif object:IsA("BasePart") then
+						object.Anchored = true
+						local real = character:FindFirstChild(object.Name, true)
+						if real and real:IsA("BasePart") then
+							table.insert(record.pairs, { object, real })
+						end
+						if flat then
+							object.Color, object.Material = color, Enum.Material.SmoothPlastic
+							if object:IsA("MeshPart") then
+								object.TextureID = ""
+							end
+						end
+					elseif flat and (object:IsA("Decal") or object:IsA("Shirt") or object:IsA("Pants") or object:IsA("SurfaceAppearance")) then
+						object:Destroy()
+					end
+				end
+				model.Parent = view
+				copies[player] = record
+			end
+			return record
+		end
+		undo(runService.RenderStepped:Connect(function()
+			view.CurrentCamera = workspace.CurrentCamera
+			view.ImageTransparency = math.clamp((tonumber(Config.BwChamsModelAlpha) or 0) / 100, 0, 1)
+			for _, record in pairs(copies) do
+				if record.shown then
+					for _, pair in ipairs(record.pairs) do
+						if pair[2].Parent then
+							pair[1].CFrame = pair[2].CFrame
+						end
+					end
+				end
+			end
+		end))
 		task.spawn(function()
 			while entry.on and B.alive do
 				BW.state.chams = 0
+				local style = Config.BwChamsStyle or "Highlight"
+				local _, root = body()
+				local list = {}
 				for _, player in ipairs(players:GetPlayers()) do
 					local character = player.Character
-					local show = character and (player ~= me or BW.chamsTestSelf) and (Config.BwChamsTeam or team(player) ~= team(me) or player == me)
-					if not show then
-						clear(player)
+					if character and character.PrimaryPart and (player ~= me or BW.chamsTestSelf) and (Config.BwChamsTeam or team(player) ~= team(me) or player == me) then
+						table.insert(list, { player = player, character = character, distance = root and (character.PrimaryPart.Position - root.Position).Magnitude or 0 })
 					else
+						clear(player)
+					end
+				end
+				table.sort(list, function(a, b)
+					return a.distance < b.distance
+				end)
+				local drawn = 0
+				for _, item in ipairs(list) do
+					local player, character = item.player, item.character
+					local color = teamColor(player)
+					local seen = (Config.BwChamsVisible or style == "Model") and inSight(character)
+					if Config.BwChamsVisible and seen and style ~= "Model" and style ~= "X-Ray" then
+						color = Color3.fromHSV(tonumber(Config.BwChamsVisibleHue) or 0.33, 1, 1)
+					end
+					if style == "Highlight" then
+						clearShell(player)
+						clearCopy(player)
 						local light = lights[player]
 						if not light or light.Adornee ~= character then
-							clear(player)
+							if light then
+								light:Destroy()
+							end
 							light = Instance.new("Highlight")
 							light.Adornee = character
 							light.Parent = guiRoot
 							lights[player] = light
 						end
-						local color = teamColor(player)
 						light.FillColor, light.OutlineColor = color, color
 						light.FillTransparency = Config.BwChamsFill and (tonumber(Config.BwChamsFillAlpha) or 50) / 100 or 1
 						light.OutlineTransparency = Config.BwChamsOutline and (tonumber(Config.BwChamsOutlineAlpha) or 0) / 100 or 1
 						light.DepthMode = Config.BwChamsWalls and Enum.HighlightDepthMode.AlwaysOnTop or Enum.HighlightDepthMode.Occluded
 						BW.state.chams += 1
+					else
+						if lights[player] then
+							lights[player]:Destroy()
+							lights[player] = nil
+						end
+						if style == "Model" or style == "X-Ray" then
+							clearShell(player)
+							local near = item.distance <= (tonumber(Config.BwChamsModelDistance) or 250) and drawn < (tonumber(Config.BwChamsModelPlayers) or 6)
+							local wanted = near and (style == "X-Ray" or not seen)
+							if near then
+								local record = copy(player, character, style == "X-Ray", color)
+								if record then
+									record.shown = wanted
+									record.model.Parent = wanted and view or nil
+									if wanted then
+										drawn += 1
+										BW.state.chams += 1
+									end
+								end
+							else
+								clearCopy(player)
+							end
+						elseif style == "Hex" then
+							-- not built: falls back to the grid
+							clearCopy(player)
+							shell(player, character, "Grid", color, Config.BwChamsWalls == true)
+							BW.state.chams += 1
+						else
+							clearCopy(player)
+							shell(player, character, style, color, Config.BwChamsWalls == true)
+							BW.state.chams += 1
+						end
 					end
 				end
+				BW.state.chamsStyle = style
 				task.wait(0.3)
 			end
 		end)
@@ -5778,10 +6336,19 @@
 						local record = shown[bed]
 						if not record then
 							local billboard, label = tag(undo, bed, Vector3.new(0, 3.5, 0), 13)
+							label.AutomaticSize, label.Size, label.BackgroundColor3 = Enum.AutomaticSize.XY, UDim2.fromOffset(0, 0), Color3.new(0, 0, 0)
+							label.AnchorPoint, label.Position = Vector2.new(0.5, 0.5), UDim2.fromScale(0.5, 0.5)
+							local barBack = Instance.new("Frame")
+							barBack.BorderSizePixel, barBack.BackgroundColor3, barBack.AnchorPoint = 0, Color3.new(0, 0, 0), Vector2.new(0.5, 0)
+							barBack.Position = UDim2.new(0.5, 0, 1, 2)
+							local barFill = Instance.new("Frame")
+							barFill.BorderSizePixel = 0
+							barFill.Parent = barBack
+							barBack.Parent = label
 							local box = Instance.new("SelectionBox")
 							box.Adornee = bed
 							box.Parent = guiRoot
-							record = { billboard = billboard, label = label, box = box }
+							record = { billboard = billboard, label = label, box = box, barBack = barBack, barFill = barFill }
 							shown[bed] = record
 						end
 						local color = Color3.new(1, 1, 1)
@@ -5800,17 +6367,30 @@
 							end
 						end
 						local parts = {}
+						local whole = tonumber(Config.BwBedEspScale) or 1
+						local function sized(text, scaleKey, tint)
+							local size = math.max(math.floor(13 * whole * (tonumber(Config[scaleKey]) or 1)), 5)
+							return tint and ('<font size="%d" color="rgb(%d,%d,%d)">%s</font>'):format(size, tint.R * 255, tint.G * 255, tint.B * 255, text) or ('<font size="%d">%s</font>'):format(size, text)
+						end
+						local health, most = tonumber(bed:GetAttribute("Health")), tonumber(bed:GetAttribute("MaxHealth"))
 						if Config.BwBedEspName then
-							table.insert(parts, name)
+							table.insert(parts, sized(name, "BwBedEspNameScale"))
 						end
 						if Config.BwBedEspHealth then
-							table.insert(parts, ("%s/%s"):format(tostring(bed:GetAttribute("Health")), tostring(bed:GetAttribute("MaxHealth"))))
+							table.insert(parts, sized(("%s/%s"):format(tostring(health), tostring(most)), "BwBedEspHealthScale"))
 						end
 						if Config.BwBedEspDistance then
-							table.insert(parts, ("%dm"):format(distance))
+							table.insert(parts, sized(("%dm"):format(distance), "BwBedEspDistanceScale", Color3.fromHSV(tonumber(Config.BwBedEspDistanceHue) or 0, tonumber(Config.BwBedEspDistanceSat) or 0, 1)))
 						end
 						record.label.Text = table.concat(parts, "  ")
 						record.label.TextColor3 = color
+						record.label.BackgroundTransparency = Config.BwBedEspBackground ~= false and 0.5 or 1
+						record.barBack.Visible = Config.BwBedEspBar ~= false and health ~= nil and most ~= nil and most > 0
+						if record.barBack.Visible then
+							record.barBack.Size = UDim2.fromOffset(60 * whole, math.clamp(tonumber(Config.BwBedEspBarWidth) or 2, 1, 6) * 2)
+							record.barFill.Size = UDim2.fromScale(math.clamp(health / most, 0, 1), 1)
+							record.barFill.BackgroundColor3 = Color3.fromHSV(math.clamp(health / most, 0, 1) * 0.33, 0.8, 0.9)
+						end
 						record.box.Visible = Config.BwBedEspBox == true
 						record.box.Color3 = color
 						record.box.LineThickness = 0.03 * (tonumber(Config.BwBedEspThickness) or 1)
@@ -5829,58 +6409,177 @@
 		end)
 	end)
 
-	-- ItemESP: a tag on every dropped item (name, amount, distance); "Allowed items" narrows it.
+	-- ItemESP: a tag on every dropped item (icon, name, amount, distance), and on request the things that have
+	-- no visual of their own: traps and landmines, desert pots, beehives. "Allowed items" narrows the drops.
 	feature("BwItemEsp", "ItemESP", function(undo, entry)
+		local collection = game:GetService("CollectionService")
+		local TRAPS = { glue_trap = "Gloop", grave_trap = "Grave", grave_trap_block = "Grave", invisible_landmine = "Landmine", lucky_block_trap = "Lucky Trap", snap_trap = "Snap Trap", spike_trap = "Spikes", tesla_trap = "Tesla" }
 		local shown = {}
-		local function clear(drop)
-			if shown[drop] then
-				shown[drop].billboard:Destroy()
-				shown[drop] = nil
+		local function clear(object)
+			local record = shown[object]
+			if record then
+				record.billboard:Destroy()
+				record.frame:Destroy()
+				shown[object] = nil
 			end
 		end
 		undo(function()
-			for drop in pairs(shown) do
-				clear(drop)
+			for object in pairs(shown) do
+				clear(object)
 			end
 		end)
+		-- placed blocks worth showing are remembered from the tag signals (the map has tens of thousands of blocks)
+		local placed = {}
+		local function consider(block)
+			if block:IsA("BasePart") and (TRAPS[block.Name] or block.Name == "desert_pot") then
+				placed[block] = true
+			end
+		end
+		undo(collection:GetInstanceAddedSignal("block"):Connect(consider))
+		undo(collection:GetInstanceRemovedSignal("block"):Connect(function(block)
+			placed[block] = nil
+		end))
+		task.spawn(function()
+			for index, block in ipairs(collection:GetTagged("block")) do
+				consider(block)
+				if index % 4000 == 0 then
+					task.wait()
+				end
+			end
+		end)
+		local function colour(prefix, fallbackHue, fallbackSat)
+			return Color3.fromHSV(tonumber(Config[prefix .. "Hue"]) or fallbackHue, tonumber(Config[prefix .. "Sat"]) or fallbackSat, 1)
+		end
+		local function hex(color)
+			return ("rgb(%d,%d,%d)"):format(color.R * 255, color.G * 255, color.B * 255)
+		end
+		local function build(part)
+			local billboard, label = tag(undo, part, Vector3.new(0, 1.6, 0), 12)
+			label.AutomaticSize, label.Size, label.BackgroundColor3 = Enum.AutomaticSize.XY, UDim2.fromOffset(0, 0), Color3.new(0, 0, 0)
+			label.AnchorPoint, label.Position = Vector2.new(0.5, 0.5), UDim2.fromScale(0.5, 0.5)
+			local icon = Instance.new("ImageLabel")
+			icon.BackgroundTransparency, icon.AnchorPoint, icon.Position, icon.Size = 1, Vector2.new(1, 0.5), UDim2.new(0, -3, 0.5, 0), UDim2.fromOffset(18, 18)
+			icon.Parent = label
+			-- the box: a second billboard the size of the item, with a stroke (Full / Rounded) or four corner pieces
+			local frame = Instance.new("BillboardGui")
+			frame.AlwaysOnTop, frame.Adornee, frame.Size = true, part, UDim2.fromScale(math.max(part.Size.X, 1.6), math.max(part.Size.Y, 1.6))
+			local inner = Instance.new("Frame")
+			inner.BackgroundTransparency, inner.Size = 1, UDim2.fromScale(1, 1)
+			inner.Parent = frame
+			local stroke = Instance.new("UIStroke")
+			stroke.Parent = inner
+			local round = Instance.new("UICorner")
+			round.Parent = inner
+			local corners = {}
+			for index = 1, 8 do
+				local piece = Instance.new("Frame")
+				piece.BorderSizePixel = 0
+				piece.Parent = frame
+				corners[index] = piece
+			end
+			frame.Parent = guiRoot
+			return { billboard = billboard, label = label, icon = icon, frame = frame, inner = inner, stroke = stroke, round = round, corners = corners }
+		end
+		local function style(record, image)
+			local scale = tonumber(Config.BwItemEspScale) or 1
+			record.label.TextSize = 12 * scale
+			record.label.TextColor3 = colour("BwItemEspText", 0, 0)
+			record.label.BackgroundTransparency = Config.BwItemEspBackground and (tonumber(Config.BwItemEspBackAlpha) or 0.6) or 1
+			record.label.TextStrokeTransparency = Config.BwItemEspShadow ~= false and 0.3 or 1
+			record.icon.Visible = Config.BwItemEspIcons == true and image ~= nil
+			if record.icon.Visible then
+				record.icon.Image = image
+				record.icon.Size = UDim2.fromOffset(18 * scale, 18 * scale)
+			end
+			local boxes, boxStyle = Config.BwItemEspBoxes == true, Config.BwItemEspBoxStyle or "Corners"
+			local boxColor = colour("BwItemEspBox", 0, 0)
+			local thick = math.clamp(tonumber(Config.BwItemEspBoxThickness) or 1, 1, 4)
+			record.frame.Enabled = boxes
+			record.stroke.Enabled = boxStyle ~= "Corners"
+			record.stroke.Color, record.stroke.Thickness = boxColor, thick
+			record.round.CornerRadius = UDim.new(boxStyle == "Rounded" and 0.2 or 0, 0)
+			for index, piece in ipairs(record.corners) do
+				local right, low, upright = index % 2 == 0, index > 4, index == 3 or index == 4 or index == 7 or index == 8
+				piece.Visible = boxStyle == "Corners"
+				piece.BackgroundColor3 = boxColor
+				piece.Size = upright and UDim2.new(0, thick, 0.25, 0) or UDim2.new(0.25, 0, 0, thick)
+				piece.AnchorPoint = Vector2.new(right and 1 or 0, low and 1 or 0)
+				piece.Position = UDim2.fromScale(right and 1 or 0, low and 1 or 0)
+			end
+		end
 		task.spawn(function()
 			while entry.on and B.alive do
 				local _, root = body()
 				local folder = workspace:FindFirstChild("ItemDrops")
 				local live, metas = {}, Game.items() or {}
 				local allowed = tostring(Config.BwItemEspAllowed or "")
+				local distanceColor = hex(colour("BwItemEspDistance", 0, 0))
+				local function entryFor(object, part, name, amount, image)
+					live[object] = true
+					local record = shown[object]
+					if not record then
+						record = build(part)
+						shown[object] = record
+					end
+					local parts = {}
+					if Config.BwItemEspName then
+						table.insert(parts, name)
+					end
+					if Config.BwItemEspAmount and amount and amount > 1 then
+						table.insert(parts, "x" .. amount)
+					end
+					if Config.BwItemEspDistance and root then
+						table.insert(parts, ('<font color="%s">%dm</font>'):format(distanceColor, (part.Position - root.Position).Magnitude))
+					end
+					record.label.Text = table.concat(parts, " ")
+					style(record, image)
+				end
 				for _, drop in ipairs(folder and folder:GetChildren() or {}) do
 					local part = drop:IsA("BasePart") and drop or drop:FindFirstChildWhichIsA("BasePart", true)
 					if part and (allowed == "" or listed(allowed, drop.Name)) then
-						live[drop] = true
-						local record = shown[drop]
-						if not record then
-							local billboard, label = tag(undo, part, Vector3.new(0, 1.6, 0), 12)
-							record = { billboard = billboard, label = label }
-							shown[drop] = record
-						end
 						local meta = metas[drop.Name]
-						local parts = {}
-						if Config.BwItemEspName then
-							table.insert(parts, meta and meta.displayName or drop.Name)
-						end
-						if Config.BwItemEspAmount then
-							local amount = drop:GetAttribute("Amount") or part:GetAttribute("Amount")
-							if amount and amount > 1 then
-								table.insert(parts, "x" .. amount)
+						entryFor(drop, part, meta and meta.displayName or drop.Name, drop:GetAttribute("Amount") or part:GetAttribute("Amount"), meta and meta.image)
+					end
+				end
+				if Config.BwItemEspTraps or Config.BwItemEspPots then
+					local trapList = tostring(Config.BwItemEspTrapList or "Gloop,Grave,Landmine,Lucky Trap,Snap Trap,Spikes,Tesla")
+					for block in pairs(placed) do
+						if not block.Parent then
+							placed[block] = nil
+						elseif block.Name == "desert_pot" then
+							if Config.BwItemEspPots then
+								entryFor(block, block, "Pot", nil, metas.desert_pot and metas.desert_pot.image)
+							end
+						elseif Config.BwItemEspTraps then
+							local name = TRAPS[block.Name]
+							local wanted = false
+							for word in trapList:gmatch("[^,]+") do
+								if word:gsub("^%s+", ""):gsub("%s+$", "") == name then
+									wanted = true
+									break
+								end
+							end
+							local owner = players:GetPlayerByUserId(block:GetAttribute("PlacedByUserId") or 0)
+							local ours = owner ~= nil and team(owner) == team(me)
+							if wanted and (not ours or Config.BwItemEspOwnTraps ~= false) then
+								entryFor(block, block, name .. (ours and " (yours)" or ""), nil, metas[block.Name] and metas[block.Name].image)
 							end
 						end
-						if Config.BwItemEspDistance and root then
-							table.insert(parts, ("%dm"):format((part.Position - root.Position).Magnitude))
+					end
+				end
+				if Config.BwItemEspHives then
+					for _, hive in ipairs(collection:GetTagged("beehive")) do
+						if hive:IsA("BasePart") then
+							local owner = players:GetPlayerByUserId(hive:GetAttribute("PlacedByUserId") or 0)
+							local bees = hive:GetAttribute("BeeCount") or hive:GetAttribute("Bees")
+							entryFor(hive, hive, (owner and (owner.DisplayName .. "'s hive") or "Beehive") .. (bees and (" (" .. tostring(bees) .. " bees)") or ""), nil, metas.beehive and metas.beehive.image)
 						end
-						record.label.Text = table.concat(parts, " ")
-						record.label.TextSize = 12 * (tonumber(Config.BwItemEspScale) or 1)
 					end
 				end
 				BW.state.itemEsp = 0
-				for drop in pairs(shown) do
-					if not live[drop] then
-						clear(drop)
+				for object in pairs(shown) do
+					if not live[object] then
+						clear(object)
 					else
 						BW.state.itemEsp += 1
 					end
@@ -5929,6 +6628,7 @@
 							shown[chest] = record
 						end
 						record.label.BackgroundTransparency = Config.BwStorageEspBackground and 0.5 or 1
+						record.label.BackgroundColor3 = Color3.fromHSV(tonumber(Config.BwStorageEspHue) or 0.57, tonumber(Config.BwStorageEspSat) or 0.48, tonumber(Config.BwStorageEspValue) or 0.16)
 						record.billboard.Size = UDim2.fromOffset(180, 16 * #lines + 6)
 						record.label.Text = table.concat(lines, "\n")
 					end
@@ -6083,11 +6783,17 @@
 				part = Instance.new("Part")
 				part.Anchored, part.CanCollide, part.CanTouch, part.CanQuery = true, false, false, false
 				part.Material = Enum.Material.Neon
-				part.Color = Color3.fromRGB(229, 72, 77)
-				part.Transparency = 0.55
+				local shell = Instance.new("BoxHandleAdornment")
+				shell.Name, shell.Adornee, shell.ZIndex = "Shell", part, 3
+				shell.Parent = part
 				part.Parent = folder
 				pool[index] = part
 			end
+			-- Through walls: the shell is drawn over everything and the part itself is hidden
+			local walls = Config.BwHeadBlockWalls ~= false
+			local color = Color3.fromHSV(tonumber(Config.BwHeadBlockHue) or 0.99, tonumber(Config.BwHeadBlockSat) or 0.69, 0.9)
+			part.Color, part.Transparency = color, walls and 1 or 0.55
+			part.Shell.AlwaysOnTop, part.Shell.Visible, part.Shell.Color3, part.Shell.Transparency = true, walls, color, 0.6
 			return part
 		end
 		task.spawn(function()
@@ -6117,11 +6823,13 @@
 								used += 1
 								local floor = marker(used)
 								floor.Size = Vector3.new(3 + margin * 2, 0.14, 3 + margin * 2)
+								floor.Shell.Size = floor.Size
 								floor.CFrame = CFrame.new((cell.X + x) * 3, feet + 0.07, (cell.Z + z) * 3)
 								if Config.BwHeadBlockCeiling then
 									used += 1
 									local top = marker(used)
 									top.Size = Vector3.new(3.1, 3.1, 3.1)
+									top.Shell.Size = top.Size
 									top.CFrame = CFrame.new((cell.X + x) * 3, ceiling * 3, (cell.Z + z) * 3)
 								end
 							end

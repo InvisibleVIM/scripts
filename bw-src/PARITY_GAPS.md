@@ -1,8 +1,8 @@
 # Parity gaps: CatVape options not found on our pages
 
-Automatic, name-based (a renamed row can show up here wrongly). 157 of 629 options not found, in 48 features.
+Automatic, name-based (a renamed row can show up here wrongly). 101 of 629 options not found, in 43 features.
 
-Most missing first: ESP (25), ItemESP (15), BedESP (9), SilentAura (7), FPSBooster (6), BedProtector (6), AutoFish (6), Chams (5), AimAssist (5), ViewModel (4), TriggerBot (4), CrossHair (4), ChestSteal (4), StaffDetector (3), Shaders (3), FakeLag (3), FFlagEditor (3), Clock (3), BlockOverlay (3), Speed (2), PotionStatus (2), KitExtender (2), InfiniteJump (2), HeadBlockESP (2), CrosshairPlace (2), Coords (2), Compass (2), Block-In (2), BedAssist (2), StorageESP (1), SilentAim (1), Nuker (1), NickHider (1), MotionBlur (1), LongJump (1), KitESP (1), HitColor (1), Fly (1), FPS (1), DamageIndicator (1), BedPlates (1), BedAlarm (1), AutoShoot (1), AutoQueue (1), AutoConsume (1), AutoClicker (1), AutoBuy (1), AntiFall (1)
+Most missing first: SilentAura (7), FPSBooster (6), BedProtector (6), AutoFish (6), AimAssist (5), ViewModel (4), TriggerBot (4), CrossHair (4), ChestSteal (4), StaffDetector (3), Shaders (3), FakeLag (3), FFlagEditor (3), Clock (3), BlockOverlay (3), Speed (2), PotionStatus (2), KitExtender (2), InfiniteJump (2), CrosshairPlace (2), Coords (2), Compass (2), Block-In (2), BedAssist (2), SilentAim (1), Nuker (1), NickHider (1), MotionBlur (1), LongJump (1), KitESP (1), HitColor (1), Fly (1), FPS (1), ESP (1), DamageIndicator (1), BedPlates (1), BedAlarm (1), AutoShoot (1), AutoQueue (1), AutoConsume (1), AutoClicker (1), AutoBuy (1), AntiFall (1)
 
 ## Clock (`BwClock`): 3 of 4 options not found
 - [Dropdown] **Clock Type** List={'Analog',
@@ -143,56 +143,11 @@ Most missing first: ESP (25), ItemESP (15), BedESP (9), SilentAura (7), FPSBoost
 - [ColorSlider] **Fill Color** 
 - [ColorSlider] **Outline Color** 
 
-## BedESP (`BwBedEsp`): 9 of 18 options not found
-- [Slider] **Name scale** Min=0.1, Max=2, Default=1
-- [Toggle] **Health bar** Default=true
-- [Slider] **Health bar width** Min=1, Max=6, Default=2
-- [Toggle] **Health text** 
-- [Slider] **Health scale** Min=0.1, Max=2, Default=1
-- [Slider] **Distance scale** Min=0.1, Max=2, Default=1
-- [ColorSlider] **Distance color** 
-- [Toggle] **Text background** Default=true
-- [Slider] **Scale** Min=0.1, Max=1.5, Default=1
-
 ## BedPlates (`BwBedPlates`): 1 of 5 options not found
 - [ColorSlider] **Counter Text Color** 
 
-## Chams (`BwChams`): 5 of 13 options not found
-- [Dropdown] **Style** Default=X-Ray, List={'Highlight','Model','X-Ray','ForceField',
-'Neon','Grid','Scanlines','Hex'}
-- [Slider] **Model distance** Min=25, Max=1000, Default=250 — Players farther than this are skipped by the Model and X-Ray styles. Model only draws players that are behind 
-- [Slider] **Model players** Min=1, Max=20, Default=6 — Most players drawn at once in Model style, nearest first, because each one costs frame time
-- [Slider] **Model transparency** Min=0, Max=100, Default=0 — 0 draws the real model with the game renderer. Above 0 fades the whole model evenly with a screen overlay, whi
-- [Toggle] **Visible color**  — Targets in plain sight get their own fill color, hidden ones keep the normal one. Not in Model and X-Ray
-- (has a Targets picker: Players=true)
-
-## ESP (`BwEsp`): 25 of 39 options not found
-- [Dropdown] **Style** Default=Modern, List={'Modern','Legacy'} — Modern is the current look Legacy is the old script ESP and NameTags
-- [Toggle] **Bounding box** Default=true
-- [Dropdown] **Box style** Default=Corners, List={'Corners','Full','Rounded','Dot'} — Dot swaps the box for a small dot in their team color, box thickness sets its size
-- [ColorSlider] **Box color** 
-- [Slider] **Box thickness** Min=1, Max=4, Default=1
-- [Toggle] **Inline tag** Default=true — Puts the distance and health inside the name tag like the old NameTags, off shows them under the box
-- [Toggle] **Device** Default=false — Shows the player's device logo (PC, controller or mobile) on the left of their nametag
-- [Toggle] **Health bar** Default=true
-- [Slider] **Health bar width** Min=1, Max=6, Default=2
-- [Slider] **Health scale** Min=0.1, Max=2, Default=1
-- [Slider] **Background transparency** Min=0, Max=1, Default=0.6
-- [Toggle] **Enchant**  — Shows the icon of the enchant they have active
-- [Toggle] **Rank**  — Shows their ranked division icon, fetched once per player
-- [Slider] **Icon scale** Min=0.2, Max=2, Default=1
-- [Dropdown] **Mode** Default=2D, List={
-'2D','3D','Skeleton'}
-- [Toggle] **Filled** 
-- [Toggle] **Show background** 
-- [Font] **Font** 
-- [Slider] **Transparency** Min=0, Max=1, Default=0.5
-- [Toggle] **Equipment**  — Shows what they are holding, their armor and their kit
-- [Toggle] **Inventory**  — Shows how many of each listed item they are carrying
-- [TextList] **Inventory items** Default={'fireball','glue_projectile','telepearl','tnt'} — Item types to count, empty shows everything they hold
+## ESP (`BwEsp`): 1 of 39 options not found
 - [Toggle] **Drawing** 
-- [TextList] **Highlighted players**  — Highlights matching usernames or display names in a custom ESP color
-- [ColorSlider] **Highlight color** 
 - (has a Targets picker: Players=true)
 
 ## FPSBooster (`BwFpsBooster`): 6 of 16 options not found
@@ -203,33 +158,8 @@ Most missing first: ESP (25), ItemESP (15), BedESP (9), SilentAura (7), FPSBoost
 - [Toggle] **Visualizer**  — Turns off the games own visual effect helpers
 - [Toggle] **Nametags**  — Hides the game nametags once the match starts
 
-## HeadBlockESP (`BwHeadBlock`): 2 of 6 options not found
-- [Toggle] **Through walls** Default=true — Draws the blocked range and ceiling blocks through obstacles
-- [ColorSlider] **Fill color** 
-
-## ItemESP (`BwItemEsp`): 15 of 23 options not found
-- [ColorSlider] **Text color** 
-- [Toggle] **Icons**  — Shows the item icon
-- [ColorSlider] **Distance color** 
-- [Toggle] **Text background** 
-- [Slider] **Background transparency** Min=0, Max=1, Default=0.6
-- [Toggle] **Text shadow** Default=true — Draws a dark copy of the text behind it so it reads on bright floors
-- [Toggle] **Traps**  — Also shows traps and landmines, which have no visual at all
-- [Toggle] **Your traps** Default=true — Also shows the ones your own team placed
-- [TextList] **Trap list** Default={'Gloop','Grave','Landmine','Lucky Trap','Snap Trap',
-'Spikes','Tesla'}
-- [Toggle] **Pots**  — Also shows desert pots
-- [Toggle] **Beehives**  — Also shows beehives with their owner and how many bees are in them
-- [Toggle] **Boxes**  — Draws a box around each entry
-- [Dropdown] **Box style** Default=Corners, List={'Corners','Full','Rounded'}
-- [ColorSlider] **Box color** 
-- [Slider] **Box thickness** Min=1, Max=4, Default=1
-
 ## KitESP (`BwKitEsp`): 1 of 12 options not found
 - [ColorSlider] **Box color** 
-
-## StorageESP (`BwStorageEsp`): 1 of 3 options not found
-- [ColorSlider] **Background Color** 
 
 ## AutoQueue (`BwAutoQueue`): 1 of 2 options not found
 - [Toggle] **Random**  — Chooses a random mode

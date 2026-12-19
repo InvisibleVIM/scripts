@@ -83,7 +83,7 @@ if not shared then
 end
 loadstring("getfenv().LPH_NO_VIRTUALIZE = function(...) return ... end")()
 
-local BeyRivals = { connections = {}, toggleRefreshers = {}, segmentRefreshers = {}, VERSION = "bw-82", alive = true }
+local BeyRivals = { connections = {}, toggleRefreshers = {}, segmentRefreshers = {}, VERSION = "bw-83", alive = true }
 if shared.BedWars then
 	pcall(shared.BedWars.detach)
 end
@@ -2479,7 +2479,7 @@ for key, value in pairs(PotentUniversal.DEFAULTS) do
 	Config[key] = value
 end
 -- BedWars settings.
-for key, value in pairs({ BwFishPlay = true, BwFishCatch = true, BwFishAim = 40, BwLaserJump = true, BwLaserEarly = 0, BwColorEsp = true, BwJumpMiddle = 0, BwRescueColor = true, BwRescueFading = true, BwSnowFinish = true, BwSnowDelay = 0, BwKeySnowFinish = "None", BwLaserFloat = true, BwFloatHeight = 4, BwFloatBefore = 0.6, BwThirdPerson = true, BwZoom = 40, BwSprint = false, BwVelocity = false, BwVelocityHorizontal = 0, BwVelocityVertical = 0, BwVelocityChanceMin = 100, BwVelocityChanceMax = 100, BwVelocityTargeting = false, BwVelocityAfk = false, BwVelocityAfkTime = 10, BwReach = false, BwReachSword = true, BwReachAttack = 18, BwReachAirMin = 100, BwReachAirMax = 100, BwReachBreak = true, BwReachBreakRange = 18, BwReachPlace = true, BwReachPlaceRange = 24, BwNoSlow = false, BwKeepSprint = false, BwClicker = false, BwClickerSword = true, BwClickerSwingMin = 20, BwClickerSwingMax = 20, BwClickerShop = false, BwClickerBlacklist = "", BwClickerShopDelay = 0.05, BwClickerBuyMin = 20, BwClickerBuyMax = 40, BwClickerPlace = true, BwClickerWool = false, BwClickerPlaceMin = 20, BwClickerPlaceMax = 20, BwTrigger = false, BwTriggerNpcs = true, BwTriggerRange = 18, BwTriggerAngle = 0, BwTriggerCpsMin = 7, BwTriggerCpsMax = 7, BwTriggerItems = true, BwTriggerContinue = false, BwTriggerContinueTime = 0.4, BwTriggerMouse = false, BwTriggerFirstHit = false, BwTriggerAfk = false, BwTriggerShow = false, BwAim = false, BwAimClick = true, BwAimMouse = false, BwAimStrafe = false, BwAimSpeedMin = 6, BwAimSpeedMax = 6, BwAimSmooth = 1, BwAimDistance = 30, BwAimShake = 0, BwAimAngle = 70, BwAimTarget = "Angle", BwAimArea = "Center", BwAura = false, BwAuraNpcs = true, BwAuraSwing = 0.42, BwAuraExtra = 3, BwAuraAngle = 180, BwAuraAirMin = 100, BwAuraAirMax = 100, BwAuraTarget = "Health", BwAuraMouse = false, BwAuraSwingOnly = false, BwAuraShow = true, BwAuraItems = false, BwSpeed = false, BwSpeedMode = "Blatant", BwSpeedValue = 23, BwSpeedWall = true, BwSpeedJump = false, BwSpeedAlwaysJump = false, BwFly = false, BwFlySpeed = 23, BwFlyVertical = 50, BwFlyWall = true, BwFlyTpDown = true, BwFastBreak = false, BwFastBreakSpeed = 0.25, BwFastBreakBed = false, BwFastBreakHive = false, BwCannon = false, BwCannonSpeed = 200, BwAntiVoidFlag = false, BwHighJump = false, BwHighJumpMode = "Impulse", BwHighJumpVelocity = 50, BwHighJumpOnce = true, BwInfJump = false, BwInfJumpMode = "Jump", BwInfJumpTpDown = false, BwHitBoxes = false, BwHitBoxesMode = "Sword", BwHitBoxesExpand = 14.4, BwHitBoxesShow = false, BwSpider = false, BwSpiderMode = "Velocity", BwSpiderSpeed = 30, BwSpiderClimb = false, BwNoFall = false, BwScaffold = false, BwScaffoldExpand = 1, BwScaffoldTower = true, BwScaffoldDown = true, BwScaffoldDiagonal = true, BwScaffoldItems = false, BwScaffoldMouse = false, BwAntiFall = false, BwAntiFallMode = "Teleport", BwProjAura = false, BwProjAuraRange = 50, BwProjAuraPart = "Root", BwProjAuraWalls = true, BwProjAuraAfk = false, BwProjAuraDelayMin = 0.1, BwProjAuraDelayMax = 0.2, BwProjAim = false, BwProjAimFov = 1000, BwProjAimRange = 1000, BwProjAimPart = "Root", BwProjAimShowFov = false, BwProjAimFovHue = 0, BwProjAimFovSat = 0, BwProjAimFovThickness = 1, BwProjAimFovFilled = false, BwProjAimLeadH = 1, BwProjAimLeadV = 1, BwProjAimCharge = true, BwProjAimKit = true, BwProjAimOther = true, BwProjAimPots = true, BwProjAimBlacklist = "telepearl", BwProjAimMilo = true, BwKillaura = false, BwKillauraNpcs = true, BwKillauraSwing = 40, BwKillauraAttack = 19, BwKillauraAngle = 360, BwKillauraAirMin = 100, BwKillauraAirMax = 100, BwKillauraSwingMin = 0.11, BwKillauraSwingMax = 0.11, BwKillauraSpeed = 0, BwKillauraTarget = "Distance", BwKillauraMouse = false, BwKillauraAfk = false, BwKillauraNoSwing = false, BwKillauraFace = false, BwKillauraItems = false, BwKillauraSwingOnly = false, BwKillauraShow = true, BwAntiSuffocate = false, BwVoidDrop = false, BwVoidDropOwl = true, BwVoidDropReset = false, BwVoidDropPearl = false, BwPickUp = false, BwPickUpRange = 10, BwPickUpFeet = false, BwAntiAfk = false, BwKrystal = false, BwKrystalKit = true, BwCustomNext = "", BwCustomMap = "", BwFastPrompt = false, BwFastPromptMode = "Signal", BwFastPromptModifier = 50, BwPromptReach = false, BwPromptReachExtra = 5, BwPhasePlace = false, BwPhaseMine = false, BwFastConsume = false, BwFastConsumeTicks = 20, BwChestSteal = false, BwChestStealRange = 18, BwChestStealTeam = true, BwChestStealSkywars = true, BwChestSplit = false, BwChestSplitItems = "diamond,emerald", BwChestSplitRange = 18, BwChestSplitMinimum = 1, BwChestSplitEnemy = true, BwChestSplitDelay = 0.5, BwAutoSteal = false, BwAutoStealRange = 18, BwAutoStealDelay = 0, BwAutoStealGui = false, BwAutoConsume = false, BwAutoConsumeHealth = 70, BwAutoConsumeSpeed = true, BwAutoConsumeApple = true, BwAutoConsumeShield = true, BwAutoConsumeMushrooms = false, BwAutoConsumeMushroomSpeed = true, BwAutoConsumeMushroomHeal = true, BwAutoConsumeMushroomShield = true, BwAutoConsumeMushroomDizzy = false, BwAutoConsumeMushroomRange = 10, BwAutoConsumeMushroomDelay = 0.1, BwAutoBuy = false, BwAutoBuySword = false, BwAutoBuyArmor = true, BwAutoBuyAxe = false, BwAutoBuyPickaxe = false, BwAutoBuyUpgrades = true, BwAutoBuyUpgradeList = "ARMOR,DAMAGE", BwAutoBuyOnlyBedwars = true, BwAutoBuyGui = false, BwAutoBuySmart = true, BwAutoBuyItems = "", BwArmorSwitch = false, BwArmorSwitchMode = "Toggle", BwArmorSwitchRange = 30, BwArmorSwitchNpcs = true, BwAutoTool = false, BwAutoToolMode = "Break", BwAutoToolBack = false, BwAutoBank = false, BwAutoBankItems = "emerald,diamond,iron", BwAutoBankRange = 19, BwAutoBankDisplay = true, BwAutoBankWithdraw = false, BwAutoHotbar = false, BwAutoHotbarMode = "Toggle", BwAutoHotbarClear = false, BwAutoHotbarLayout = "", BwNuker = false, BwNukerBeds = true, BwNukerTesla = true, BwNukerBeehive = true, BwNukerOre = true, BwNukerBlocks = "", BwNukerRange = 30, BwNukerDelay = 0.25, BwNukerCrosshair = false, BwNukerOwn = false, BwNukerLegit = true, BwNukerAngle = 60, BwNukerTools = false, BwBedProtector = false, BwBedProtectorTrigger = "Toggle", BwBedProtectorRange = 15, BwBedProtectorWool = false, BwBedProtectorStrongest = false, BwBedProtectorBlacklist = "siege_tnt,tnt", BwBedProtectorLayers = 2, BwBlockIn = false, BwBlockInMode = "On bind", BwBlockInBedCheck = false, BwBlockInPatch = false, BwBlockInPlacement = "Legit", BwBlockInCenter = true, BwBlockInPriority = "Lowest cost", BwBlockInWool = false, BwBlockInBlacklist = "cannon,siege_tnt,tnt", BwCrosshairPlace = false, BwCrosshairPlacePreview = true, BwCrosshairPlaceFallback = false, BwBedAssist = false, BwBedAssistMode = "Camera", BwBedAssistSpeed = 7, BwBedAssistRange = 18, BwBedAssistAngle = 60, BwBedAssistMine = true, BwBedAssistBed = true, BwBedAssistTools = true, BwBedAssistPath = true, BwDeviceSpoofer = false, BwDeviceSpooferDevice = "Mobile", BwFreecam = false, BwFreecamSpeed = 50, BwKitSpy = false, BwKitSpyDetector = true, BwKitSpyBees = true, BwKitSpyFisher = true, BwAutoPearl = false, BwAutoPearlCheck = true, BwAutoPearlHeld = false, BwAutoPearlDelayLow = 0, BwAutoPearlDelayHigh = 0, BwAutoPearlBack = true, BwAutoPearlBackLow = 0.1, BwAutoPearlBackHigh = 0.2, BwClutch = false, BwClutchLethal = true, BwClutchFar = false, BwClutchBlocks = 5, BwClutchLimit = false, BwClutchMax = 4, BwClutchHeld = false, BwClutchFail = 100, BwStunDisabler = false, BwStunLasso = true, BwStunLassoChance = 100, BwStunLassoTargeting = false, BwStunEffects = true, BwStunDizzy = true, BwStunFear = true, BwStunVignettes = true, BwStunTraps = true, BwStunLandmines = true, BwStunTeleport = false, BwStunPortals = false, BwFakeLag = false, BwFakeLagLow = 250, BwFakeLagHigh = 400, BwFakeLagGhost = true, BwNickHider = false, BwNickHiderName = "hidden", BwNickHiderOthers = false, BwNickHiderTags = false, BwNickHiderLevel = false, BwAutoShoot = false, BwAutoShootProjectiles = "arrow,snowball", BwAutoShootRateLow = 0, BwAutoShootRateHigh = 0, BwAutoShootChargeLow = 0.25, BwAutoShootChargeHigh = 0.75, BwAutoShootSwitchLow = 0, BwAutoShootSwitchHigh = 0, BwAutoShootFov = 360, BwCheatDetector = false, BwCheatStrictness = "Lenient", BwCheatSpeed = true, BwCheatFly = true, BwCheatAntiFall = true, BwCheatDevice = true, BwMatchHistory = false, BwSetEmote = false, BwSetEmoteName = "nightmare", BwStaffDetector = false, BwStaffMode = "Notify", BwStaffViewer = false, BwStaffUsers = true, BwStaffGroup = true, BwStaffClan = true, BwStaffChat = true, BwEsp = false, BwEspSelf = false, BwEspTeam = true, BwEspDistanceCheck = false, BwEspMaxDistance = 250, BwEspName = true, BwEspDisplayName = true, BwEspHealth = true, BwEspDistance = true, BwEspHeld = false, BwEspScale = 1, BwChams = false, BwChamsFill = true, BwChamsFillAlpha = 50, BwChamsOutline = true, BwChamsOutlineAlpha = 0, BwChamsWalls = true, BwChamsTeam = true, BwBedEsp = false, BwBedEspBox = true, BwBedEspThickness = 1, BwBedEspTeamColor = true, BwBedEspName = true, BwBedEspHealth = true, BwBedEspDistance = true, BwBedEspHideOwn = true, BwBedEspDistanceCheck = false, BwBedEspMaxDistance = 250, BwItemEsp = false, BwItemEspName = true, BwItemEspAmount = true, BwItemEspDistance = false, BwItemEspScale = 1, BwItemEspAllowed = "", BwStorageEsp = false, BwStorageEspItems = "", BwStorageEspBackground = true, BwBedPlates = false, BwBedPlatesBackground = true, BwBedPlatesLayers = true, BwBedPlatesScale = 1, BwBedPlatesHideOwn = false, BwCropEsp = false, BwCropEspAlpha = 0.5, BwCropEspScale = 1, BwHeadBlock = false, BwHeadBlockRange = 5, BwHeadBlockHeight = 4, BwHeadBlockMargin = true, BwHeadBlockCeiling = true, BwFpsBooster = false, BwFpsAccessories = false, BwFpsClouds = true, BwFpsQuality = true, BwFpsShadows = true, BwFpsLights = true, BwFpsPost = true, BwFpsWater = true, BwFpsGrass = true, BwFpsReflections = true, BwFpsParticles = true, BwFpsExplosions = true, BwClock = false, BwClockDate = true, BwCompass = false, BwCoords = false, BwCoordsType = "Horizontal", BwFps = false, BwPing = false, BwMemory = false, BwSpeedmeter = false, BwKeystrokes = false, BwKeystrokesStyle = "Keyboard", BwKeystrokesSpace = true, BwKeystrokesCpsOnly = false, BwFpsUnlocker = false, BwFov = false, BwFovValue = 90, BwShaders = false, BwShadersTime = "Day", BwShadersWeather = "Clear", BwTimeChanger = false, BwTimeChangerTime = 12, BwCrossHair = false, BwCrossHairMouse = false, BwCrossHairLength = 8, BwCrossHairGap = 4, BwCrossHairRotation = 0, BwCrossHairDot = 0, BwCrossHairT = false, BwCrossHairOutline = true, BwNoClickDelay = false, BwNoClickDelayCps = 20, BwNoClickDelayLock = false, BwNoClickDelayDrill = true, BwHitColor = false, BwHitColorHue = 0, BwHitColorOpacity = 0.6, BwReachDisplay = false, BwDamageIndicator = false, BwDamageIndicatorSize = 28, BwDamageIndicatorHue = 0.01, BwDamageIndicatorHold = 0.4, BwDamageIndicatorOutline = true, BwHitFix = false, BwBlockOverlay = false, BwBlockOverlayThickness = 0.04, BwBedAlarm = false, BwBedAlarmHighlight = true, BwBedAlarmRange = 70, BwBedAlarmVolume = 1.4, BwPotionStatus = false, BwPotionStatusPositive = true, BwViewModel = false, BwViewModelDepth = 0.8, BwViewModelHorizontal = 0.8, BwViewModelVertical = -0.2, BwViewModelSize = 1, BwViewModelRotX = 0, BwViewModelRotY = 0, BwViewModelRotZ = 0, BwViewModelNoBob = true, BwMotionBlur = false, BwMotionBlurStrength = 3, BwMotionBlurMove = 0, BwMotionBlurMax = 14, BwMotionBlurSmooth = 100, BwBedBreakEffect = false, BwBedBreakEffectName = "", BwWinEffect = false, BwWinEffectName = "", BwFFlagEditor = false, BwFFlags = "", BwSilentAim = false, BwSilentAimMode = "Distance", BwSilentAimPart = "Root", BwSilentAimFov = 1000, BwSilentAimRange = 1000, BwSilentAimHitLow = 100, BwSilentAimHitHigh = 100, BwSilentAimHeadLow = 0, BwSilentAimHeadHigh = 0, BwSilentAimLeadH = 1, BwSilentAimLeadV = 1, BwSilentAimBlacklist = "telepearl", BwPearlAggro = false, BwPearlAggroBack = true, BwPearlAggroBackLow = 0.1, BwPearlAggroBackHigh = 0.2, BwPearlAggroLimit = 150, BwPearlAggroHealth = 0, BwPearlAggroCooldown = 1, BwPearlAggroFast = true, BwPearlAggroHeld = false, BwLongJump = false, BwLongJumpSpeed = 37, BwLongJumpCamera = false, BwAutoDavey = false, BwAutoDaveyBreak = true, BwAutoDaveyJump = false, BwAutoDaveyItems = false, BwAutoDaveyLegit = false, BwDaveyAimMode = "Blatant", BwDaveyAimSwitch = true, BwDaveyAimSafe = true, BwDaveyAimShow = true, BwDaveyAimKit = false, BwFastBreakUseList = false, BwFastBreakList = "", BwDaveyAim = false, BwDaveyAimFrom = "Mouse", BwDaveyAimRange = 10, BwDaveyAimPlace = true, BwDaveyAimLaunch = true, BwDaveyAimAssist = true, BwAutoFish = false, BwAutoFishCast = true, BwAutoFishMinigame = true, BwAutoFishDelayLow = 3, BwAutoFishDelayHigh = 3.5, BwAutoFishCastLow = 0.3, BwAutoFishCastHigh = 1.2, BwAutoFishShow = true, BwAutoFishBlacklist = "iron", BwHitreg = false, BwHitregRate = 35, BwKitExtender = false, BwKitExtenderJade = false, BwKitExtenderJadeX = 2, BwKitExtenderRegent = false, BwKitExtenderRegentX = 2, BwKitExtenderPounce = false, BwKitExtenderPounceX = 2, BwKitExtenderWallKick = false, BwKitExtenderWallKickX = 2, BwKitExtenderYuzi = false, BwKitExtenderYuziX = 2, BwKitExtenderXurot = false, BwKitExtenderXurotX = 2, BwKitExtenderSummon = false, BwKitExtenderSummonRange = 75, BwKitExtenderCheck = true, BwKitEsp = false, BwKitEspDistance = false, BwKitEspDistanceScale = 1, BwKitEspDistanceHue = 0, BwKitEspDistanceSat = 0, BwKitEspShadow = true, BwKitEspScale = 1, BwKitEspIconScale = 1, BwKitEspBoxes = false, BwKitEspBoxStyle = "Corners", BwKitEspBoxHue = 0, BwKitEspBoxSat = 0, BwKitEspBoxThickness = 1, BwKitEspGargoyle = false, BwKitEspTaliyah = false, BwKitEspGrove = false, BwKitDisplay = false, BwKitDisplayPrevious = true, BwKitDisplayParties = true, BwMatchDodge = false, BwMatchDodgeMode = "Auto", BwMatchDodgeTimeout = 45, BwMatchDodgeSkill = true, BwMatchDodgeRank = true, BwMatchDodgePlayers = false, BwMatchDodgeList = "", BwInfFly = false, BwInfFlySpeed = 50, BwInfFlyDistance = true, BwProjAuraProjectiles = "arrow,snowball", BwProjAuraKit = false, BwAutoShootKit = false, BwAutoPearlLegit = true, BwAutoPearlWait = false, BwPearlAggroLegit = true, BwPearlAggroWait = false, BwPearlAggroCheck = true, BwSilentAimKit = true, BwSilentAimOther = true, BwSilentAimPots = true, BwSilentAimMilo = true, BwAimMilo = true, BwNoFallMode = "Blatant", BwNoFallDamage = 0, BwNoFallTrigger = 10, BwNoFallFireball = true, BwNoFallPearl = true, BwNoFallLegitSwitch = true, BwNoFallBack = true, BwNoFallBackLow = 0.1, BwNoFallBackHigh = 0.2, BwAntiFallMaterial = "Hidden", BwAntiFallHue = 0.55, BwAntiFallSat = 0.8, BwAntiFallShow = true, BwAntiFallShowHue = 0, BwAntiFallShowSat = 0.8, BwNukerRate = 60, BwNukerSort = "Health", BwNukerPlayerCheck = false, BwNukerLegitSwitch = false, BwNukerSwitchLow = 0.15, BwNukerSwitchHigh = 0.3, BwNukerEffects = true, BwNukerCustomBar = true, BwNukerBox = true, BwNukerAnimation = "No Animation", BwScaffoldVisual = false, BwScaffoldHue = 0.55, BwScaffoldSat = 0.8, BwScaffoldCount = false, BwScaffoldHud = "0,60", BwClutchSilent = true, BwClutchSpeed = 15, BwClutchReset = true, BwClutchResetDelay = 3, BwClutchReturn = true, BwClutchReturnDelay = 3, BwClutchMove = 0, BwClutchStairs = true, BwClutchCount = false, BwKillauraBoxStyle = "Bounce", BwKillauraBoxStart = 0.9, BwKillauraBoxEnd = 1.4, BwKillauraTargetColorHue = 0.6, BwKillauraAttackColorHue = 0, BwKillauraAttackColorSat = 0, BwKillauraParticles = false, BwKillauraTexture = "rbxassetid://14736249347", BwKillauraBeginHue = 0, BwKillauraEndHue = 0.6, BwKillauraShowAim = false, BwKillauraAimColorHue = 0.44, BwKillauraFast = false, BwKillauraProjectiles = "arrow,snowball", BwKillauraSophia = false, BwKillauraWhim = false, BwKillauraNazar = false, BwKillauraUmeko = false, BwKillauraLasso = false, BwKillauraLegitSwitch = false, BwKillauraFireRate = 0.05, BwKillauraContinueLow = 0, BwKillauraContinueHigh = 0, BwKillauraAttackable = false, BwKillauraGui = false, BwKillauraAnim = false, BwKillauraAnimMode = "Normal", BwKillauraAnimSpeed = 1, BwKillauraNoTween = false, BwAutoGamble = false, BwAutoQueue = false, BwAutoQueueMode = "bedwars_to1", BwAutoQueueDelay = 3 }) do
+for key, value in pairs({ BwFishPlay = true, BwFishCatch = true, BwFishAim = 40, BwLaserJump = true, BwLaserEarly = 0, BwColorEsp = true, BwJumpMiddle = 0, BwRescueColor = true, BwRescueFading = true, BwSnowFinish = true, BwSnowDelay = 0, BwKeySnowFinish = "None", BwLaserFloat = true, BwFloatHeight = 4, BwFloatBefore = 0.6, BwThirdPerson = true, BwZoom = 40, BwSprint = false, BwVelocity = false, BwVelocityHorizontal = 0, BwVelocityVertical = 0, BwVelocityChanceMin = 100, BwVelocityChanceMax = 100, BwVelocityTargeting = false, BwVelocityAfk = false, BwVelocityAfkTime = 10, BwReach = false, BwReachSword = true, BwReachAttack = 18, BwReachAirMin = 100, BwReachAirMax = 100, BwReachBreak = true, BwReachBreakRange = 18, BwReachPlace = true, BwReachPlaceRange = 24, BwNoSlow = false, BwKeepSprint = false, BwClicker = false, BwClickerSword = true, BwClickerSwingMin = 20, BwClickerSwingMax = 20, BwClickerShop = false, BwClickerBlacklist = "", BwClickerShopDelay = 0.05, BwClickerBuyMin = 20, BwClickerBuyMax = 40, BwClickerPlace = true, BwClickerWool = false, BwClickerPlaceMin = 20, BwClickerPlaceMax = 20, BwTrigger = false, BwTriggerNpcs = true, BwTriggerRange = 18, BwTriggerAngle = 0, BwTriggerCpsMin = 7, BwTriggerCpsMax = 7, BwTriggerItems = true, BwTriggerContinue = false, BwTriggerContinueTime = 0.4, BwTriggerMouse = false, BwTriggerFirstHit = false, BwTriggerAfk = false, BwTriggerShow = false, BwAim = false, BwAimClick = true, BwAimMouse = false, BwAimStrafe = false, BwAimSpeedMin = 6, BwAimSpeedMax = 6, BwAimSmooth = 1, BwAimDistance = 30, BwAimShake = 0, BwAimAngle = 70, BwAimTarget = "Angle", BwAimArea = "Center", BwAura = false, BwAuraNpcs = true, BwAuraSwing = 0.42, BwAuraExtra = 3, BwAuraAngle = 180, BwAuraAirMin = 100, BwAuraAirMax = 100, BwAuraTarget = "Health", BwAuraMouse = false, BwAuraSwingOnly = false, BwAuraShow = true, BwAuraItems = false, BwSpeed = false, BwSpeedMode = "Blatant", BwSpeedValue = 23, BwSpeedWall = true, BwSpeedJump = false, BwSpeedAlwaysJump = false, BwFly = false, BwFlySpeed = 23, BwFlyVertical = 50, BwFlyWall = true, BwFlyTpDown = true, BwFastBreak = false, BwFastBreakSpeed = 0.25, BwFastBreakBed = false, BwFastBreakHive = false, BwCannon = false, BwCannonSpeed = 200, BwAntiVoidFlag = false, BwHighJump = false, BwHighJumpMode = "Impulse", BwHighJumpVelocity = 50, BwHighJumpOnce = true, BwInfJump = false, BwInfJumpMode = "Jump", BwInfJumpTpDown = false, BwHitBoxes = false, BwHitBoxesMode = "Sword", BwHitBoxesExpand = 14.4, BwHitBoxesShow = false, BwSpider = false, BwSpiderMode = "Velocity", BwSpiderSpeed = 30, BwSpiderClimb = false, BwNoFall = false, BwScaffold = false, BwScaffoldExpand = 1, BwScaffoldTower = true, BwScaffoldDown = true, BwScaffoldDiagonal = true, BwScaffoldItems = false, BwScaffoldMouse = false, BwAntiFall = false, BwAntiFallMode = "Teleport", BwProjAura = false, BwProjAuraRange = 50, BwProjAuraPart = "Root", BwProjAuraWalls = true, BwProjAuraAfk = false, BwProjAuraDelayMin = 0.1, BwProjAuraDelayMax = 0.2, BwProjAim = false, BwProjAimFov = 1000, BwProjAimRange = 1000, BwProjAimPart = "Root", BwProjAimShowFov = false, BwProjAimFovHue = 0, BwProjAimFovSat = 0, BwProjAimFovThickness = 1, BwProjAimFovFilled = false, BwProjAimLeadH = 1, BwProjAimLeadV = 1, BwProjAimCharge = true, BwProjAimKit = true, BwProjAimOther = true, BwProjAimPots = true, BwProjAimBlacklist = "telepearl", BwProjAimMilo = true, BwKillaura = false, BwKillauraNpcs = true, BwKillauraSwing = 40, BwKillauraAttack = 19, BwKillauraAngle = 360, BwKillauraAirMin = 100, BwKillauraAirMax = 100, BwKillauraSwingMin = 0.11, BwKillauraSwingMax = 0.11, BwKillauraSpeed = 0, BwKillauraTarget = "Distance", BwKillauraMouse = false, BwKillauraAfk = false, BwKillauraNoSwing = false, BwKillauraFace = false, BwKillauraItems = false, BwKillauraSwingOnly = false, BwKillauraShow = true, BwAntiSuffocate = false, BwVoidDrop = false, BwVoidDropOwl = true, BwVoidDropReset = false, BwVoidDropPearl = false, BwPickUp = false, BwPickUpRange = 10, BwPickUpFeet = false, BwAntiAfk = false, BwKrystal = false, BwKrystalKit = true, BwCustomNext = "", BwCustomMap = "", BwFastPrompt = false, BwFastPromptMode = "Signal", BwFastPromptModifier = 50, BwPromptReach = false, BwPromptReachExtra = 5, BwPhasePlace = false, BwPhaseMine = false, BwFastConsume = false, BwFastConsumeTicks = 20, BwChestSteal = false, BwChestStealRange = 18, BwChestStealTeam = true, BwChestStealSkywars = true, BwChestSplit = false, BwChestSplitItems = "diamond,emerald", BwChestSplitRange = 18, BwChestSplitMinimum = 1, BwChestSplitEnemy = true, BwChestSplitDelay = 0.5, BwAutoSteal = false, BwAutoStealRange = 18, BwAutoStealDelay = 0, BwAutoStealGui = false, BwAutoConsume = false, BwAutoConsumeHealth = 70, BwAutoConsumeSpeed = true, BwAutoConsumeApple = true, BwAutoConsumeShield = true, BwAutoConsumeMushrooms = false, BwAutoConsumeMushroomSpeed = true, BwAutoConsumeMushroomHeal = true, BwAutoConsumeMushroomShield = true, BwAutoConsumeMushroomDizzy = false, BwAutoConsumeMushroomRange = 10, BwAutoConsumeMushroomDelay = 0.1, BwAutoBuy = false, BwAutoBuySword = false, BwAutoBuyArmor = true, BwAutoBuyAxe = false, BwAutoBuyPickaxe = false, BwAutoBuyUpgrades = true, BwAutoBuyUpgradeList = "ARMOR,DAMAGE", BwAutoBuyOnlyBedwars = true, BwAutoBuyGui = false, BwAutoBuySmart = true, BwAutoBuyItems = "", BwArmorSwitch = false, BwArmorSwitchMode = "Toggle", BwArmorSwitchRange = 30, BwArmorSwitchNpcs = true, BwAutoTool = false, BwAutoToolMode = "Break", BwAutoToolBack = false, BwAutoBank = false, BwAutoBankItems = "emerald,diamond,iron", BwAutoBankRange = 19, BwAutoBankDisplay = true, BwAutoBankWithdraw = false, BwAutoHotbar = false, BwAutoHotbarMode = "Toggle", BwAutoHotbarClear = false, BwAutoHotbarLayout = "", BwNuker = false, BwNukerBeds = true, BwNukerTesla = true, BwNukerBeehive = true, BwNukerOre = true, BwNukerBlocks = "", BwNukerRange = 30, BwNukerDelay = 0.25, BwNukerCrosshair = false, BwNukerOwn = false, BwNukerLegit = true, BwNukerAngle = 60, BwNukerTools = false, BwBedProtector = false, BwBedProtectorTrigger = "Toggle", BwBedProtectorRange = 15, BwBedProtectorWool = false, BwBedProtectorStrongest = false, BwBedProtectorBlacklist = "siege_tnt,tnt", BwBedProtectorLayers = 2, BwBlockIn = false, BwBlockInMode = "On bind", BwBlockInBedCheck = false, BwBlockInPatch = false, BwBlockInPlacement = "Legit", BwBlockInCenter = true, BwBlockInPriority = "Lowest cost", BwBlockInWool = false, BwBlockInBlacklist = "cannon,siege_tnt,tnt", BwCrosshairPlace = false, BwCrosshairPlacePreview = true, BwCrosshairPlaceFallback = false, BwBedAssist = false, BwBedAssistMode = "Camera", BwBedAssistSpeed = 7, BwBedAssistRange = 18, BwBedAssistAngle = 60, BwBedAssistMine = true, BwBedAssistBed = true, BwBedAssistTools = true, BwBedAssistPath = true, BwDeviceSpoofer = false, BwDeviceSpooferDevice = "Mobile", BwFreecam = false, BwFreecamSpeed = 50, BwKitSpy = false, BwKitSpyDetector = true, BwKitSpyBees = true, BwKitSpyFisher = true, BwAutoPearl = false, BwAutoPearlCheck = true, BwAutoPearlHeld = false, BwAutoPearlDelayLow = 0, BwAutoPearlDelayHigh = 0, BwAutoPearlBack = true, BwAutoPearlBackLow = 0.1, BwAutoPearlBackHigh = 0.2, BwClutch = false, BwClutchLethal = true, BwClutchFar = false, BwClutchBlocks = 5, BwClutchLimit = false, BwClutchMax = 4, BwClutchHeld = false, BwClutchFail = 100, BwStunDisabler = false, BwStunLasso = true, BwStunLassoChance = 100, BwStunLassoTargeting = false, BwStunEffects = true, BwStunDizzy = true, BwStunFear = true, BwStunVignettes = true, BwStunTraps = true, BwStunLandmines = true, BwStunTeleport = false, BwStunPortals = false, BwFakeLag = false, BwFakeLagLow = 250, BwFakeLagHigh = 400, BwFakeLagGhost = true, BwNickHider = false, BwNickHiderName = "hidden", BwNickHiderOthers = false, BwNickHiderTags = false, BwNickHiderLevel = false, BwAutoShoot = false, BwAutoShootProjectiles = "arrow,snowball", BwAutoShootRateLow = 0, BwAutoShootRateHigh = 0, BwAutoShootChargeLow = 0.25, BwAutoShootChargeHigh = 0.75, BwAutoShootSwitchLow = 0, BwAutoShootSwitchHigh = 0, BwAutoShootFov = 360, BwCheatDetector = false, BwCheatStrictness = "Lenient", BwCheatSpeed = true, BwCheatFly = true, BwCheatAntiFall = true, BwCheatDevice = true, BwMatchHistory = false, BwSetEmote = false, BwSetEmoteName = "nightmare", BwStaffDetector = false, BwStaffMode = "Notify", BwStaffViewer = false, BwStaffUsers = true, BwStaffGroup = true, BwStaffClan = true, BwStaffChat = true, BwEsp = false, BwEspSelf = false, BwEspTeam = true, BwEspDistanceCheck = false, BwEspMaxDistance = 250, BwEspName = true, BwEspDisplayName = true, BwEspHealth = true, BwEspDistance = true, BwEspHeld = false, BwEspScale = 1, BwChams = false, BwChamsFill = true, BwChamsFillAlpha = 50, BwChamsOutline = true, BwChamsOutlineAlpha = 0, BwChamsWalls = true, BwChamsTeam = true, BwBedEsp = false, BwBedEspBox = true, BwBedEspThickness = 1, BwBedEspTeamColor = true, BwBedEspName = true, BwBedEspHealth = true, BwBedEspDistance = true, BwBedEspHideOwn = true, BwBedEspDistanceCheck = false, BwBedEspMaxDistance = 250, BwItemEsp = false, BwItemEspName = true, BwItemEspAmount = true, BwItemEspDistance = false, BwItemEspScale = 1, BwItemEspAllowed = "", BwStorageEsp = false, BwStorageEspItems = "", BwStorageEspBackground = true, BwBedPlates = false, BwBedPlatesBackground = true, BwBedPlatesLayers = true, BwBedPlatesScale = 1, BwBedPlatesHideOwn = false, BwCropEsp = false, BwCropEspAlpha = 0.5, BwCropEspScale = 1, BwHeadBlock = false, BwHeadBlockRange = 5, BwHeadBlockHeight = 4, BwHeadBlockMargin = true, BwHeadBlockCeiling = true, BwFpsBooster = false, BwFpsAccessories = false, BwFpsClouds = true, BwFpsQuality = true, BwFpsShadows = true, BwFpsLights = true, BwFpsPost = true, BwFpsWater = true, BwFpsGrass = true, BwFpsReflections = true, BwFpsParticles = true, BwFpsExplosions = true, BwClock = false, BwClockDate = true, BwCompass = false, BwCoords = false, BwCoordsType = "Horizontal", BwFps = false, BwPing = false, BwMemory = false, BwSpeedmeter = false, BwKeystrokes = false, BwKeystrokesStyle = "Keyboard", BwKeystrokesSpace = true, BwKeystrokesCpsOnly = false, BwFpsUnlocker = false, BwFov = false, BwFovValue = 90, BwShaders = false, BwShadersTime = "Day", BwShadersWeather = "Clear", BwTimeChanger = false, BwTimeChangerTime = 12, BwCrossHair = false, BwCrossHairMouse = false, BwCrossHairLength = 8, BwCrossHairGap = 4, BwCrossHairRotation = 0, BwCrossHairDot = 0, BwCrossHairT = false, BwCrossHairOutline = true, BwNoClickDelay = false, BwNoClickDelayCps = 20, BwNoClickDelayLock = false, BwNoClickDelayDrill = true, BwHitColor = false, BwHitColorHue = 0, BwHitColorOpacity = 0.6, BwReachDisplay = false, BwDamageIndicator = false, BwDamageIndicatorSize = 28, BwDamageIndicatorHue = 0.01, BwDamageIndicatorHold = 0.4, BwDamageIndicatorOutline = true, BwHitFix = false, BwBlockOverlay = false, BwBlockOverlayThickness = 0.04, BwBedAlarm = false, BwBedAlarmHighlight = true, BwBedAlarmRange = 70, BwBedAlarmVolume = 1.4, BwPotionStatus = false, BwPotionStatusPositive = true, BwViewModel = false, BwViewModelDepth = 0.8, BwViewModelHorizontal = 0.8, BwViewModelVertical = -0.2, BwViewModelSize = 1, BwViewModelRotX = 0, BwViewModelRotY = 0, BwViewModelRotZ = 0, BwViewModelNoBob = true, BwMotionBlur = false, BwMotionBlurStrength = 3, BwMotionBlurMove = 0, BwMotionBlurMax = 14, BwMotionBlurSmooth = 100, BwBedBreakEffect = false, BwBedBreakEffectName = "", BwWinEffect = false, BwWinEffectName = "", BwFFlagEditor = false, BwFFlags = "", BwSilentAim = false, BwSilentAimMode = "Distance", BwSilentAimPart = "Root", BwSilentAimFov = 1000, BwSilentAimRange = 1000, BwSilentAimHitLow = 100, BwSilentAimHitHigh = 100, BwSilentAimHeadLow = 0, BwSilentAimHeadHigh = 0, BwSilentAimLeadH = 1, BwSilentAimLeadV = 1, BwSilentAimBlacklist = "telepearl", BwPearlAggro = false, BwPearlAggroBack = true, BwPearlAggroBackLow = 0.1, BwPearlAggroBackHigh = 0.2, BwPearlAggroLimit = 150, BwPearlAggroHealth = 0, BwPearlAggroCooldown = 1, BwPearlAggroFast = true, BwPearlAggroHeld = false, BwLongJump = false, BwLongJumpSpeed = 37, BwLongJumpCamera = false, BwAutoDavey = false, BwAutoDaveyBreak = true, BwAutoDaveyJump = false, BwAutoDaveyItems = false, BwAutoDaveyLegit = false, BwDaveyAimMode = "Blatant", BwDaveyAimSwitch = true, BwDaveyAimSafe = true, BwDaveyAimShow = true, BwDaveyAimKit = false, BwFastBreakUseList = false, BwFastBreakList = "", BwDaveyAim = false, BwDaveyAimFrom = "Mouse", BwDaveyAimRange = 10, BwDaveyAimPlace = true, BwDaveyAimLaunch = true, BwDaveyAimAssist = true, BwAutoFish = false, BwAutoFishCast = true, BwAutoFishMinigame = true, BwAutoFishDelayLow = 3, BwAutoFishDelayHigh = 3.5, BwAutoFishCastLow = 0.3, BwAutoFishCastHigh = 1.2, BwAutoFishShow = true, BwAutoFishBlacklist = "iron", BwHitreg = false, BwHitregRate = 35, BwKitExtender = false, BwKitExtenderJade = false, BwKitExtenderJadeX = 2, BwKitExtenderRegent = false, BwKitExtenderRegentX = 2, BwKitExtenderPounce = false, BwKitExtenderPounceX = 2, BwKitExtenderWallKick = false, BwKitExtenderWallKickX = 2, BwKitExtenderYuzi = false, BwKitExtenderYuziX = 2, BwKitExtenderXurot = false, BwKitExtenderXurotX = 2, BwKitExtenderSummon = false, BwKitExtenderSummonRange = 75, BwKitExtenderCheck = true, BwKitEsp = false, BwKitEspDistance = false, BwKitEspDistanceScale = 1, BwKitEspDistanceHue = 0, BwKitEspDistanceSat = 0, BwKitEspShadow = true, BwKitEspScale = 1, BwKitEspIconScale = 1, BwKitEspBoxes = false, BwKitEspBoxStyle = "Corners", BwKitEspBoxHue = 0, BwKitEspBoxSat = 0, BwKitEspBoxThickness = 1, BwKitEspGargoyle = false, BwKitEspTaliyah = false, BwKitEspGrove = false, BwKitDisplay = false, BwKitDisplayPrevious = true, BwKitDisplayParties = true, BwMatchDodge = false, BwMatchDodgeMode = "Auto", BwMatchDodgeTimeout = 45, BwMatchDodgeSkill = true, BwMatchDodgeRank = true, BwMatchDodgePlayers = false, BwMatchDodgeList = "", BwInfFly = false, BwInfFlySpeed = 50, BwInfFlyDistance = true, BwProjAuraProjectiles = "arrow,snowball", BwProjAuraKit = false, BwAutoShootKit = false, BwAutoPearlLegit = true, BwAutoPearlWait = false, BwPearlAggroLegit = true, BwPearlAggroWait = false, BwPearlAggroCheck = true, BwSilentAimKit = true, BwSilentAimOther = true, BwSilentAimPots = true, BwSilentAimMilo = true, BwAimMilo = true, BwNoFallMode = "Blatant", BwNoFallDamage = 0, BwNoFallTrigger = 10, BwNoFallFireball = true, BwNoFallPearl = true, BwNoFallLegitSwitch = true, BwNoFallBack = true, BwNoFallBackLow = 0.1, BwNoFallBackHigh = 0.2, BwAntiFallMaterial = "Hidden", BwAntiFallHue = 0.55, BwAntiFallSat = 0.8, BwAntiFallShow = true, BwAntiFallShowHue = 0, BwAntiFallShowSat = 0.8, BwNukerRate = 60, BwNukerSort = "Health", BwNukerPlayerCheck = false, BwNukerLegitSwitch = false, BwNukerSwitchLow = 0.15, BwNukerSwitchHigh = 0.3, BwNukerEffects = true, BwNukerCustomBar = true, BwNukerBox = true, BwNukerAnimation = "No Animation", BwScaffoldVisual = false, BwScaffoldHue = 0.55, BwScaffoldSat = 0.8, BwScaffoldCount = false, BwScaffoldHud = "0,60", BwClutchSilent = true, BwClutchSpeed = 15, BwClutchReset = true, BwClutchResetDelay = 3, BwClutchReturn = true, BwClutchReturnDelay = 3, BwClutchMove = 0, BwClutchStairs = true, BwClutchCount = false, BwKillauraBoxStyle = "Bounce", BwKillauraBoxStart = 0.9, BwKillauraBoxEnd = 1.4, BwKillauraTargetColorHue = 0.6, BwKillauraAttackColorHue = 0, BwKillauraAttackColorSat = 0, BwKillauraParticles = false, BwKillauraTexture = "rbxassetid://14736249347", BwKillauraBeginHue = 0, BwKillauraEndHue = 0.6, BwKillauraShowAim = false, BwKillauraAimColorHue = 0.44, BwKillauraFast = false, BwKillauraProjectiles = "arrow,snowball", BwKillauraSophia = false, BwKillauraWhim = false, BwKillauraNazar = false, BwKillauraUmeko = false, BwKillauraLasso = false, BwKillauraLegitSwitch = false, BwKillauraFireRate = 0.05, BwKillauraContinueLow = 0, BwKillauraContinueHigh = 0, BwKillauraAttackable = false, BwKillauraGui = false, BwKillauraAnim = false, BwKillauraAnimMode = "Normal", BwKillauraAnimSpeed = 1, BwKillauraNoTween = false, BwEspStyle = "Modern", BwEspBox = true, BwEspMode = "2D", BwEspBoxStyle = "Corners", BwEspBoxHue = 0, BwEspBoxSat = 0, BwEspBoxThickness = 1, BwEspFilled = false, BwEspTransparency = 0.5, BwEspInline = true, BwEspDevice = false, BwEspHealthBar = true, BwEspHealthBarWidth = 2, BwEspHealthScale = 1, BwEspBackground = false, BwEspBackAlpha = 0.6, BwEspFont = "GothamBold", BwEspEquipment = false, BwEspEnchant = false, BwEspRank = false, BwEspIconScale = 1, BwEspInventory = false, BwEspInventoryItems = "fireball,glue_projectile,telepearl,tnt", BwEspHighlighted = "", BwEspHighlightHue = 0.83, BwEspHighlightSat = 1, BwChamsStyle = "Highlight", BwChamsModelDistance = 250, BwChamsModelPlayers = 6, BwChamsModelAlpha = 0, BwChamsVisible = false, BwChamsVisibleHue = 0.33, BwBedEspScale = 1, BwBedEspNameScale = 1, BwBedEspBar = true, BwBedEspBarWidth = 2, BwBedEspHealthScale = 1, BwBedEspDistanceScale = 1, BwBedEspDistanceHue = 0, BwBedEspDistanceSat = 0, BwBedEspBackground = true, BwItemEspIcons = false, BwItemEspTextHue = 0, BwItemEspTextSat = 0, BwItemEspDistanceHue = 0, BwItemEspDistanceSat = 0, BwItemEspBackground = false, BwItemEspBackAlpha = 0.6, BwItemEspShadow = true, BwItemEspTraps = false, BwItemEspOwnTraps = true, BwItemEspTrapList = "Gloop,Grave,Landmine,Lucky Trap,Snap Trap,Spikes,Tesla", BwItemEspPots = false, BwItemEspHives = false, BwItemEspBoxes = false, BwItemEspBoxStyle = "Corners", BwItemEspBoxHue = 0, BwItemEspBoxSat = 0, BwItemEspBoxThickness = 1, BwStorageEspHue = 0.57, BwStorageEspSat = 0.48, BwStorageEspValue = 0.16, BwHeadBlockWalls = true, BwHeadBlockHue = 0.99, BwHeadBlockSat = 0.69, BwAutoGamble = false, BwAutoQueue = false, BwAutoQueueMode = "bedwars_to1", BwAutoQueueDelay = 3 }) do
 	Config[key] = value
 end
 Config.AntiAfk = false
@@ -5488,7 +5488,7 @@ local create, statusLabel, panel, nextOrder, makePage, rowBase, rowLabel, headin
 -- Ice fishing spots carry a "Catch Fish" prompt (range 10): pressing it when you stand in range is optional.
 ;(function()
 	local B = BeyRivals
-	B.VERSION = "bw-82"
+	B.VERSION = "bw-83"
 	B.errors = B.errors or {}
 	local BW = { log = {}, state = { rounds = 0, won = 0, lost = 0, presses = 0, insideFrames = 0, frames = 0 } }
 	B.bw = BW
@@ -11978,117 +11978,675 @@ end)()
 		refresh()
 	end)
 
-	-- ESP: a name tag (name, health, distance, held item) over every other player, through walls.
+	-- ESP. Modern: a box (corners / full / rounded / dot, 2D, 3D or skeleton), health bar, name tag with icons,
+	-- equipment and inventory, all drawn on one screen layer. Legacy: the old plain name tag over the head.
 	feature("BwEsp", "ESP", function(undo, entry)
-		local tags = {}
-		local function clear(player)
-			if tags[player] then
-				tags[player].billboard:Destroy()
-				tags[player] = nil
+		local BONES = {
+			{ "Head", "UpperTorso" }, { "UpperTorso", "LowerTorso" },
+			{ "UpperTorso", "LeftUpperArm" }, { "LeftUpperArm", "LeftLowerArm" }, { "LeftLowerArm", "LeftHand" },
+			{ "UpperTorso", "RightUpperArm" }, { "RightUpperArm", "RightLowerArm" }, { "RightLowerArm", "RightHand" },
+			{ "LowerTorso", "LeftUpperLeg" }, { "LeftUpperLeg", "LeftLowerLeg" }, { "LeftLowerLeg", "LeftFoot" },
+			{ "LowerTorso", "RightUpperLeg" }, { "RightUpperLeg", "RightLowerLeg" }, { "RightLowerLeg", "RightFoot" },
+		}
+		local DEVICES = { PC = "PC", GAMEPAD = "Console", MOBILE = "Mobile" }
+		local layer = Instance.new("ScreenGui")
+		layer.Name, layer.ResetOnSpawn, layer.IgnoreGuiInset, layer.DisplayOrder = "PotentEsp", false, true, 40
+		layer.Parent = guiRoot
+		undo(layer)
+		local records, legacy = {}, {}
+		local enchantImages, rankImages, ranks = nil, nil, {}
+		local function frame(parent, color)
+			local made = Instance.new("Frame")
+			made.BorderSizePixel, made.BackgroundColor3 = 0, color or Color3.new(1, 1, 1)
+			made.Parent = parent
+			return made
+		end
+		local function text(parent)
+			local label = Instance.new("TextLabel")
+			label.AutomaticSize, label.BackgroundColor3, label.BorderSizePixel = Enum.AutomaticSize.XY, Color3.new(0, 0, 0), 0
+			label.RichText, label.TextStrokeTransparency, label.TextColor3 = true, 0.5, Color3.new(1, 1, 1)
+			local pad = Instance.new("UIPadding")
+			pad.PaddingLeft, pad.PaddingRight, pad.PaddingTop, pad.PaddingBottom = UDim.new(0, 4), UDim.new(0, 4), UDim.new(0, 2), UDim.new(0, 2)
+			pad.Parent = label
+			label.Parent = parent
+			return label
+		end
+		local function build()
+			local record = { corners = {}, bones = {}, icons = {} }
+			record.holder = Instance.new("Frame")
+			record.holder.BackgroundTransparency, record.holder.Size = 1, UDim2.fromScale(1, 1)
+			record.holder.Parent = layer
+			record.box = frame(record.holder)
+			record.stroke = Instance.new("UIStroke")
+			record.stroke.Parent = record.box
+			record.round = Instance.new("UICorner")
+			record.round.Parent = record.box
+			for index = 1, 8 do
+				record.corners[index] = frame(record.holder)
+			end
+			record.dot = frame(record.holder)
+			record.dot.AnchorPoint = Vector2.new(0.5, 0.5)
+			local circle = Instance.new("UICorner")
+			circle.CornerRadius = UDim.new(1, 0)
+			circle.Parent = record.dot
+			record.barBack = frame(record.holder, Color3.new(0, 0, 0))
+			record.barFill = frame(record.barBack, Color3.fromRGB(70, 196, 126))
+			record.barFill.AnchorPoint, record.barFill.Position = Vector2.new(0, 1), UDim2.fromScale(0, 1)
+			record.name = text(record.holder)
+			record.name.AnchorPoint = Vector2.new(0.5, 1)
+			record.info = text(record.holder)
+			record.info.AnchorPoint = Vector2.new(0.5, 0)
+			record.row = Instance.new("Frame")
+			record.row.BackgroundTransparency, record.row.AnchorPoint, record.row.AutomaticSize = 1, Vector2.new(0.5, 1), Enum.AutomaticSize.X
+			local list = Instance.new("UIListLayout")
+			list.FillDirection, list.Padding = Enum.FillDirection.Horizontal, UDim.new(0, 2)
+			list.Parent = record.row
+			record.row.Parent = record.holder
+			for index = 1, 14 do
+				record.bones[index] = frame(record.holder)
+				record.bones[index].AnchorPoint = Vector2.new(0.5, 0.5)
+			end
+			record.cube = Instance.new("BoxHandleAdornment")
+			record.cube.AlwaysOnTop, record.cube.ZIndex, record.cube.Size = true, 5, Vector3.new(4, 6, 2)
+			record.cube.Parent = layer
+			record.outline = Instance.new("SelectionBox")
+			record.outline.Parent = layer
+			return record
+		end
+		local function drop(key)
+			local record = records[key]
+			if record then
+				record.holder:Destroy()
+				record.cube:Destroy()
+				record.outline:Destroy()
+				records[key] = nil
+			end
+			if legacy[key] then
+				legacy[key].billboard:Destroy()
+				legacy[key] = nil
 			end
 		end
 		undo(function()
-			for player in pairs(tags) do
-				clear(player)
+			for key in pairs(records) do
+				drop(key)
+			end
+			for key in pairs(legacy) do
+				drop(key)
 			end
 		end)
-		undo(players.PlayerRemoving:Connect(clear))
-		task.spawn(function()
-			while entry.on and B.alive do
-				local _, root = body()
-				for _, player in ipairs(players:GetPlayers()) do
-					local character = player.Character
-					local head = character and character:FindFirstChild("Head")
-					local theirRoot = character and character.PrimaryPart
-					local show = head and theirRoot and (player ~= me or Config.BwEspSelf) and (Config.BwEspTeam or player == me or team(player) ~= team(me))
-					local distance = show and root and (theirRoot.Position - root.Position).Magnitude or 0
-					if show and Config.BwEspDistanceCheck and distance > (tonumber(Config.BwEspMaxDistance) or 250) then
-						show = false
+		undo(players.PlayerRemoving:Connect(drop))
+		local function hue(prefix, fallback)
+			return Color3.fromHSV(tonumber(Config[prefix .. "Hue"]) or fallback, tonumber(Config[prefix .. "Sat"]) or 0, 1)
+		end
+		--- Who is shown: other players by the settings, and with the test switch the map's creatures too.
+		local function subjects(root)
+			local list = {}
+			for _, player in ipairs(players:GetPlayers()) do
+				local character = player.Character
+				local theirRoot = character and character.PrimaryPart
+				if theirRoot and character:FindFirstChild("Head") and (player ~= me or Config.BwEspSelf) and (Config.BwEspTeam or player == me or team(player) ~= team(me)) then
+					table.insert(list, { key = player, player = player, character = character, root = theirRoot })
+				end
+			end
+			if BW.testNpcs then
+				for _, model in ipairs(game:GetService("CollectionService"):GetTagged("entity")) do
+					if model:IsA("Model") and model.PrimaryPart and not players:GetPlayerFromCharacter(model) then
+						table.insert(list, { key = model, character = model, root = model.PrimaryPart })
 					end
-					if not show then
-						clear(player)
-					else
-						local record = tags[player]
-						if not record or record.head ~= head then
-							clear(player)
-							local billboard, label = tag(undo, head, Vector3.new(0, 2.4, 0), 13)
-							record = { billboard = billboard, label = label, head = head }
-							tags[player] = record
+				end
+			end
+			local limit = Config.BwEspDistanceCheck and (tonumber(Config.BwEspMaxDistance) or 250) or math.huge
+			for index = #list, 1, -1 do
+				list[index].distance = root and (list[index].root.Position - root.Position).Magnitude or 0
+				if list[index].distance > limit then
+					table.remove(list, index)
+				end
+			end
+			return list
+		end
+		--- The slow part (texts, icons), a few times a second.
+		local function describe(subject, record)
+			local player, character = subject.player, subject.character
+			local name = player and (Config.BwEspDisplayName and player.DisplayName or player.Name) or character.Name
+			local health, most = character:GetAttribute("Health"), character:GetAttribute("MaxHealth")
+			record.ratio = type(health) == "number" and math.clamp(health / math.max(most or 100, 1), 0, 1) or 1
+			local healthText = type(health) == "number" and ("%d"):format(health) or nil
+			local distanceText = ("%dm"):format(subject.distance)
+			local device = Config.BwEspDevice and player and DEVICES[tostring(player:GetAttribute("UserInputType"))] or nil
+			local top, under = {}, {}
+			if device then
+				table.insert(top, "[" .. device .. "]")
+			end
+			if Config.BwEspName then
+				table.insert(top, name)
+			end
+			local healthSize = math.max(math.floor(13 * (tonumber(Config.BwEspScale) or 1) * (tonumber(Config.BwEspHealthScale) or 1)), 6)
+			for _, piece in ipairs({ Config.BwEspHealth and healthText and ('<font size="%d" color="rgb(110,230,140)">%s</font>'):format(healthSize, healthText) or false, Config.BwEspDistance and distanceText or false }) do
+				if piece then
+					table.insert(Config.BwEspInline ~= false and top or under, piece)
+				end
+			end
+			local items = player and (Config.BwEspHeld or Config.BwEspEquipment or Config.BwEspInventory) and Game.items() or nil
+			local images = {}
+			if items then
+				local ok, inventory = pcall(function()
+					return gameRequire(replicatedStorage.TS.inventory["inventory-util"]).InventoryUtil.getInventory(player)
+				end)
+				setthreadidentity(8)
+				if ok and type(inventory) == "table" then
+					local handMeta = inventory.hand and items[inventory.hand.itemType]
+					if Config.BwEspHeld and handMeta then
+						table.insert(under, handMeta.displayName or inventory.hand.itemType)
+					end
+					if Config.BwEspEquipment then
+						if handMeta and handMeta.image then
+							table.insert(images, handMeta.image)
 						end
-						local parts = {}
-						if Config.BwEspName then
-							table.insert(parts, Config.BwEspDisplayName and player.DisplayName or player.Name)
-						end
-						if Config.BwEspHealth then
-							local health, most = character:GetAttribute("Health"), character:GetAttribute("MaxHealth")
-							if type(health) == "number" then
-								table.insert(parts, ("%d/%d"):format(health, most or 100))
+						for _, piece in pairs(inventory.armor or {}) do
+							local meta = type(piece) == "table" and items[piece.itemType]
+							if meta and meta.image then
+								table.insert(images, meta.image)
 							end
 						end
-						if Config.BwEspDistance then
-							table.insert(parts, ("%dm"):format(distance))
+						local kit = player:GetAttribute("PlayingAsKits") or player:GetAttribute("PlayingAsKit")
+						if kit and kit ~= "none" then
+							table.insert(under, "kit: " .. tostring(kit))
 						end
-						local second = ""
-						if Config.BwEspHeld then
-							local holder = character:FindFirstChild("HandInvItem")
-							local held = holder and holder.Value
-							local meta = held and Game.items() and Game.items()[held.Name]
-							second = held and ("\n" .. (meta and meta.displayName or held.Name)) or ""
+					end
+					if Config.BwEspInventory then
+						local wanted, counts, order = tostring(Config.BwEspInventoryItems or ""), {}, {}
+						for _, item in ipairs(inventory.items or {}) do
+							if wanted == "" or listed(wanted, item.itemType) then
+								if not counts[item.itemType] then
+									table.insert(order, item.itemType)
+								end
+								counts[item.itemType] = (counts[item.itemType] or 0) + (item.amount or 1)
+							end
 						end
-						record.label.Text = table.concat(parts, "  ") .. second
-						record.label.TextColor3 = teamColor(player)
-						record.label.TextSize = 13 * (tonumber(Config.BwEspScale) or 1)
+						local parts = {}
+						for _, itemType in ipairs(order) do
+							table.insert(parts, ("%s x%d"):format(items[itemType] and items[itemType].displayName or itemType, counts[itemType]))
+						end
+						if #parts > 0 then
+							table.insert(under, table.concat(parts, ", "))
+						end
 					end
 				end
-				BW.state.espTags = 0
-				for _ in pairs(tags) do
+			end
+			if Config.BwEspEnchant and player then
+				if not enchantImages then
+					enchantImages = {}
+					pcall(function()
+						for _, meta in pairs(gameRequire(replicatedStorage.TS.enchant["enchant-meta"]).EnchantMeta) do
+							enchantImages["StatusEffect_" .. tostring(meta.statusEffect):gsub("_%d+$", "")] = meta.image
+						end
+					end)
+					setthreadidentity(8)
+				end
+				for attribute in pairs(character:GetAttributes()) do
+					local image = enchantImages[(attribute:gsub("_%d+$", ""))]
+					if image then
+						table.insert(images, image)
+						break
+					end
+				end
+			end
+			if Config.BwEspRank and player then
+				-- asked once per player
+				if ranks[player] == nil then
+					ranks[player] = ""
+					task.spawn(function()
+						local ok, result = pcall(function()
+							return Game.remotes():Get("FetchRanks"):CallServer({ player.UserId })
+						end)
+						setthreadidentity(8)
+						local division = ok and type(result) == "table" and result[1] and result[1].rankDivision
+						if division then
+							pcall(function()
+								rankImages = rankImages or gameRequire(replicatedStorage.TS.rank["rank-meta"]).RankMeta
+								ranks[player] = rankImages[division] and rankImages[division].image or ""
+							end)
+							setthreadidentity(8)
+						end
+					end)
+				elseif ranks[player] ~= "" then
+					table.insert(images, ranks[player])
+				end
+			end
+			local size = math.floor(22 * (tonumber(Config.BwEspIconScale) or 1))
+			for index, image in ipairs(images) do
+				local icon = record.icons[index]
+				if not icon then
+					icon = Instance.new("ImageLabel")
+					icon.BackgroundTransparency, icon.ScaleType = 1, Enum.ScaleType.Fit
+					icon.Parent = record.row
+					record.icons[index] = icon
+				end
+				icon.Image, icon.Size, icon.Visible = image, UDim2.fromOffset(size, size), true
+			end
+			for index = #images + 1, #record.icons do
+				record.icons[index].Visible = false
+			end
+			record.iconCount, record.iconSize = #images, size
+			record.name.Text = table.concat(top, "  ")
+			record.info.Text = table.concat(under, "\n")
+			local marked = player and Config.BwEspHighlighted and Config.BwEspHighlighted ~= "" and (listed(Config.BwEspHighlighted, player.Name) or listed(Config.BwEspHighlighted, player.DisplayName))
+			record.color = marked and hue("BwEspHighlight", 0.83) or (player and teamColor(player) or Color3.fromRGB(255, 170, 60))
+			record.teamColor = player and teamColor(player) or record.color
+		end
+		local nextDescribe = 0
+		undo(runService.RenderStepped:Connect(function()
+			local camera = workspace.CurrentCamera
+			local _, root = body()
+			if not camera then
+				return
+			end
+			local modern = Config.BwEspStyle ~= "Legacy"
+			local now = os.clock()
+			local slow = now >= nextDescribe
+			if slow then
+				nextDescribe = now + 0.2
+			end
+			local live = {}
+			local list = subjects(root)
+			for _, subject in ipairs(list) do
+				live[subject.key] = true
+				if not modern then
+					if records[subject.key] then
+						records[subject.key].holder:Destroy()
+						records[subject.key].cube:Destroy()
+						records[subject.key].outline:Destroy()
+						records[subject.key] = nil
+					end
+					local head = subject.character:FindFirstChild("Head") or subject.root
+					local old = legacy[subject.key]
+					if not old or old.head ~= head then
+						if old then
+							old.billboard:Destroy()
+						end
+						local billboard, label = tag(undo, head, Vector3.new(0, 2.4, 0), 13)
+						old = { billboard = billboard, label = label, head = head }
+						legacy[subject.key] = old
+					end
+					if slow then
+						local parts = {}
+						if Config.BwEspName then
+							table.insert(parts, subject.player and (Config.BwEspDisplayName and subject.player.DisplayName or subject.player.Name) or subject.character.Name)
+						end
+						local health = subject.character:GetAttribute("Health")
+						if Config.BwEspHealth and type(health) == "number" then
+							table.insert(parts, ("%d/%d"):format(health, subject.character:GetAttribute("MaxHealth") or 100))
+						end
+						if Config.BwEspDistance then
+							table.insert(parts, ("%dm"):format(subject.distance))
+						end
+						old.label.Text = table.concat(parts, "  ")
+						old.label.TextColor3 = subject.player and teamColor(subject.player) or Color3.fromRGB(255, 170, 60)
+						old.label.TextSize = 13 * (tonumber(Config.BwEspScale) or 1)
+					end
+					continue
+				end
+				if legacy[subject.key] then
+					legacy[subject.key].billboard:Destroy()
+					legacy[subject.key] = nil
+				end
+				local record = records[subject.key]
+				if not record then
+					record = build()
+					records[subject.key] = record
+					describe(subject, record)
+				elseif slow then
+					describe(subject, record)
+				end
+				local centre = subject.root.Position
+				local topPoint, topOn = camera:WorldToViewportPoint(centre + Vector3.new(0, 3.2, 0))
+				local bottomPoint = camera:WorldToViewportPoint(centre - Vector3.new(0, 3.2, 0))
+				local onScreen = topOn and topPoint.Z > 0
+				record.holder.Visible = onScreen
+				local mode = Config.BwEspMode or "2D"
+				local showBox = Config.BwEspBox ~= false
+				local boxColor = (tonumber(Config.BwEspBoxSat) or 0) > 0 and hue("BwEspBox", 0) or record.color
+				local fillAlpha = tonumber(Config.BwEspTransparency) or 0.5
+				-- 3D: a real box around the body
+				record.cube.Adornee = (showBox and mode == "3D" and Config.BwEspFilled) and subject.root or nil
+				record.cube.Color3, record.cube.Transparency = boxColor, fillAlpha
+				record.outline.Adornee = (showBox and mode == "3D") and subject.character or nil
+				record.outline.Color3, record.outline.LineThickness = boxColor, 0.02 * (tonumber(Config.BwEspBoxThickness) or 1)
+				if not onScreen then
+					continue
+				end
+				local height = math.abs(bottomPoint.Y - topPoint.Y)
+				local width = height * 0.55
+				local left, top = topPoint.X - width / 2, math.min(topPoint.Y, bottomPoint.Y)
+				local thick = math.clamp(tonumber(Config.BwEspBoxThickness) or 1, 1, 4)
+				local style = Config.BwEspBoxStyle or "Corners"
+				local flat = showBox and mode == "2D"
+				record.box.Visible = flat and (style == "Full" or style == "Rounded")
+				if record.box.Visible then
+					record.box.Position, record.box.Size = UDim2.fromOffset(left, top), UDim2.fromOffset(width, height)
+					record.box.BackgroundColor3, record.box.BackgroundTransparency = boxColor, Config.BwEspFilled and fillAlpha or 1
+					record.stroke.Color, record.stroke.Thickness = boxColor, thick
+					record.round.CornerRadius = UDim.new(0, style == "Rounded" and math.max(width * 0.12, 3) or 0)
+				end
+				local cornersOn = flat and style == "Corners"
+				local arm = math.max(width * 0.25, 3)
+				for index, corner in ipairs(record.corners) do
+					corner.Visible = cornersOn
+					if cornersOn then
+						local right, low, upright = index % 2 == 0, index > 4, index == 3 or index == 4 or index == 7 or index == 8
+						corner.BackgroundColor3 = boxColor
+						corner.Size = upright and UDim2.fromOffset(thick, arm) or UDim2.fromOffset(arm, thick)
+						local x = right and (left + width - (upright and thick or arm)) or left
+						local y = low and (top + height - (upright and arm or thick)) or top
+						corner.Position = UDim2.fromOffset(x, y)
+					end
+				end
+				record.dot.Visible = flat and style == "Dot"
+				if record.dot.Visible then
+					local size = 4 + thick * 3
+					record.dot.Size, record.dot.Position, record.dot.BackgroundColor3 = UDim2.fromOffset(size, size), UDim2.fromOffset(topPoint.X, (topPoint.Y + bottomPoint.Y) / 2), record.teamColor
+				end
+				-- skeleton
+				local bonesOn = showBox and mode == "Skeleton"
+				for index, bone in ipairs(record.bones) do
+					local first = bonesOn and subject.character:FindFirstChild(BONES[index][1])
+					local second = first and subject.character:FindFirstChild(BONES[index][2])
+					if first and second then
+						local a, aOn = camera:WorldToViewportPoint(first.Position)
+						local b, bOn = camera:WorldToViewportPoint(second.Position)
+						bone.Visible = aOn and bOn
+						if bone.Visible then
+							local delta = Vector2.new(b.X - a.X, b.Y - a.Y)
+							bone.Size, bone.Position = UDim2.fromOffset(delta.Magnitude, thick), UDim2.fromOffset((a.X + b.X) / 2, (a.Y + b.Y) / 2)
+							bone.Rotation, bone.BackgroundColor3 = math.deg(math.atan2(delta.Y, delta.X)), boxColor
+						end
+					else
+						bone.Visible = false
+					end
+				end
+				-- health bar on the left
+				record.barBack.Visible = Config.BwEspHealthBar ~= false and subject.character:GetAttribute("Health") ~= nil
+				if record.barBack.Visible then
+					local barWidth = math.clamp(tonumber(Config.BwEspHealthBarWidth) or 2, 1, 6)
+					record.barBack.Position, record.barBack.Size = UDim2.fromOffset(left - barWidth - 3, top), UDim2.fromOffset(barWidth, height)
+					record.barFill.Size = UDim2.fromScale(1, record.ratio or 1)
+					record.barFill.BackgroundColor3 = Color3.fromHSV((record.ratio or 1) * 0.33, 0.8, 0.9)
+				end
+				-- texts
+				local scale = tonumber(Config.BwEspScale) or 1
+				local font = Enum.Font.GothamBold
+				pcall(function()
+					font = Enum.Font[Config.BwEspFont or "GothamBold"]
+				end)
+				local backAlpha = Config.BwEspBackground and (tonumber(Config.BwEspBackAlpha) or 0.6) or 1
+				for _, label in ipairs({ record.name, record.info }) do
+					label.Font, label.TextSize, label.BackgroundTransparency = font, math.max(math.floor(13 * scale), 6), backAlpha
+				end
+				record.name.TextColor3, record.info.TextColor3 = record.color, Color3.new(1, 1, 1)
+				record.name.Visible = record.name.Text ~= ""
+				record.name.Position = UDim2.fromOffset(topPoint.X, top - 3)
+				record.info.Visible = record.info.Text ~= ""
+				record.info.Position = UDim2.fromOffset(topPoint.X, top + height + 3)
+				record.row.Visible = (record.iconCount or 0) > 0
+				record.row.Size = UDim2.fromOffset(0, record.iconSize or 22)
+				record.row.Position = UDim2.fromOffset(topPoint.X, top - 5 - (record.name.Visible and record.name.AbsoluteSize.Y or 0))
+			end
+			BW.state.espTags = 0
+			for key in pairs(records) do
+				if not live[key] then
+					drop(key)
+				else
 					BW.state.espTags += 1
 				end
-				task.wait(0.2)
 			end
-		end)
+			for key in pairs(legacy) do
+				if not live[key] then
+					drop(key)
+				else
+					BW.state.espTags += 1
+				end
+			end
+		end))
 	end)
 
-	-- Chams: a Highlight on every other player's character (fill + outline, through walls or not).
+	-- Chams. Highlight: fill + outline on the character. X-Ray / Model: a live copy of the character drawn on
+	-- a screen layer over everything (Model only while they are behind a wall). ForceField / Neon: a glowing
+	-- shell on every body part. Grid / Scanlines: lines drawn on every body part, through walls.
 	feature("BwChams", "Chams", function(undo, entry)
-		local lights = {}
+		local lights, shells, copies = {}, {}, {}
+		local view = Instance.new("ViewportFrame")
+		view.Name, view.BackgroundTransparency, view.Size, view.Ambient, view.LightColor = "PotentChams", 1, UDim2.fromScale(1, 1), Color3.new(1, 1, 1), Color3.new(1, 1, 1)
+		local screen = Instance.new("ScreenGui")
+		screen.Name, screen.IgnoreGuiInset, screen.ResetOnSpawn, screen.DisplayOrder = "PotentChams", true, false, 30
+		view.Parent = screen
+		screen.Parent = guiRoot
+		undo(screen)
+		local function clearShell(player)
+			for _, object in ipairs(shells[player] or {}) do
+				object:Destroy()
+			end
+			shells[player] = nil
+		end
+		local function clearCopy(player)
+			if copies[player] then
+				copies[player].model:Destroy()
+				copies[player] = nil
+			end
+		end
 		local function clear(player)
 			if lights[player] then
 				lights[player]:Destroy()
 				lights[player] = nil
 			end
+			clearShell(player)
+			clearCopy(player)
 		end
 		undo(function()
-			for player in pairs(lights) do
-				clear(player)
+			for _, set in ipairs({ lights, shells, copies }) do
+				for player in pairs(set) do
+					clear(player)
+				end
 			end
 		end)
 		undo(players.PlayerRemoving:Connect(clear))
+		local sight = RaycastParams.new()
+		sight.FilterType = Enum.RaycastFilterType.Exclude
+		local function inSight(character)
+			local camera = workspace.CurrentCamera
+			local theirRoot = character.PrimaryPart
+			if not camera or not theirRoot then
+				return false
+			end
+			sight.FilterDescendantsInstances = { character, me.Character, camera }
+			return workspace:Raycast(camera.CFrame.Position, theirRoot.Position - camera.CFrame.Position, sight) == nil
+		end
+		local function bodyParts(character)
+			local list = {}
+			for _, part in ipairs(character:GetChildren()) do
+				if part:IsA("BasePart") and part.Name ~= "HumanoidRootPart" then
+					table.insert(list, part)
+				end
+			end
+			return list
+		end
+		--- ForceField / Neon / Grid / Scanlines: one shell (and its lines) per body part.
+		local function shell(player, character, style, color, walls)
+			local key = style .. tostring(walls)
+			if shells[player] and shells[player].key == key and shells[player].character == character then
+				for _, object in ipairs(shells[player]) do
+					if object:IsA("BoxHandleAdornment") then
+						object.Color3 = color
+					elseif object:IsA("SurfaceGui") then
+						for _, line in ipairs(object:GetChildren()) do
+							line.BackgroundColor3 = color
+						end
+					end
+				end
+				return
+			end
+			clearShell(player)
+			local made = { key = key, character = character }
+			for _, part in ipairs(bodyParts(character)) do
+				if style == "ForceField" or style == "Neon" then
+					local box = Instance.new("BoxHandleAdornment")
+					box.Adornee, box.Size, box.AlwaysOnTop, box.ZIndex = part, part.Size + Vector3.new(0.08, 0.08, 0.08), walls, 4
+					box.Color3, box.Transparency = color, style == "Neon" and 0.15 or 0.65
+					box.Parent = guiRoot
+					table.insert(made, box)
+				else
+					for _, face in ipairs({ Enum.NormalId.Front, Enum.NormalId.Back, Enum.NormalId.Left, Enum.NormalId.Right }) do
+						local surface = Instance.new("SurfaceGui")
+						surface.Adornee, surface.Face, surface.AlwaysOnTop, surface.LightInfluence = part, face, walls, 0
+						surface.CanvasSize = Vector2.new(60, 60)
+						for row = 0, 5 do
+							local line = Instance.new("Frame")
+							line.BorderSizePixel, line.BackgroundColor3 = 0, color
+							line.Size, line.Position = UDim2.new(1, 0, 0, 3), UDim2.fromOffset(0, row * 11 + 2)
+							line.Parent = surface
+						end
+						if style == "Grid" then
+							for column = 0, 5 do
+								local line = Instance.new("Frame")
+								line.BorderSizePixel, line.BackgroundColor3 = 0, color
+								line.Size, line.Position = UDim2.new(0, 3, 1, 0), UDim2.fromOffset(column * 11 + 2, 0)
+								line.Parent = surface
+							end
+						end
+						surface.Parent = guiRoot
+						table.insert(made, surface)
+					end
+				end
+			end
+			shells[player] = made
+		end
+		--- X-Ray / Model: a copy of the character inside the screen layer, moved with the real one every frame.
+		local function copy(player, character, flat, color)
+			local record = copies[player]
+			if not record or record.character ~= character or record.flat ~= flat then
+				clearCopy(player)
+				local was = character.Archivable
+				character.Archivable = true
+				local ok, model = pcall(character.Clone, character)
+				character.Archivable = was
+				if not ok or not model then
+					return
+				end
+				record = { model = model, character = character, flat = flat, pairs = {} }
+				for _, object in ipairs(model:GetDescendants()) do
+					if object:IsA("LuaSourceContainer") or object:IsA("BillboardGui") or object:IsA("Sound") or object:IsA("ParticleEmitter") then
+						object:Destroy()
+					elseif object:IsA("BasePart") then
+						object.Anchored = true
+						local real = character:FindFirstChild(object.Name, true)
+						if real and real:IsA("BasePart") then
+							table.insert(record.pairs, { object, real })
+						end
+						if flat then
+							object.Color, object.Material = color, Enum.Material.SmoothPlastic
+							if object:IsA("MeshPart") then
+								object.TextureID = ""
+							end
+						end
+					elseif flat and (object:IsA("Decal") or object:IsA("Shirt") or object:IsA("Pants") or object:IsA("SurfaceAppearance")) then
+						object:Destroy()
+					end
+				end
+				model.Parent = view
+				copies[player] = record
+			end
+			return record
+		end
+		undo(runService.RenderStepped:Connect(function()
+			view.CurrentCamera = workspace.CurrentCamera
+			view.ImageTransparency = math.clamp((tonumber(Config.BwChamsModelAlpha) or 0) / 100, 0, 1)
+			for _, record in pairs(copies) do
+				if record.shown then
+					for _, pair in ipairs(record.pairs) do
+						if pair[2].Parent then
+							pair[1].CFrame = pair[2].CFrame
+						end
+					end
+				end
+			end
+		end))
 		task.spawn(function()
 			while entry.on and B.alive do
 				BW.state.chams = 0
+				local style = Config.BwChamsStyle or "Highlight"
+				local _, root = body()
+				local list = {}
 				for _, player in ipairs(players:GetPlayers()) do
 					local character = player.Character
-					local show = character and (player ~= me or BW.chamsTestSelf) and (Config.BwChamsTeam or team(player) ~= team(me) or player == me)
-					if not show then
-						clear(player)
+					if character and character.PrimaryPart and (player ~= me or BW.chamsTestSelf) and (Config.BwChamsTeam or team(player) ~= team(me) or player == me) then
+						table.insert(list, { player = player, character = character, distance = root and (character.PrimaryPart.Position - root.Position).Magnitude or 0 })
 					else
+						clear(player)
+					end
+				end
+				table.sort(list, function(a, b)
+					return a.distance < b.distance
+				end)
+				local drawn = 0
+				for _, item in ipairs(list) do
+					local player, character = item.player, item.character
+					local color = teamColor(player)
+					local seen = (Config.BwChamsVisible or style == "Model") and inSight(character)
+					if Config.BwChamsVisible and seen and style ~= "Model" and style ~= "X-Ray" then
+						color = Color3.fromHSV(tonumber(Config.BwChamsVisibleHue) or 0.33, 1, 1)
+					end
+					if style == "Highlight" then
+						clearShell(player)
+						clearCopy(player)
 						local light = lights[player]
 						if not light or light.Adornee ~= character then
-							clear(player)
+							if light then
+								light:Destroy()
+							end
 							light = Instance.new("Highlight")
 							light.Adornee = character
 							light.Parent = guiRoot
 							lights[player] = light
 						end
-						local color = teamColor(player)
 						light.FillColor, light.OutlineColor = color, color
 						light.FillTransparency = Config.BwChamsFill and (tonumber(Config.BwChamsFillAlpha) or 50) / 100 or 1
 						light.OutlineTransparency = Config.BwChamsOutline and (tonumber(Config.BwChamsOutlineAlpha) or 0) / 100 or 1
 						light.DepthMode = Config.BwChamsWalls and Enum.HighlightDepthMode.AlwaysOnTop or Enum.HighlightDepthMode.Occluded
 						BW.state.chams += 1
+					else
+						if lights[player] then
+							lights[player]:Destroy()
+							lights[player] = nil
+						end
+						if style == "Model" or style == "X-Ray" then
+							clearShell(player)
+							local near = item.distance <= (tonumber(Config.BwChamsModelDistance) or 250) and drawn < (tonumber(Config.BwChamsModelPlayers) or 6)
+							local wanted = near and (style == "X-Ray" or not seen)
+							if near then
+								local record = copy(player, character, style == "X-Ray", color)
+								if record then
+									record.shown = wanted
+									record.model.Parent = wanted and view or nil
+									if wanted then
+										drawn += 1
+										BW.state.chams += 1
+									end
+								end
+							else
+								clearCopy(player)
+							end
+						elseif style == "Hex" then
+							-- not built: falls back to the grid
+							clearCopy(player)
+							shell(player, character, "Grid", color, Config.BwChamsWalls == true)
+							BW.state.chams += 1
+						else
+							clearCopy(player)
+							shell(player, character, style, color, Config.BwChamsWalls == true)
+							BW.state.chams += 1
+						end
 					end
 				end
+				BW.state.chamsStyle = style
 				task.wait(0.3)
 			end
 		end)
@@ -12123,10 +12681,19 @@ end)()
 						local record = shown[bed]
 						if not record then
 							local billboard, label = tag(undo, bed, Vector3.new(0, 3.5, 0), 13)
+							label.AutomaticSize, label.Size, label.BackgroundColor3 = Enum.AutomaticSize.XY, UDim2.fromOffset(0, 0), Color3.new(0, 0, 0)
+							label.AnchorPoint, label.Position = Vector2.new(0.5, 0.5), UDim2.fromScale(0.5, 0.5)
+							local barBack = Instance.new("Frame")
+							barBack.BorderSizePixel, barBack.BackgroundColor3, barBack.AnchorPoint = 0, Color3.new(0, 0, 0), Vector2.new(0.5, 0)
+							barBack.Position = UDim2.new(0.5, 0, 1, 2)
+							local barFill = Instance.new("Frame")
+							barFill.BorderSizePixel = 0
+							barFill.Parent = barBack
+							barBack.Parent = label
 							local box = Instance.new("SelectionBox")
 							box.Adornee = bed
 							box.Parent = guiRoot
-							record = { billboard = billboard, label = label, box = box }
+							record = { billboard = billboard, label = label, box = box, barBack = barBack, barFill = barFill }
 							shown[bed] = record
 						end
 						local color = Color3.new(1, 1, 1)
@@ -12145,17 +12712,30 @@ end)()
 							end
 						end
 						local parts = {}
+						local whole = tonumber(Config.BwBedEspScale) or 1
+						local function sized(text, scaleKey, tint)
+							local size = math.max(math.floor(13 * whole * (tonumber(Config[scaleKey]) or 1)), 5)
+							return tint and ('<font size="%d" color="rgb(%d,%d,%d)">%s</font>'):format(size, tint.R * 255, tint.G * 255, tint.B * 255, text) or ('<font size="%d">%s</font>'):format(size, text)
+						end
+						local health, most = tonumber(bed:GetAttribute("Health")), tonumber(bed:GetAttribute("MaxHealth"))
 						if Config.BwBedEspName then
-							table.insert(parts, name)
+							table.insert(parts, sized(name, "BwBedEspNameScale"))
 						end
 						if Config.BwBedEspHealth then
-							table.insert(parts, ("%s/%s"):format(tostring(bed:GetAttribute("Health")), tostring(bed:GetAttribute("MaxHealth"))))
+							table.insert(parts, sized(("%s/%s"):format(tostring(health), tostring(most)), "BwBedEspHealthScale"))
 						end
 						if Config.BwBedEspDistance then
-							table.insert(parts, ("%dm"):format(distance))
+							table.insert(parts, sized(("%dm"):format(distance), "BwBedEspDistanceScale", Color3.fromHSV(tonumber(Config.BwBedEspDistanceHue) or 0, tonumber(Config.BwBedEspDistanceSat) or 0, 1)))
 						end
 						record.label.Text = table.concat(parts, "  ")
 						record.label.TextColor3 = color
+						record.label.BackgroundTransparency = Config.BwBedEspBackground ~= false and 0.5 or 1
+						record.barBack.Visible = Config.BwBedEspBar ~= false and health ~= nil and most ~= nil and most > 0
+						if record.barBack.Visible then
+							record.barBack.Size = UDim2.fromOffset(60 * whole, math.clamp(tonumber(Config.BwBedEspBarWidth) or 2, 1, 6) * 2)
+							record.barFill.Size = UDim2.fromScale(math.clamp(health / most, 0, 1), 1)
+							record.barFill.BackgroundColor3 = Color3.fromHSV(math.clamp(health / most, 0, 1) * 0.33, 0.8, 0.9)
+						end
 						record.box.Visible = Config.BwBedEspBox == true
 						record.box.Color3 = color
 						record.box.LineThickness = 0.03 * (tonumber(Config.BwBedEspThickness) or 1)
@@ -12174,58 +12754,177 @@ end)()
 		end)
 	end)
 
-	-- ItemESP: a tag on every dropped item (name, amount, distance); "Allowed items" narrows it.
+	-- ItemESP: a tag on every dropped item (icon, name, amount, distance), and on request the things that have
+	-- no visual of their own: traps and landmines, desert pots, beehives. "Allowed items" narrows the drops.
 	feature("BwItemEsp", "ItemESP", function(undo, entry)
+		local collection = game:GetService("CollectionService")
+		local TRAPS = { glue_trap = "Gloop", grave_trap = "Grave", grave_trap_block = "Grave", invisible_landmine = "Landmine", lucky_block_trap = "Lucky Trap", snap_trap = "Snap Trap", spike_trap = "Spikes", tesla_trap = "Tesla" }
 		local shown = {}
-		local function clear(drop)
-			if shown[drop] then
-				shown[drop].billboard:Destroy()
-				shown[drop] = nil
+		local function clear(object)
+			local record = shown[object]
+			if record then
+				record.billboard:Destroy()
+				record.frame:Destroy()
+				shown[object] = nil
 			end
 		end
 		undo(function()
-			for drop in pairs(shown) do
-				clear(drop)
+			for object in pairs(shown) do
+				clear(object)
 			end
 		end)
+		-- placed blocks worth showing are remembered from the tag signals (the map has tens of thousands of blocks)
+		local placed = {}
+		local function consider(block)
+			if block:IsA("BasePart") and (TRAPS[block.Name] or block.Name == "desert_pot") then
+				placed[block] = true
+			end
+		end
+		undo(collection:GetInstanceAddedSignal("block"):Connect(consider))
+		undo(collection:GetInstanceRemovedSignal("block"):Connect(function(block)
+			placed[block] = nil
+		end))
+		task.spawn(function()
+			for index, block in ipairs(collection:GetTagged("block")) do
+				consider(block)
+				if index % 4000 == 0 then
+					task.wait()
+				end
+			end
+		end)
+		local function colour(prefix, fallbackHue, fallbackSat)
+			return Color3.fromHSV(tonumber(Config[prefix .. "Hue"]) or fallbackHue, tonumber(Config[prefix .. "Sat"]) or fallbackSat, 1)
+		end
+		local function hex(color)
+			return ("rgb(%d,%d,%d)"):format(color.R * 255, color.G * 255, color.B * 255)
+		end
+		local function build(part)
+			local billboard, label = tag(undo, part, Vector3.new(0, 1.6, 0), 12)
+			label.AutomaticSize, label.Size, label.BackgroundColor3 = Enum.AutomaticSize.XY, UDim2.fromOffset(0, 0), Color3.new(0, 0, 0)
+			label.AnchorPoint, label.Position = Vector2.new(0.5, 0.5), UDim2.fromScale(0.5, 0.5)
+			local icon = Instance.new("ImageLabel")
+			icon.BackgroundTransparency, icon.AnchorPoint, icon.Position, icon.Size = 1, Vector2.new(1, 0.5), UDim2.new(0, -3, 0.5, 0), UDim2.fromOffset(18, 18)
+			icon.Parent = label
+			-- the box: a second billboard the size of the item, with a stroke (Full / Rounded) or four corner pieces
+			local frame = Instance.new("BillboardGui")
+			frame.AlwaysOnTop, frame.Adornee, frame.Size = true, part, UDim2.fromScale(math.max(part.Size.X, 1.6), math.max(part.Size.Y, 1.6))
+			local inner = Instance.new("Frame")
+			inner.BackgroundTransparency, inner.Size = 1, UDim2.fromScale(1, 1)
+			inner.Parent = frame
+			local stroke = Instance.new("UIStroke")
+			stroke.Parent = inner
+			local round = Instance.new("UICorner")
+			round.Parent = inner
+			local corners = {}
+			for index = 1, 8 do
+				local piece = Instance.new("Frame")
+				piece.BorderSizePixel = 0
+				piece.Parent = frame
+				corners[index] = piece
+			end
+			frame.Parent = guiRoot
+			return { billboard = billboard, label = label, icon = icon, frame = frame, inner = inner, stroke = stroke, round = round, corners = corners }
+		end
+		local function style(record, image)
+			local scale = tonumber(Config.BwItemEspScale) or 1
+			record.label.TextSize = 12 * scale
+			record.label.TextColor3 = colour("BwItemEspText", 0, 0)
+			record.label.BackgroundTransparency = Config.BwItemEspBackground and (tonumber(Config.BwItemEspBackAlpha) or 0.6) or 1
+			record.label.TextStrokeTransparency = Config.BwItemEspShadow ~= false and 0.3 or 1
+			record.icon.Visible = Config.BwItemEspIcons == true and image ~= nil
+			if record.icon.Visible then
+				record.icon.Image = image
+				record.icon.Size = UDim2.fromOffset(18 * scale, 18 * scale)
+			end
+			local boxes, boxStyle = Config.BwItemEspBoxes == true, Config.BwItemEspBoxStyle or "Corners"
+			local boxColor = colour("BwItemEspBox", 0, 0)
+			local thick = math.clamp(tonumber(Config.BwItemEspBoxThickness) or 1, 1, 4)
+			record.frame.Enabled = boxes
+			record.stroke.Enabled = boxStyle ~= "Corners"
+			record.stroke.Color, record.stroke.Thickness = boxColor, thick
+			record.round.CornerRadius = UDim.new(boxStyle == "Rounded" and 0.2 or 0, 0)
+			for index, piece in ipairs(record.corners) do
+				local right, low, upright = index % 2 == 0, index > 4, index == 3 or index == 4 or index == 7 or index == 8
+				piece.Visible = boxStyle == "Corners"
+				piece.BackgroundColor3 = boxColor
+				piece.Size = upright and UDim2.new(0, thick, 0.25, 0) or UDim2.new(0.25, 0, 0, thick)
+				piece.AnchorPoint = Vector2.new(right and 1 or 0, low and 1 or 0)
+				piece.Position = UDim2.fromScale(right and 1 or 0, low and 1 or 0)
+			end
+		end
 		task.spawn(function()
 			while entry.on and B.alive do
 				local _, root = body()
 				local folder = workspace:FindFirstChild("ItemDrops")
 				local live, metas = {}, Game.items() or {}
 				local allowed = tostring(Config.BwItemEspAllowed or "")
+				local distanceColor = hex(colour("BwItemEspDistance", 0, 0))
+				local function entryFor(object, part, name, amount, image)
+					live[object] = true
+					local record = shown[object]
+					if not record then
+						record = build(part)
+						shown[object] = record
+					end
+					local parts = {}
+					if Config.BwItemEspName then
+						table.insert(parts, name)
+					end
+					if Config.BwItemEspAmount and amount and amount > 1 then
+						table.insert(parts, "x" .. amount)
+					end
+					if Config.BwItemEspDistance and root then
+						table.insert(parts, ('<font color="%s">%dm</font>'):format(distanceColor, (part.Position - root.Position).Magnitude))
+					end
+					record.label.Text = table.concat(parts, " ")
+					style(record, image)
+				end
 				for _, drop in ipairs(folder and folder:GetChildren() or {}) do
 					local part = drop:IsA("BasePart") and drop or drop:FindFirstChildWhichIsA("BasePart", true)
 					if part and (allowed == "" or listed(allowed, drop.Name)) then
-						live[drop] = true
-						local record = shown[drop]
-						if not record then
-							local billboard, label = tag(undo, part, Vector3.new(0, 1.6, 0), 12)
-							record = { billboard = billboard, label = label }
-							shown[drop] = record
-						end
 						local meta = metas[drop.Name]
-						local parts = {}
-						if Config.BwItemEspName then
-							table.insert(parts, meta and meta.displayName or drop.Name)
-						end
-						if Config.BwItemEspAmount then
-							local amount = drop:GetAttribute("Amount") or part:GetAttribute("Amount")
-							if amount and amount > 1 then
-								table.insert(parts, "x" .. amount)
+						entryFor(drop, part, meta and meta.displayName or drop.Name, drop:GetAttribute("Amount") or part:GetAttribute("Amount"), meta and meta.image)
+					end
+				end
+				if Config.BwItemEspTraps or Config.BwItemEspPots then
+					local trapList = tostring(Config.BwItemEspTrapList or "Gloop,Grave,Landmine,Lucky Trap,Snap Trap,Spikes,Tesla")
+					for block in pairs(placed) do
+						if not block.Parent then
+							placed[block] = nil
+						elseif block.Name == "desert_pot" then
+							if Config.BwItemEspPots then
+								entryFor(block, block, "Pot", nil, metas.desert_pot and metas.desert_pot.image)
+							end
+						elseif Config.BwItemEspTraps then
+							local name = TRAPS[block.Name]
+							local wanted = false
+							for word in trapList:gmatch("[^,]+") do
+								if word:gsub("^%s+", ""):gsub("%s+$", "") == name then
+									wanted = true
+									break
+								end
+							end
+							local owner = players:GetPlayerByUserId(block:GetAttribute("PlacedByUserId") or 0)
+							local ours = owner ~= nil and team(owner) == team(me)
+							if wanted and (not ours or Config.BwItemEspOwnTraps ~= false) then
+								entryFor(block, block, name .. (ours and " (yours)" or ""), nil, metas[block.Name] and metas[block.Name].image)
 							end
 						end
-						if Config.BwItemEspDistance and root then
-							table.insert(parts, ("%dm"):format((part.Position - root.Position).Magnitude))
+					end
+				end
+				if Config.BwItemEspHives then
+					for _, hive in ipairs(collection:GetTagged("beehive")) do
+						if hive:IsA("BasePart") then
+							local owner = players:GetPlayerByUserId(hive:GetAttribute("PlacedByUserId") or 0)
+							local bees = hive:GetAttribute("BeeCount") or hive:GetAttribute("Bees")
+							entryFor(hive, hive, (owner and (owner.DisplayName .. "'s hive") or "Beehive") .. (bees and (" (" .. tostring(bees) .. " bees)") or ""), nil, metas.beehive and metas.beehive.image)
 						end
-						record.label.Text = table.concat(parts, " ")
-						record.label.TextSize = 12 * (tonumber(Config.BwItemEspScale) or 1)
 					end
 				end
 				BW.state.itemEsp = 0
-				for drop in pairs(shown) do
-					if not live[drop] then
-						clear(drop)
+				for object in pairs(shown) do
+					if not live[object] then
+						clear(object)
 					else
 						BW.state.itemEsp += 1
 					end
@@ -12274,6 +12973,7 @@ end)()
 							shown[chest] = record
 						end
 						record.label.BackgroundTransparency = Config.BwStorageEspBackground and 0.5 or 1
+						record.label.BackgroundColor3 = Color3.fromHSV(tonumber(Config.BwStorageEspHue) or 0.57, tonumber(Config.BwStorageEspSat) or 0.48, tonumber(Config.BwStorageEspValue) or 0.16)
 						record.billboard.Size = UDim2.fromOffset(180, 16 * #lines + 6)
 						record.label.Text = table.concat(lines, "\n")
 					end
@@ -12428,11 +13128,17 @@ end)()
 				part = Instance.new("Part")
 				part.Anchored, part.CanCollide, part.CanTouch, part.CanQuery = true, false, false, false
 				part.Material = Enum.Material.Neon
-				part.Color = Color3.fromRGB(229, 72, 77)
-				part.Transparency = 0.55
+				local shell = Instance.new("BoxHandleAdornment")
+				shell.Name, shell.Adornee, shell.ZIndex = "Shell", part, 3
+				shell.Parent = part
 				part.Parent = folder
 				pool[index] = part
 			end
+			-- Through walls: the shell is drawn over everything and the part itself is hidden
+			local walls = Config.BwHeadBlockWalls ~= false
+			local color = Color3.fromHSV(tonumber(Config.BwHeadBlockHue) or 0.99, tonumber(Config.BwHeadBlockSat) or 0.69, 0.9)
+			part.Color, part.Transparency = color, walls and 1 or 0.55
+			part.Shell.AlwaysOnTop, part.Shell.Visible, part.Shell.Color3, part.Shell.Transparency = true, walls, color, 0.6
 			return part
 		end
 		task.spawn(function()
@@ -12462,11 +13168,13 @@ end)()
 								used += 1
 								local floor = marker(used)
 								floor.Size = Vector3.new(3 + margin * 2, 0.14, 3 + margin * 2)
+								floor.Shell.Size = floor.Size
 								floor.CFrame = CFrame.new((cell.X + x) * 3, feet + 0.07, (cell.Z + z) * 3)
 								if Config.BwHeadBlockCeiling then
 									used += 1
 									local top = marker(used)
 									top.Size = Vector3.new(3.1, 3.1, 3.1)
+									top.Shell.Size = top.Size
 									top.CFrame = CFrame.new((cell.X + x) * 3, ceiling * 3, (cell.Z + z) * 3)
 								end
 							end
@@ -16655,6 +17363,31 @@ end)()
 		toggle(page, "Distance check", "BwEspDistanceCheck")
 		UI.slider(page, "Max distance", "BwEspMaxDistance", 10, 1000, 10, studs)
 		UI.slider(page, "ESP scale", "BwEspScale", 0.1, 1.5, 0.1, tostring)
+		UI.segmented(page, "Style", "BwEspStyle", { "Modern", "Legacy" })
+		toggle(page, "Bounding box", "BwEspBox")
+		UI.segmented(page, "Mode", "BwEspMode", { "2D", "3D", "Skeleton" })
+		UI.segmented(page, "Box style", "BwEspBoxStyle", { "Corners", "Full", "Rounded", "Dot" })
+		UI.slider(page, "Box color", "BwEspBoxHue", 0, 1, 0.01, percent, "Strength 0 uses the team colour.")
+		UI.slider(page, "Box color strength", "BwEspBoxSat", 0, 1, 0.01, percent)
+		UI.slider(page, "Box thickness", "BwEspBoxThickness", 1, 4, 1, tostring)
+		toggle(page, "Filled", "BwEspFilled")
+		UI.slider(page, "Transparency", "BwEspTransparency", 0, 1, 0.05, tostring)
+		toggle(page, "Inline tag", "BwEspInline", "Health and distance inside the name tag; off shows them under the box.")
+		toggle(page, "Device", "BwEspDevice", "Shows PC, Console or Mobile before the name.")
+		toggle(page, "Health bar", "BwEspHealthBar")
+		UI.slider(page, "Health bar width", "BwEspHealthBarWidth", 1, 6, 1, tostring)
+		UI.slider(page, "Health scale", "BwEspHealthScale", 0.1, 2, 0.1, tostring)
+		toggle(page, "Show background", "BwEspBackground")
+		UI.slider(page, "Background transparency", "BwEspBackAlpha", 0, 1, 0.05, tostring)
+		UI.segmented(page, "Font", "BwEspFont", { "GothamBold", "Gotham", "SourceSans", "Arial", "Code", "Oswald", "TitilliumWeb" })
+		toggle(page, "Equipment", "BwEspEquipment", "Icons of what they hold and wear, and their kit.")
+		toggle(page, "Enchant", "BwEspEnchant", "Icon of the enchant they have active.")
+		toggle(page, "Rank", "BwEspRank", "Their ranked division icon, asked once per player.")
+		UI.slider(page, "Icon scale", "BwEspIconScale", 0.2, 2, 0.1, tostring)
+		toggle(page, "Inventory", "BwEspInventory", "How many of each listed item they carry.")
+		textField(page, "Inventory items", "BwEspInventoryItems", "Item types to count, with commas. Empty shows everything.")
+		textField(page, "Highlighted players", "BwEspHighlighted", "Usernames or display names, with commas.")
+		UI.slider(page, "Highlight color", "BwEspHighlightHue", 0, 1, 0.01, percent)
 		toggle(page, "Chams", "BwChams", "Highlights players through walls.")
 		toggle(page, "Fill", "BwChamsFill")
 		UI.slider(page, "Fill transparency", "BwChamsFillAlpha", 0, 100, 1, percent)
@@ -16662,25 +17395,60 @@ end)()
 		toggle(page, "Through walls", "BwChamsWalls")
 		toggle(page, "Chams teammates", "BwChamsTeam")
 		UI.slider(page, "Outline transparency", "BwChamsOutlineAlpha", 0, 1, 0.05, tostring)
+		UI.segmented(page, "Style", "BwChamsStyle", { "Highlight", "Model", "X-Ray", "ForceField", "Neon", "Grid", "Scanlines" })
+		UI.slider(page, "Model distance", "BwChamsModelDistance", 25, 1000, 25, studs, "Model and X-Ray skip players farther than this.")
+		UI.slider(page, "Model players", "BwChamsModelPlayers", 1, 20, 1, tostring, "Most players drawn at once in Model and X-Ray, nearest first.")
+		UI.slider(page, "Model transparency", "BwChamsModelAlpha", 0, 100, 5, percent)
+		toggle(page, "Visible color", "BwChamsVisible", "Players in plain sight get their own colour. Not in Model and X-Ray.")
+		UI.slider(page, "Visible color hue", "BwChamsVisibleHue", 0, 1, 0.01, percent)
 		heading(page, "Beds, items, chests", "left")
 		toggle(page, "BedESP", "BwBedEsp", "A box, team, health and distance on every bed.")
 		toggle(page, "Bounding box", "BwBedEspBox")
 		toggle(page, "Team color", "BwBedEspTeamColor")
 		toggle(page, "Bed name", "BwBedEspName")
-		toggle(page, "Bed health", "BwBedEspHealth")
+		toggle(page, "Health text", "BwBedEspHealth")
 		toggle(page, "Bed distance", "BwBedEspDistance")
 		toggle(page, "Hide own bed", "BwBedEspHideOwn")
 		UI.slider(page, "Box thickness", "BwBedEspThickness", 1, 4, 1, tostring)
 		toggle(page, "Distance check", "BwBedEspDistanceCheck")
 		UI.slider(page, "Max distance", "BwBedEspMaxDistance", 10, 500, 10, studs)
+		UI.slider(page, "Scale", "BwBedEspScale", 0.1, 1.5, 0.1, tostring)
+		UI.slider(page, "Name scale", "BwBedEspNameScale", 0.1, 2, 0.1, tostring)
+		toggle(page, "Health bar", "BwBedEspBar")
+		UI.slider(page, "Health bar width", "BwBedEspBarWidth", 1, 6, 1, tostring)
+		UI.slider(page, "Health scale", "BwBedEspHealthScale", 0.1, 2, 0.1, tostring)
+		UI.slider(page, "Distance scale", "BwBedEspDistanceScale", 0.1, 2, 0.1, tostring)
+		UI.slider(page, "Distance color", "BwBedEspDistanceHue", 0, 1, 0.01, percent)
+		UI.slider(page, "Distance color strength", "BwBedEspDistanceSat", 0, 1, 0.01, percent)
+		toggle(page, "Text background", "BwBedEspBackground")
 		toggle(page, "ItemESP", "BwItemEsp", "A tag on every dropped item.")
 		toggle(page, "Item name", "BwItemEspName")
 		toggle(page, "Amount", "BwItemEspAmount")
 		toggle(page, "Item distance", "BwItemEspDistance")
 		UI.slider(page, "Scale", "BwItemEspScale", 0.1, 2, 0.1, tostring)
 		textField(page, "Items", "BwItemEspAllowed", "Only these items are shown (empty = all), with commas.")
+		toggle(page, "Icons", "BwItemEspIcons", "Shows the item icon.")
+		UI.slider(page, "Text color", "BwItemEspTextHue", 0, 1, 0.01, percent)
+		UI.slider(page, "Text color strength", "BwItemEspTextSat", 0, 1, 0.01, percent)
+		UI.slider(page, "Distance color", "BwItemEspDistanceHue", 0, 1, 0.01, percent)
+		UI.slider(page, "Distance color strength", "BwItemEspDistanceSat", 0, 1, 0.01, percent)
+		toggle(page, "Text background", "BwItemEspBackground")
+		UI.slider(page, "Background transparency", "BwItemEspBackAlpha", 0, 1, 0.05, tostring)
+		toggle(page, "Text shadow", "BwItemEspShadow", "A dark edge behind the text so it reads on bright floors.")
+		toggle(page, "Traps", "BwItemEspTraps", "Also shows traps and landmines, which have no visual at all.")
+		toggle(page, "Your traps", "BwItemEspOwnTraps", "Also shows the ones your own team placed.")
+		textField(page, "Trap list", "BwItemEspTrapList", "Which traps, with commas.")
+		toggle(page, "Pots", "BwItemEspPots", "Also shows desert pots.")
+		toggle(page, "Beehives", "BwItemEspHives", "Also shows beehives with their owner.")
+		toggle(page, "Boxes", "BwItemEspBoxes", "Draws a box around each entry.")
+		UI.segmented(page, "Box style", "BwItemEspBoxStyle", { "Corners", "Full", "Rounded" })
+		UI.slider(page, "Box color", "BwItemEspBoxHue", 0, 1, 0.01, percent)
+		UI.slider(page, "Box color strength", "BwItemEspBoxSat", 0, 1, 0.01, percent)
+		UI.slider(page, "Box thickness", "BwItemEspBoxThickness", 1, 4, 1, tostring)
 		toggle(page, "StorageESP", "BwStorageEsp", "Shows what is inside chests.")
 		toggle(page, "Storage background", "BwStorageEspBackground")
+		UI.slider(page, "Background Color", "BwStorageEspHue", 0, 1, 0.01, percent)
+		UI.slider(page, "Background Color strength", "BwStorageEspSat", 0, 1, 0.01, percent)
 		textField(page, "Item", "BwStorageEspItems", "Only chests holding these items are shown (empty = all), with commas.")
 		toggle(page, "BedPlates", "BwBedPlates", "Shows what each bed is covered with.")
 		toggle(page, "Layer Counter", "BwBedPlatesLayers")
@@ -16695,6 +17463,8 @@ end)()
 		UI.slider(page, "Head height", "BwHeadBlockHeight", 2, 8, 1, tostring)
 		toggle(page, "Ceiling blocks", "BwHeadBlockCeiling")
 		toggle(page, "Hitbox margin", "BwHeadBlockMargin")
+		toggle(page, "Through walls", "BwHeadBlockWalls", "Draws the blocked cells and ceiling blocks through obstacles.")
+		UI.slider(page, "Fill color", "BwHeadBlockHue", 0, 1, 0.01, percent)
 		heading(page, "FPSBooster", "left")
 		toggle(page, "FPSBooster", "BwFpsBooster", "Switches off the expensive parts of the picture. Switch off and on after changing its options.")
 		toggle(page, "Accessories", "BwFpsAccessories", "Hides everyone else's hats and hair.")
