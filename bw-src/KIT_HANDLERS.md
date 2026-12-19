@@ -182,3 +182,11 @@ Items that `/i` gives (checked against the item table): bee, bee_net, beehive, c
 | Kit | Feature key | Status |
 |---|---|---|
 | Trixie, Drill, Zeno, Skoll | BwKitTrixie, BwKitDrill, BwKitZeno, BwKitSkoll | built from CatVape's logic with its options. All four on for 4 s: no errors, the three hooks (useAbility, setOnCooldown, wolf aim) go on and come off. Not proven. Still to raw-test: Zeno with /i wizard_staff at a guardian, Drill with /i drill |
+
+### bw-99 (all 84 kits now have a handler)
+| Kit | Feature key | Status |
+|---|---|---|
+| Caitlyn | BwKitCaitlyn | built with all 6 options (contract mode, minimum health, target mode, range, target priorities with CatVape's scoring, drop contract). Loads without error. Needs the kit and real players: not proven |
+| Whisper | BwKitWhisper | built with all 12 options; the FOV ring is a ScreenGui ring instead of a Drawing circle (shows at 300 px for FOV 150), teammate is a typed name. Hook goes on and off cleanly. Needs the kit and a teammate: not proven |
+| Zeno (raw) | BwKitZeno | with /i wizard_staff at a guardian 15 studs away: 0 casts in 6 s (the game does not let the staff cast without the kit). Needs the kit |
+| Drill (raw) | BwKitDrill | /i drill cannot be placed as a block (no "Drill" appeared). Needs the kit |

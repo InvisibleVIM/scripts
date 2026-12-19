@@ -2835,3 +2835,8 @@ LESSON: read where the reward is actually paid before copying a farm loop: the u
 
 ### BedWars bw-98 (2026-12-19): Trixie, Drill, Zeno, Skoll
 - `Game.abilities().cooldownController` (setOnCooldown, removeCooldown); `me.PlayerScripts.TS["client-sync-events"].ClientSyncEvents.AbilityUsed:fire(character, ability, ...)`; `kits.wizard["wizard-util"].WizardUtil` (isWizardStaff, getCastRange, hasAbility), `WizardStaffController:canCastAbility`, abilities LIGHTNING_STRIKE / LIGHTNING_STORM / SHOCKWAVE with `useAbility(id, newproxy(true), {target})`; `kits["void-hunter"]["void-hunter-kit-balance"].VoidHunterKitBalance`; remotes ExtractFromDrill, PlayerUseDrillController, DrillAttack, VoidHunter_MarkAbilityRequest / _TargetMarked / _TargetMarkRemoved. Items: wizard_staff, wizard_staff_2, wizard_staff_3, wizard_stick, drill, drill_controller.
+
+### BedWars bw-99 (2026-12-19): Caitlyn, Whisper - every kit has a handler
+- Caitlyn: store `Kit.activeContract` / `Kit.availableContracts` ({id, target, rewardValue, rewardUpgrade, rewardExplanation, activationTime}), remote BloodAssassinSelectContract {contractId} (nil drops). Whisper: `OwlKitController.onAbilityUsed`, `OwlAbilityController.target`, remote SummonOwl(player), abilities SUMMON_OWL / OWL_LIFT / OWL_HEAL, `abilities:getEnabledAbility(id)`.
+- A kit feature named `select` locally shadows the global: do not use select(...) inside BwKitCaitlyn.
+- Wizard staff and drill from /i do nothing without their kits.

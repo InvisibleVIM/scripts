@@ -14822,6 +14822,351 @@
 			end
 		end)
 	end)
+	-- Caitlyn: takes the contract on the player you are fighting (or the best one in range) and drops stale ones.
+	feature("BwKitCaitlyn", "Caitlyn", function(undo, entry)
+		local hitAt, hurtBy, bedCache = {}, {}, {}
+		local dropAt, pendingId, pendingUntil, sticky = 0, nil, 0, nil
+		local abandonAfter = 60
+		onDamage(undo, function(entity, damage, damageType, fromPosition, fromEntity)
+			local mine = me.Character
+			if not mine then
+				return
+			end
+			if entity == mine then
+				local attacker = typeof(fromEntity) == "Instance" and players:GetPlayerFromCharacter(fromEntity)
+				if attacker then
+					hurtBy[attacker] = os.clock() + 3
+				end
+			elseif fromEntity == mine or fromEntity == me then
+				hitAt[entity] = os.clock() + 1
+			end
+		end)
+		local function select(id)
+			pcall(function()
+				Game.remotes():Get("BloodAssassinSelectContract"):SendToServer({ contractId = id })
+			end)
+			setthreadidentity(8)
+			BW.state.caitlynContracts = (BW.state.caitlynContracts or 0) + 1
+		end
+		local function inRange(range, needSight)
+			local found = {}
+			local _, root = body()
+			local sight = RaycastParams.new()
+			sight.FilterType = Enum.RaycastFilterType.Exclude
+			for _, target in ipairs(targets(range, false)) do
+				local spectator = target.player and target.player.Team and target.player.Team.Name == "Spectators"
+				sight.FilterDescendantsInstances = { me.Character, target.model, workspace.CurrentCamera }
+				if target.player and not spectator and (not needSight or not workspace:Raycast(root.Position, target.part.Position - root.Position, sight)) then
+					found[#found + 1] = target
+				end
+			end
+			return found
+		end
+		local function bedStanding(player)
+			local id = player:GetAttribute("Team")
+			if id == nil then
+				return true
+			end
+			local cached = bedCache[id]
+			if cached and cached[2] > os.clock() then
+				return cached[1]
+			end
+			local standing = true
+			pcall(function()
+				local ok, bed = pcall(function()
+					return Game.controller("BedwarsController"):getTeamBed(id)
+				end)
+				standing = not ok or (bed ~= nil and bed.Parent ~= nil)
+			end)
+			setthreadidentity(8)
+			bedCache[id] = { standing, os.clock() + 1 }
+			return standing
+		end
+		local function contractPlayer(contract)
+			local target = contract.target
+			if typeof(target) == "Instance" then
+				return target:IsA("Player") and target or players:GetPlayerFromCharacter(target)
+			end
+			return nil
+		end
+		local function best(contracts, root)
+			local rewarded = false
+			for _, contract in ipairs(contracts) do
+				if contract.rewardValue or contract.rewardUpgrade then
+					rewarded = true
+					break
+				end
+			end
+			if not rewarded then
+				return nil, false
+			end
+			local range = tonumber(Config.BwKitCaitlynRange) or 50
+			local byPlayer = {}
+			for _, target in ipairs(inRange(range, true)) do
+				byPlayer[target.player] = target
+			end
+			local now = os.clock()
+			local top, topScore, kept, keptScore
+			for _, contract in ipairs(contracts) do
+				local player = contractPlayer(contract)
+				local target = player and byPlayer[player]
+				if target then
+					local health = target.life.Health
+					local score = 30 + (tonumber(contract.rewardValue) or 0) * 35
+					score += (1 - math.clamp(health / math.max(target.life.MaxHealth, 1), 0, 1)) * 35
+					score += math.max(1 - target.distance / range, 0) * 20
+					if health <= (tonumber(Config.BwKitCaitlynHealth) or 30) then
+						score += 20
+					end
+					if (hurtBy[player] or 0) > now then
+						score += 30
+					end
+					if target.model:GetAttribute("BleedSource") == me.UserId then
+						score += 25
+					end
+					if not bedStanding(player) then
+						score += 20
+					end
+					local why = contract.rewardExplanation
+					if type(why) == "table" then
+						score += (why.assassin and 10 or 0) + (why.kitClass and 8 or 0) + (why.gear and 6 or 0)
+					end
+					if sticky and contract.id == sticky then
+						kept, keptScore = contract, score
+					end
+					if not topScore or score > topScore then
+						top, topScore = contract, score
+					end
+				end
+			end
+			if kept and top ~= kept and topScore < keptScore + 15 then
+				top = kept
+			end
+			sticky = top and top.id or nil
+			return top, true
+		end
+		local function normal(contracts)
+			local byName = {}
+			for _, contract in ipairs(contracts) do
+				local player = contractPlayer(contract)
+				if player then
+					byName[player.Name] = contract
+				end
+			end
+			local list = inRange(tonumber(Config.BwKitCaitlynRange) or 50, false)
+			table.sort(list, function(a, b)
+				if Config.BwKitCaitlynSort == "Health" then
+					return a.life.Health < b.life.Health
+				end
+				return a.distance < b.distance
+			end)
+			local low = Config.BwKitCaitlynMode ~= "On Hit"
+			for _, target in ipairs(list) do
+				local contract = byName[target.player.Name]
+				if contract and (hitAt[target.model] or 0) > os.clock() and (not low or target.life.Health < (tonumber(Config.BwKitCaitlynHealth) or 30)) then
+					return contract
+				end
+			end
+			return nil
+		end
+		task.spawn(function()
+			while entry.on and B.alive do
+				task.wait(0.2)
+				local _, root = body()
+				if not root then
+					table.clear(hitAt)
+					pendingId, sticky = nil, nil
+					continue
+				end
+				local kit
+				pcall(function()
+					kit = Game.store():getState().Kit
+				end)
+				setthreadidentity(8)
+				local now = os.clock()
+				local active = kit and kit.activeContract
+				if not kit or active then
+					pendingId = nil
+					sticky = active and active.id or nil
+					if active and Config.BwKitCaitlynDrop == true and dropAt <= now then
+						local taken = tonumber(active.activationTime)
+						if taken and workspace:GetServerTimeNow() - taken >= abandonAfter then
+							local player = contractPlayer(active)
+							local theirs = player and player.Character
+							local part = theirs and theirs.PrimaryPart
+							local alive = part and (theirs:GetAttribute("Health") or 1) > 0
+							if not alive or (part.Position - root.Position).Magnitude > (tonumber(Config.BwKitCaitlynRange) or 50) then
+								select(nil)
+								dropAt = now + 5
+							end
+						end
+					end
+					continue
+				end
+				if pendingId and pendingUntil > now then
+					continue
+				end
+				pendingId = nil
+				local contracts = kit.availableContracts
+				if type(contracts) ~= "table" or #contracts == 0 then
+					continue
+				end
+				local chosen
+				if Config.BwKitCaitlynPriority == true then
+					local scored
+					chosen, scored = best(contracts, root)
+					if not scored then
+						chosen = normal(contracts)
+					end
+				else
+					sticky = nil
+					chosen = normal(contracts)
+				end
+				if chosen then
+					select(chosen.id)
+					pendingId, pendingUntil = chosen.id, now + 1
+				end
+			end
+		end)
+	end)
+	-- Whisper: sends the owl to a teammate, heals them and lifts them out of the void.
+	feature("BwKitWhisper", "Whisper", function(undo, entry)
+		local controller = Game.controller("OwlKitController")
+		if not (controller and type(controller.onAbilityUsed) == "function") then
+			error("the owl controller was not found")
+		end
+		local MARGIN = 12
+		local mapBottom
+		local watched, standY = nil, -math.huge
+		local function owlTarget()
+			local wanted = tostring(Config.BwKitWhisperTeammate or ""):lower():gsub("%s", "")
+			local picked
+			if wanted ~= "" and wanted ~= "none" then
+				for _, player in ipairs(players:GetPlayers()) do
+					if player ~= me and team(player) == team(me) and (player.Name:lower() == wanted or player.DisplayName:lower():gsub("%s", "") == wanted) then
+						picked = player
+					end
+				end
+			end
+			if Config.BwKitWhisperFovCheck ~= true then
+				return picked
+			end
+			local _, root = body()
+			local camera = workspace.CurrentCamera
+			if not (root and camera) then
+				return nil
+			end
+			local mouse = inputService.TouchEnabled and camera.ViewportSize * 0.5 or inputService:GetMouseLocation()
+			local best, nearest = nil, tonumber(Config.BwKitWhisperFov) or 150
+			local function consider(player)
+				local part = player ~= me and team(player) == team(me) and not player:GetAttribute("IsOwlTarget") and player.Character and player.Character:FindFirstChild("HumanoidRootPart")
+				if part and (part.Position - root.Position).Magnitude <= 60 then
+					local point, visible = camera:WorldToViewportPoint(part.Position)
+					local gap = (Vector2.new(point.X, point.Y) - mouse).Magnitude
+					if visible and gap <= nearest then
+						best, nearest = player, gap
+					end
+				end
+			end
+			if picked then
+				consider(picked)
+			else
+				for _, player in ipairs(players:GetPlayers()) do
+					consider(player)
+				end
+			end
+			return best
+		end
+		swap(undo, controller, "onAbilityUsed", function(original)
+			return function(self, character, used, ...)
+				if entry.on and Config.BwKitWhisperAuto == true and type(used) == "table" and used.ability == "SUMMON_OWL" and character == me.Character then
+					local target = owlTarget()
+					if target and target ~= me then
+						Game.remotes():Get("SummonOwl"):CallServer(target)
+						return
+					end
+				end
+				return original(self, character, used, ...)
+			end
+		end)
+		-- the FOV ring round the mouse
+		local screen = Instance.new("ScreenGui")
+		screen.Name, screen.ResetOnSpawn, screen.IgnoreGuiInset = "PotentOwlFov", false, true
+		local ring = Instance.new("Frame")
+		ring.AnchorPoint, ring.BorderSizePixel, ring.Visible = Vector2.new(0.5, 0.5), 0, false
+		local round = Instance.new("UICorner")
+		round.CornerRadius = UDim.new(1, 0)
+		round.Parent = ring
+		local stroke = Instance.new("UIStroke")
+		stroke.Parent = ring
+		ring.Parent = screen
+		screen.Parent = (gethui and gethui()) or game:GetService("CoreGui")
+		undo(screen)
+		undo(runService.RenderStepped:Connect(function()
+			local camera = workspace.CurrentCamera
+			local show = Config.BwKitWhisperAuto == true and Config.BwKitWhisperFovCheck == true and Config.BwKitWhisperCircle == true and camera ~= nil
+			ring.Visible = show
+			if not show then
+				return
+			end
+			local mouse = inputService.TouchEnabled and camera.ViewportSize * 0.5 or inputService:GetMouseLocation()
+			local radius = tonumber(Config.BwKitWhisperFov) or 150
+			local color = Color3.fromHSV(tonumber(Config.BwKitWhisperCircleHue) or 0, tonumber(Config.BwKitWhisperCircleSat) or 0, 1)
+			local alpha = tonumber(Config.BwKitWhisperCircleAlpha) or 0.5
+			ring.Position, ring.Size = UDim2.fromOffset(mouse.X, mouse.Y), UDim2.fromOffset(radius * 2, radius * 2)
+			ring.BackgroundColor3, ring.BackgroundTransparency = color, Config.BwKitWhisperCircleFilled == true and alpha or 1
+			stroke.Color, stroke.Transparency, stroke.Thickness = color, alpha, tonumber(Config.BwKitWhisperCircleThickness) or 1
+		end))
+		kitLoop(entry, function()
+			local owl = Game.controller("OwlAbilityController")
+			local abilities = Game.abilities()
+			local target = owl and owl.target or nil
+			if Config.BwKitWhisperAuto == true and owl and not target and owlTarget() and kitAbilityReady("SUMMON_OWL") then
+				kitUse("SUMMON_OWL")
+				target = owl.target
+			end
+			local character = target
+			if typeof(target) == "Instance" and target:IsA("Player") then
+				character = target.Character
+			end
+			if typeof(character) ~= "Instance" then
+				return
+			end
+			local function live(ability)
+				local ok, value = pcall(function()
+					return abilities:getEnabledAbility(ability)
+				end)
+				setthreadidentity(8)
+				return ok and value ~= nil and kitAbilityReady(ability)
+			end
+			local part = character.PrimaryPart
+			if part then
+				if watched ~= character then
+					if not mapBottom then
+						mapBottom = math.huge
+						for _, block in ipairs(kitTags:GetTagged("block")) do
+							mapBottom = math.min(mapBottom, block.Position.Y - block.Size.Y * 0.5)
+						end
+						mapBottom = mapBottom == math.huge and -math.huge or mapBottom
+					end
+					watched, standY = character, mapBottom + MARGIN
+				end
+				if math.abs(part.AssemblyLinearVelocity.Y) < 2 then
+					standY = part.Position.Y
+				end
+				if Config.BwKitWhisperFly ~= false and part.Position.Y < standY - MARGIN and live("OWL_LIFT") then
+					kitUse("OWL_LIFT")
+				end
+			end
+			if Config.BwKitWhisperHeal ~= false then
+				local health, most = character:GetAttribute("Health"), character:GetAttribute("MaxHealth")
+				local limit = tonumber(Config.BwKitWhisperHealth) or 99
+				if (limit >= 100 or (health and most and most > 0 and health / most <= limit / 100)) and live("OWL_HEAL") then
+					kitUse("OWL_HEAL")
+				end
+			end
+		end)
+	end)
 
 	-- ── Kits: KitExtender ──
 	-- Pushes kit movement abilities further: each ability's own controller method is wrapped and an extra
