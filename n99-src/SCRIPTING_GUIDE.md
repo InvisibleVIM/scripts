@@ -2812,3 +2812,9 @@ LESSON: read where the reward is actually paid before copying a farm loop: the u
 - Inventory traps (tesla_trap, spike_trap, ...) place as blocks without any kit. Abaddon's hive ability claims usable without the kit but does nothing.
 - The "stuck" character was simply inside the base building (walls at +X and +Z, roof): steer -X 1 s, then +Z 2.5 s, then toward the guardian with Scaffold + Speed (14 s). Travel loops now stop after 10 s without progress.
 - "canUseAbility == true" without the kit proves nothing: only a visible effect counts.
+
+### BedWars bw-94 (2026-12-19): Jade, VoidRegent, Noelle, Cyber
+- `kitSlam`, `kitMapRay` (Include workspace.Map; placed blocks are under Map.Worlds.<map>.Blocks), `kitAbilityReady`. `JadeHammerController:useJadeHammer()` and `VoidAxeController:useVoidAxe()` work with only the /i item and without holding it.
+- The silent `kitSwitch(tool, false)` never changes what `hand()` returns: do not wait for the hand after it (cost two test rounds).
+- `FireGuidedProjectile:CallServer("drone")` launches a drone without the Cyber kit.
+- Jump test for "slam before landing" needs no ledge: a plain jump lands at about -46 studs/s.

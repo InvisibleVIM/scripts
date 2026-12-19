@@ -12994,6 +12994,474 @@
 			end
 		end)
 	end)
+	-- Jade and Void Regent: slam the hammer / axe just before you land; the axe can also dash back from the void.
+	local function kitSlam(entry, tool, legitKey, delayKey, ability, use)
+		-- the tool in the hand and the one in the inventory list are different objects: compare by name
+		local function holding()
+			local held = hand()
+			return held ~= nil and held.Name == tool.Name
+		end
+		if not holding() then
+			kitSwitch(tool, Config[legitKey] == true)
+			task.wait(tonumber(Config[delayKey]) or 0.05)
+			local limit = os.clock() + 0.3
+			while Config[legitKey] == true and not holding() and os.clock() < limit do
+				task.wait()
+			end
+		end
+		-- the silent switch never shows in the hand, and the game accepts the slam without it
+		if entry.on and body() and (Config[legitKey] ~= true or holding()) then
+			local ok = pcall(function()
+				if Game.abilities():canUseAbility(ability, { disableBlockedAbilityAlert = true }) then
+					use()
+				end
+			end)
+			setthreadidentity(8)
+			return ok
+		end
+		return false
+	end
+	local function kitMapRay()
+		local params = RaycastParams.new()
+		params.FilterType = Enum.RaycastFilterType.Include
+		return function(origin, direction)
+			local map = workspace:FindFirstChild("Map")
+			params.FilterDescendantsInstances = map and { map } or {}
+			return workspace:Raycast(origin, direction, params)
+		end
+	end
+	local function kitAbilityReady(ability)
+		local ok, ready = pcall(function()
+			return Game.abilities():canUseAbility(ability, { disableBlockedAbilityAlert = true })
+		end)
+		setthreadidentity(8)
+		return ok and ready == true
+	end
+	feature("BwKitJade", "Jade", function(undo, entry)
+		local nextAt = 0
+		local ray = kitMapRay()
+		undo(runService.Heartbeat:Connect(function()
+			local _, root = body()
+			local controller = Game.controller("JadeHammerController")
+			local now = os.clock()
+			if not (root and controller) or now < nextAt or root.AssemblyLinearVelocity.Y > -(tonumber(Config.BwKitJadeFall) or 10) then
+				return
+			end
+			if not ray(root.Position, Vector3.new(0, -(tonumber(Config.BwKitJadeHeight) or 15), 0)) or not kitAbilityReady("jade_hammer_jump") then
+				return
+			end
+			local held = hand()
+			local hammer = held and held.Name:find("jade_hammer", 1, true) and held or nil
+			if not hammer and Config.BwKitJadeHeld ~= true then
+				for _, item in ipairs(inventoryItems()) do
+					if item.itemType:find("jade_hammer", 1, true) then
+						hammer = item.tool
+						break
+					end
+				end
+			end
+			if hammer then
+				local cooldown = 3
+				pcall(function()
+					local module = gameRequire(replicatedStorage.TS.balance["jade-balance"])
+					cooldown = (module.JadeBalance or module).HAMMER_COOLDOWN or cooldown
+				end)
+				setthreadidentity(8)
+				nextAt = now + cooldown
+				task.spawn(function()
+					if kitSlam(entry, hammer, "BwKitJadeLegit", "BwKitJadeSwitch", "jade_hammer_jump", function()
+						controller:useJadeHammer()
+					end) then
+						BW.state.jadeSlams = (BW.state.jadeSlams or 0) + 1
+					end
+				end)
+			end
+		end))
+	end)
+	feature("BwKitRegent", "VoidRegent", function(undo, entry)
+		local nextAt, clutchAt = 0, 0
+		local ray = kitMapRay()
+		local function axe()
+			local held = hand()
+			if held and held.Name == "void_axe" then
+				return held
+			end
+			if Config.BwKitRegentHeld == true then
+				return nil
+			end
+			local item = carried("void_axe")
+			return item and item.tool or nil
+		end
+		--- Nearest block top within `range` that has air above it.
+		local function nearGround(point, range)
+			local engine = Game.blockEngine()
+			local store = engine:getStore()
+			local low, high = engine:getBlockPosition(point - Vector3.new(range, range, range)), engine:getBlockPosition(point + Vector3.new(range, range, range))
+			local best, bestDistance = nil, range * range
+			for x = low.X, high.X do
+				for y = low.Y, high.Y do
+					for z = low.Z, high.Z do
+						local centre = Vector3.new(x * 3, y * 3, z * 3)
+						local offset = point - centre
+						local distance = offset:Dot(offset)
+						if distance < bestDistance and store:getBlockAt(Vector3.new(x, y, z)) and not store:getBlockAt(Vector3.new(x, y + 1, z)) then
+							best, bestDistance = centre + Vector3.new(0, 3, 0), distance
+						end
+					end
+				end
+			end
+			return best
+		end
+		local function slam(tool, counter)
+			task.spawn(function()
+				local controller = Game.controller("VoidAxeController")
+				if kitSlam(entry, tool, "BwKitRegentLegit", "BwKitRegentSwitch", "void_axe_jump", function()
+					controller:useVoidAxe()
+				end) then
+					BW.state[counter] = (BW.state[counter] or 0) + 1
+				end
+			end)
+		end
+		undo(runService.Heartbeat:Connect(function()
+			local _, root = body()
+			if not (root and Game.controller("VoidAxeController")) then
+				return
+			end
+			local now = os.clock()
+			local falling = root.AssemblyLinearVelocity.Y
+			local position = root.Position
+			if Config.BwKitRegentClutch == true and now >= clutchAt and falling < -(tonumber(Config.BwKitRegentClutchFall) or 10) and not ray(position, Vector3.new(0, -(tonumber(Config.BwKitRegentClutchDepth) or 60), 0)) and kitAbilityReady("void_axe_jump") then
+				local tool = axe()
+				clutchAt = now + 0.5
+				local ground = tool and nearGround(position, math.min(tonumber(Config.BwKitRegentClutchRange) or 45, 60))
+				if ground and (Vector3.new(ground.X, 0, ground.Z) - Vector3.new(position.X, 0, position.Z)).Magnitude > 0 then
+					if Config.BwKitRegentFace ~= false then
+						root.CFrame = CFrame.lookAt(position, Vector3.new(ground.X, position.Y, ground.Z))
+					end
+					slam(tool, "regentClutches")
+				end
+			end
+			if now >= nextAt and falling <= -(tonumber(Config.BwKitRegentFall) or 10) and ray(position, Vector3.new(0, -(tonumber(Config.BwKitRegentHeight) or 15), 0)) and kitAbilityReady("void_axe_jump") then
+				local tool = axe()
+				if tool then
+					local cooldown = 3
+					pcall(function()
+						local module = gameRequire(replicatedStorage.TS.balance["void-regent-balance"])
+						cooldown = (module.VoidRegentBalance or module).AXE_COOLDOWN or cooldown
+					end)
+					setthreadidentity(8)
+					nextAt = now + cooldown
+					slam(tool, "regentSlams")
+				end
+			end
+		end))
+	end)
+	-- Noelle: sends each kind of slime to the teammate picked for it.
+	feature("BwKitNoelle", "Noelle", function(undo, entry)
+		local KINDS = { ["Frosty Slime"] = "BwKitNoelleFrosty", ["Heal Slime"] = "BwKitNoelleHeal", ["Sticky Slime"] = "BwKitNoelleSticky", ["Void Slime"] = "BwKitNoelleVoid" }
+		local function playerNamed(text)
+			text = tostring(text or ""):lower():gsub("%s", "")
+			if text == "" or text == "none" then
+				return nil
+			end
+			for _, player in ipairs(players:GetPlayers()) do
+				if (player == me or team(player) == team(me)) and (player.Name:lower() == text or player.DisplayName:lower():gsub("%s", "") == text) then
+					return player
+				end
+			end
+			return nil
+		end
+		task.spawn(function()
+			while entry.on and B.alive do
+				task.wait(0.5)
+				local held = hand()
+				local folder = workspace:FindFirstChild("SlimeModelFolder")
+				if body() and folder and (Config.BwKitNoelleHeld ~= true or (held and held.Name == "slime_tamer_flute")) then
+					for _, slime in ipairs(folder:GetChildren()) do
+						local data = slime:FindFirstChild("SlimeData")
+						local record = data and data.Value
+						local tamer = record and record:FindFirstChild("Tamer")
+						if tamer and tamer.Value == me.UserId then
+							local kind = slime.Name:gsub("_" .. me.Name, ""):gsub("Slime", " Slime")
+							local target = KINDS[kind] and playerNamed(Config[KINDS[kind]])
+							local following = record:FindFirstChild("Following")
+							if target and following and following.Value ~= target.UserId then
+								local ok, answer = pcall(function()
+									return Game.remotes():Get("RequestMoveSlime"):CallServer({ slimeId = record:GetAttribute("Id"), targetPlayerUserId = target.UserId })
+								end)
+								setthreadidentity(8)
+								BW.state.noelleMoves = (BW.state.noelleMoves or 0) + 1
+								if ok and answer then
+									if following.Parent then
+										following.Value = target.UserId
+									end
+									if Config.BwKitNoelleNotify == true then
+										toast("Noelle", "Directed " .. kind .. " to " .. target.DisplayName .. " (" .. target.Name .. ")")
+									end
+								end
+							end
+						end
+					end
+				end
+			end
+		end)
+	end)
+	-- Cyber: flies your drone to emeralds / diamonds, grabs them and brings them to you or your generator.
+	feature("BwKitCyber", "Cyber", function(undo, entry)
+		local SKY = 10000
+		local skip, watched = {}, {}
+		local drone, glow
+		local function teamGenerator()
+			local generator = kitTags:GetTagged(tostring(me:GetAttribute("Team")) .. "_TeamOreGenerator")[1]
+			return generator and generator.PrimaryPart
+		end
+		local function getDrone()
+			local held = hand()
+			if Config.BwKitCyberHeld == true and not (held and held.Name == "drone") then
+				return nil
+			end
+			if drone and drone.Parent and drone.PrimaryPart then
+				return drone
+			end
+			drone = nil
+			for _, model in ipairs(kitTags:GetTagged("Drone")) do
+				if model:GetAttribute("PlayerUserId") == me.UserId and model.PrimaryPart then
+					if not watched[model] then
+						local function changed()
+							if not model:GetAttribute("HeldItem") then
+								return
+							end
+							repeat
+								local part = model.PrimaryPart
+								if not part or not model.Parent then
+									break
+								end
+								pcall(function()
+									Game.remotes():Get("DropDroneItem"):SendToServer({ direction = Vector3.new(1000, 10, 0), position = part.Position })
+								end)
+								setthreadidentity(8)
+								BW.state.cyberDrops = (BW.state.cyberDrops or 0) + 1
+								task.wait(0.1)
+							until not model:GetAttribute("HeldItem") or not entry.on
+						end
+						watched[model] = { model:GetAttributeChangedSignal("HeldItem"):Connect(changed), model:GetAttributeChangedSignal("HeldItemAmount"):Connect(changed) }
+					end
+					drone = model
+					return model
+				end
+			end
+			if carried("drone") then
+				local ok, launched = pcall(function()
+					return Game.remotes():Get("FireGuidedProjectile"):CallServer("drone")
+				end)
+				setthreadidentity(8)
+				BW.state.cyberLaunches = (BW.state.cyberLaunches or 0) + 1
+				BW.state.cyberLaunchAnswer = ok and launched and true or false
+				task.wait(0.5)
+			end
+			return nil
+		end
+		local function ascend(model)
+			local part = model.PrimaryPart
+			if part and model.Parent then
+				part.AssemblyLinearVelocity = Vector3.zero
+				part.CFrame = CFrame.new(part.Position.X, SKY, part.Position.Z)
+			end
+		end
+		local function wantedDrop(model)
+			local part = model.PrimaryPart
+			local drops = workspace:FindFirstChild("ItemDrops")
+			if not (part and drops) then
+				return nil
+			end
+			if Config.BwKitCyberTargets == true then
+				for _, player in ipairs(players:GetPlayers()) do
+					local theirs = player ~= me and team(player) ~= team(me) and player.Character and player.Character.PrimaryPart
+					if theirs and (theirs.Position - part.Position).Magnitude <= 60 then
+						return nil
+					end
+				end
+			end
+			local mine = Config.BwKitCyberSplit ~= false and teamGenerator()
+			local best, nearest
+			for _, drop in ipairs(drops:GetChildren()) do
+				if drop:IsA("BasePart") and listed(Config.BwKitCyberList, drop.Name) and os.clock() > (skip[drop] or 0) and drop.Position.Y > 0 and drop.AssemblyLinearVelocity.Y == 0 and not (mine and (drop.Position - mine.Position).Magnitude <= 20) then
+					local distance = (drop.Position - part.Position).Magnitude
+					if not nearest or distance < nearest then
+						best, nearest = drop, distance
+					end
+				end
+			end
+			return best
+		end
+		--- Glides the drone level towards a point; true once it is within `close` studs (flat).
+		local function glide(model, goal, close, keepGoing)
+			local flatDistance = math.huge
+			repeat
+				local part = model.PrimaryPart
+				if not (part and model.Parent) then
+					return false, flatDistance
+				end
+				part.CanCollide = false
+				part.AssemblyAngularVelocity = Vector3.zero
+				local flat = (goal() - part.Position) * Vector3.new(1, 0, 1)
+				flatDistance = flat.Magnitude
+				part.AssemblyLinearVelocity = flatDistance > 0.001 and flat.Unit * 30 or Vector3.zero
+				task.wait()
+			until not entry.on or flatDistance <= close or not keepGoing()
+			return flatDistance <= close, flatDistance
+		end
+		local function watchDrops(folder)
+			undo(folder.ChildAdded:Connect(function(drop)
+				if not drop:IsA("BasePart") then
+					return
+				end
+				-- what the drone lets go of is thrown hard along +X: that is how its drops are told apart
+				local thrown = drop.AssemblyLinearVelocity.X > 100
+				task.wait()
+				if not entry.on or not drop.Parent or not (thrown or drop.AssemblyLinearVelocity.X > 100) then
+					return
+				end
+				skip[drop] = os.clock() + 5
+				local amount, parent = drop:GetAttribute("Amount") or 1, drop.Parent
+				if Config.BwKitCyberMode ~= "Generator" then
+					repeat
+						local _, root = body()
+						if not root then
+							break
+						end
+						drop.AssemblyLinearVelocity = Vector3.zero
+						drop.CFrame = root.CFrame - Vector3.new(0, 4, 0)
+						task.spawn(function()
+							pcall(function()
+								Game.remotes():Get("PickupItemDrop"):CallServer({ itemDrop = drop })
+							end)
+							setthreadidentity(8)
+						end)
+						task.wait(0.02)
+					until not entry.on or drop.Parent ~= parent
+					if drop.Parent ~= parent then
+						BW.state.cyberCollected = (BW.state.cyberCollected or 0) + amount
+						toast("Cyber", "Collected " .. amount .. " " .. drop.Name, 4)
+					end
+				else
+					local generator = teamGenerator()
+					local started = os.clock()
+					while generator and generator.Parent and entry.on and os.clock() - started < 1 and drop.Parent == parent do
+						drop.AssemblyLinearVelocity = Vector3.zero
+						drop.CFrame = generator.CFrame
+						task.wait()
+					end
+					toast("Cyber", generator and ("Dropped " .. amount .. " " .. drop.Name) or "Generator not found", 8)
+				end
+			end))
+		end
+		local drops = workspace:FindFirstChild("ItemDrops")
+		if drops then
+			watchDrops(drops)
+		else
+			local waiting
+			waiting = workspace.ChildAdded:Connect(function(child)
+				if child.Name == "ItemDrops" then
+					waiting:Disconnect()
+					watchDrops(child)
+				end
+			end)
+			undo(waiting)
+		end
+		undo(function()
+			for _, model in ipairs(kitTags:GetTagged("Drone")) do
+				if model:GetAttribute("PlayerUserId") == me.UserId and model.PrimaryPart then
+					local at = model.PrimaryPart.CFrame
+					model.PrimaryPart.CFrame = CFrame.new(at.X, 500, at.Z)
+				end
+			end
+			for _, connections in pairs(watched) do
+				for _, connection in ipairs(connections) do
+					connection:Disconnect()
+				end
+			end
+			if glow then
+				glow:Destroy()
+			end
+		end)
+		task.spawn(function()
+			while entry.on and B.alive do
+				task.wait()
+				local model = getDrone()
+				local part = model and model.PrimaryPart
+				if not part then
+					task.wait(0.2)
+					continue
+				end
+				local drop = wantedDrop(model)
+				if drop then
+					ascend(model)
+					task.wait(0.3)
+					if Config.BwKitCyberShow ~= false then
+						glow = Instance.new("Highlight")
+						glow.FillColor, glow.FillTransparency, glow.OutlineTransparency, glow.OutlineColor = Color3.new(1, 1, 1), 0, 0.5, Color3.new()
+						pcall(function()
+							glow.Parent = drop
+						end)
+					end
+					local folder = drop.Parent
+					local spot = drop.Position
+					local arrived, away = glide(model, function()
+						spot = drop.Parent and drop.Position or spot
+						return spot
+					end, 2, function()
+						return drop.Parent == folder
+					end)
+					if entry.on and model.Parent and away <= 5 then
+						local started, under = os.clock(), nil
+						repeat
+							local body = model.PrimaryPart
+							if body and model.Parent then
+								if not under then
+									local map = workspace:FindFirstChild("Map")
+									local params = RaycastParams.new()
+									params.FilterType = Enum.RaycastFilterType.Include
+									params.FilterDescendantsInstances = map and { map } or {}
+									local floor = workspace:Raycast(spot + Vector3.new(0, 1, 0), Vector3.new(0, -5, 0), params)
+									local box = model:FindFirstChild("Hitbox")
+									under = CFrame.new(spot.X, (floor and floor.Position.Y or spot.Y) - (box and box:IsA("BasePart") and box.Size.Y or body.Size.Y), spot.Z)
+								end
+								body.AssemblyLinearVelocity = Vector3.zero
+								body.AssemblyAngularVelocity = Vector3.new(0, -30, 0)
+								body.CFrame = under
+							end
+							task.wait(0.02)
+						until not entry.on or not model.Parent or os.clock() - started >= 1.25
+						BW.state.cyberGrabs = (BW.state.cyberGrabs or 0) + 1
+						ascend(model)
+					end
+					if glow then
+						glow:Destroy()
+						glow = nil
+					end
+				else
+					ascend(model)
+					for name in tostring(Config.BwKitCyberList or ""):gmatch("[^,%s]+") do
+						local nearest, distance
+						for _, generator in ipairs(kitTags:GetTagged(name .. "_OreGenerator")) do
+							local base = generator.PrimaryPart
+							if base and (not distance or (base.Position - part.Position).Magnitude < distance) then
+								nearest, distance = base, (base.Position - part.Position).Magnitude
+							end
+						end
+						if nearest then
+							glide(model, function()
+								return nearest.Position
+							end, 5, function()
+								return model.Parent ~= nil and wantedDrop(model) == nil
+							end)
+						end
+					end
+				end
+			end
+		end)
+	end)
 
 	-- ── Kits: KitExtender ──
 	-- Pushes kit movement abilities further: each ability's own controller method is wrapped and an extra

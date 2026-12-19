@@ -150,3 +150,11 @@ Items that `/i` gives (checked against the item table): bee, bee_net, beehive, c
 | Kaida (retest) | BwKitKaida | claw PROVEN with /i summoner_claw_1, no kit: 6 s on at 10-15 studs = 8 claw requests, Diamond Guardian 450 -> 268; off = 0 requests, health unchanged. Summon still needs the kit |
 | Trap | BwKitTrap | built with all 13 options. Bed ring with inventory traps PROVEN without the kit: 8 s on = 8 traps placed in the ring round my bed (4 tesla + 4 spike used up), sword stayed in hand; off = 0. Trapper throws (snap / venom / explosive), Enemies mode and Auto detonate need the kit's trap stock: not proven |
 | Abaddon | BwKitAbaddon | built (Hives, Range, Delay). RAW with /i scarab_spawner: ability reports usable, 3 uses in 4 s, no hive appeared. Needs the kit |
+
+### bw-94
+| Kit | Feature key | Status |
+|---|---|---|
+| Jade | BwKitJade | PROVEN with /i jade_hammer_1, no kit: on = 1 slam in two jumps (cooldown), I rose 10.2 studs instead of 5.3; off = 0 slams, 5.3 studs. The hammer does not need to be in the hand |
+| VoidRegent | BwKitRegent | slam fires with /i void_axe, no kit (1 slam in two jumps, I ended 15 studs further along, jump height unchanged); off = 0. Counted as working, the dash distance was not measured separately. Auto clutch (void) not tested |
+| Noelle | BwKitNoelle | built (targets are typed names instead of dropdowns). Loads and idles; slimes only exist with the kit: not proven |
+| Cyber | BwKitCyber | built with all 6 options. A drone DOES launch without the kit (tagged Drone 0 -> 1, server answered true). The fetch loop is NOT proven: in a 100 s run the drone was gone, no second launch was made, 0 grabs. To investigate: console errors of the loop, drone lifetime, whether /i drone is used up |
