@@ -18,6 +18,8 @@ def convert(prof,report=False):
         if k=='toggle' and isinstance(v,bool): out[r['key']]=v; return True
         if k=='slider' and isinstance(v,(int,float)) and not isinstance(v,bool):
             out[r['key']]=max(r['min'],min(r['max'],v)) if r.get('min') is not None else v; return True
+        if k=='dropdown' and isinstance(v,str) and not r.get('list'):
+            out[r['key']]='' if v=='None' else v; return True
         if k=='dropdown' and isinstance(v,str):
             lst=r.get('list') or []
             hit=[x for x in lst if isinstance(x,str) and norm(x)==norm(v)]
@@ -46,10 +48,12 @@ def convert(prof,report=False):
                 if a and b: put(a,v['Min'],(mname,o)); put(b,v['Max'],(mname,o)); ok=True
                 elif rows.get(n): put(rows[n],v['Max'],(mname,o)); ok=True
             elif isinstance(v,dict) and 'Hue' in v:
-                a=rows.get(n) or rows.get(n+'hue'); b=rows.get(n+'strength')
-                if a and a['kind']=='slider': out[a['key']]=round(v['Hue']*a['max']); ok=True
-                if b and b['kind']=='slider': out[b['key']]=round(v['Sat']*b['max'])
-                if not a: ok='skip' if not rows.get(n) else False
+                a=rows.get(n)
+                if a and a['kind']=='slider':
+                    out[a['key']]=round(v['Hue'],3); ok=True
+                    for part,field in(('saturation','Sat'),('vibrance','Value'),('opacity','Opacity')):
+                        r2=rows.get(n+part)
+                        if r2 and field in v: out[r2['key']]=round(v[field],3)
             elif isinstance(v,dict) and ('Keys' in v or 'X' in v or 'Hotbars' in v): ok='skip'
             else:
                 r=rows.get(n)

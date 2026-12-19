@@ -786,7 +786,7 @@
 				if found then
 					keepUntil = now + (Config.BwTriggerContinue and (tonumber(Config.BwTriggerContinueTime) or 0.4) or 0)
 				end
-				mark(Config.BwTriggerShow and found and found.model or nil, Color3.fromHSV(tonumber(Config.BwTriggerColorHue) or 0.6, tonumber(Config.BwTriggerColorSat) or 1, 1))
+				mark(Config.BwTriggerShow and found and found.model or nil, Color3.fromHSV(tonumber(Config.BwTriggerColorHue) or 0.6, tonumber(Config.BwTriggerColorSat) or 1, tonumber(Config.BwTriggerColorVal) or 1))
 				if (found or now < keepUntil) and now >= nextAt and not sword.disableSwingState then
 					nextAt = now + 1 / math.max(between("BwTriggerCpsMin", "BwTriggerCpsMax"), 1)
 					pcall(sword.swingSwordAtMouse, sword)
@@ -907,7 +907,7 @@
 					pointer.Visible = true
 					pointer.Position = UDim2.fromOffset(cursor.X + delta.Unit.X * 30, cursor.Y + delta.Unit.Y * 30)
 					pointer.Rotation = math.deg(math.atan2(delta.Y, delta.X))
-					pointer.BackgroundColor3 = Color3.fromHSV(tonumber(Config.BwAimShowHue) or 0.44, 1, 1)
+					pointer.BackgroundColor3 = Color3.fromHSV(tonumber(Config.BwAimShowHue) or 0.44, 1, tonumber(Config.BwAimShowVal) or 1)
 				end
 			end
 			local shake = (tonumber(Config.BwAimShake) or 0) / 100
@@ -1054,7 +1054,7 @@
 					end
 				end
 				local target = pick(list, Config.BwAuraTarget or "Health")
-				mark(Config.BwAuraShow and target and target.model or nil, target and target.distance <= reach and Color3.fromHSV(tonumber(Config.BwAuraAttackHue) or 0, tonumber(Config.BwAuraAttackSat) or 0, 1) or Color3.fromHSV(tonumber(Config.BwAuraTargetHue) or 1, tonumber(Config.BwAuraTargetSat) or 1, 1))
+				mark(Config.BwAuraShow and target and target.model or nil, target and target.distance <= reach and Color3.fromHSV(tonumber(Config.BwAuraAttackHue) or 0, tonumber(Config.BwAuraAttackSat) or 0, tonumber(Config.BwAuraAttackVal) or 1) or Color3.fromHSV(tonumber(Config.BwAuraTargetHue) or 1, tonumber(Config.BwAuraTargetSat) or 1, tonumber(Config.BwAuraTargetVal) or 1))
 				if not target then
 					arrow.Parent = nil
 					continue
@@ -1078,7 +1078,7 @@
 				if Config.BwAuraShowAim and toTarget.Magnitude > 0.5 then
 					local feet = root.Position - Vector3.new(0, 2.9, 0)
 					arrow.CFrame = CFrame.lookAt(feet + toTarget.Unit * 3, feet + toTarget.Unit * 6)
-					arrow.Color = Color3.fromHSV(tonumber(Config.BwAuraAimHue) or 0.44, 1, 1)
+					arrow.Color = Color3.fromHSV(tonumber(Config.BwAuraAimHue) or 0.44, 1, tonumber(Config.BwAuraAimVal) or 1)
 					if entry.on then
 						arrow.Parent = workspace
 					end
@@ -1518,7 +1518,7 @@
 				plane.Transparency = material and 0.5 or 1
 				if material then
 					plane.Material = material
-					plane.Color = Color3.fromHSV(tonumber(Config.BwAntiFallHue) or 0.55, tonumber(Config.BwAntiFallSat) or 0.8, 1)
+					plane.Color = Color3.fromHSV(tonumber(Config.BwAntiFallHue) or 0.55, tonumber(Config.BwAntiFallSat) or 0.8, tonumber(Config.BwAntiFallVal) or 1)
 				end
 				if mode == "Normal" then
 					-- the last block you stood on is remembered; touching the plane carries you back to it
@@ -1577,7 +1577,7 @@
 					ghost = Instance.new("Part")
 					ghost.Name, ghost.Anchored, ghost.CanCollide, ghost.CanQuery, ghost.CanTouch = "PotentDesync", true, false, false, false
 					ghost.Size, ghost.Material, ghost.Transparency = Vector3.new(4, 5, 2), Enum.Material.ForceField, 0.3
-					ghost.Color = Color3.fromHSV(tonumber(Config.BwAntiFallShowHue) or 0, tonumber(Config.BwAntiFallShowSat) or 0.8, 1)
+					ghost.Color = Color3.fromHSV(tonumber(Config.BwAntiFallShowHue) or 0, tonumber(Config.BwAntiFallShowSat) or 0.8, tonumber(Config.BwAntiFallShowVal) or 1)
 					ghost.CFrame = safe
 					ghost.Parent = workspace
 				end
@@ -2149,7 +2149,7 @@
 			if Config.BwScaffoldVisual and item and engine then
 				local cell = engine:getBlockPosition(feet + direction * 3)
 				preview.Position = Vector3.new(cell.X * 3, cell.Y * 3, cell.Z * 3)
-				local colour = Color3.fromHSV(tonumber(Config.BwScaffoldHue) or 0.55, tonumber(Config.BwScaffoldSat) or 0.8, 1)
+				local colour = Color3.fromHSV(tonumber(Config.BwScaffoldHue) or 0.55, tonumber(Config.BwScaffoldSat) or 0.8, tonumber(Config.BwScaffoldVal) or 1)
 				outline.Color3, outline.SurfaceColor3 = colour, colour
 				preview.Parent = workspace
 			else
@@ -2593,7 +2593,7 @@
 				if show then
 					ring.Position = inputService:GetMouseLocation()
 					ring.Radius = tonumber(Config.BwProjAimFov) or 100
-					ring.Color = Color3.fromHSV(tonumber(Config.BwProjAimFovHue) or 0, tonumber(Config.BwProjAimFovSat) or 0, 1)
+					ring.Color = Color3.fromHSV(tonumber(Config.BwProjAimFovHue) or 0, tonumber(Config.BwProjAimFovSat) or 0, tonumber(Config.BwProjAimFovVal) or 1)
 					ring.Thickness = tonumber(Config.BwProjAimFovThickness) or 1
 					ring.Filled = Config.BwProjAimFovFilled and true or false
 					ring.Transparency = Config.BwProjAimFovFilled and 0.25 or 1
@@ -3033,9 +3033,9 @@
 			end
 			box.Size = part.Size + Vector3.new(0.3, 0.3, 0.3)
 			shell.Size = box.Size
-			shell.Color3 = Color3.fromHSV(tonumber(Config.BwChestStealFillHue) or 0, tonumber(Config.BwChestStealFillSat) or 0, 1)
+			shell.Color3 = Color3.fromHSV(tonumber(Config.BwChestStealFillHue) or 0, tonumber(Config.BwChestStealFillSat) or 0, tonumber(Config.BwChestStealFillVal) or 1)
 			shell.Transparency = 0.75
-			edge.Color3 = Color3.fromHSV(tonumber(Config.BwChestStealOutlineHue) or 0, tonumber(Config.BwChestStealOutlineSat) or 0, 1)
+			edge.Color3 = Color3.fromHSV(tonumber(Config.BwChestStealOutlineHue) or 0, tonumber(Config.BwChestStealOutlineSat) or 0, tonumber(Config.BwChestStealOutlineVal) or 1)
 			if box.Parent and Config.BwChestStealAnimate ~= false then
 				game:GetService("TweenService"):Create(box, TweenInfo.new(math.clamp(tonumber(Config.BwChestStealAnimTime) or 0.08, 0.01, 0.5)), { CFrame = part.CFrame }):Play()
 			else
@@ -4822,7 +4822,7 @@
 						end
 						local feet = mine.Position - Vector3.new(0, 2.9, 0)
 						assistArrow.CFrame = CFrame.lookAt(feet + flat.Unit * 3, feet + flat.Unit * 6)
-						assistArrow.Color = Color3.fromHSV(tonumber(Config.BwBedAssistAimHue) or 0.44, 1, 1)
+						assistArrow.Color = Color3.fromHSV(tonumber(Config.BwBedAssistAimHue) or 0.44, 1, tonumber(Config.BwBedAssistAimVal) or 1)
 						if entry.on then
 							assistArrow.Parent = workspace
 						end
@@ -5494,7 +5494,7 @@
 		undo(barGui)
 		local holdStart, holdFor = 0, 0
 		undo(runService.RenderStepped:Connect(function()
-			local color = Color3.fromHSV(tonumber(Config.BwFakeLagHue) or 0, tonumber(Config.BwFakeLagSat) or 0.8, 1)
+			local color = Color3.fromHSV(tonumber(Config.BwFakeLagHue) or 0, tonumber(Config.BwFakeLagSat) or 0.8, tonumber(Config.BwFakeLagVal) or 1)
 			box.Color3, barFill.BackgroundColor3 = color, color
 			local left = holdFor > 0 and math.clamp(1 - (os.clock() - holdStart) / holdFor, 0, 1) or 0
 			barBack.Visible = Config.BwFakeLagBar ~= false and left > 0
@@ -6566,7 +6566,12 @@
 				local scale = tonumber(Config.BwEspScale) or 1
 				local font = Enum.Font.GothamBold
 				pcall(function()
-					font = Enum.Font[Config.BwEspFont or "GothamBold"]
+					font = (function(name, fallback)
+						local ok, found = pcall(function()
+							return Enum.Font[name]
+						end)
+						return ok and found or Enum.Font[fallback]
+					end)(Config.BwEspFont, "GothamBold")
 				end)
 				local backAlpha = Config.BwEspBackground and (tonumber(Config.BwEspBackAlpha) or 0.6) or 1
 				for _, label in ipairs({ record.name, record.info }) do
@@ -6782,7 +6787,7 @@
 					local color = teamColor(player)
 					local seen = (Config.BwChamsVisible or style == "Model") and inSight(character)
 					if Config.BwChamsVisible and seen and style ~= "Model" and style ~= "X-Ray" then
-						color = Color3.fromHSV(tonumber(Config.BwChamsVisibleHue) or 0.33, 1, 1)
+						color = Color3.fromHSV(tonumber(Config.BwChamsVisibleHue) or 0.33, 1, tonumber(Config.BwChamsVisibleVal) or 1)
 					end
 					if style == "Highlight" then
 						clearShell(player)
@@ -6915,7 +6920,7 @@
 							table.insert(parts, sized(("%s/%s"):format(tostring(health), tostring(most)), "BwBedEspHealthScale"))
 						end
 						if Config.BwBedEspDistance then
-							table.insert(parts, sized(("%dm"):format(distance), "BwBedEspDistanceScale", Color3.fromHSV(tonumber(Config.BwBedEspDistanceHue) or 0, tonumber(Config.BwBedEspDistanceSat) or 0, 1)))
+							table.insert(parts, sized(("%dm"):format(distance), "BwBedEspDistanceScale", Color3.fromHSV(tonumber(Config.BwBedEspDistanceHue) or 0, tonumber(Config.BwBedEspDistanceSat) or 0, tonumber(Config.BwBedEspDistanceVal) or 1)))
 						end
 						record.label.Text = table.concat(parts, "  ")
 						record.label.TextColor3 = color
@@ -7241,7 +7246,7 @@
 							local text = {}
 							for _, line in ipairs(lines) do
 								local meta = metas[line.name]
-								local counter = Color3.fromHSV(tonumber(Config.BwBedPlatesCountHue) or 0.12, tonumber(Config.BwBedPlatesCountSat) or 0, 1)
+								local counter = Color3.fromHSV(tonumber(Config.BwBedPlatesCountHue) or 0.12, tonumber(Config.BwBedPlatesCountSat) or 0, tonumber(Config.BwBedPlatesCountVal) or 1)
 								table.insert(text, ('%s <font color="rgb(%d,%d,%d)">x%s</font>'):format(meta and meta.displayName or line.name, counter.R * 255, counter.G * 255, counter.B * 255, tostring(line.count)))
 							end
 							if Config.BwBedPlatesLayers then
@@ -7705,7 +7710,12 @@
 					label.BackgroundTransparency = Config[prefix .. "Back"] ~= false and 0.4 or 1
 					label.BackgroundColor3 = Color3.fromHSV(tonumber(Config[prefix .. "BackHue"]) or 0.57, tonumber(Config[prefix .. "BackSat"]) or 0.48, tonumber(Config[prefix .. "BackValue"]) or 0.16)
 					pcall(function()
-						label.Font = Enum.Font[Config[prefix .. "Font"] or "GothamMedium"]
+						label.Font = (function(name, fallback)
+						local ok, found = pcall(function()
+							return Enum.Font[name]
+						end)
+						return ok and found or Enum.Font[fallback]
+					end)(Config[prefix .. "Font"], "GothamMedium")
 					end)
 				end
 				task.wait(0.25)
@@ -8298,7 +8308,7 @@
 				local flash = entity and entity:FindFirstChild("_DamageHighlight_")
 				if entry.on and flash and flash:IsA("Highlight") then
 					changed[flash] = true
-					flash.FillColor = Color3.fromHSV(tonumber(Config.BwHitColorHue) or 0.6, 1, 1)
+					flash.FillColor = Color3.fromHSV(tonumber(Config.BwHitColorHue) or 0.6, 1, tonumber(Config.BwHitColorVal) or 1)
 					flash.FillTransparency = 1 - (tonumber(Config.BwHitColorOpacity) or 0.6)
 					BW.state.hitColored = (BW.state.hitColored or 0) + 1
 				end
@@ -8356,11 +8366,16 @@
 			settings.strokeThickness = Config.BwDamageIndicatorOutline and 1.5 or 0
 			settings.textSize, settings.blowUpSize = size, size
 			settings.blowUpDuration, settings.blowUpCompleteDuration = 0, 0
-			settings.baseColor = Color3.fromHSV(tonumber(Config.BwDamageIndicatorHue) or 0.01, 0.73, 1)
+			settings.baseColor = Color3.fromHSV(tonumber(Config.BwDamageIndicatorHue) or 0.01, 0.73, tonumber(Config.BwDamageIndicatorVal) or 1)
 			settings.anchoredDuration = tonumber(Config.BwDamageIndicatorHold) or 0.4
 			-- Font: whichever setting of the game's table holds a font gets yours
 			local okFont, font = pcall(function()
-				return Enum.Font[Config.BwDamageIndicatorFont or "Default"]
+				return (function(name, fallback)
+						local ok, found = pcall(function()
+							return Enum.Font[name]
+						end)
+						return ok and found or Enum.Font[fallback]
+					end)(Config.BwDamageIndicatorFont, "GothamBold")
 			end)
 			if okFont and font then
 				for key, value in pairs(settings) do
@@ -8472,8 +8487,8 @@
 			end
 		end))
 		undo(runService.RenderStepped:Connect(function(step)
-			box.Color3 = Color3.fromHSV(tonumber(Config.BwBlockOverlayOutlineHue) or 0, tonumber(Config.BwBlockOverlayOutlineSat) or 0, 1)
-			box.SurfaceColor3 = Color3.fromHSV(tonumber(Config.BwBlockOverlayFillHue) or 0, tonumber(Config.BwBlockOverlayFillSat) or 0, 1)
+			box.Color3 = Color3.fromHSV(tonumber(Config.BwBlockOverlayOutlineHue) or 0, tonumber(Config.BwBlockOverlayOutlineSat) or 0, tonumber(Config.BwBlockOverlayOutlineVal) or 1)
+			box.SurfaceColor3 = Color3.fromHSV(tonumber(Config.BwBlockOverlayFillHue) or 0, tonumber(Config.BwBlockOverlayFillSat) or 0, tonumber(Config.BwBlockOverlayFillVal) or 1)
 			box.SurfaceTransparency = 1 - (tonumber(Config.BwBlockOverlayFillAlpha) or 0.25)
 			if current and current.Parent then
 				part.Size = current.Size
@@ -8627,9 +8642,9 @@
 							light.Parent = handle
 							glow[handle] = light
 						end
-						light.FillColor = Color3.fromHSV(tonumber(Config.BwViewModelFillHue) or 0, tonumber(Config.BwViewModelFillSat) or 0, 1)
+						light.FillColor = Color3.fromHSV(tonumber(Config.BwViewModelFillHue) or 0, tonumber(Config.BwViewModelFillSat) or 0, tonumber(Config.BwViewModelFillVal) or 1)
 						light.FillTransparency = tonumber(Config.BwViewModelFillAlpha) or 0.5
-						light.OutlineColor = Color3.fromHSV(tonumber(Config.BwViewModelOutlineHue) or 0, tonumber(Config.BwViewModelOutlineSat) or 0, 1)
+						light.OutlineColor = Color3.fromHSV(tonumber(Config.BwViewModelOutlineHue) or 0, tonumber(Config.BwViewModelOutlineSat) or 0, tonumber(Config.BwViewModelOutlineVal) or 1)
 						light.OutlineTransparency = 0
 					end
 				end
@@ -11284,7 +11299,7 @@
 			local iconSize = 28 * scale * (tonumber(Config.BwKitEspIconScale) or 1)
 			local textSize = 13 * scale * (tonumber(Config.BwKitEspDistanceScale) or 1)
 			local textColor = Color3.fromHSV(tonumber(Config.BwKitEspDistanceHue) or 0, tonumber(Config.BwKitEspDistanceSat) or 0, 0.85)
-			local boxColor = Color3.fromHSV(tonumber(Config.BwKitEspBoxHue) or 0, tonumber(Config.BwKitEspBoxSat) or 0, 1)
+			local boxColor = Color3.fromHSV(tonumber(Config.BwKitEspBoxHue) or 0, tonumber(Config.BwKitEspBoxSat) or 0, tonumber(Config.BwKitEspBoxVal) or 1)
 			for object, made in pairs(tags) do
 				if not object.Parent or not made.part.Parent then
 					remove(object)
@@ -15413,7 +15428,7 @@
 			end
 			local mouse = inputService.TouchEnabled and camera.ViewportSize * 0.5 or inputService:GetMouseLocation()
 			local radius = tonumber(Config.BwKitWhisperFov) or 150
-			local color = Color3.fromHSV(tonumber(Config.BwKitWhisperCircleHue) or 0, tonumber(Config.BwKitWhisperCircleSat) or 0, 1)
+			local color = Color3.fromHSV(tonumber(Config.BwKitWhisperCircleHue) or 0, tonumber(Config.BwKitWhisperCircleSat) or 0, tonumber(Config.BwKitWhisperCircleVal) or 1)
 			local alpha = tonumber(Config.BwKitWhisperCircleAlpha) or 0.5
 			local thickness = tonumber(Config.BwKitWhisperCircleThickness) or 1
 			if circle then
