@@ -998,6 +998,7 @@
 		local sprint = Game.controller("SprintController")
 		local modifiers = sprint and sprint:getMovementStatusModifier()
 		local legit, handle
+		local boostHooked, boostUntil, boostExtra = false, 0, 0
 		-- The game cancels extra movement for a moment after knockback (lastImpulseTime); Blatant mode switches that off.
 		local knock = Game.controller("StatefulEntityKnockbackController")
 		undo(function()
@@ -1038,6 +1039,26 @@
 				return
 			end
 			local walk = math.min(life.WalkSpeed, 20)
+			if Config.BwSpeedBoost then
+				-- Damage Boost: for a moment after a hit that knocked me back the server allows more
+				if not boostHooked and BW.onDamage then
+					boostHooked = true
+					BW.onDamage(undo, function(entity)
+						if entity == me.Character and entry.on and Config.BwSpeedBoost then
+							local _, mine = body()
+							local push = mine and Vector3.new(mine.AssemblyLinearVelocity.X, 0, mine.AssemblyLinearVelocity.Z).Magnitude or 0
+							local ping = me:GetNetworkPing()
+							boostExtra = Config.BwSpeedAuto ~= false and math.clamp((push - 20) * math.clamp(1 - ping * 2, 0.3, 1), 2, 40) or (tonumber(Config.BwSpeedExtra) or 10)
+							boostUntil = os.clock() + math.clamp(0.6 - ping, 0.25, 0.6)
+							BW.state.speedBoosts = (BW.state.speedBoosts or 0) + 1
+							BW.state.speedBoostExtra = boostExtra
+						end
+					end)
+				end
+				if os.clock() < boostUntil then
+					speed += boostExtra
+				end
+			end
 			slide(root, character, direction * (math.max(speed - walk, 0) * dt), Config.BwSpeedWall)
 			root.AssemblyLinearVelocity = Vector3.new(direction.X * walk, root.AssemblyLinearVelocity.Y, direction.Z * walk)
 			BW.state.speedFrames = (BW.state.speedFrames or 0) + 1
@@ -1056,6 +1077,24 @@
 		flying = true
 		local airSince, parked, parkedUntil = os.clock(), nil, 0
 		BW.flyVertical = 0 -- test driver: -1..1
+		-- Show Progressbar: counts down to the next touch of the ground
+		local barGui = Instance.new("ScreenGui")
+		barGui.Name, barGui.IgnoreGuiInset, barGui.ResetOnSpawn = "PotentFlyBar", true, false
+		local barBack = Instance.new("Frame")
+		barBack.AnchorPoint, barBack.Position, barBack.Size, barBack.BorderSizePixel = Vector2.new(0.5, 0.5), UDim2.new(0.5, 0, 0.5, 56), UDim2.fromOffset(140, 6), 0
+		barBack.BackgroundColor3 = Color3.fromRGB(22, 33, 42)
+		local barFill = Instance.new("Frame")
+		barFill.BorderSizePixel, barFill.BackgroundColor3 = 0, Color3.fromRGB(242, 179, 61)
+		barFill.Parent = barBack
+		barBack.Parent = barGui
+		barGui.Parent = (gethui and gethui()) or game:GetService("CoreGui")
+		undo(barGui)
+		undo(runService.RenderStepped:Connect(function()
+			local left = math.clamp(1 - (os.clock() - airSince) / FLY_AIR_TIME, 0, 1)
+			barBack.Visible = Config.BwFlyBar ~= false and Config.BwFlyTpDown == true and left < 1
+			barFill.Size = UDim2.fromScale(left, 1)
+			BW.state.flyBar = barBack.Visible and left or nil
+		end))
 		undo(function()
 			flying = false
 			BW.flyVertical = 0
@@ -4429,8 +4468,21 @@
 			if #blocks == 0 then
 				return 0
 			end
+			local before = hand()
+			local switched = false
+			if Config.BwBlockInSwitch ~= false then
+				-- Switch: the block is shown in your hand while it builds
+				local item = carried(blocks[1].type)
+				if item and item.tool and before ~= item.tool then
+					switched = selectOnHotbar(item.tool)
+				end
+			end
 			local sent = placeAll(enclosure(origin), blocks, entry)
 			BW.state.blockInPlaced = (BW.state.blockInPlaced or 0) + sent
+			if switched and Config.BwBlockInReturn ~= false and before and before.Parent then
+				selectOnHotbar(before)
+				BW.state.blockInReturned = (BW.state.blockInReturned or 0) + 1
+			end
 			return sent
 		end
 		task.spawn(function()
@@ -4509,6 +4561,7 @@
 	-- BedAssist: near an enemy bed it aims at what has to be broken (the first block between your head and
 	-- the bed, then the bed) and, with Auto mine, breaks it. Camera turns your view; Silent leaves it alone.
 	feature("BwBedAssist", "BedAssist", function(undo, entry)
+		local assistArrow
 		local collection = game:GetService("CollectionService")
 		local params = RaycastParams.new()
 		params.FilterType = Enum.RaycastFilterType.Exclude
@@ -4559,6 +4612,27 @@
 					target = cover
 				elseif Config.BwBedAssistBed then
 					target = bed
+				end
+				if target and Config.BwBedAssistShowAim and Config.BwBedAssistMode == "Silent" then
+					-- the arrow at my feet shows where Silent mode is really aiming
+					local _, mine = body()
+					local flat = mine and Vector3.new(target.Position.X - mine.Position.X, 0, target.Position.Z - mine.Position.Z)
+					if flat and flat.Magnitude > 0.5 then
+						if not assistArrow then
+							assistArrow = Instance.new("Part")
+							assistArrow.Name, assistArrow.Anchored, assistArrow.CanCollide, assistArrow.CanQuery, assistArrow.CanTouch = "PotentBedAim", true, false, false, false
+							assistArrow.Size, assistArrow.Material = Vector3.new(0.35, 0.1, 4), Enum.Material.Neon
+							undo(assistArrow)
+						end
+						local feet = mine.Position - Vector3.new(0, 2.9, 0)
+						assistArrow.CFrame = CFrame.lookAt(feet + flat.Unit * 3, feet + flat.Unit * 6)
+						assistArrow.Color = Color3.fromHSV(tonumber(Config.BwBedAssistAimHue) or 0.44, 1, 1)
+						if entry.on then
+							assistArrow.Parent = workspace
+						end
+					end
+				elseif assistArrow and assistArrow.Parent then
+					assistArrow.Parent = nil
 				end
 				if target and Config.BwBedAssistMine then
 					local aimed = Config.BwBedAssistMode ~= "Camera" or (target.Position - camera.CFrame.Position).Unit:Dot(camera.CFrame.LookVector) > math.cos(math.rad(8))
@@ -5210,6 +5284,26 @@
 		box.Adornee = ghost
 		box.Parent = ghost
 		undo(ghost)
+		-- Show bar: how much of the current hold is left
+		local barGui = Instance.new("ScreenGui")
+		barGui.Name, barGui.IgnoreGuiInset, barGui.ResetOnSpawn = "PotentFakeLag", true, false
+		local barBack = Instance.new("Frame")
+		barBack.AnchorPoint, barBack.Position, barBack.Size, barBack.BorderSizePixel = Vector2.new(0.5, 0.5), UDim2.new(0.5, 0, 0.5, 70), UDim2.fromOffset(120, 6), 0
+		barBack.BackgroundColor3 = Color3.fromRGB(22, 33, 42)
+		local barFill = Instance.new("Frame")
+		barFill.BorderSizePixel = 0
+		barFill.Parent = barBack
+		barBack.Parent = barGui
+		barGui.Parent = (gethui and gethui()) or game:GetService("CoreGui")
+		undo(barGui)
+		local holdStart, holdFor = 0, 0
+		undo(runService.RenderStepped:Connect(function()
+			local color = Color3.fromHSV(tonumber(Config.BwFakeLagHue) or 0, tonumber(Config.BwFakeLagSat) or 0.8, 1)
+			box.Color3, barFill.BackgroundColor3 = color, color
+			local left = holdFor > 0 and math.clamp(1 - (os.clock() - holdStart) / holdFor, 0, 1) or 0
+			barBack.Visible = Config.BwFakeLagBar ~= false and left > 0
+			barFill.Size = UDim2.fromScale(left, 1)
+		end))
 		task.spawn(function()
 			while entry.on and B.alive do
 				local _, root = body()
@@ -5225,8 +5319,10 @@
 					end
 					local hold = between("BwFakeLagLow", "BwFakeLagHigh") / 1000
 					paused(true)
+					holdStart, holdFor = os.clock(), hold
 					BW.state.fakeLagCycles = (BW.state.fakeLagCycles or 0) + 1
 					task.wait(hold)
+					holdFor = 0
 				else
 					paused(false)
 					task.wait(0.1)
@@ -5429,7 +5525,21 @@
 				for _, launcher in ipairs(launchers()) do
 					local meta = metas[launcher.projectile]
 					local kitItem = kitLauncher(launcher.item.itemType)
-					if meta and type(meta.launchVelocity) == "number" and onHotbar[launcher.item.tool] and ((kitItem and Config.BwAutoShootKit) or (not kitItem and listed(Config.BwAutoShootProjectiles, launcher.ammo))) and os.clock() >= (ready[launcher.item.itemType] or 0) then
+					if Config.BwAutoShootFrosty and launcher.item.itemType:find("frost_staff", 1, true) then
+						-- Auto Frosty: Sophia's staff is taken out of mist mode by its own ability first
+						kitItem = false
+						pcall(function()
+							local frosty = Game.controller("FrostyGunController")
+							local modes = gameRequire(replicatedStorage.TS.games.bedwars.kit.kits.frosty["frosty-gun-mode"]).FrostyGunMode
+							local abilities = Game.abilities()
+							if frosty and modes and frosty.projectileMode ~= modes.PROJECTILE and abilities:canUseAbility("frosty_gun_swap") then
+								abilities:useAbility("frosty_gun_swap")
+								BW.state.frostySwaps = (BW.state.frostySwaps or 0) + 1
+							end
+						end)
+						setthreadidentity(8)
+					end
+					if meta and type(meta.launchVelocity) == "number" and onHotbar[launcher.item.tool] and ((Config.BwAutoShootFrosty and launcher.item.itemType:find("frost_staff", 1, true) ~= nil) or (kitItem and Config.BwAutoShootKit) or (not kitItem and listed(Config.BwAutoShootProjectiles, launcher.ammo))) and os.clock() >= (ready[launcher.item.itemType] or 0) then
 						local origin = root.Position + Vector3.new(0, 1.5, 0)
 						local direction, time = ballistic(origin, target.part.Position, target.part.AssemblyLinearVelocity, meta.launchVelocity, meta.gravitationalAcceleration or 196.2)
 						if direction and time <= (meta.lifetimeSec or 3) then
@@ -6935,7 +7045,8 @@
 							local text = {}
 							for _, line in ipairs(lines) do
 								local meta = metas[line.name]
-								table.insert(text, (meta and meta.displayName or line.name) .. " x" .. line.count)
+								local counter = Color3.fromHSV(tonumber(Config.BwBedPlatesCountHue) or 0.12, tonumber(Config.BwBedPlatesCountSat) or 0, 1)
+								table.insert(text, ('%s <font color="rgb(%d,%d,%d)">x%s</font>'):format(meta and meta.displayName or line.name, counter.R * 255, counter.G * 255, counter.B * 255, tostring(line.count)))
 							end
 							if Config.BwBedPlatesLayers then
 								table.insert(text, 1, layers .. (layers == 1 and " layer" or " layers"))
@@ -7349,7 +7460,7 @@
 	-- ── Legit: on-screen readouts (Clock, Compass, Coords, FPS, Ping, Memory, Speedmeter, Keystrokes) ──
 	-- One small column of text lines at the top left; each readout adds its own line while it is on.
 	local Hud = { lines = 0 }
-	local function hudLine(undo, order, update)
+	local function hudLine(undo, order, update, prefix)
 		if not Hud.gui or not Hud.gui.Parent then
 			local gui = Instance.new("ScreenGui")
 			gui.Name = "BwHud"
@@ -7370,8 +7481,13 @@
 		end
 		local label = Instance.new("TextLabel")
 		label.LayoutOrder = order
-		label.Size = UDim2.fromOffset(260, 18)
+		label.Size = UDim2.fromOffset(0, 18)
+		label.AutomaticSize = Enum.AutomaticSize.XY
 		label.BackgroundTransparency = 1
+		label.BorderSizePixel = 0
+		local pad = Instance.new("UIPadding")
+		pad.PaddingLeft, pad.PaddingRight = UDim.new(0, 4), UDim.new(0, 4)
+		pad.Parent = label
 		label.TextXAlignment = Enum.TextXAlignment.Left
 		label.TextColor3 = Color3.new(1, 1, 1)
 		label.TextStrokeTransparency = 0.4
@@ -7388,6 +7504,14 @@
 					label.Text = text
 					BW.state["hud" .. order] = text
 				end
+				if prefix then
+					-- each readout's own "Render background", "Background Color" and font
+					label.BackgroundTransparency = Config[prefix .. "Back"] ~= false and 0.4 or 1
+					label.BackgroundColor3 = Color3.fromHSV(tonumber(Config[prefix .. "BackHue"]) or 0.57, tonumber(Config[prefix .. "BackSat"]) or 0.48, tonumber(Config[prefix .. "BackValue"]) or 0.16)
+					pcall(function()
+						label.Font = Enum.Font[Config[prefix .. "Font"] or "GothamMedium"]
+					end)
+				end
 				task.wait(0.25)
 			end
 		end)
@@ -7402,10 +7526,49 @@
 		end)
 		return label
 	end
-	feature("BwClock", "Clock", function(undo)
-		hudLine(undo, 1, function()
+	feature("BwClock", "Clock", function(undo, entry)
+		local label = hudLine(undo, 1, function()
+			if Config.BwClockType == "Analog" then
+				return Config.BwClockDate and os.date("%a %d %b") or " "
+			end
 			return os.date(Config.BwClockDate and "%H:%M:%S  %a %d %b" or "%H:%M:%S")
-		end)
+		end, "BwClock")
+		-- Analog: a small clock face with three hands under the line
+		local face = Instance.new("Frame")
+		face.Name, face.Size, face.Position, face.BorderSizePixel = "Face", UDim2.fromOffset(64, 64), UDim2.new(0, 0, 1, 2), 0
+		face.BackgroundColor3, face.Visible = Color3.fromRGB(22, 33, 42), false
+		local round = Instance.new("UICorner")
+		round.CornerRadius = UDim.new(1, 0)
+		round.Parent = face
+		local ring = Instance.new("UIStroke")
+		ring.Color, ring.Thickness = Color3.new(1, 1, 1), 1.5
+		ring.Parent = face
+		local hands = {}
+		for index, spec in ipairs({ { 16, 3 }, { 24, 2 }, { 28, 1 } }) do
+			local arm = Instance.new("Frame")
+			arm.AnchorPoint, arm.Position, arm.Size, arm.BorderSizePixel, arm.BackgroundTransparency = Vector2.new(0.5, 0.5), UDim2.fromScale(0.5, 0.5), UDim2.fromOffset(spec[2], spec[1] * 2), 0, 1
+			local half = Instance.new("Frame")
+			half.Size, half.BorderSizePixel = UDim2.fromScale(1, 0.5), 0
+			half.BackgroundColor3 = index == 3 and Color3.fromRGB(229, 72, 77) or Color3.new(1, 1, 1)
+			half.Parent = arm
+			arm.Parent = face
+			hands[index] = arm
+		end
+		face.Parent = label
+		undo(runService.RenderStepped:Connect(function()
+			local analog = Config.BwClockType == "Analog"
+			face.Visible = analog
+			label.Size = UDim2.fromOffset(0, analog and 86 or 18)
+			label.TextYAlignment = analog and Enum.TextYAlignment.Top or Enum.TextYAlignment.Center
+			face.Position = UDim2.fromOffset(4, 20)
+			if analog then
+				local now = os.date("*t")
+				hands[1].Rotation = (now.hour % 12 + now.min / 60) * 30
+				hands[2].Rotation = (now.min + now.sec / 60) * 6
+				hands[3].Rotation = now.sec * 6
+				BW.state.clockHands = ("%d/%d/%d"):format(hands[1].Rotation, hands[2].Rotation, hands[3].Rotation)
+			end
+		end))
 	end)
 	feature("BwCompass", "Compass", function(undo)
 		local names = { "N", "NE", "E", "SE", "S", "SW", "W", "NW" }
@@ -7413,7 +7576,7 @@
 			local look = workspace.CurrentCamera.CFrame.LookVector
 			local degrees = (math.deg(math.atan2(look.X, -look.Z)) + 360) % 360
 			return ("Compass  %s  %d°"):format(names[math.floor((degrees + 22.5) / 45) % 8 + 1], degrees)
-		end)
+		end, "BwCompass")
 	end)
 	feature("BwCoords", "Coords", function(undo)
 		hudLine(undo, 3, function()
@@ -7423,7 +7586,7 @@
 				return ("X %d\nY %d\nZ %d"):format(position.X, position.Y, position.Z)
 			end
 			return ("XYZ  %d, %d, %d"):format(position.X, position.Y, position.Z)
-		end).Size = UDim2.fromOffset(260, Config.BwCoordsType == "Vertical" and 50 or 18)
+		end, "BwCoords")
 	end)
 	feature("BwFps", "FPS", function(undo)
 		local frames, last, shown = 0, os.clock(), 0
@@ -7437,7 +7600,7 @@
 		end))
 		hudLine(undo, 4, function()
 			return shown .. " FPS"
-		end)
+		end, "BwFps")
 	end)
 	feature("BwPing", "Ping", function(undo)
 		hudLine(undo, 5, function()
@@ -7609,6 +7772,15 @@
 			color.TintColor = look.tint:Lerp(sky.tint, 0.5)
 			bloom.Intensity, bloom.Size, bloom.Threshold = look.bloom, look.bloomSize, 0.93
 			rays.Intensity, rays.Spread = look.rays * sky.rays, look.spread
+			-- Quality: Low = colour only, Balanced = + bloom, High = + sun rays, Ultra = stronger bloom and rays
+			local quality = Config.BwShadersQuality or "High"
+			bloom.Enabled = quality ~= "Low"
+			rays.Enabled = quality == "High" or quality == "Ultra"
+			if quality == "Ultra" then
+				bloom.Intensity, bloom.Size = look.bloom * 1.4, look.bloomSize * 1.3
+				rays.Intensity = look.rays * sky.rays * 1.5
+			end
+			BW.state.shaderQuality = quality
 			BW.state.shaderLook = tostring(Config.BwShadersTime) .. " / " .. tostring(Config.BwShadersWeather)
 		end
 		apply()
@@ -7941,6 +8113,18 @@
 			settings.blowUpDuration, settings.blowUpCompleteDuration = 0, 0
 			settings.baseColor = Color3.fromHSV(tonumber(Config.BwDamageIndicatorHue) or 0.01, 0.73, 1)
 			settings.anchoredDuration = tonumber(Config.BwDamageIndicatorHold) or 0.4
+			-- Font: whichever setting of the game's table holds a font gets yours
+			local okFont, font = pcall(function()
+				return Enum.Font[Config.BwDamageIndicatorFont or "Default"]
+			end)
+			if okFont and font then
+				for key, value in pairs(settings) do
+					if typeof(value) == "EnumItem" and value.EnumType == Enum.Font then
+						settings[key] = font
+						BW.state.damageNumberFont = tostring(key) .. "=" .. font.Name
+					end
+				end
+			end
 		end
 		apply()
 		BW.state.damageNumberSize = settings.textSize
@@ -8042,9 +8226,18 @@
 				part.Parent = nil
 			end
 		end))
-		undo(runService.RenderStepped:Connect(function()
+		undo(runService.RenderStepped:Connect(function(step)
+			box.Color3 = Color3.fromHSV(tonumber(Config.BwBlockOverlayOutlineHue) or 0, tonumber(Config.BwBlockOverlayOutlineSat) or 0, 1)
+			box.SurfaceColor3 = Color3.fromHSV(tonumber(Config.BwBlockOverlayFillHue) or 0, tonumber(Config.BwBlockOverlayFillSat) or 0, 1)
+			box.SurfaceTransparency = 1 - (tonumber(Config.BwBlockOverlayFillAlpha) or 0.25)
 			if current and current.Parent then
-				part.CFrame, part.Size = current.CFrame, current.Size
+				part.Size = current.Size
+				if Config.BwBlockOverlayAnimate ~= false and (part.Position - current.Position).Magnitude < 12 then
+					-- glides onto the next block
+					part.CFrame = part.CFrame:Lerp(current.CFrame, math.clamp(step * 22, 0, 1))
+				else
+					part.CFrame = current.CFrame
+				end
 			end
 		end))
 		undo(function()
@@ -8062,6 +8255,33 @@
 	-- Range of your bed.
 	feature("BwBedAlarm", "BedAlarm", function(undo, entry)
 		local marked = {}
+		-- Pearl detection: an enemy's pearl in the air that is heading for my bed
+		undo(workspace.ChildAdded:Connect(function(child)
+			if child.Name ~= "telepearl" or Config.BwBedAlarmPearl == false then
+				return
+			end
+			task.wait()
+			local bed = myBed(100000)
+			local shooter = players:GetPlayerByUserId(tonumber(child:GetAttribute("ProjectileShooter")) or 0)
+			-- the pearl the client is told about is an empty marker (no parts, gone in a moment), so the throw
+			-- is judged from the thrower: inside the range, or within 200 studs and facing the bed
+			local part = shooter and shooter.Character and shooter.Character.PrimaryPart
+			if not (entry.on and bed and part and shooter) or (shooter == me and not BW.bedAlarmTestSelf) or (shooter ~= me and team(shooter) == team(me)) then
+				return
+			end
+			local range = tonumber(Config.BwBedAlarmRange) or 70
+			local toBed = bed.Position - part.Position
+			local look, flatToBed = Vector3.new(part.CFrame.LookVector.X, 0, part.CFrame.LookVector.Z), Vector3.new(toBed.X, 0, toBed.Z)
+			local heading = look.Magnitude > 0.1 and flatToBed.Magnitude > 1 and look.Unit:Dot(flatToBed.Unit) or 0
+			if toBed.Magnitude <= range or (toBed.Magnitude <= 200 and heading > 0.92) then
+				BW.state.bedAlarmPearls = (BW.state.bedAlarmPearls or 0) + 1
+				toast("BedAlarm", shooter.DisplayName .. " threw a pearl at your bed!", 5)
+				pcall(function()
+					Game.controller("NotificationController"):sendInfoNotification({ message = "[Bed Alarm]: A pearl is coming for your bed!" })
+				end)
+				setthreadidentity(8)
+			end
+		end))
 		task.spawn(function()
 			local quietUntil = 0
 			while entry.on and B.alive do
@@ -8132,7 +8352,7 @@
 			end
 			table.sort(names)
 			return "Effects  " .. (#names > 0 and table.concat(names, ", ") or "none")
-		end)
+		end, "BwPotionStatus")
 	end)
 
 	-- ── Legit: ViewModel, MotionBlur, BedBreakEffect, WinEffect, FFlagEditor ──
@@ -9176,7 +9396,14 @@
 			task.wait(tonumber(Config.BwAutoQueueDelay) or 3)
 			while entry.on and B.alive do
 				if game.PlaceId == 6872265039 then
-					BW.joinQueue(Config.BwAutoQueueMode)
+					local mode = Config.BwAutoQueueMode
+					if Config.BwAutoQueueRandom then
+						-- Random: one of the three plain BedWars queues (never ranked)
+						local plain = { "bedwars_to1", "bedwars_to2", "bedwars_to4" }
+						mode = plain[math.random(1, #plain)]
+						BW.state.queueRandom = mode
+					end
+					BW.joinQueue(mode)
 				end
 				task.wait(5)
 			end

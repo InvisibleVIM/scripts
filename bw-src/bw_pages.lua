@@ -246,12 +246,16 @@
 		toggle(page, "Wall check", "BwSpeedWall")
 		toggle(page, "AutoJump", "BwSpeedJump", "Jumps while an enemy is near.")
 		toggle(page, "Always jump", "BwSpeedAlwaysJump")
+		toggle(page, "Damage Boost", "BwSpeedBoost", "Goes faster for a moment after you take knockback, while the server still allows it.")
+		toggle(page, "Auto calculate", "BwSpeedAuto", "Works the extra speed out from the knockback you took and your ping.")
+		UI.slider(page, "Extra speed", "BwSpeedExtra", 1, 40, 1, studs, "Used when Auto calculate is off.")
 		heading(page, "Fly", "right", "Space goes up, Left Shift goes down.")
 		toggle(page, "Fly", "BwFly")
 		UI.slider(page, "Speed", "BwFlySpeed", 1, 23, 1, studs)
 		UI.slider(page, "Vertical speed", "BwFlyVertical", 1, 150, 1, studs)
 		toggle(page, "Wall check", "BwFlyWall")
 		toggle(page, "TP down", "BwFlyTpDown", "Touches the ground under you every 1.7 s so the server does not count you as in the air too long.")
+		toggle(page, "Show Progressbar", "BwFlyBar", "A bar counting down to the next TP Down.")
 		heading(page, "Breaking and cannons", "right")
 		toggle(page, "FastBreak", "BwFastBreak", "Decreases the block hit cooldown.")
 		UI.slider(page, "Break speed", "BwFastBreakSpeed", 0, 0.3, 0.01, function(v)
@@ -516,11 +520,19 @@
 		local page = makePage("Legit", "On-screen readouts and small view changes.", "Match")
 		heading(page, "Readouts", "left")
 		toggle(page, "Clock", "BwClock", "The real-world time.")
+		UI.segmented(page, "Clock Type", "BwClockType", { "Digital", "Analog" })
+		toggle(page, "Clock background", "BwClockBack", "Render background.")
+		UI.slider(page, "Clock Background Color", "BwClockBackHue", 0, 1, 0.01, percent)
 		toggle(page, "Show date", "BwClockDate")
 		toggle(page, "Compass", "BwCompass", "Which way you are looking.")
+		toggle(page, "Compass background", "BwCompassBack", "Render background.")
+		UI.slider(page, "Compass Background Color", "BwCompassBackHue", 0, 1, 0.01, percent)
 		toggle(page, "Coords", "BwCoords", "Your X, Y, Z position.")
+		toggle(page, "Coords background", "BwCoordsBack", "Render background.")
+		UI.slider(page, "Coords Background Color", "BwCoordsBackHue", 0, 1, 0.01, percent)
 		UI.segmented(page, "Display Type", "BwCoordsType", { "Horizontal", "Vertical" })
 		toggle(page, "FPS", "BwFps", "The current framerate.")
+		UI.segmented(page, "FPS Font", "BwFpsFont", { "GothamMedium", "GothamBold", "SourceSans", "Arial", "Code", "Oswald", "TitilliumWeb" })
 		toggle(page, "Ping", "BwPing", "Your connection delay to the server.")
 		toggle(page, "Memory", "BwMemory", "The memory Roblox is using.")
 		toggle(page, "Speedmeter", "BwSpeedmeter", "Your average speed in studs a second.")
@@ -541,6 +553,7 @@
 		toggle(page, "Shaders", "BwShaders", "A time-of-day and weather look for the whole map. Only you see it.")
 		UI.segmented(page, "Time", "BwShadersTime", { "Day", "Midday", "Afternoon", "Evening", "Night" })
 		UI.segmented(page, "Weather", "BwShadersWeather", { "Clear", "Cloudy", "Overcast", "Fog", "Storm" })
+		UI.segmented(page, "Quality", "BwShadersQuality", { "Low", "Balanced", "High", "Ultra" })
 		toggle(page, "CrossHair", "BwCrossHair", "Draws your own crosshair.")
 		toggle(page, "Mouse", "BwCrossHairMouse", "Uses it as your mouse pointer too.")
 		UI.slider(page, "Length", "BwCrossHairLength", 0, 40, 1, tostring)
@@ -585,6 +598,44 @@
 		textField(page, "Effects", "BwWinEffectName", "The win effect that is played (empty = the first one).")
 		toggle(page, "FFlagEditor", "BwFFlagEditor", "Applies the Roblox flags listed in the settings file or BedWars/fflags.json.")
 		textField(page, "Flags", "BwFFlags", "Name=value pairs, with commas.")
+		UI.button(page, "Import from file", function()
+			-- BedWars/fflags.json -> the Flags box
+			local ok, data = pcall(function()
+				return game:GetService("HttpService"):JSONDecode(readfile("BedWars/fflags.json"))
+			end)
+			if ok and type(data) == "table" then
+				local parts = {}
+				for name, value in pairs(data) do
+					table.insert(parts, tostring(name) .. "=" .. tostring(value))
+				end
+				table.sort(parts)
+				Config.BwFFlags = table.concat(parts, ",")
+			end
+		end)
+		UI.button(page, "Export to file", function()
+			-- the Flags box -> BedWars/fflags.json
+			local data = {}
+			for text in tostring(Config.BwFFlags or ""):gmatch("[^,]+") do
+				local name, value = text:match("^%s*(.-)%s*=%s*(.-)%s*$")
+				if name and name ~= "" and value ~= "" then
+					data[name] = value
+				end
+			end
+			pcall(function()
+				if not isfolder("BedWars") then
+					makefolder("BedWars")
+				end
+				writefile("BedWars/fflags.json", game:GetService("HttpService"):JSONEncode(data))
+			end)
+		end)
+		UI.button(page, "Reset", function()
+			Config.BwFFlags = ""
+			pcall(function()
+				if isfile("BedWars/fflags.json") then
+					delfile("BedWars/fflags.json")
+				end
+			end)
+		end)
 		failures(page, { "BwViewModel", "BwMotionBlur", "BwBedBreakEffect", "BwWinEffect", "BwFFlagEditor" })
 		heading(page, "Combat feel", "left")
 		toggle(page, "HitColor", "BwHitColor", "Changes the colour of the flash players get when they take damage.")
@@ -601,11 +652,19 @@
 		toggle(page, "HitFix", "BwHitFix", "Lines your hits up with the game's own raycast.")
 		toggle(page, "BlockOverlay", "BwBlockOverlay", "Your own outline on the block you aim at.")
 		UI.slider(page, "Thickness", "BwBlockOverlayThickness", 0.01, 0.2, 0.01, tostring)
+		UI.slider(page, "Fill Color", "BwBlockOverlayFillHue", 0, 1, 0.01, percent)
+		UI.slider(page, "Fill Color strength", "BwBlockOverlayFillSat", 0, 1, 0.01, percent)
+		UI.slider(page, "Outline Color", "BwBlockOverlayOutlineHue", 0, 1, 0.01, percent)
+		UI.slider(page, "Outline Color strength", "BwBlockOverlayOutlineSat", 0, 1, 0.01, percent)
+		toggle(page, "Animate", "BwBlockOverlayAnimate", "Glides the overlay onto the next block instead of snapping to it.")
 		toggle(page, "BedAlarm", "BwBedAlarm", "Warns you when an enemy is near your bed.")
 		toggle(page, "Highlight intruders", "BwBedAlarmHighlight")
+		toggle(page, "Pearl detection", "BwBedAlarmPearl", "Also alarms the moment an enemy throws a pearl that is heading for your bed.")
 		UI.slider(page, "Alarm range", "BwBedAlarmRange", 1, 100, 1, studs)
 		UI.slider(page, "Volume multiplier", "BwBedAlarmVolume", 0.1, 2, 0.1, tostring)
 		toggle(page, "PotionStatus", "BwPotionStatus", "Lists the effects on you.")
+		toggle(page, "PotionStatus background", "BwPotionStatusBack", "Render background.")
+		UI.slider(page, "PotionStatus Background Color", "BwPotionStatusBackHue", 0, 1, 0.01, percent)
 		toggle(page, "Show Positive Effects", "BwPotionStatusPositive")
 		failures(page, { "BwHitColor", "BwReachDisplay", "BwDamageIndicator", "BwHitFix", "BwBlockOverlay", "BwBedAlarm", "BwPotionStatus" })
 		failures(page, { "BwClock", "BwCompass", "BwCoords", "BwFps", "BwPing", "BwMemory", "BwSpeedmeter", "BwKeystrokes", "BwFpsUnlocker", "BwFov", "BwTimeChanger", "BwShaders", "BwCrossHair", "BwNoClickDelay" })
@@ -717,6 +776,8 @@
 		toggle(page, "BedPlates", "BwBedPlates", "Shows what each bed is covered with.")
 		toggle(page, "Layer Counter", "BwBedPlatesLayers")
 		toggle(page, "Exclude own bed", "BwBedPlatesHideOwn")
+		UI.slider(page, "Counter Text Color", "BwBedPlatesCountHue", 0, 1, 0.01, percent)
+		UI.slider(page, "Counter Text Color strength", "BwBedPlatesCountSat", 0, 1, 0.01, percent)
 		toggle(page, "Background", "BwBedPlatesBackground")
 		UI.slider(page, "Scale", "BwBedPlatesScale", 0.5, 2, 0.1, tostring)
 		toggle(page, "CropESP", "BwCropEsp", "Marks crops that are ready to harvest.")
@@ -772,6 +833,8 @@
 		toggle(page, "Mine bed", "BwBedAssistBed")
 		toggle(page, "Limit to tools", "BwBedAssistTools", "Only while you hold something that breaks blocks.")
 		toggle(page, "Path visual", "BwBedAssistPath", "Outlines the block being broken.")
+		toggle(page, "Show aim direction", "BwBedAssistShowAim", "Draws an arrow at your feet pointing where Silent mode is aiming.")
+		UI.slider(page, "Aim direction color", "BwBedAssistAimHue", 0, 1, 0.01, percent)
 		heading(page, "BedProtector", "left")
 		toggle(page, "BedProtector", "BwBedProtector", "Builds layers of your blocks around your own bed.")
 		UI.segmented(page, "Trigger", "BwBedProtectorTrigger", { "Toggle", "On Key" })
@@ -795,6 +858,8 @@
 		toggle(page, "Center", "BwBlockInCenter", "Blatant: holds you in the middle of your block while it builds.")
 		UI.segmented(page, "Block priority", "BwBlockInPriority", { "Lowest cost", "Hardest" })
 		toggle(page, "Block-In wool only", "BwBlockInWool")
+		toggle(page, "Switch", "BwBlockInSwitch", "Shows the block in your hand while it builds.")
+		toggle(page, "Return to last slot", "BwBlockInReturn", "Goes back to what you were holding.")
 		textField(page, "Blacklist", "BwBlockInBlacklist", "Blocks never used, with commas.")
 		heading(page, "CrosshairPlace", "left")
 		toggle(page, "CrosshairPlace", "BwCrosshairPlace", "Phones: the Auto Bridge button places where your crosshair aims.")
@@ -894,6 +959,7 @@
 		UI.slider(page, "Delay", "BwAutoQueueDelay", 0, 10, 0.5, function(v)
 			return v .. " s"
 		end)
+		toggle(page, "Random", "BwAutoQueueRandom", "Chooses a random mode out of Solo, Doubles and Squads. Never ranked.")
 		textField(page, "Mode", "BwAutoQueueMode", "The queue id (bedwars_to1 = solos, bedwars_to2 = doubles, bedwars_to4 = squads).")
 		toggle(page, "AutoMatchDodge", "BwMatchDodge", "Holds you on the loading screen of your next match so you can leave before it counts.")
 		UI.segmented(page, "Mode", "BwMatchDodgeMode", { "Auto", "Manual" })
@@ -977,6 +1043,9 @@
 			return v .. " ms"
 		end)
 		toggle(page, "Show your desync position", "BwFakeLagGhost")
+		UI.segmented(page, "FakeLag Mode", "BwFakeLagMode", { "Dynamic" })
+		toggle(page, "Show bar", "BwFakeLagBar", "A bar that runs down while your movement is being held back.")
+		UI.slider(page, "Visual Color", "BwFakeLagHue", 0, 1, 0.01, percent)
 		toggle(page, "NickHider", "BwNickHider", "Replaces your name on your own screen (name in the settings file, default hidden).")
 		toggle(page, "Hide others", "BwNickHiderOthers")
 		toggle(page, "Hide chat tags", "BwNickHiderTags")
@@ -988,6 +1057,7 @@
 		end)
 		textField(page, "Projectiles", "BwAutoShootProjectiles", "What it may shoot, with commas.")
 		toggle(page, "Use Kit Items", "BwAutoShootKit", "Also shoots items that belong to a kit, like frost staffs, spellbooks and chakrams.")
+		toggle(page, "Auto Frosty", "BwAutoShootFrosty", "Also shoots Sophia's frost staff, swapping it out of mist mode on its own.")
 		UI.slider(page, "Fire rate from", "BwAutoShootRateLow", 0, 1, 0.01, function(v)
 			return v .. " s"
 		end)
