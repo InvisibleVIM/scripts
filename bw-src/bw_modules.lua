@@ -2293,7 +2293,9 @@
 				local cell = engine:getBlockPosition(feet + direction * 3)
 				preview.Position = Vector3.new(cell.X * 3, cell.Y * 3, cell.Z * 3)
 				local colour = Color3.fromHSV(tonumber(Config.BwScaffoldHue) or 0.55, tonumber(Config.BwScaffoldSat) or 0.8, tonumber(Config.BwScaffoldVal) or 1)
-				outline.Color3, outline.SurfaceColor3 = colour, colour
+				outline.Color3 = colour
+				outline.SurfaceColor3 = Color3.fromHSV(tonumber(Config.BwScaffoldFillColorHue) or 0.44, tonumber(Config.BwScaffoldFillColorSat) or 0, tonumber(Config.BwScaffoldFillColorVal) or 1)
+				outline.SurfaceTransparency = 1 - (tonumber(Config.BwScaffoldFillColorAlpha) or 0.4)
 				preview.Parent = workspace
 			else
 				preview.Parent = nil
@@ -6852,7 +6854,7 @@
 			for _, player in ipairs(players:GetPlayers()) do
 				local character = player.Character
 				local theirRoot = character and character.PrimaryPart
-				if theirRoot and character:FindFirstChild("Head") and (player ~= me or Config.BwEspSelf) and (Config.BwEspTeam or player == me or team(player) ~= team(me)) and (player == me or (Config.BwEspPlayers ~= false and not BW.targetHidden(character, theirRoot, Config.BwEspInvisible == true, Config.BwEspWalls == true))) then
+				if theirRoot and character:FindFirstChild("Head") and (player ~= me or Config.BwEspSelf) and (not Config.BwESPTeamCheck or player == me or team(player) ~= team(me)) and (player == me or (Config.BwEspPlayers ~= false and not BW.targetHidden(character, theirRoot, Config.BwEspInvisible == true, Config.BwEspWalls == true))) then
 					table.insert(list, { key = player, player = player, character = character, root = theirRoot })
 				end
 			end
@@ -6885,16 +6887,20 @@
 			if device then
 				table.insert(top, "[" .. device .. "]")
 			end
+			local base = 13 * (tonumber(Config.BwEspScale) or 1)
 			if Config.BwEspName then
-				table.insert(top, name)
+				table.insert(top, ('<font size="%d">%s</font>'):format(math.max(math.floor(base * (tonumber(Config.BwESPNameScale) or 1)), 6), name))
 			end
+			local distanceSize = math.max(math.floor(base * (tonumber(Config.BwESPDistanceScale) or 1)), 6)
+			local distanceColor = Color3.fromHSV(tonumber(Config.BwESPDistanceColorHue) or 0, tonumber(Config.BwESPDistanceColorSat) or 0, tonumber(Config.BwESPDistanceColorVal) or 0.85)
+			distanceText = ('<font size="%d" color="rgb(%d,%d,%d)">%s</font>'):format(distanceSize, distanceColor.R * 255, distanceColor.G * 255, distanceColor.B * 255, distanceText)
 			local healthSize = math.max(math.floor(13 * (tonumber(Config.BwEspScale) or 1) * (tonumber(Config.BwEspHealthScale) or 1)), 6)
 			for _, piece in ipairs({ Config.BwEspHealth and healthText and ('<font size="%d" color="rgb(110,230,140)">%s</font>'):format(healthSize, healthText) or false, Config.BwEspDistance and distanceText or false }) do
 				if piece then
 					table.insert(Config.BwEspInline ~= false and top or under, piece)
 				end
 			end
-			local items = player and (Config.BwEspHeld or Config.BwEspEquipment or Config.BwEspInventory) and Game.items() or nil
+			local items = player and (Config.BwEspHeld or Config.BwEspEquipment or Config.BwESPArmor or Config.BwEspInventory) and Game.items() or nil
 			local images = {}
 			if items then
 				local ok, inventory = pcall(function()
@@ -6905,6 +6911,21 @@
 					local handMeta = inventory.hand and items[inventory.hand.itemType]
 					if Config.BwEspHeld and handMeta then
 						table.insert(under, handMeta.displayName or inventory.hand.itemType)
+					end
+					if Config.BwESPArmor and not Config.BwEspEquipment then
+						-- Armor: helmet, chestplate, boots, in that order
+						local bySlot = {}
+						for _, piece in pairs(inventory.armor or {}) do
+							local meta = type(piece) == "table" and items[piece.itemType]
+							if meta and meta.armor and meta.armor.slot ~= nil and meta.image then
+								bySlot[meta.armor.slot] = meta.image
+							end
+						end
+						for slot = 0, 2 do
+							if bySlot[slot] then
+								table.insert(images, bySlot[slot])
+							end
+						end
 					end
 					if Config.BwEspEquipment then
 						if handMeta and handMeta.image then
@@ -7000,6 +7021,8 @@
 			record.info.Text = table.concat(under, "\n")
 			local marked = player and Config.BwEspHighlighted and Config.BwEspHighlighted ~= "" and (listed(Config.BwEspHighlighted, player.Name) or listed(Config.BwEspHighlighted, player.DisplayName))
 			record.color = marked and hue("BwEspHighlight", 0.83) or (player and teamColor(player) or Color3.fromRGB(255, 170, 60))
+			-- Name color: used once it has any strength; at strength 0 the name keeps the team colour
+			record.nameColor = (not marked and (tonumber(Config.BwESPNameColorSat) or 0) > 0) and Color3.fromHSV(tonumber(Config.BwESPNameColorHue) or 0, tonumber(Config.BwESPNameColorSat) or 0, tonumber(Config.BwESPNameColorVal) or 1) or nil
 			record.teamColor = player and teamColor(player) or record.color
 		end
 		local nextDescribe = 0
@@ -7038,7 +7061,7 @@
 					end
 					if slow then
 						local parts = {}
-						if Config.BwEspName then
+						if Config.BwEspName or Config.BwESPBoxName then
 							table.insert(parts, subject.player and (Config.BwEspDisplayName and subject.player.DisplayName or subject.player.Name) or subject.character.Name)
 						end
 						local health = subject.character:GetAttribute("Health")
@@ -7050,7 +7073,16 @@
 						end
 						old.label.Text = table.concat(parts, "  ")
 						old.label.TextColor3 = subject.player and teamColor(subject.player) or Color3.fromRGB(255, 170, 60)
-						old.label.TextSize = 13 * (tonumber(Config.BwEspScale) or 1)
+						old.label.TextSize = 13 * (tonumber(Config.BwEspScale) or 1) * (tonumber(Config.BwESPNameScale) or 1)
+						old.label.BackgroundColor3 = Color3.new(0, 0, 0)
+						old.label.BackgroundTransparency = Config.BwESPShowBackground and 0.5 or 1
+						local asset = tostring(Config.BwESPFontAsset or "")
+						if asset ~= "" and old.fontAsset ~= asset then
+							old.fontAsset = asset
+							pcall(function()
+								old.label.FontFace = Font.new(asset:match("^%d+$") and ("rbxassetid://" .. asset) or asset)
+							end)
+						end
 					end
 					continue
 				end
@@ -7155,7 +7187,7 @@
 				for _, label in ipairs({ record.name, record.info }) do
 					label.Font, label.TextSize, label.BackgroundTransparency = font, math.max(math.floor(13 * scale), 6), backAlpha
 				end
-				record.name.TextColor3, record.info.TextColor3 = record.color, Color3.new(1, 1, 1)
+				record.name.TextColor3, record.info.TextColor3 = record.nameColor or record.color, Color3.new(1, 1, 1)
 				record.name.Visible = record.name.Text ~= ""
 				record.name.Position = UDim2.fromOffset(topPoint.X, top - 3)
 				record.info.Visible = record.info.Text ~= ""
@@ -7186,6 +7218,13 @@
 	-- a screen layer over everything (Model only while they are behind a wall). ForceField / Neon: a glowing
 	-- shell on every body part. Grid / Scanlines: lines drawn on every body part, through walls.
 	feature("BwChams", "Chams", function(undo, entry)
+		local npcLights = {}
+		undo(function()
+			for model, light in pairs(npcLights) do
+				light:Destroy()
+				npcLights[model] = nil
+			end
+		end)
 		local lights, shells, copies = {}, {}, {}
 		local view = Instance.new("ViewportFrame")
 		view.Name, view.BackgroundTransparency, view.Size, view.Ambient, view.LightColor = "PotentChams", 1, UDim2.fromScale(1, 1), Color3.new(1, 1, 1), Color3.new(1, 1, 1)
@@ -7350,10 +7389,37 @@
 				local list = {}
 				for _, player in ipairs(players:GetPlayers()) do
 					local character = player.Character
-					if character and character.PrimaryPart and (player ~= me or BW.chamsTestSelf) and (Config.BwChamsTeam or team(player) ~= team(me) or player == me) and (player == me or (Config.BwChamsPlayers ~= false and not BW.targetHidden(character, character.PrimaryPart, Config.BwChamsInvisible == true, Config.BwChamsHideWalled == true))) then
+					if character and character.PrimaryPart and (player ~= me or BW.chamsTestSelf or Config.BwChamsShowSelf) and (Config.BwChamsTeam or team(player) ~= team(me) or player == me) and (player == me or (Config.BwChamsPlayers ~= false and not BW.targetHidden(character, character.PrimaryPart, Config.BwChamsInvisible == true, Config.BwChamsHideWalled == true))) then
 						table.insert(list, { player = player, character = character, distance = root and (character.PrimaryPart.Position - root.Position).Magnitude or 0 })
 					else
 						clear(player)
+					end
+				end
+				-- NPCs: a plain highlight on every non-player entity (the other styles are player-only)
+				local liveNpcs = {}
+				if Config.BwChamsNpcs == true or BW.testNpcs then
+					for _, model in ipairs(game:GetService("CollectionService"):GetTagged("entity")) do
+						if model:IsA("Model") and model.PrimaryPart and not players:GetPlayerFromCharacter(model) and not BW.targetHidden(model, model.PrimaryPart, Config.BwChamsInvisible == true, Config.BwChamsHideWalled == true) then
+							liveNpcs[model] = true
+							local light = npcLights[model]
+							if not light then
+								light = Instance.new("Highlight")
+								light.Adornee = model
+								light.Parent = guiRoot
+								npcLights[model] = light
+							end
+							local tint = (tonumber(Config.BwChamsFillColorSat) or 0) > 0 and Color3.fromHSV(tonumber(Config.BwChamsFillColorHue) or 0, tonumber(Config.BwChamsFillColorSat) or 0, tonumber(Config.BwChamsFillColorVal) or 1) or Color3.fromRGB(255, 170, 60)
+							light.FillColor, light.OutlineColor = tint, tint
+							light.FillTransparency = Config.BwChamsFill and (tonumber(Config.BwChamsFillAlpha) or 50) / 100 or 1
+							light.OutlineTransparency = Config.BwChamsOutline and (tonumber(Config.BwChamsOutlineAlpha) or 0) / 100 or 1
+							light.DepthMode = Config.BwChamsWalls and Enum.HighlightDepthMode.AlwaysOnTop or Enum.HighlightDepthMode.Occluded
+						end
+					end
+				end
+				for model, light in pairs(npcLights) do
+					if not liveNpcs[model] or not model.Parent then
+						light:Destroy()
+						npcLights[model] = nil
 					end
 				end
 				table.sort(list, function(a, b)
@@ -7365,7 +7431,15 @@
 					local color = teamColor(player)
 					local seen = (Config.BwChamsVisible or style == "Model") and inSight(character)
 					if Config.BwChamsVisible and seen and style ~= "Model" and style ~= "X-Ray" then
-						color = Color3.fromHSV(tonumber(Config.BwChamsVisibleHue) or 0.33, 1, tonumber(Config.BwChamsVisibleVal) or 1)
+						color = Color3.fromHSV(tonumber(Config.BwChamsVisibleFillColorHue) or 0.33, tonumber(Config.BwChamsVisibleFillColorSat) or 1, tonumber(Config.BwChamsVisibleFillColorVal) or 1)
+					end
+					-- Fill color / Outline color: used once they have any strength; at strength 0 the team colour stays
+					local fillColor, outlineColor = color, color
+					if not (Config.BwChamsVisible and seen) and (tonumber(Config.BwChamsFillColorSat) or 0) > 0 then
+						fillColor = Color3.fromHSV(tonumber(Config.BwChamsFillColorHue) or 0, tonumber(Config.BwChamsFillColorSat) or 0, tonumber(Config.BwChamsFillColorVal) or 1)
+					end
+					if (tonumber(Config.BwChamsOutlineColorSat) or 0) > 0 then
+						outlineColor = Color3.fromHSV(tonumber(Config.BwChamsOutlineColorHue) or 0, tonumber(Config.BwChamsOutlineColorSat) or 0, tonumber(Config.BwChamsOutlineColorVal) or 1)
 					end
 					if style == "Highlight" then
 						clearShell(player)
@@ -7380,7 +7454,7 @@
 							light.Parent = guiRoot
 							lights[player] = light
 						end
-						light.FillColor, light.OutlineColor = color, color
+						light.FillColor, light.OutlineColor = fillColor, outlineColor
 						light.FillTransparency = Config.BwChamsFill and (tonumber(Config.BwChamsFillAlpha) or 50) / 100 or 1
 						light.OutlineTransparency = Config.BwChamsOutline and (tonumber(Config.BwChamsOutlineAlpha) or 0) / 100 or 1
 						light.DepthMode = Config.BwChamsWalls and Enum.HighlightDepthMode.AlwaysOnTop or Enum.HighlightDepthMode.Occluded
@@ -7433,6 +7507,9 @@
 			if record then
 				record.billboard:Destroy()
 				record.box:Destroy()
+				if record.wire then
+					record.wire:Destroy()
+				end
 				shown[bed] = nil
 			end
 		end
@@ -7500,18 +7577,54 @@
 						if Config.BwBedEspDistance then
 							table.insert(parts, sized(("%dm"):format(distance), "BwBedEspDistanceScale", Color3.fromHSV(tonumber(Config.BwBedEspDistanceHue) or 0, tonumber(Config.BwBedEspDistanceSat) or 0, tonumber(Config.BwBedEspDistanceVal) or 1)))
 						end
+						local nameTint = color
+						if not Config.BwBedEspTeamColor then
+							-- with Team color off: Color paints the box, Name color the text
+							color = Color3.fromHSV(tonumber(Config.BwBedESPColorHue) or 0, tonumber(Config.BwBedESPColorSat) or 0, tonumber(Config.BwBedESPColorVal) or 1)
+							nameTint = Color3.fromHSV(tonumber(Config.BwBedESPNameColorHue) or 0, tonumber(Config.BwBedESPNameColorSat) or 0, tonumber(Config.BwBedESPNameColorVal) or 1)
+						end
 						record.label.Text = table.concat(parts, "  ")
-						record.label.TextColor3 = color
-						record.label.BackgroundTransparency = Config.BwBedEspBackground ~= false and 0.5 or 1
+						record.label.TextColor3 = nameTint
+						record.label.BackgroundTransparency = Config.BwBedEspBackground ~= false and (tonumber(Config.BwBedESPBackgroundTransparency) or 0.6) or 1
 						record.barBack.Visible = Config.BwBedEspBar ~= false and health ~= nil and most ~= nil and most > 0
 						if record.barBack.Visible then
 							record.barBack.Size = UDim2.fromOffset(60 * whole, math.clamp(tonumber(Config.BwBedEspBarWidth) or 2, 1, 6) * 2)
 							record.barFill.Size = UDim2.fromScale(math.clamp(health / most, 0, 1), 1)
 							record.barFill.BackgroundColor3 = Color3.fromHSV(math.clamp(health / most, 0, 1) * 0.33, 0.8, 0.9)
 						end
-						record.box.Visible = Config.BwBedEspBox == true
+						local corners = Config.BwBedESPBoxStyle ~= "Full" and Config.BwBedESPBoxStyle ~= "Rounded"
+						record.box.Visible = Config.BwBedEspBox == true and not (corners and record.wire)
 						record.box.Color3 = color
 						record.box.LineThickness = 0.03 * (tonumber(Config.BwBedEspThickness) or 1)
+						-- Box style "Corners": only the eight corners of the box, a quarter of each edge
+						if corners and Config.BwBedEspBox == true and record.wire == nil then
+							local ok, wire = pcall(function()
+								local adornment = Instance.new("WireframeHandleAdornment")
+								adornment.Adornee, adornment.AlwaysOnTop, adornment.ZIndex = bed, true, 5
+								local half = bed.Size / 2
+								for _, x in ipairs({ -1, 1 }) do
+									for _, y in ipairs({ -1, 1 }) do
+										for _, z in ipairs({ -1, 1 }) do
+											local corner = Vector3.new(half.X * x, half.Y * y, half.Z * z)
+											adornment:AddLine(corner, corner - Vector3.new(half.X * x * 0.5, 0, 0))
+											adornment:AddLine(corner, corner - Vector3.new(0, half.Y * y * 0.5, 0))
+											adornment:AddLine(corner, corner - Vector3.new(0, 0, half.Z * z * 0.5))
+										end
+									end
+								end
+								adornment.Parent = guiRoot
+								return adornment
+							end)
+							record.wire = ok and wire or false
+							record.box.Visible = not record.wire
+						end
+						if record.wire then
+							record.wire.Visible = corners and Config.BwBedEspBox == true
+							record.wire.Color3 = color
+							pcall(function()
+								record.wire.Thickness = tonumber(Config.BwBedEspThickness) or 1
+							end)
+						end
 					end
 				end
 				BW.state.bedEsp = 0
@@ -7607,7 +7720,7 @@
 			record.icon.Visible = Config.BwItemEspIcons == true and image ~= nil
 			if record.icon.Visible then
 				record.icon.Image = image
-				record.icon.Size = UDim2.fromOffset(18 * scale, 18 * scale)
+				record.icon.Size = UDim2.fromOffset(18 * scale * (tonumber(Config.BwItemESPIconScale) or 1), 18 * scale * (tonumber(Config.BwItemESPIconScale) or 1))
 			end
 			local boxes, boxStyle = Config.BwItemEspBoxes == true, Config.BwItemEspBoxStyle or "Corners"
 			local boxColor = colour("BwItemEspBox", 0, 0)
@@ -7640,14 +7753,19 @@
 						shown[object] = record
 					end
 					local parts = {}
+					local base = 12 * (tonumber(Config.BwItemEspScale) or 1)
+					local function sizeOf(key)
+						return math.max(math.floor(base * (tonumber(Config[key]) or 1)), 5)
+					end
 					if Config.BwItemEspName then
-						table.insert(parts, name)
+						table.insert(parts, ('<font size="%d">%s</font>'):format(sizeOf("BwItemESPNameScale"), name))
 					end
 					if Config.BwItemEspAmount and amount and amount > 1 then
-						table.insert(parts, "x" .. amount)
+						local tint = Color3.fromHSV(tonumber(Config.BwItemESPAmountColorHue) or 0, tonumber(Config.BwItemESPAmountColorSat) or 0, tonumber(Config.BwItemESPAmountColorVal) or 1)
+						table.insert(parts, ('<font size="%d" color="%s">x%d</font>'):format(sizeOf("BwItemESPAmountScale"), hex(tint), amount))
 					end
 					if Config.BwItemEspDistance and root then
-						table.insert(parts, ('<font color="%s">%dm</font>'):format(distanceColor, (part.Position - root.Position).Magnitude))
+						table.insert(parts, ('<font size="%d" color="%s">%dm</font>'):format(sizeOf("BwItemESPDistanceScale"), distanceColor, (part.Position - root.Position).Magnitude))
 					end
 					record.label.Text = table.concat(parts, " ")
 					style(record, image)
@@ -7817,9 +7935,12 @@
 							local record = shown[bed]
 							if not record then
 								local billboard, label = tag(undo, bed, Vector3.new(0, 6, 0), 13)
-								label.BackgroundColor3 = Color3.fromRGB(22, 33, 42)
 								record = { billboard = billboard, label = label }
 								shown[bed] = record
+							end
+							record.label.BackgroundColor3 = Color3.fromHSV(tonumber(Config.BwBedPlatesBackgroundColorHue) or 0.44, tonumber(Config.BwBedPlatesBackgroundColorSat) or 1, tonumber(Config.BwBedPlatesBackgroundColorVal) or 0)
+							if Config.BwBedPlatesBackground ~= false then
+								record.label.BackgroundTransparency = 1 - (tonumber(Config.BwBedPlatesBackgroundColorAlpha) or 0.5)
 							end
 							local text = {}
 							for _, line in ipairs(lines) do
@@ -7830,7 +7951,7 @@
 							if Config.BwBedPlatesLayers then
 								table.insert(text, 1, layers .. (layers == 1 and " layer" or " layers"))
 							end
-							record.label.BackgroundTransparency = Config.BwBedPlatesBackground and 0.5 or 1
+							record.label.BackgroundTransparency = Config.BwBedPlatesBackground and (1 - (tonumber(Config.BwBedPlatesBackgroundColorAlpha) or 0.5)) or 1
 							record.label.TextSize = 13 * (tonumber(Config.BwBedPlatesScale) or 1)
 							record.billboard.Size = UDim2.fromOffset(200, (16 * #text + 6) * (tonumber(Config.BwBedPlatesScale) or 1))
 							record.label.Text = table.concat(text, "\n")
@@ -7863,6 +7984,7 @@
 			local billboard, label = tag(undo, part, Vector3.new(0, 1.5, 0), 14 * (tonumber(Config.BwCropEspScale) or 1))
 			local meta = Game.items() and Game.items()[crop.Name]
 			label.Text = meta and meta.displayName or "Crop"
+			label.TextColor3 = Color3.fromHSV(tonumber(Config.BwCropESPTextColorHue) or 0.44, tonumber(Config.BwCropESPTextColorSat) or 1, tonumber(Config.BwCropESPTextColorVal) or 1)
 			label.BackgroundColor3 = Color3.fromRGB(22, 33, 42)
 			label.BackgroundTransparency = tonumber(Config.BwCropEspAlpha) or 0.5
 			shown[crop] = billboard
@@ -7913,6 +8035,14 @@
 			local color = Color3.fromHSV(tonumber(Config.BwHeadBlockHue) or 0.99, tonumber(Config.BwHeadBlockSat) or 0.69, 0.9)
 			part.Color, part.Transparency = color, walls and 1 or 0.55
 			part.Shell.AlwaysOnTop, part.Shell.Visible, part.Shell.Color3, part.Shell.Transparency = true, walls, color, 0.6
+			local edge = part:FindFirstChild("Edge")
+			if not edge then
+				edge = Instance.new("SelectionBox")
+				edge.Name, edge.Adornee, edge.LineThickness = "Edge", part, 0.03
+				edge.Parent = part
+			end
+			edge.Color3 = Color3.fromHSV(tonumber(Config.BwHeadBlockESPOutlineColorHue) or 0, tonumber(Config.BwHeadBlockESPOutlineColorSat) or 0.9, tonumber(Config.BwHeadBlockESPOutlineColorVal) or 1)
+			edge.Transparency = 1 - (tonumber(Config.BwHeadBlockESPOutlineColorAlpha) or 1)
 			return part
 		end
 		task.spawn(function()
