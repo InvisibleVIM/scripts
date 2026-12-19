@@ -11102,6 +11102,303 @@
 		end))
 	end)
 
+	-- ── Kits: handlers (one feature per kit; each needs that kit's item, most also need the kit itself) ──
+	local function kitSwitch(tool, legit)
+		local before = hand()
+		if before ~= tool then
+			pcall(function()
+				Game.remotes():Get("SetInvItem"):CallServerAsync({ hand = tool }):await()
+			end)
+			setthreadidentity(8)
+			if legit then
+				selectOnHotbar(tool)
+			end
+		end
+		return before
+	end
+	local function kitBack(before, tool, legit)
+		if before and before ~= tool and before.Parent then
+			pcall(function()
+				Game.remotes():Get("SetInvItem"):CallServerAsync({ hand = before })
+			end)
+			setthreadidentity(8)
+			if legit then
+				selectOnHotbar(before)
+			end
+		end
+	end
+
+	-- Triton: when you fall fast with nothing under you, the trident is thrown at ground nearby and pulls you there.
+	feature("BwKitTriton", "Triton", function(undo, entry)
+		local params = RaycastParams.new()
+		params.RespectCanCollide = true
+		params.FilterType = Enum.RaycastFilterType.Include
+		local down = Vector3.new(0, -400, 0)
+		--- Ground near a point: rings of 12 directions, nearest ring first.
+		local function nearGround(origin)
+			local top = origin + Vector3.new(0, 30, 0)
+			for ring = 1, math.floor((tonumber(Config.BwKitTritonSearch) or 40) / 4) do
+				for step = 0, 11 do
+					local angle = math.rad(step * 30)
+					local hit = workspace:Raycast(top + Vector3.new(math.cos(angle), 0, math.sin(angle)) * (ring * 4), down, params)
+					if hit then
+						return hit.Position
+					end
+				end
+			end
+			return nil
+		end
+		task.spawn(function()
+			local readyAt, lastStand = 0, nil
+			while entry.on and B.alive do
+				task.wait(0.1)
+				local character, root, life = body()
+				local map = workspace:FindFirstChild("Map")
+				local held = hand()
+				if not (root and map) or os.clock() < readyAt or (Config.BwKitTritonHeld and not (held and held.Name == "harpoon")) then
+					continue
+				end
+				params.FilterDescendantsInstances = { map }
+				if life.FloorMaterial ~= Enum.Material.Air then
+					lastStand = root.Position
+				end
+				if root.AssemblyLinearVelocity.Y > -(tonumber(Config.BwKitTritonSpeed) or 60) or workspace:Raycast(root.Position, down, params) then
+					continue
+				end
+				local item = carried("harpoon")
+				local spot = item and (nearGround(root.Position) or (lastStand and nearGround(lastStand)))
+				local meta = Game.projectileMeta().harpoon_projectile
+				if not (spot and meta) then
+					continue
+				end
+				local origin = root.Position + Vector3.new(0, 1.5, 0)
+				local direction = ballistic(origin, spot, Vector3.zero, meta.launchVelocity, meta.gravitationalAcceleration or 196.2)
+				if not direction then
+					continue
+				end
+				local source = Game.items().harpoon and Game.items().harpoon.projectileSource
+				readyAt = os.clock() + (source and source.fireDelaySec or 8)
+				local legit = Config.BwKitTritonLegit ~= false
+				local before = kitSwitch(item.tool, legit)
+				local ok, result = pcall(function()
+					local ids = Game.idUtil()
+					return Game.remotes():Get("ProjectileFire"):CallServer(item.tool, nil, "harpoon_projectile", origin, root.Position, direction * meta.launchVelocity, ids.generateId(8), { shotId = ids.generateId(8), drawDurationSec = 1 }, workspace:GetServerTimeNow() - 0.045)
+				end)
+				setthreadidentity(8)
+				BW.state.tritonThrows = (BW.state.tritonThrows or 0) + 1
+				BW.state.tritonAccepted = ok and type(result) == "table" and result.accepted == true
+				if Config.BwKitTritonBack ~= false then
+					task.wait(between("BwKitTritonBackLow", "BwKitTritonBackHigh"))
+					kitBack(before, item.tool, legit)
+				end
+			end
+		end)
+	end)
+
+	-- Melody: plays the guitar for whoever on your team (you included) is hurt and lowest.
+	feature("BwKitMelody", "Melody", function(undo, entry)
+		local client = Game.remotes()
+		undo(function()
+			pcall(function()
+				client:Get("StopPlayingGuitar"):SendToServer()
+			end)
+		end)
+		local cooldown = 1
+		pcall(function()
+			cooldown = gameRequire(replicatedStorage.TS.games.bedwars.kit.kits.melody["melody-kit-balance"]).MelodyKitBalance.HEAL_COOLDOWN
+		end)
+		setthreadidentity(8)
+		task.spawn(function()
+			local readyAt = 0
+			while entry.on and B.alive do
+				task.wait(0.1)
+				local character, root = body()
+				local guitar = carried("guitar")
+				if not (root and guitar) or os.clock() < readyAt then
+					continue
+				end
+				local lowest, who = math.huge, nil
+				local health, most = character:GetAttribute("Health") or 100, character:GetAttribute("MaxHealth") or 100
+				if Config.BwKitMelodySelf ~= false and health < most then
+					lowest, who = health, character
+				end
+				if Config.BwKitMelodyTeam ~= false then
+					local range = tonumber(Config.BwKitMelodyRange) or 51
+					for _, player in ipairs(players:GetPlayers()) do
+						local theirs = player.Character
+						local theirRoot = theirs and theirs.PrimaryPart
+						local theirHealth = theirs and theirs:GetAttribute("Health")
+						if player ~= me and theirRoot and theirHealth and theirHealth > 0 and theirHealth < (theirs:GetAttribute("MaxHealth") or 100) and theirHealth < lowest and team(player) == team(me) and (theirRoot.Position - root.Position).Magnitude <= range then
+							lowest, who = theirHealth, theirs
+						end
+					end
+				end
+				if not who then
+					continue
+				end
+				local before
+				if Config.BwKitMelodyHotbar then
+					before = hand()
+					selectOnHotbar(guitar.tool)
+				end
+				readyAt = os.clock() + cooldown
+				pcall(function()
+					client:Get("PlayGuitar"):SendToServer({ healTarget = who })
+				end)
+				setthreadidentity(8)
+				BW.state.melodyHeals = (BW.state.melodyHeals or 0) + 1
+				if before and Config.BwKitMelodyBack ~= false and before ~= guitar.tool and before.Parent then
+					selectOnHotbar(before)
+				end
+			end
+		end)
+	end)
+
+	-- Smoke: pops a smoke bomb when you are low and an enemy is close.
+	feature("BwKitSmoke", "Smoke", function(undo, entry)
+		task.spawn(function()
+			local readyAt = 0
+			while entry.on and B.alive do
+				task.wait(0.1)
+				local character, root = body()
+				local bomb = carried("smoke_bomb")
+				if not (root and bomb) or os.clock() < readyAt then
+					continue
+				end
+				local health, most = character:GetAttribute("Health") or 100, character:GetAttribute("MaxHealth") or 100
+				if health > most * (tonumber(Config.BwKitSmokeHealth) or 50) / 100 or #targets(tonumber(Config.BwKitSmokeRange) or 25, Config.BwKitSmokeNpcs == true) == 0 then
+					continue
+				end
+				readyAt = os.clock() + (tonumber(Config.BwKitSmokeDelay) or 5)
+				local ok, result = pcall(function()
+					return Game.remotes():Get("ConsumeItem"):CallServer({ item = bomb.tool })
+				end)
+				setthreadidentity(8)
+				BW.state.smokeUsed = (BW.state.smokeUsed or 0) + 1
+				BW.state.smokeAnswer = tostring(ok and result)
+			end
+		end)
+	end)
+
+	-- Ember: releases the infernal saber's charged blast whenever an enemy is in range.
+	feature("BwKitEmber", "Ember", function(undo, entry)
+		local release = Game.remotes():Get("HellBladeRelease")
+		task.spawn(function()
+			local last = 0
+			while entry.on and B.alive do
+				runService.Heartbeat:Wait()
+				local _, root = body()
+				local saber = carried("infernal_saber")
+				local now = os.clock()
+				if not (root and saber) or now - last < (tonumber(Config.BwKitEmberDelay) or 0.1) or (Config.BwKitEmberHeld and hand() ~= saber.tool) then
+					continue
+				end
+				if #targets(tonumber(Config.BwKitEmberRange) or 22, Config.BwKitEmberNpcs == true) == 0 then
+					continue
+				end
+				last = now
+				pcall(function()
+					release:SendToServer({ chargeTime = 1, weapon = saber.tool, player = me })
+				end)
+				setthreadidentity(8)
+				BW.state.emberBlasts = (BW.state.emberBlasts or 0) + 1
+			end
+		end)
+	end)
+
+	-- Beekeeper: catches bees in range with the net, and puts carried bees into your own hives.
+	feature("BwKitBeekeeper", "Beekeeper", function(undo, entry)
+		local collection = game:GetService("CollectionService")
+		task.spawn(function()
+			local tried = setmetatable({}, { __mode = "k" })
+			while entry.on and B.alive do
+				task.wait(0.1)
+				local _, root = body()
+				if not root then
+					continue
+				end
+				local held = hand()
+				local net = carried("bee_net")
+				if Config.BwKitBeeCollect ~= false and (not Config.BwKitBeeHeld or (held and held.Name == "bee_net")) then
+					local range = tonumber(Config.BwKitBeeRange) or 20
+					local before, switched
+					for _, bee in ipairs(collection:GetTagged("bee")) do
+						local part = bee.PrimaryPart or bee:FindFirstChild("Root")
+						if part and (part.Position - root.Position).Magnitude <= range and (tried[bee] or 0) < os.clock() then
+							-- the server ignores the catch without the net in hand
+							if Config.BwKitBeeSwitch ~= false and net and not switched and hand() ~= net.tool then
+								before = kitSwitch(net.tool, false)
+								switched = true
+							end
+							tried[bee] = os.clock() + 3
+							pcall(function()
+								Game.remotes():Get("PickUpBee"):SendToServer({ beeId = bee:GetAttribute("BeeId") })
+							end)
+							setthreadidentity(8)
+							BW.state.beesCaught = (BW.state.beesCaught or 0) + 1
+							task.wait(tonumber(Config.BwKitBeeDelay) or 0.1)
+						end
+					end
+					if switched then
+						task.wait(0.05)
+						kitBack(before, net.tool, false)
+					end
+				end
+				if Config.BwKitBeeDeposit and carried("bee") and type(fireproximityprompt) == "function" then
+					local range = tonumber(Config.BwKitBeeDepositRange) or 14
+					for _, hive in ipairs(collection:GetTagged("beehive")) do
+						if not carried("bee") then
+							break
+						end
+						if hive:IsA("BasePart") and (hive.Position - root.Position).Magnitude <= range and (hive:GetAttribute("Level") or 0) < 10 and hive:GetAttribute("PlacedByUserId") == me.UserId then
+							local prompt = hive:FindFirstChildWhichIsA("ProximityPrompt")
+							if prompt then
+								task.spawn(pcall, fireproximityprompt, prompt)
+								BW.state.beesDeposited = (BW.state.beesDeposited or 0) + 1
+								task.wait(tonumber(Config.BwKitBeeDepositDelay) or 0.1)
+							end
+						end
+					end
+				end
+			end
+		end)
+	end)
+
+	-- Pyro: buys the flamethrower's upgrades (heat, range, power) as soon as you carry the embers for the next tier.
+	feature("BwKitPyro", "Pyro", function(undo, entry)
+		local meta = gameRequire(replicatedStorage.TS.games.bedwars.kit.kits.pyro["flamethrower-upgrade"]).FlamethrowerUpgradeMeta
+		assert(type(meta) == "table", "flamethrower upgrade list not found")
+		task.spawn(function()
+			while entry.on and B.alive do
+				task.wait(0.1)
+				local thrower = carried("flamethrower")
+				if not thrower then
+					continue
+				end
+				for _, upgrade in ipairs({ "heat", "range", "power" }) do
+					if Config["BwKitPyro" .. upgrade] ~= false and meta[upgrade] then
+						local level = thrower.tool:GetAttribute(upgrade) or -1
+						local nextTier = level < 3 and meta[upgrade].tiers[level + 2]
+						local purse, amount
+						if nextTier then
+							purse, amount = carried(nextTier.currency)
+						end
+						if nextTier and purse and (amount or 0) >= nextTier.price then
+							local ok, result = pcall(function()
+								return Game.remotes():Get("UpgradeFlamethrower"):CallServer(upgrade)
+							end)
+							setthreadidentity(8)
+							BW.state.pyroBuys = (BW.state.pyroBuys or 0) + 1
+							BW.state.pyroAnswer = upgrade .. ": " .. tostring(ok and result)
+							-- refused (not playing Pyro): ask again only every few seconds
+							task.wait((ok and result) and math.max(tonumber(Config.BwKitPyroDelay) or 0.1, 0.05) or 3)
+						end
+					end
+				end
+			end
+		end)
+	end)
+
 	-- ── Kits: KitExtender ──
 	-- Pushes kit movement abilities further: each ability's own controller method is wrapped and an extra
 	-- shove is added after it (strength = (multiplier - 1) x that ability's base push). Kaida's summon circle

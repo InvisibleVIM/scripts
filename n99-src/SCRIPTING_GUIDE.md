@@ -2766,3 +2766,9 @@ LESSON: read where the reward is actually paid before copying a farm loop: the u
 - FACTS: the account owns 3 kits (berserker, defender, sword_shield); `store.Bedwars.kit` is "none" in a custom match and the host panel has NO kit switch (toggles: KeepInventoryOnDeath, BypassPlacementLimits, SpawnGuardians ...; `/disableKit` only). So a handler is only provable when the kit's ITEM works for a kit-less player.
 - RAW results so far: harpoon WORKS (ProjectileFire with projectile "harpoon_projectile", ammo nil, speed 160, gravity 10, 8 s fire delay: pulled me 15 studs to the ground point). Guitar REFUSED (PlayGuitar{healTarget}, in hand, no heal). Smoke bomb REFUSED (ConsumeItem -> false). Beehive block does not place; no "bee" entities exist without a Beekeeper.
 - Method for the next runs: one probe per ~8 kits that fires each kit's core call with the item in hand and records accepted / effect; build only the ones that work (and say which were refused).
+
+### BedWars bw-86 (2026-12-19): first kit handlers
+- Kits page sections + features: BwKitTriton (PROVEN with only the item), BwKitMelody, BwKitSmoke, BwKitEmber, BwKitBeekeeper, BwKitPyro (built from CatVape's logic; the server refuses them without the kit, so unproven). Helpers `kitSwitch(tool, legit)` / `kitBack(before, tool, legit)` sit just before them (after KitESP).
+- Pyro facts: `TS.games.bedwars.kit.kits.pyro["flamethrower-upgrade"].FlamethrowerUpgradeMeta` = heat / range / power, 4 tiers each, currency "ember"; the tool carries attributes heat / range / power once upgraded; `UpgradeFlamethrower:CallServer(name)` -> false without the kit.
+- MISTAKE: `local a, b = cond and f()` keeps only ONE value of f(). Split it.
+- /i items are lost on death in this match even after setToggle("KeepInventoryOnDeath","on") from the script: re-give before each test.

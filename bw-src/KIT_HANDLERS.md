@@ -91,3 +91,13 @@ Account owns only: berserker (Ragnar), defender, sword_shield. A custom match ha
 | Zola | soul_broker | AttemptSoulLink, SoulLinkFormed, SoulLinkRemoved |  |  | 1 |  |
 
 Items that `/i` gives (checked against the item table): bee, bee_net, beehive, candy, cannon, chicken_shop_item, damage_banner, defense_banner, heal_banner, drone, flamethrower, frost_crystal, frost_staff_1..3, grave_trap, guitar, gumdrop_bounce_pad, hammer, harpoon, infernal_saber, invisible_landmine, jellyfish, lasso, light_sword, lucky_block_trap, mage_spellbook, metal_detector, raven, scarab_spawner, slime_tamer_flute, smoke_bomb, snap_trap, spike_trap, spirit_staff, summon_stone, tesla_trap, venom_trap, void_axe, warlock_staff, explosive_trap.
+
+## Built so far (bw-86)
+| Kit | Feature key | Status |
+|---|---|---|
+| Triton | BwKitTriton | PROVEN without the kit: stepped off a bridge over the void at y 49, fell to y 31, 1 throw accepted, pulled back up to y 45, alive |
+| Pyro | BwKitPyro | built; server answers false to UpgradeFlamethrower without the kit (12 embers untouched) - needs the kit |
+| Melody | BwKitMelody | built; PlayGuitar heals nothing without the kit - needs the kit |
+| Smoke | BwKitSmoke | built; ConsumeItem on the bomb answers false without the kit - needs the kit |
+| Ember | BwKitEmber | built; not tried on a target yet |
+| Beekeeper | BwKitBeekeeper | built; no bees exist without a Beekeeper in the match - needs the kit |
