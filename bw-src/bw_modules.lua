@@ -9731,6 +9731,369 @@
 		end, "BwPotionStatus")
 	end)
 
+	-- ── Render: SkinChanger ──
+	-- Ported from CatVape 19f6dfc67b on 2026-12-19. Only your own screen: the item's skin name is written into
+	-- your inventory entries and the tool's ItemSkin attribute, then the game's own view-model code redraws the
+	-- item. Nothing is bought, equipped on the server or sent anywhere. Sword skins also bring their swing and
+	-- hit sounds; the "claw" choices swap the held model.
+	do
+		local skinData
+		local function titleize(text)
+			return (text:gsub("_", " "):gsub("%a+", function(word)
+				return word:sub(1, 1):upper() .. word:sub(2)
+			end))
+		end
+		--- Families of items that share one dropdown, with every skin they can show. nil outside a match.
+		function BW.skinData()
+			if skinData ~= nil then
+				return skinData or nil
+			end
+			local ok, result = pcall(function()
+				local folder = replicatedStorage.TS.games.bedwars["item-skin"]
+				local types = gameRequire(folder["item-skin-types"]).ItemSkinType
+				local metaOf = gameRequire(folder["item-skin-meta"]).getItemSkinMeta
+				local items = Game.items()
+				local TIERS = { leather = true, chainmail = true, wood = true, stone = true, gold = true, iron = true, diamond = true, emerald = true }
+				local PREFIX = { tactical = true, flower = true, falconer = true, life = true, feather = true }
+				local data = { metaOf = metaOf, byItem = {}, familyOf = {}, members = {}, skins = {}, title = {}, order = {}, claws = {}, lists = {}, keys = {} }
+				for _, skin in pairs(types) do
+					local okMeta, meta = pcall(metaOf, skin)
+					local item = okMeta and meta and meta.itemType and items[meta.itemType]
+					if item and not (item.block and not item.image) then
+						local name = "_" .. tostring(skin) .. "_"
+						for word in meta.itemType:gmatch("[^_]+") do
+							name = name:gsub("_" .. word:gsub("%p", "%%%0") .. "_", "_")
+						end
+						name = name:gsub("^_+", ""):gsub("_+$", "")
+						name = titleize(name ~= "" and name or tostring(skin))
+						data.byItem[meta.itemType] = data.byItem[meta.itemType] or {}
+						data.byItem[meta.itemType][name] = skin
+					end
+				end
+				for itemType in pairs(data.byItem) do
+					local family = itemType:gsub("_%d+$", "")
+					local first, rest = family:match("^([^_]+)_(.+)$")
+					family = first and TIERS[first] and rest or family
+					first, rest = family:match("^([^_]+)_(.+)$")
+					family = first and PREFIX[first] and rest or family
+					family = family:gsub("_left$", "")
+					family = family:gsub("_helmet$", "_armor"):gsub("_chestplate$", "_armor"):gsub("_leggings$", "_armor"):gsub("_boots$", "_armor")
+					if not data.members[family] then
+						data.members[family] = {}
+						table.insert(data.order, family)
+					end
+					data.familyOf[itemType] = family
+					table.insert(data.members[family], itemType)
+				end
+				for family, list in pairs(data.members) do
+					table.sort(list)
+					local merged = {}
+					for _, itemType in ipairs(list) do
+						for name, skin in pairs(data.byItem[itemType]) do
+							if not merged[name] then
+								merged[name] = skin
+							end
+						end
+					end
+					data.skins[family] = merged
+					data.title[family] = titleize(#list > 1 and family or list[1])
+					data.keys[family] = "BwSkinChanger" .. data.title[family]:gsub("%W", "")
+				end
+				table.sort(data.order, function(a, b)
+					return data.title[a] < data.title[b]
+				end)
+				local models = replicatedStorage:FindFirstChild("Items")
+				for _, id in ipairs({ "lobby_kaida_claw", "bear_claws", "summoner_claw_1", "summoner_claw_2", "summoner_claw_3", "summoner_claw_4" }) do
+					if models and models:FindFirstChild(id) then
+						data.claws[titleize((id:gsub("^lobby_", "")))] = id
+					end
+				end
+				for _, family in ipairs(data.order) do
+					local names, seen = {}, {}
+					for _, itemType in ipairs(data.members[family]) do
+						for name in pairs(data.byItem[itemType]) do
+							if not seen[name] then
+								seen[name] = true
+								table.insert(names, name)
+							end
+						end
+					end
+					for _, itemType in ipairs(data.members[family]) do
+						if items[itemType] and items[itemType].sword then
+							for name in pairs(data.claws) do
+								table.insert(names, name)
+							end
+							break
+						end
+					end
+					table.sort(names)
+					table.insert(names, 1, "None")
+					data.lists[family] = names
+				end
+				return data
+			end)
+			setthreadidentity(8)
+			skinData = ok and result or false
+			if not ok then
+				log("SkinChanger: the game's skin list could not be read (" .. tostring(result) .. ")")
+			end
+			return skinData or nil
+		end
+
+		feature("BwSkinChanger", "SkinChanger", function(undo, entry)
+			local data = assert(BW.skinData(), "the game's item skins are not loaded here (works in a match)")
+			local models = replicatedStorage:FindFirstChild("Items")
+			local swapped, before, restored, sounds = {}, {}, {}, {}
+			local restoring = false
+			local lastHand
+			local function resolve(itemType)
+				if restoring or not entry.on then
+					return nil, nil
+				end
+				local family = data.familyOf[itemType]
+				local choice = family and Config[data.keys[family]]
+				if not choice or choice == "None" then
+					return nil, nil
+				end
+				if data.claws[choice] then
+					return nil, data.claws[choice]
+				end
+				local skin = data.byItem[itemType][choice] or data.skins[family][choice]
+				return skin, skin
+			end
+			local function setEntry(item, skin, isHand)
+				local tool = item.tool
+				if skin then
+					if typeof(tool) == "Instance" then
+						if not before[tool] then
+							before[tool] = { value = tool:GetAttribute("ItemSkin"), store = item.itemSkin ~= "" and item.itemSkin or nil }
+						end
+						if tool:GetAttribute("ItemSkin") ~= skin then
+							tool:SetAttribute("ItemSkin", skin)
+						end
+					end
+					if (item.itemSkin or "") ~= skin then
+						item.itemSkin = skin
+						return true
+					end
+				elseif typeof(tool) == "Instance" and before[tool] then
+					local old = before[tool]
+					restored[tool] = true
+					if tool:GetAttribute("ItemSkin") ~= old.value then
+						tool:SetAttribute("ItemSkin", old.value)
+					end
+					local back
+					if old.store ~= nil then
+						back = old.store
+					elseif isHand then
+						back = ""
+					end
+					if (item.itemSkin or "") ~= (back or "") then
+						item.itemSkin = back
+						return true
+					end
+				end
+				return false
+			end
+			local function applyModel(accessory)
+				if swapped[accessory] then
+					return
+				end
+				local _, model = resolve(accessory.Name)
+				if not model then
+					return
+				end
+				local handle = accessory:FindFirstChild("Handle")
+				local source = models and models:FindFirstChild(model)
+				local sourceHandle = source and source:FindFirstChild("Handle")
+				if not handle or not handle:IsA("BasePart") or not sourceHandle or not sourceHandle:IsA("BasePart") then
+					return
+				end
+				local grip = handle:FindFirstChild("RightGripAttachment")
+				local sourceGrip = sourceHandle:FindFirstChild("RightGripAttachment")
+				local parts = {}
+				swapped[accessory] = { model = model, parts = parts, size = handle.Size, grip = grip and grip:IsA("Attachment") and grip.CFrame or nil }
+				accessory.Destroying:Once(function()
+					swapped[accessory] = nil
+				end)
+				for _, child in ipairs(handle:GetChildren()) do
+					if child:IsA("BasePart") and child:GetAttribute("SkinHidden") == nil then
+						child:SetAttribute("SkinHidden", child.Transparency)
+						child.Transparency = 1
+					end
+				end
+				if handle:IsA("MeshPart") and sourceHandle:IsA("MeshPart") then
+					pcall(handle.ApplyMesh, handle, sourceHandle)
+				end
+				handle.Size = sourceHandle.Size
+				if grip and grip:IsA("Attachment") and sourceGrip and sourceGrip:IsA("Attachment") then
+					grip.CFrame = sourceGrip.CFrame
+				end
+				local here, there = handle.CFrame, sourceHandle.CFrame:Inverse()
+				for _, child in ipairs(sourceHandle:GetChildren()) do
+					if child:IsA("BasePart") then
+						local copy = child:Clone()
+						copy.CanCollide, copy.CanTouch, copy.CanQuery, copy.Massless = false, false, false, true
+						copy.CFrame = here * (there * child.CFrame)
+						copy.Parent = handle
+						local weld = Instance.new("WeldConstraint")
+						weld.Part0, weld.Part1 = handle, copy
+						weld.Parent = copy
+						table.insert(parts, copy)
+					end
+				end
+			end
+			local function restoreModel(accessory)
+				local record = swapped[accessory]
+				if not record then
+					return
+				end
+				swapped[accessory] = nil
+				for _, part in ipairs(record.parts) do
+					part:Destroy()
+				end
+				local handle = accessory:FindFirstChild("Handle")
+				if not handle or not handle:IsA("BasePart") then
+					return
+				end
+				for _, child in ipairs(handle:GetChildren()) do
+					local hidden = child:GetAttribute("SkinHidden")
+					if hidden then
+						child.Transparency = hidden
+						child:SetAttribute("SkinHidden", nil)
+					end
+				end
+				local source = models and models:FindFirstChild(accessory.Name)
+				local sourceHandle = source and source:FindFirstChild("Handle")
+				if sourceHandle and handle:IsA("MeshPart") and sourceHandle:IsA("MeshPart") then
+					pcall(handle.ApplyMesh, handle, sourceHandle)
+				end
+				handle.Size = record.size
+				local grip = handle:FindFirstChild("RightGripAttachment")
+				if grip and grip:IsA("Attachment") and record.grip then
+					grip.CFrame = record.grip
+				end
+			end
+			local function applySounds()
+				local items = Game.items()
+				for itemType in pairs(data.byItem) do
+					local item = items[itemType]
+					if item and item.sword then
+						local skin = resolve(itemType)
+						local okMeta, meta = pcall(data.metaOf, skin)
+						local sword = skin and okMeta and meta and meta.sword
+						if sword and (sword.swingSounds or sword.hitSounds) then
+							sounds[itemType] = sounds[itemType] or { swing = item.sword.swingSounds, hit = item.sword.hitSounds }
+							item.sword.swingSounds = sword.swingSounds or sounds[itemType].swing
+							item.sword.hitSounds = sword.hitSounds or sounds[itemType].hit
+						elseif sounds[itemType] then
+							item.sword.swingSounds, item.sword.hitSounds = sounds[itemType].swing, sounds[itemType].hit
+							sounds[itemType] = nil
+						end
+					end
+				end
+			end
+			local function applySkins(force)
+				local inventory = inventoryState()
+				local held = inventory.hand
+				local heldSkin = held and held.itemSkin or ""
+				local changed = force == true
+				table.clear(restored)
+				for _, item in pairs(inventory.items or {}) do
+					if setEntry(item, (resolve(item.itemType)), false) then
+						changed = true
+					end
+				end
+				if held and setEntry(held, (resolve(held.itemType)), true) then
+					changed = true
+				end
+				for tool in pairs(restored) do
+					before[tool] = nil
+				end
+				local heldType = held and held.itemType
+				if changed or heldType ~= lastHand then
+					local redraw = heldType ~= lastHand or (held and held.itemSkin or "") ~= heldSkin
+					lastHand = heldType
+					local viewmodel = Game.controller("InventoryViewmodelController")
+					if redraw and viewmodel and type(viewmodel.handleStore) == "function" then
+						pcall(viewmodel.handleStore, viewmodel, Game.store():getState())
+						setthreadidentity(8)
+						BW.state.skinRedraws = (BW.state.skinRedraws or 0) + 1
+					end
+					local character = me.Character
+					for _, child in ipairs(character and character:GetChildren() or {}) do
+						if child:IsA("Accessory") then
+							local _, model = resolve(child.Name)
+							if swapped[child] and swapped[child].model ~= model then
+								restoreModel(child)
+							end
+							applyModel(child)
+						end
+					end
+				end
+			end
+			undo(function()
+				restoring = true
+				pcall(applySounds)
+				pcall(applySkins, true)
+				for accessory in pairs(swapped) do
+					restoreModel(accessory)
+				end
+				for tool, old in pairs(before) do
+					if tool.Parent and tool:GetAttribute("ItemSkin") ~= old.value then
+						tool:SetAttribute("ItemSkin", old.value)
+					end
+				end
+				table.clear(before)
+				restoring = false
+			end)
+			pcall(function()
+				BW.onDamage(undo, function(victim, _, damageType, _, fromEntity)
+					if fromEntity ~= me.Character or damageType ~= 0 then
+						return
+					end
+					local tool, _, kind = hand()
+					local skin = kind == "sword" and tool and before[tool] and tool:GetAttribute("ItemSkin")
+					if not skin then
+						return
+					end
+					local okMeta, meta = pcall(data.metaOf, skin)
+					local list = okMeta and meta and meta.sword and meta.sword.hitSounds
+					if not list or #list == 0 then
+						return
+					end
+					local core = gameRequire(replicatedStorage.rbxts_include.node_modules["@easy-games"]["game-core"].out)
+					setthreadidentity(2)
+					core.AudioManager:playAudio(list[math.random(1, #list)], { position = victim and victim.PrimaryPart and victim.PrimaryPart.Position or nil })
+					setthreadidentity(8)
+				end)
+			end)
+			task.spawn(function()
+				local lastChoices
+				while entry.on and B.alive do
+					local parts = {}
+					for _, family in ipairs(data.order) do
+						table.insert(parts, tostring(Config[data.keys[family]]))
+					end
+					local choices = table.concat(parts, "|")
+					local fresh = choices ~= lastChoices
+					lastChoices = choices
+					local ok, problem = pcall(function()
+						if fresh then
+							applySounds()
+						end
+						applySkins(fresh)
+					end)
+					setthreadidentity(8)
+					if not ok then
+						B.errors.SkinChanger = tostring(problem)
+					end
+					task.wait(0.25)
+				end
+			end)
+		end)
+	end
+
 	-- ── Legit: ViewModel, MotionBlur, BedBreakEffect, WinEffect, FFlagEditor ──
 	-- ViewModel: moves / resizes / turns your first-person hand. Offsets are attributes the game's viewmodel
 	-- script reads (ConstantManager_*_OFFSET); size and rotation are applied to the Viewmodel in the camera.

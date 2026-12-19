@@ -855,6 +855,17 @@
 		toggle(page, "Gargoyle statues", "BwKitEspGargoyle", "Shows Gargoyle statues even when you are not playing Gargoyle.")
 		toggle(page, "Taliyah eggs", "BwKitEspTaliyah", "Shows Taliyah eggs even when you are not playing Taliyah.")
 		toggle(page, "Grove orbs", "BwKitEspGrove", "Shows Grove spirit orbs even when your kit has not synced yet.")
+		heading(page, "SkinChanger", "right")
+		toggle(page, "SkinChanger", "BwSkinChanger", "Reskins the items you hold, on your own screen only. Nothing is bought or sent.")
+		do
+			local data = BW.skinData and BW.skinData()
+			for _, family in ipairs(data and data.order or {}) do
+				if Config[data.keys[family]] == nil then
+					Config[data.keys[family]] = "None"
+				end
+				choice(page, data.title[family], data.keys[family], data.lists[family])
+			end
+		end
 		heading(page, "Shaders", "left")
 		toggle(page, "Shaders", "BwShaders", "A time-of-day and weather look for the whole map. Only you see it.")
 		UI.segmented(page, "Time", "BwShadersTime", { "Day", "Midday", "Afternoon", "Evening", "Night" })
