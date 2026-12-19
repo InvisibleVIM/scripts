@@ -177,3 +177,8 @@ Items that `/i` gives (checked against the item table): bee, bee_net, beehive, c
 |---|---|---|
 | Silas, Taliyah, Sigrid, BountyHunter, Nazar, Cogsworth, Terra, Zola, Mimic, Lani, Farmer, Kaliyah | BwKitSilas, BwKitTaliyah, BwKitSigrid, BwKitBounty, BwKitNazar, BwKitCogsworth, BwKitTerra, BwKitZola, BwKitMimic, BwKitLani, BwKitFarmer, BwKitKaliyah | built from CatVape's logic with its options. All on for 4 s: no errors, only elk_summon pressed once (no effect). Need the kit: not proven. Lani's player pickers are typed names; Terra rewrites the kick direction on the caller's stack (debug.setstack exists here) but has never run; not built: Mimic and Kaliyah "Sync to legit range" buttons |
 | Builder | BwKitBuilder | built. RAW with /i hammer: 83 fortify calls in 3 s, 0 blocks fortified. Needs the kit |
+
+### bw-98
+| Kit | Feature key | Status |
+|---|---|---|
+| Trixie, Drill, Zeno, Skoll | BwKitTrixie, BwKitDrill, BwKitZeno, BwKitSkoll | built from CatVape's logic with its options. All four on for 4 s: no errors, the three hooks (useAbility, setOnCooldown, wolf aim) go on and come off. Not proven. Still to raw-test: Zeno with /i wizard_staff at a guardian, Drill with /i drill |

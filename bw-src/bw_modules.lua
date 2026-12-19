@@ -14499,6 +14499,329 @@
 			end
 		end)
 	end)
+	-- Trixie: warps onto the nearest enemy, rewinds when low; "Infinite warp" drops the warp's client cooldown.
+	feature("BwKitTrixie", "Trixie", function(undo, entry)
+		local abilities = Game.abilities()
+		local cooldowns = abilities and abilities.cooldownController
+		if not cooldowns then
+			error("the ability cooldown controller was not found")
+		end
+		swap(undo, cooldowns, "setOnCooldown", function(original)
+			return function(self, ability, ...)
+				if entry.on and Config.BwKitTrixieInfinite == true and ability == "void_walker_warp" then
+					return
+				end
+				return original(self, ability, ...)
+			end
+		end)
+		swap(undo, abilities, "useAbility", function(original)
+			return function(self, ability, ...)
+				if entry.on and Config.BwKitTrixieInfinite == true and ability == "void_walker_warp" then
+					local character = me.Character
+					if character and self:canUseAbility(ability) then
+						gameRequire(me.PlayerScripts.TS["client-sync-events"]).ClientSyncEvents.AbilityUsed:fire(character, ability, ...)
+					end
+					return
+				end
+				return original(self, ability, ...)
+			end
+		end)
+		if Config.BwKitTrixieInfinite == true then
+			pcall(function()
+				cooldowns:removeCooldown("void_walker_warp")
+			end)
+		end
+		local nextAt = 0
+		kitLoop(entry, function(root, character)
+			if os.clock() < nextAt then
+				return
+			end
+			if Config.BwKitTrixieRewind ~= false and kitLow(character, "BwKitTrixieHealth", 40) and kitAbilityReady("void_walker_rewind") then
+				nextAt = os.clock() + 1
+				kitUse("void_walker_rewind")
+			elseif Config.BwKitTrixieWarp ~= false and kitAbilityReady("void_walker_warp") then
+				local target = kitNearest(tonumber(Config.BwKitTrixieRange) or 40, Config.BwKitTrixieNpcs)
+				if target then
+					local flat = (target.part.Position - root.Position) * Vector3.new(1, 0, 1)
+					if flat.Magnitude > 0.001 then
+						root.CFrame = CFrame.lookAlong(root.Position, flat)
+					end
+					nextAt = os.clock() + 1
+					kitUse("void_walker_warp")
+				end
+			end
+		end)
+	end)
+	-- Drill: empties your drills and makes them shoot at enemies near them.
+	feature("BwKitDrill", "Drill", function(undo, entry)
+		local attackAt, collectAt = {}, {}
+		local driving
+		local function myDrills()
+			local found = {}
+			local function add(drill)
+				if typeof(drill) == "Instance" and not found[drill] and drill:GetAttribute("PlacedByUserId") == me.UserId then
+					local part = (drill:IsA("Model") and drill.PrimaryPart) or drill:FindFirstChild("RootPart") or drill:FindFirstChildWhichIsA("BasePart")
+					if part then
+						found[drill] = part
+					end
+				end
+			end
+			for _, drill in ipairs(kitTags:GetTagged("Drill")) do
+				add(drill)
+			end
+			local tablet = Game.controller("DrillTabletController")
+			if tablet and type(tablet.drillList) == "table" then
+				for _, drill in pairs(tablet.drillList) do
+					add(drill)
+				end
+			end
+			return found
+		end
+		kitLoop(entry, function()
+			if Config.BwKitDrillCollect == false and Config.BwKitDrillAttack == false then
+				return
+			end
+			local now = os.clock()
+			local reach = Config.BwKitDrillLegit ~= false and 10 or (tonumber(Config.BwKitDrillRange) or 10)
+			for drill, part in pairs(myDrills()) do
+				if Config.BwKitDrillCollect ~= false and now > (collectAt[drill] or 0) and ((drill:GetAttribute("diamond") or 0) + (drill:GetAttribute("emerald") or 0)) > 0 then
+					pcall(function()
+						Game.remotes():Get("ExtractFromDrill"):SendToServer({ drill = drill })
+					end)
+					setthreadidentity(8)
+					collectAt[drill] = now + (tonumber(Config.BwKitDrillCollectDelay) or 0.5)
+					BW.state.drillCollects = (BW.state.drillCollects or 0) + 1
+					if Config.BwKitDrillNotify == true then
+						toast("Auto Drill", "Collected drill resources", 4)
+					end
+				end
+				if Config.BwKitDrillAttack ~= false and now > (attackAt[drill] or 0) then
+					local best, score
+					for _, target in ipairs(targets(1000, Config.BwKitDrillNpcs == true or BW.testNpcs == true)) do
+						local gap = (target.part.Position - part.Position).Magnitude
+						local value = Config.BwKitDrillSort == "Health" and target.life.Health or gap
+						if gap <= reach and (not score or value < score) then
+							best, score = target, value
+						end
+					end
+					if best then
+						if driving ~= drill then
+							local ok, answer = pcall(function()
+								return Game.remotes():Get("PlayerUseDrillController"):CallServer({ drill = drill })
+							end)
+							setthreadidentity(8)
+							if ok and answer ~= false then
+								driving = drill
+							end
+						end
+						if driving == drill and entry.on and best.part.Parent then
+							pcall(function()
+								Game.remotes():Get("DrillAttack"):SendToServer({ targetPosition = best.part.Position })
+							end)
+							setthreadidentity(8)
+							attackAt[drill] = now + (tonumber(Config.BwKitDrillAttackDelay) or 0.3)
+							BW.state.drillAttacks = (BW.state.drillAttacks or 0) + 1
+						end
+					end
+				end
+			end
+		end)
+	end)
+	-- Zeno: casts the staff's spells at the nearest enemy.
+	feature("BwKitZeno", "Zeno", function(undo, entry)
+		local castAt = {}
+		local lastInput = os.clock()
+		local function touched(input)
+			if input.UserInputType ~= Enum.UserInputType.MouseMovement or input.Delta.Magnitude > 0 then
+				lastInput = os.clock()
+			end
+		end
+		undo(inputService.InputBegan:Connect(touched))
+		undo(inputService.InputChanged:Connect(touched))
+		local function wizard()
+			local ok, util = pcall(function()
+				return gameRequire(replicatedStorage.TS.games.bedwars.kit.kits.wizard["wizard-util"]).WizardUtil
+			end)
+			setthreadidentity(8)
+			return ok and util or nil
+		end
+		local function staff(util)
+			local held = hand()
+			if held and util:isWizardStaff(held.Name) then
+				return held, held.Name
+			end
+			if Config.BwKitZenoHeld ~= false then
+				return nil
+			end
+			for _, item in ipairs(inventoryItems()) do
+				if item.tool and util:isWizardStaff(item.itemType) then
+					return item.tool, item.itemType
+				end
+			end
+			return nil
+		end
+		kitLoop(entry, function(root)
+			local util = wizard()
+			if not util or (Config.BwKitZenoAfk == true and os.clock() - lastInput >= 30) then
+				return
+			end
+			local tool, itemType = staff(util)
+			local controller = Game.controller("WizardStaffController")
+			if not (tool and controller) then
+				return
+			end
+			local function call(work, fallback)
+				local ok, value = pcall(work)
+				setthreadidentity(8)
+				if ok then
+					return value
+				end
+				return fallback
+			end
+			local range = math.min(tonumber(Config.BwKitZenoRange) or 35, call(function()
+				return util:getCastRange(itemType)
+			end, 35))
+			local waveRange = tonumber(Config.BwKitZenoWaveRange) or 12
+			local wave = Config.BwKitZenoWave == true and call(function()
+				return util:hasAbility(itemType, "SHOCKWAVE")
+			end, false)
+			local list = targets(math.max(range, wave and waveRange or 0), Config.BwKitZenoNpcs == true or BW.testNpcs == true)
+			table.sort(list, function(a, b)
+				if Config.BwKitZenoSort == "Health" then
+					return a.life.Health < b.life.Health
+				end
+				return a.distance < b.distance
+			end)
+			local target = list[1]
+			if not target then
+				return
+			end
+			local aim = target.part.Position + target.life.MoveDirection * (1 + me:GetNetworkPing())
+			local now = os.clock()
+			local delay = tonumber(Config.BwKitZenoDelay) or 0.5
+			local function cast(ability)
+				if (castAt[ability] or 0) > now or not call(function()
+					return util:hasAbility(itemType, ability)
+				end, false) or not kitAbilityReady(ability) then
+					return false, false
+				end
+				local held = hand()
+				if not (held and held.Name == tool.Name) then
+					kitSwitch(tool, false)
+				end
+				if not call(function()
+					return controller:canCastAbility(ability)
+				end, false) then
+					return false, false
+				end
+				castAt[ability] = now + math.max(delay, 0.25)
+				local done = call(function()
+					Game.abilities():useAbility(ability, newproxy(true), { target = ability == "SHOCKWAVE" and Vector3.zero or aim })
+					return true
+				end, false)
+				BW.state.zenoCasts = (BW.state.zenoCasts or 0) + 1
+				return done, done
+			end
+			local tried, done = false, false
+			if Config.BwKitZenoStorm == true and target.distance <= range then
+				tried, done = cast("LIGHTNING_STORM")
+			end
+			if not tried and wave and target.distance <= waveRange then
+				tried, done = cast("SHOCKWAVE")
+			end
+			if not tried and Config.BwKitZenoStrike ~= false and target.distance <= range then
+				tried, done = cast("LIGHTNING_STRIKE")
+			end
+			if done then
+				task.wait(delay)
+			end
+		end)
+	end)
+	-- Skoll: marks the nearest enemy (the wolf is thrown straight at them) and detonates the mark.
+	feature("BwKitSkoll", "Skoll", function(undo, entry)
+		local marks = {}
+		local function pickTarget()
+			local list = targets(tonumber(Config.BwKitSkollRange) or 50, Config.BwKitSkollNpcs == true or BW.testNpcs == true)
+			table.sort(list, function(a, b)
+				if Config.BwKitSkollSort == "Health" then
+					return a.life.Health < b.life.Health
+				end
+				return a.distance < b.distance
+			end)
+			return list[1]
+		end
+		local controller = Game.controller("VoidHunterKitController")
+		if controller and type(controller.onAbilityUsed) == "function" then
+			swap(undo, controller, "onAbilityUsed", function(original)
+				return function(self, character, used, ...)
+					if entry.on and Config.BwKitSkollAim ~= false and type(used) == "table" and used.ability == "void_hunter_mark" and character == me.Character and character.PrimaryPart then
+						local from = character.PrimaryPart.Position
+						local target = pickTarget()
+						if target and (target.part.Position - from).Magnitude > 0 then
+							Game.remotes():Get("VoidHunter_MarkAbilityRequest"):SendToServer({ originPosition = from, direction = (target.part.Position - from).Unit })
+							return
+						end
+					end
+					return original(self, character, used, ...)
+				end
+			end)
+		end
+		pcall(function()
+			undo(Game.remotes():Get("VoidHunter_TargetMarked"):Connect(function(event)
+				if event.userPlayer == me and event.targetEntityInstance then
+					local lasts = 10
+					pcall(function()
+						lasts = gameRequire(replicatedStorage.TS.games.bedwars.kit.kits["void-hunter"]["void-hunter-kit-balance"]).VoidHunterKitBalance.MARK_DURATION or lasts
+					end)
+					marks[event.targetEntityInstance] = os.clock() + lasts
+				end
+			end))
+			undo(Game.remotes():Get("VoidHunter_TargetMarkRemoved"):Connect(function(event)
+				if event.userPlayer == me and event.targetEntityInstance then
+					marks[event.targetEntityInstance] = nil
+				end
+			end))
+		end)
+		setthreadidentity(8)
+		local function shouldDetonate()
+			if Config.BwKitSkollDetonate == false then
+				return false
+			end
+			local now = os.clock()
+			local percent, expires
+			for model, untilAt in pairs(marks) do
+				if not model.Parent or now >= untilAt then
+					marks[model] = nil
+				else
+					local life = model:FindFirstChildWhichIsA("Humanoid")
+					if life and life.MaxHealth > 0 then
+						percent = (life.Health + math.max(model:GetAttribute("TotalShield") or 0, 0)) / life.MaxHealth * 100
+						expires = untilAt
+						break
+					end
+				end
+			end
+			local when = Config.BwKitSkollWhen or "Low health"
+			if when == "Instantly" then
+				return true
+			end
+			if not percent then
+				return false
+			end
+			if when == "Low health" then
+				return percent <= (tonumber(Config.BwKitSkollHealth) or 30)
+			end
+			return now >= expires - 1
+		end
+		kitLoop(entry, function()
+			if kitAbilityReady("void_hunter_detonate") and shouldDetonate() then
+				kitUse("void_hunter_detonate")
+				table.clear(marks)
+			elseif kitAbilityReady("void_hunter_mark") and pickTarget() then
+				kitUse("void_hunter_mark")
+			end
+		end)
+	end)
 
 	-- ── Kits: KitExtender ──
 	-- Pushes kit movement abilities further: each ability's own controller method is wrapped and an extra
