@@ -6737,5 +6737,59 @@
 		end)
 	end)
 
+	--- Opens reward crates the account already owns on the lobby altar, one at a time. Never buys one.
+	feature("BwAutoGamble", "AutoGamble", function(undo, entry)
+		if game.PlaceId ~= 6872265039 then error("lobby only") end
+		local altar = Game.controller("CrateAltarController")
+		if not (altar and type(altar.pickCrate) == "function") then error("crate altar not found") end
+		local namespace = Game.remotes():GetNamespace("RewardCrate")
+		local opened = namespace:Get("CrateOpened")
+		local openRemote = namespace:Get("OpenRewardCrate")
+		local meta
+		pcall(function() meta = Game.crateMeta and Game.crateMeta() end)
+		if opened then
+			undo(opened:Connect(function(data)
+				if type(data) ~= "table" or data.openingPlayer ~= me or type(data.reward) ~= "table" then return end
+				local kind = data.reward.itemType
+				local info = meta and meta[kind]
+				BW.state.cratesOpened = (BW.state.cratesOpened or 0) + 1
+				BW.state.lastCrateReward = tostring(info and info.displayName or kind)
+				toast("AutoGamble", "Won " .. BW.state.lastCrateReward, 5)
+			end))
+		end
+		task.spawn(function()
+			while entry.on and B.alive do
+				local owned
+				local inventory = Game.store():getState().Consumable
+				inventory = type(inventory) == "table" and inventory.inventory
+				for _, item in pairs(type(inventory) == "table" and inventory or {}) do
+					if type(item) == "table" and type(item.consumable) == "string" and item.consumable:sub(-5) == "crate" and item.status == "inventory" then
+						owned = item.consumable
+						break
+					end
+				end
+				BW.state.cratesLeft = owned ~= nil
+				-- activeCrates[altar] is the list of crates standing on that altar
+				local standing = altar.activeCrates[1]
+				local mine
+				for _, crate in pairs(type(standing) == "table" and standing or {}) do
+					local attributes = type(crate) == "table" and crate.attributes
+					if type(attributes) == "table" and attributes.crateId and attributes.owner == me.UserId then mine = attributes break end
+				end
+				if mine then
+					pcall(function() openRemote:SendToServer({ crateId = mine.crateId, altarId = mine.altarId or 1 }) end)
+					setthreadidentity(8)
+					task.wait(1.5)
+				elseif owned then
+					pcall(altar.pickCrate, altar, owned, 1)
+					setthreadidentity(8)
+					local limit = os.clock() + 4
+					while entry.on and not (type(altar.activeCrates[1]) == "table" and next(altar.activeCrates[1])) and os.clock() < limit do task.wait(0.1) end
+				end
+				task.wait(1)
+			end
+		end)
+	end)
+
 	log("Match features ready: " .. #Features.order)
 end)()

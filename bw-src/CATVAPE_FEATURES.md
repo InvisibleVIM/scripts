@@ -2405,6 +2405,1589 @@ SummonerKitBalance and y(b2.Instances.SummonerKitBalance.SPELL_CAST_RANGE)=='num
 - Ours: not built
 - Test: skipped for now: it needs a hook that runs before the game loads (our hub starts later) and by default only acts in ranked queues, which I do not queue. Come back at the end
 
+### [x] AutoGamble
+- What: Automatically opens lucky crates
+- Uses: `Controllers.CrateAltarController`, `Controllers.Store`, `RewardCrate/SpawnRewardCrate` (via `pickCrate`), `RewardCrate/OpenRewardCrate`, `RewardCrate/CrateOpened`
+- Method: lobby only. Reads `Consumable.inventory` for owned items whose name ends in `crate` (status `inventory`), puts one on altar 1 with the game's own `CrateAltarController:pickCrate(type, 1)`, then sends `OpenRewardCrate{crateId, altarId}` for each of my crates standing in `activeCrates[1]` (a LIST of crate objects with `.attributes`). `CrateOpened` gives the reward for the toast. Never buys: only types already in the inventory are sent.
+- Ours: switch `BwAutoGamble` (Utility page), built bw-63 on the user's request of 18 Dec 18:20
+- Test: PROVEN in the lobby: 6 owned level_up_crate, all 6 opened (5 in 52 s in the final run: hmm_ok, gingerbread_iron_sword, balloon_diamond_sword, BED_COIN_600, kitskin_crate_fragment), inventory 0 crates after, no error. `kitskin_crate_fragment` is NOT a crate (name match now `crate` at the end). Not tested: behaviour with zero crates beyond idling.
+
+### [x] AutoQueue
+- What: Automatically queues after the match ends.
+- Uses: `Controllers.QueueController`, `Controllers.Store`, `Events.EntityDeathEvent`, `Events.MatchEndEvent`
+- Method: _to be written when rebuilt_
+- Ours: see test
+- Test: ours exists since bw-12: lobby AutoQueue (`BwAutoQueue` + mode) joined every test match; after a match ends you are sent to the lobby and it queues again there
+- Options:
+  - Delay: slider 0–10 s, default 0 — How long to wait after the match ends, or after your final death when you are solo, before queueing
+  - Random: toggle, default off — Chooses a random mode
+
+### [~] AutoShoot
+- Uses: `Controllers.AbilityController.cooldownController`, `Controllers.ClientScript`, `Controllers.GameAnimationUtil`, `Controllers.IdUtil.generateId`, `Controllers.Store`, `Controllers.SwordController`, `Controllers.ViewmodelController`, `Controllers.ViewmodelController.playAnimation`, `Storage.Hand.Tool`, `Storage.Hand.Type`, `Storage.Inventory.hotbar`, `Storage.Inventory.hotbarSlot`, `InventorySelectHotbarSlot`, `ProjectileFire`
+- Method: While the held item is a sword swung within the last 0.2 s (for Charge Delay): each launcher on the hotbar whose ammo is in Projectiles (arrow, snowball; kit items optional) and that is off cooldown is switched to and fired at the first enemy inside FOV (ProjectileFire with a solved arc), then the sword is selected again; Fire Rate / Switch Delay are random waits.
+- Ours: bw-50 `BwAutoShoot*` (ranges are settings, only FOV is on the page; server-side hand switch). NOT built: Use Kit Items, Auto Frosty, wall check
+- Test: starts without error; needs an enemy in front of me while swinging: not exercised
+- Options:
+  - (unnamed): targets picker (Players true, Walls true)
+  - Projectiles: text list, default {'arrow','snowball'}
+  - Use Kit Items: toggle, default off — Also shoots items that belong to a kit, like frost staffs, spellbooks and chakrams
+  - Auto Frosty: toggle, default off — Also shoots sophia's frost staff, swapping it out of mist mode on its own
+  - Fire Rate: range slider 0–1, default 0.05–0.12
+  - Charge Delay: range slider 0–2, default 0.25–0.75 — How long your sword has to swing for before auto swapping
+  - Switch Delay: range slider 0–1, default 0.02–0.04
+  - FOV: slider 1–360 degrees, default 360 — Only shoots enemies inside this angle around where your camera looks, 360 shoots whatever your character faces
+
+### [x] AutoVoidDrop
+- What: Drops your iron, gold, diamonds and emeralds when you fall into the void so your team can pick them up
+- Uses: `Controllers.ClientScript`, `Storage.Map`, `Storage.MatchState`, `ClientDropTime`, `DropItem`, `InflatedBalloons`, `OwlLiftForce`, `ProjectileShooter`, `ResetCharacter`
+- Method: Loop: once Y is below (lowest map block - 44) and no balloon / Fly / owl (`OwlLiftForce`) / pearl would save you, each of iron, diamond, emerald, gold is dropped with `Client:Get('DropItem'):CallServer{item = tool, amount}`; with Reset on, `Client:Get('ResetCharacter'):SendToServer()` follows.
+- Ours: bw-31 `BwVoidDrop*`. Pearl check only looks at a carried telepearl (theirs also watches pearls in flight)
+- Test: PRIVATE MATCH 18 Dec: carrying 73 iron I walked off an edge; 2 s later (106 studs down) the iron was dropped with DropItem and the character reset (Reset on). Owl / pearl checks not exercised
+- Options:
+  - Owl check: toggle, default on — Keeps your items while an owl is carrying you
+  - Reset: toggle, default off — Resets your character right after dropping so you respawn sooner
+
+### [~] CheatDetector
+- What: Watches everyone else for cheats, and only says something once it can rule out lag, knockback and kits
+- Uses: `Controllers.BlockController`, `Controllers.InventoryUtil.getInventory`, `Events.EntityDamageEvent`, `Storage.MatchState`, `AntiFall`, `BasePart`, `BreakStrikes`, `ChestFolderValue`, `ChestSteal`, `FastBreak`, `ForceField`, `InflatedBalloons`, `KillauraStrikes`, `LastTeleported`, `PlacedByUserId`, `ReachStrikes`
+- Method: Per other player, with strikes that build and decay (Lenient / Balanced / Strict thresholds), skipped when my ping is high or they were just hit / teleported: Speed (ground distance over walk speed + margin), Fly (same height in mid air, nothing within 18 studs below), AntiFall (stops or rises over the void without upward speed), Killaura / Reach (from damage events: hit without swing, hit from too far), FastBreak, Scaffold, ChestSteal (chest contents changing with nobody near), Device (UserInputType attribute GAMEPAD / CONSOLE).
+- Ours: bw-51 `BwCheat*`: Speed, Fly, AntiFall, Device. NOT built: Killaura, Reach, FastBreak, Scaffold, ChestSteal checks
+- Test: PRIVATE MATCH 18 Dec, judging myself through a test switch (nobody else there), Strict: 0 flags standing still; a faked GAMEPAD device was flagged at once; 3.6 s of running with my Speed on (23 studs/s, inside the limit) was not flagged. Fly / AntiFall checks not exercised; never seen on a real other player
+- Options:
+  - Strictness: dropdown {'Lenient','Balanced','Strict'}, default first entry — Lenient never guesses, Strict catches more but can flag a laggy player
+  - cK: toggle, default on — cK=='Device'and'Flags players whose device is set to console'or nil
+- Test (1v1, 18 Dec): flagged the opponent once: 'may be cheating (device is set to console)' (he really reports a console device, so that check does what it says; whether to call that cheating is their wording). No speed / fly flag on a normal player
+- Test (1v1 no. 2, 18 Dec): a whole 2-minute fight against a normal player: 0 flags (quiet, as it should be)
+
+### [x] Clutch
+- What: Automatically places blocks to save you from the void or fatal falls.
+- Uses: `Controllers.BlockController`, `Controllers.BlockCpsController.lastPlaceTimestamp`, `Controllers.BlockPlacementController`, `Controllers.Store`, `Storage.BlockPlacer`, `Storage.CannonFlight`, `Storage.ClutchUntil`, `Storage.Desyncing`, `Storage.Hand`, `Storage.Hand.Tool`, `Storage.Inventory.`, `Storage.Inventory.hotbar`, `Storage.Inventory.hotbarSlot`, `Storage.Inventory.inventory.items`, `AutoPearl`, `ClutchBlockCount`, `DenyBlockPlace`, `InflatedBalloons`, `InventoryAddToHotbar`, `InventorySelectHotbarSlot`, `IsCasting`, `ProjectileShooter`, `TextLabel`
+- Method: While falling: void under you / the fall would kill / fallen more than x blocks -> aims (silently or by turning the camera) at the cell under your feet and places blocks until you stand; can staircase back up, limit blocks per save, return to the last slot, damp your slide.
+- Ours: bw-49 `BwClutch*`: places the block under the feet directly (no aiming). NOT built: camera aim (Silent aim off, Speed, Reset angle), Return to last slot, Clutch move delay, Allow staircase up, Show block count
+- Test: PRIVATE MATCH 18 Dec: walked off the island edge at y 31 with NoFall off -> caught on my own wool at y 13 (18 studs lower), 1 wool used, health still 100. It catches late; lethal-fall and x-blocks triggers not exercised
+- Options:
+  - On lethal fall: toggle, default on — Clutches when a fall onto solid ground would kill you
+  - On more than x blocks: toggle, default off — Triggers once you have fallen more than the configured number of blocks
+  - Blocks: slider 1–20 BlockSuffix, default 5
+  - Silent aim: toggle, default on — Places blocks without moving your visible camera
+  - Speed: slider 1–30, default 15 — How fast your camera rotates toward blocks when Silent aim is off
+  - Reset angle: toggle, default on — Returns your camera back to its original angle after clutching
+  - Reset angle delay: slider 0–20 TickSuffix, default 3 — Delay in ticks before returning your camera angle
+  - Return to last slot: toggle, default on — Switches back to the item you were holding after clutching
+  - Return delay: slider 0–20 TickSuffix, default 3 — Delay in ticks before returning to your previous hotbar slot
+  - Clutch move delay: slider 0–10 TickSuffix, default 0 — Briefly dampens horizontal momentum after landing a clutch so you don't slide off
+  - Fail delay: slider 0–1000 ms, default 100 — Delay before retrying after a failed placement
+  - Allow staircase up: toggle, default on — Places blocks beneath you as you jump so you can climb back up onto the island
+  - Show block count: toggle, default off — Shows your remaining usable blocks below the crosshair
+  - Limit blocks: toggle, default off — Caps how many blocks Clutch can place in a single save
+  - Max blocks: slider 1–16 BlockSuffix, default 4
+  - Held whitelist: toggle, default off — Only clutches while you are already holding a usable block
+
+### [x] DeviceSpoofer
+- What: Spoofs the device you show up as to the server
+- Uses: `Controllers.ClientScript`, `Controllers.UserInputController`, `SendUserInputType`
+- Method: Wraps `UserInputController:getUserInputType()` to answer the chosen device and sends `SendUserInputType{userInputType='MOBILE'|'PC'|'GAMEPAD'}`; the real one is sent again when switched off.
+- Ours: bw-49 `BwDeviceSpoofer*`
+- Test: PRIVATE MATCH 18 Dec: the game's own device answer PC -> MOBILE -> PC after off, MOBILE sent to the server without error. What other players see was not checked (alone in the match)
+- Options:
+  - Device: dropdown {'Mobile','PC','Gamepad'}, default first entry
+
+### [~] InfiniteKrystal
+- What: Keeps Krystal's skating momentum maxed out
+- Uses: `Controllers.GlacialSkaterController`, `Storage.EquippedKits`
+- Method: Wraps `GlacialSkaterController.updateMomentum`: sets `self.momentum = 1000` and `lastMomentumReport` before each call; Kit check = only with the glacial_skater kit.
+- Ours: bw-31 `BwKrystal*`
+- Test: Not exercised (needs the Krystal kit: check whether it is owned)
+- Options:
+  - Kit check: toggle, default on — Only keeps momentum maxed while you have the Krystal kit
+
+### [-] KitExtender
+- What: Pushes kit movement abilities further than the game intends
+- Uses: `Controllers.AbilityController`, `Storage.EquippedKits`, `CatController`, `DaoController`, `HumanoidRootPart`, `JadeHammerController`, `VoidAxeController`, `VoidDragonController`, `dashForward`, `dismountWall`, `flapWings`, `useJadeHammer`, `useVoidAxe`
+- Method: _to be written when rebuilt_
+- Ours: not built
+- Test: kit feature: waits for the user's kit list (USER 18 Dec 15:35)
+- Options:
+  - cE. Name: toggle, default off — cE.Tooltip
+  - `{cE.Name} multiplier`: slider 1–5 x, default 2
+  - Kaida summon range: toggle, default off — Lifts the cap on how far away the summon circle can land
+  - Summon range: slider 45–120 studs, default 75
+  - Kit check: toggle, default on — Only extends an ability while you have the kit it belongs to
+
+### [x] MatchHistoryViewer
+- What: Opens the match history viewer
+- Uses: `Controllers.AppController`, `Controllers.ClientScript`, `MatchHistoryApp`, `RequestMatchHistory`, `match-history`, `match-history-moderation-app`, `offline-player-util`
+- Method: Opens the game's MatchHistoryModerationApp for my own account through the AppController, then fills it from `RequestMatchHistory:CallServer(myName)`.
+- Ours: bw-51 `BwMatchHistory` (a one-shot switch)
+- Test: PRIVATE MATCH 18 Dec: window opened, 10 matches returned and shown; closed again. Lobby not tried (same code)
+
+### [~] NickHider
+- Uses: `Controllers.GamePlayerUtil.getGamePlayer`, `GuiObject`, `PlayerGui`, `PlayerKitFrame`, `PlayerName`
+- Method: Collects my name / display name (everyone's with Hide others) and replaces them in every TextLabel / TextButton / TextBox under PlayerGui, CoreGui, the hub's gui and my character (re-applied when the text changes); wraps the game player object's getUsername / getDisplayName / getClanTag / getLevel; Hide kit hides my kit icon in the tab list.
+- Ours: bw-50 `BwNickHider*` (name comes from the setting `BwNickHiderName`, no text box yet). NOT built: Hide kit
+- Test: PRIVATE MATCH 18 Dec: starts, the game's lookups are wrapped, 1 text replaced; but no label in my PlayerGui showed my name at that moment, so the on-screen effect has not really been seen. Re-check with the tab list open
+- Options:
+  - Name: text box, default `hidden`
+  - Hide others: toggle, default off — Hides every player's username and level
+  - Hide chat tags: toggle, default off — Hides your clan tag wherever it shows
+  - Hide level: toggle, default off — Hides your level wherever it shows
+  - Hide kit: toggle, default off — Hides your kit icon in the tab list
+
+### [x] PickUpRange
+- What: Picks up items from a farther distance
+- Uses: `Controllers.AudioManager`, `BasePart`, `ClientDropTime`, `ItemDrop`, `PickupItemDrop`
+- Method: Loop (0.1 s): every part tagged `ItemDrop` within Range (not just dropped by me: `ClientDropTime`) -> `Client:Get('PickupItemDrop'):CallServerAsync{itemDrop = part}`; plays the pickup sound.
+- Ours: bw-31 `BwPickUp*` (no sound)
+- Test: PRIVATE MATCH 18 Dec: walking toward an iron drop and asking each step, the server answered false at 9.3 and 8.3 studs and TRUE at 7.1 studs (the drop came to me without touching it). So the call works and the server's own limit is between 7.1 and 8.3 studs: the Range slider's top value of 10 gains nothing past about 8
+- Options:
+  - Range: slider 1–10 studs, default 10
+  - Feet Check: toggle, default off
+
+### [x] Scaffold
+- What: Helps you make bridges/scaffold walk.
+- Uses: `Controllers.BlockController`, `Controllers.BlockCpsController`, `Storage.Hand`, `Storage.Inventory.inventory.items`, `ImageLabel`, `SelectionBox`, `TextLabel`
+- Method: Blocks are on a 3-stud grid: `BlockEngine:getBlockPosition(world)` -> cell, `getStore():getBlockAt(cell)`. Each frame the cell under the feet (and Expand cells ahead along MoveDirection) is filled with their own `BlockPlacer.new(BlockEngine, 'wool_white')`: `placer.blockType = item; placer:placeBlock(cell)`, wool first, at the game's place rate. Tower: Space held -> block under you + lift.
+- Ours: bw-20 `BwScaffold*` (own BlockPlacer instance: the controller's exists only while a block is held). NOT built: Tower mode 'Block up' (Jump only), Visual + Outline Color, HUD Position + Block Count HUD
+- Test: MATCH 18 Dec: walked 40 studs straight out over the void in 3.6 s with no height loss, 6 wool used (16 -> 10). TOWER WORKS (private match 18 Dec, bw-32: Space held 4 s = +9.0 studs on 3 blocks, 3 wool used; default on again). The earlier failures: TOWER STILL DOES NOT WORK after the bw-22 rewrite (third test: 8 placements in 4 s, no height gained, and I ended boxed in with blocks on 3 sides of my cell, humanoid stuck in Climbing); default stays OFF. Earlier: TOWER DOES NOT WORK (same day, second test): holding Space for 2.5 s used 21 wool and lifted me 0.3 studs; its default is OFF in ours until fixed (theirs first finds the lowest free cell under the feet, needs a neighbouring block, and never places the same cell twice within 0.5 s: `Climb` in their chunk). Downwards and Expand > 1 not tried
+- Options:
+  - Expand: slider 1–6, default 1
+  - Tower: toggle, default on — Goes up while you hold jump
+  - Tower mode: dropdown {'Jump','Block up'}, default Jump — Jump - Pushes you up and scaffolds under you Block up - Places blocks into you so they lift you, without jumping, and keeps you centered while standing still
+  - Downwards: toggle, default on
+  - Diagonal: toggle, default on
+  - Limit to items: toggle, default off
+  - Require mouse down: toggle, default off
+  - Visual: toggle, default off — Renders an overlay on the block about to be placed
+  - Outline Color: colour, value 0
+  - HUD Position: text box, default `0,60`
+  - Block Count: toggle, default off — Open the menu and drag the HUD to move it
+
+### [x] SetEmote
+- Uses: `Controllers.EmoteController`, `Controllers.GameAnimationUtil`, `BillboardGui`, `ImageLabel`, `MoveDirection`, `PlayingEmote`
+- Method: Finds the emote in EmoteMeta, sets my character's `PlayingEmote` attribute, plays its begin sound and its animation (or shows its picture above my head), stops after 6 s or when I move.
+- Ours: bw-51 `BwSetEmote` + setting `BwSetEmoteName` (default nightmare; no drop-down yet). NOT built: begin sound, stop-on-move
+- Test: PRIVATE MATCH 18 Dec: 'nightmare' -> attribute set and its animation playing on my character. What other players see was not checked (alone)
+- Options:
+  - Emote: dropdown cC, default nightmare
+
+### [~] StunDisabler
+- What: Stops lassos, debuffs and traps from taking control of you
+- Uses: `Controllers.ClientScript.`, `Controllers.ClientScript.Get`, `Controllers.VignetteController`, `Controllers.VignetteController.enableOnScreenEffects`, `StatusEffect_dizzy`, `StatusEffect_werewolf_fear`, `StepOnTeleportBlock`, `StepOnVoidPortal`, `TriggerInvisibleLandmine`, `dizzy-status`, `werewolf-fear-status`
+- Method: Anti lasso: an Accessory with a `Rope` child added to my character -> my root is anchored until it is destroyed (+0.5 s), with Chance / Only when targeting. Anti effect: `RunService:UnbindFromRenderStep('dizzy-status' / 'werewolf-fear-status')` when those status effects start; VignetteController.enableOnScreenEffects = false + destroyAllVignettes. Trap disabler: the remote lookup `Client:Get(name)` answers a do-nothing object for TriggerInvisibleLandmine / StepOnTeleportBlock / StepOnVoidPortal.
+- Ours: bw-50 `BwStun*` (options are read when it is switched on)
+- Test: PRIVATE MATCH 18 Dec, mechanics only: landmine report swallowed while on and real again after off (teleport-block report untouched, its default); vignettes true -> false -> true; the dizzy handler ran when I set the dizzy attribute on myself. No lasso, toad, werewolf or trap was there to prove it against the real thing
+- Options:
+  - Anti lasso: toggle, default on — Prevents you from getting pulled by lasso projectile.
+  - Chance: slider 0–100 %, default 100
+  - Only when targeting: toggle, default off
+  - Anti effect: toggle, default on — Throws away the parts of a debuff the game plays on your own client
+  - Dizzy: toggle, default on — Stops the dizzy toad swinging your walk direction around, the slow itself is on the server
+  - Werewolf fear: toggle, default on — Stops the werewolf tail walking you away from it
+  - Vignettes: toggle, default on — Clears the coloured screen border frozen, decay, soaked and the rest put over your view
+  - Trap disabler: toggle, default on — Drops the reports the game makes you send when you walk into a trap
+  - Landmines: toggle, default on — Stops invisible landmines from detonating on you
+  - Teleport blocks: toggle, default off — Stops teleport blocks from moving you
+  - Void portals: toggle, default off — Stops void portals from moving you, this also blocks your own
+
+
+## World (Match)
+
+### [~] FastProxPrompt
+- What: Shortens how long you have to hold proximity prompts
+- Method: Signal: on `ProximityPromptService.PromptButtonHoldBegan` a timer of HoldDuration x Modifier% then `fireproximityprompt(prompt)`; cancelled on hold end. Property: on PromptShown the prompt's HoldDuration is multiplied, restored on PromptHidden.
+- Ours: bw-34 `BwFastPrompt*`
+- Test: Starts without error in the private match; no prompt was held with it yet
+- Options:
+  - Mode: dropdown {'Signal' ,'Property'}, default Signal — Signal - Fires the prompt early and leaves it alone Property - Writes the shorter hold time onto the prompt
+  - Modifier: slider 0–100 %, default 50
+
+### [x] Freecam
+- What: Flies your camera around and through walls without moving your character WASD to move, E and Q for up and down, shift to slow down
+- Uses: `CameraType`, `ImageButton`, `ImageRectOffset`, `JumpButton`, `PlayerGui`, `PlayerModule`, `TouchControlFrame`, `TouchGui`
+- Method: Finds the game's camera controller (upvalue of a CameraType-changed listener), wraps `activeCameraController.GetSubjectPosition` to return a point moved with WASD / E / Q (Shift = quarter speed); the movement keys are sunk with ContextActionService so the character stays put.
+- Ours: bw-49 `BwFreecam*` (touch jump-button handling for phones not built)
+- Test: PRIVATE MATCH 18 Dec, speed 50: 1 s of forward + up moved the camera 72 studs while the character moved 0.0; switched off -> camera back on the character
+- Options:
+  - Speed: slider 1–150 studs, default 50
+
+### [~] PhasePlace
+- What: Allows you to place blocks through opponents
+- Uses: `BasePart`, `BlockEngine_Select_IgnorePlaceMode`
+- Method: Sets the attribute `BlockEngine_Select_IgnorePlaceMode = true` on every part of every other player's character (new parts and respawns too); cleared when off.
+- Ours: bw-34 `BwPhasePlace`
+- Test: Starts without error; needs another player standing in the way to show the effect
+
+### [x] PromptExtender
+- What: Lets you use proximity prompts from further away
+- Uses: `MaxActivationDistance`, `ProximityPrompt`
+- Method: Every ProximityPrompt in workspace (and new ones) gets MaxActivationDistance + Extra; restored when switched off.
+- Ours: bw-34 `BwPromptReach*`
+- Test: PRIVATE MATCH 18 Dec: 20 prompts changed; a sample (broken_enchant_table) went 6 -> 11 studs and back to 6 when switched off
+- Options:
+  - Extra activation range: slider 0–10 studs, default 5
+
+### [~] Anti-AFK
+- What: Lets you stay ingame without getting kicked
+- Uses: `Controllers.ClientScript`, `AfkInfo`
+- Method: Disables the `Player.Idled` connections and the Heartbeat connection whose constants include `AfkInfo`, then sends `Client:Get('AfkInfo'):SendToServer{afk = false}`.
+- Ours: bw-31 `BwAntiAfk`
+- Test: Not exercised (the lobby probe returned before reaching it)
+
+### [x] AutoTool
+- Uses: `Controllers.AppController`, `Controllers.BlockBreakController`, `Controllers.BlockPlacementController`, `Controllers.BlockPlacementController.blockPlacer`, `Events.InventoryChanged`, `Storage.BlockPlacer`, `Storage.BreakCallbacks`, `Storage.Hand.Tool`, `BindableEvent`, `NoBreak`, `block-break`
+- Method: When you start breaking (Break) or aim at (Look) a block: the block's item-meta gives `block.breakType`; the carried tool with the best `breakBlock[breakType]` is selected on the hotbar; Look can put the old item back when you look away.
+- Ours: bw-40 `BwAutoTool*` (ray from the mouse position, 30 studs; hotbar slot chosen with the store's InventorySelectHotbarSlot, SetInvItem if the tool is not on the hotbar)
+- Test: PRIVATE MATCH 18 Dec, Look mode: holding the stone sword and aiming at a marble pillar -> wood pickaxe in 0.02 s; aiming at nothing -> stone sword back in 0.02 s. Break mode (mouse held) not exercised
+- Options:
+  - Mode: dropdown {'Look','Break'}, default Break — Look swaps while you are still aiming at the block, Break swaps on the first hit like it used to
+  - Switch back: toggle, default off — Puts the item you were holding back once you look away
+
+### [x] BedAssist
+- Uses: `Controllers.AppController`, `Controllers.BlockBreakController`, `Controllers.BlockBreakController.blockBreaker`, `Controllers.BlockController`, `Controllers.GameQueryUtil`, `Storage.Hand.Tool`, `Storage.MatchState`, `BedShieldEndTime`, `BoxHandleAdornment`, `DenyBlockBreak`, `NoBreak`
+- Method: Near an enemy bed (Range, inside View angle): a cheapest-path search (Dijkstra over neighbouring blocks, cost = hits needed with the held tool) picks the block to break next; Camera mode turns the camera to it at Aim speed, Silent mode re-aims the game's own block-break ray instead (wraps blockBreaker.hitBlock / getMouseInfo); Auto mine hits once aimed; Mine bed continues onto the bed; path boxes drawn.
+- Ours: bw-48 `BwBedAssist*`. Simpler: the block to break is the first one a straight line from my head to the bed meets (no path search); Silent mode simply sends the hit (no ray wrap); the path visual outlines only the current block. NOT built: Show aim direction + colour
+- Test: PRIVATE MATCH 18 Dec, Silent, Mine bed off, as the other team next to my BedProtector cover: 2 cover blocks destroyed in 5 s (8 hits), bed health stayed 24. Camera mode and Mine bed on not exercised here (bed breaking itself is proven under Nuker)
+- Options:
+  - Mode: dropdown dt, default dt[1] — Mouse - Moves your mouse onto the block Camera - Turns your camera, only while you are in first person Silent - Leaves your camera alone, turns your character and sends your mining clicks to the block
+  - Show aim direction: toggle, default off — Draws an arrow at your feet pointing where Silent mode is actually aiming you
+  - Aim direction color: colour, hue 0.44, sat 1, value 1, opacity 1
+  - Aim speed: slider 1–20, default 7
+  - Range: slider 1–30 studs, default 18 — Never goes past the game's normal mining reach
+  - View angle: slider 5–180 degrees, default 60 — How far from your crosshair a block can be, 180 allows every direction
+  - Auto mine: toggle, default on — Mines once the aim is on the block, turn off to only get the aim
+  - Mine bed: toggle, default on — Mines the bed once it is visible, turn off to stop when the defense is open
+  - Limit to tools: toggle, default on — Only works while you hold something that breaks blocks
+  - Path visual: toggle, default on — Highlights every block on the path into the bed (blue = breaking now, green = next blocks, red = bed)
+
+### [x] BedProtector
+- What: Builds a defense around your bed or patches holes in your bed defense
+- Uses: `Controllers.AnimationUtil.`, `Controllers.AnimationUtil.playAnimation`, `Controllers.BlockController`, `Controllers.BlockCpsController`, `Controllers.BlockCpsController.lastPlaceTimestamp`, `Storage.Hand.Tool`, `Storage.Hand.Type`, `Storage.Inventory.inventory.items`, `Storage.PlaceCPS`, `BasePart`, `TeamId`
+- Method: Build: for layer 1..Layers the offsets of a stepped pyramid around the bed (in the bed's own space) are filled with blocks, strongest block on the inner layer (Prefer strongest: on every layer), only points within Place Range of you, at the game's place rate. Patch: listens to the block-break event and puts back blocks enemies broke inside Defense Radius (whitelist wool/obsidian). Auto Layer counts existing layers.
+- Ours: bw-48 `BwBedProtector*`, Build mode only. NOT built: Patch mode (+ Whitelist, Defense Radius, No Animation), Auto Switch, Auto Layer
+- Test: PRIVATE MATCH 18 Dec, On Key, 2 layers, 10 studs from my bed: 20 wool placed in 2.1 s (layer 1: 10 of 12 cells filled, layer 2: 17 of 24; the rest were outside the 15-stud Place Range)
+- Options:
+  - Mode: dropdown {'Build','Patch'}, default Build — Build places layers of your strongest blocks around the bed Patch puts back the blocks an enemy broke out of your defense
+  - Trigger: dropdown {'Toggle','On Key'}, default Toggle
+  - Place Range: slider 1–60, default 15
+  - Wool only: toggle, default off — Only uses wools to defend the bed.
+  - Auto Switch: toggle, default off
+  - Prefer strongest: toggle, default off — Always uses the strongest block you carry Build puts it on every layer instead of only the first, Patch uses it even when you still have the block that was broken
+  - Blacklist: text list, default {'siege_tnt','tnt'}
+  - Auto Layer: toggle, default off — Counts the layers already placed around your bed and keeps that many filled
+  - Layers: slider 1–6, default 2 — How many layers go around your bed. Your strongest block goes closest to it, and your weakest one is reused when you have fewer block types than layers
+  - Whitelist: text list, default {'wool','obsidian'}
+  - Defense Radius: slider 3–30 studs, default 15 — How far out from the bed still counts as your defense
+  - No Animation: toggle, default off — Hides the arm swing every patched block would otherwise play
+
+### [x] Block-In
+- What: Automatically blocks you in by building walls around you
+- Uses: `Controllers.BlockController`, `Controllers.BlockCpsController.lastPlaceTimestamp`, `Controllers.BlockPlacementController`, `Controllers.BlockPlacementController.disabled`, `Storage.Inventory.hotbar`, `Storage.Inventory.inventory.items`, `Storage.Map`, `Storage.PlaceCPS`, `BasePart`, `IsCasting`
+- Method: Origin = your block cell; pattern = floor if missing, 4 sides at foot height, 4 at head height, roof (enemy-facing sides first); placed with their Place helper at the place rate. On bind: once (Auto Patch keeps refilling); When near: while on an enemy bed (14 studs). Legit turns you toward each side and uses your CPS; Blatant can hold you centred. Block priority lowest cost / hardest, Switch + Return to last slot, Wool only, Blacklist.
+- Ours: bw-48 `BwBlockIn*`. NOT built: Legit turning, Switch / Return to last slot (blocks are placed without holding them), enemy-facing order
+- Test: PRIVATE MATCH 18 Dec, Blatant, On bind: 9 of 9 cells around me filled (4 + 4 sides, roof) with 9 wool, then switched itself off. When near / Auto Patch not exercised
+- Options:
+  - Mode: dropdown {'On bind','When near'}, default On bind — On bind blocks you in once per keypress, When near keeps you blocked in while you are on an enemy bed
+  - Bed checker: toggle, default off — `Won't turn on, and turns itself off with a warning, whenever you are not within { cZ} studs of an enemy bed that has blocks around it`
+  - Auto Patch: toggle, default off — On bind only. Stays on after blocking you in and refills any wall block that gets broken, or rebuilds around you when you drop to a lower level, until you turn the module off yourself. In Legit mode your character silently turns toward each side block it patches and back afterwards
+  - Placement mode: dropdown {'Legit','Blatant'}, default Legit — Legit uses your placement speed and lets you move freely, Blatant builds at the normal limit with optional centering
+  - Center: toggle, default on — Holds you in the middle of your block while it builds, so no side gets skipped
+  - Block priority: dropdown {'Lowest cost','Hardest'}, default Lowest cost
+  - Switch: toggle, default on
+  - Return to last slot: toggle, default on
+  - Wool only: toggle, default off
+  - Blacklist: text list, default {'cannon','siege_tnt','tnt'}
+
+### [x] ChestSteal
+- What: Grabs items from near chests.
+- Uses: `Controllers.AppController`, `Controllers.ClientScript`, `Controllers.GameQueryUtil`, `Controllers.Store`, `Storage.MatchState`, `BasePart`, `ChestApp`, `ChestFolderValue`, `ChestGetItem`, `ObservedChestFolder`, `SelectionBox`, `SetObservedChest`, `team-crate`
+- Method: Loop: chests tagged `chest` within Range (not my team's with Team check; only in SkyWars queues with Only Skywars): `Inventory/SetObservedChest(folder)`, then `Inventory/ChestGetItem(folder, item)` for every Accessory in the chest's `ChestFolderValue` folder, then the observed chest is put back. Legit mode only does it while the chest window is open; a box is drawn on the chest.
+- Ours: bw-36 `BwChestSteal*`. NOT built: Legit mode, the box (Fill Color, Animate, Animation time), Visualize
+- Test: PRIVATE MATCH 18 Dec, 8 emeralds in a team crate 16 studs away: Only SkyWars on -> left alone; off with Team check on (my own crate) -> left alone; Team check off -> all 8 taken in 0.2 s
+- Options:
+  - Range: slider 0–18 studs, default 18
+  - Fill Color: colour, sat 0, opacity 0.25
+  - Animate: toggle, default on — Glides the box onto the next chest instead of snapping to it
+  - Animation time: slider 0.01–0.5 s, default 0.08
+  - Legit mode: toggle, default off
+  - Team check: toggle, default on — Leaves your own team's chest alone
+  - Only Skywars: toggle, default on
+
+### [~] CrosshairPlace
+- What: Mobile: makes the Auto Bridge button place blocks wherever your crosshair aims, just like PC
+- Uses: `Controllers.AppController`, `Controllers.BlockCpsController`, `Controllers.BlockPlacementController`, `Controllers.BlockPlacer`, `Controllers.BlockSelector`, `Storage.Hand.Type`, `GuiButton`, `ImageButton`, `ImageLabel`, `IsCasting`, `MobileUI`, `PlayerGui`, `image-id`
+- Method: For phones: wraps `BlockPlacer.autoBridge` so the Auto Bridge button places at the block the screen centre aims at (via `BlockSelector:getMouseInfo(0, {ray})`), and wraps `getMouseInfo` so the placement outline follows the crosshair; holding the button repeats at Place CPS.
+- Ours: bw-48 `BwCrosshairPlace*` (the two wraps). NOT built: hooking the phone's Auto Bridge button for Hold to place / Place CPS
+- Test: PRIVATE MATCH 18 Dec on PC: with wool in hand the outline wrap ran 84 times in 1.5 s without error. The Auto Bridge button only exists on phones, so the placing half cannot be exercised here
+- Options:
+  - Hold to place: toggle, default on — Keeps placing blocks at your crosshair while holding the Auto Bridge button
+  - Place CPS: range slider 1–20, default 12–12 — Blocks per second while holding the Auto Bridge button
+  - Crosshair preview: toggle, default on — Moves the block placement outline to your crosshair on mobile
+  - Auto bridge fallback: toggle, default false — Falls back to normal auto-bridging when your crosshair is not aiming at a block
+
+### [~] KitSpy
+- Uses: `Controllers.ClientScript`, `Controllers.InventoryUtil.getInventory`, `BasePart`, `BeeRemoved`, `FishCaught`
+- Method: Metal Detector: an enemy's SHOVEL_DIG animation -> 0.5 s later lists what entered their backpack in the last 3 s. Beekeeper: a `bee` tag removed + `BeeRemoved` event -> nearest enemy within 20 studs 'picked up a bee'. Fisherman: `FishCaught{catchingPlayer, dropData.drops}`.
+- Ours: bw-49 `BwKitSpy*` (messages go to the hub's toast + log)
+- Test: PRIVATE MATCH 18 Dec: starts without error, dig animation id resolved (rbxassetid://9378575104). No enemy with those kits to watch: the three messages have not been seen
+- Options:
+  - Metal Detector: toggle, default on — Tells you what they dug up when the dig animation plays
+  - Beekeeper: toggle, default on — Tells you when someone picks up a bee
+  - Fisherman: toggle, default on — Tells you what someone fished up
+
+### [x] Nuker
+- What: Break blocks around you automatically
+- Uses: `Controllers.BlockController`, `Controllers.GameQueryUtil`, `Storage.Hand.Tool`, `Storage.Map`, `BasePart`, `BedShieldEndTime`, `BillboardGui`, `BoxHandleAdornment`, `ImageLabel`, `LuckyBlock`, `NoHealthbar`, `PlacedByUserId`, `TextLabel`, `tesla-trap`
+- Method: Candidates: beds, tesla traps, beehives, iron ore, custom names; skipped: my team's (`Team<N>NoBreak`), my own blocks (unless Own blocks), team-mates' blocks, shielded beds. Target = lowest health / nearest (or nearest the crosshair); Legit mode breaks the blocks covering a bed (their own path search) and only inside View angle. Each hit: right tool put in hand (`SetInvItem`), then `BlockEngineRemotes.Client:Get('DamageBlock'):CallServerAsync{blockRef={blockPosition}, hitPosition=blockPosition*3, hitNormal=up}` -> 'damaged' / 'destroyed' / 'cancelled'; Break delay between hits.
+- Ours: bw-47 `BwNuker*`. Simpler than theirs: Legit mode takes the first block a straight line from my head to the bed meets (no path search); sort is by distance only. NOT built: Player check, Legit switch + Switch delay, healthbar / effects / target box / animation, Update rate
+- Test: PRIVATE MATCH 18 Dec, Legit off: my own team's bed 14 studs away -> 0 hits; after moving myself to another team -> bed destroyed in 4.4 s (12 hits). Custom block list (bw-44): own wool untouched with Own blocks off, broken with it on. Tesla traps, beehives, iron ore and Legit mode on a covered bed not exercised
+- Options:
+  - Beds: toggle, default on
+  - Tesla traps: toggle, default on
+  - Beehives: toggle, default on
+  - Iron ore: toggle, default on
+  - Custom blocks: text list (placeholder `Block name...`) — Extra blocks to break by name, like wool_white
+  - Range: slider 1–30 studs, default 30
+  - Break delay: slider 0–0.3 s, default 0.25 — Wait after each hit before the next one
+  - Update rate: slider 1–120 hz, default 60 — How many times a second Nuker looks for blocks
+  - Closest to crosshair: toggle, default off — Ignores the sort and always takes the block nearest your crosshair, seeing straight through players
+  - Sort by: dropdown {'Health','Distance'}, default Health
+  - Own blocks: toggle, default off — Also breaks blocks you placed yourself
+  - Player check: toggle, default off — Skips a block while a player stands between you and it, so you dont mine through them
+  - Legit mode: toggle, default on — Breaks the blocks covering a bed instead of the bed itself, and only breaks what you are actually looking at
+  - View angle: slider 5–180 degrees, default 60 — How far off your crosshair a block can sit in legit mode, 180 breaks anything in range
+  - Limit to tools: toggle, default off — Only breaks while you're holding a tool
+  - Legit switch: toggle, default off — Shows the switch to the right tool on your own screen too
+  - Switch delay: range slider 0–1, default 0.15–0.3 — Random wait in seconds between both ends before swapping to the tool a block needs Only applies when your hand has to change, 0 on both ends swaps instantly
+  - Healthbar & effects: toggle, default on
+  - Custom healthbar: toggle, default on
+  - Show block breaking: toggle, default off
+  - Target box: toggle, default on — Draws the red, blue and green boxes on the block being broken and the blocks in the way Turn off to keep them out of recordings
+  - Animation: dropdown {'No Animation','Minimal' ,'Full'}, default first entry — Minimal plays the tiny stub you get while macroing, Full plays the whole swing
+
+### [~] PhaseMine
+- What: Allows you to mine through opponents
+- Uses: `Controllers.GameQueryUtil`, `BasePart`
+- Method: Calls `GameQueryUtil:setQueryIgnored(part, true)` on every part of every other player's character; false again when off.
+- Ours: bw-34 `BwPhaseMine`
+- Test: Starts without error; needs another player in the way
+
+
+## Inventory (Match)
+
+### [x] ArmorSwitch
+- What: Puts on / takes off armor when toggled for baiting
+- Uses: `Storage.Inventory.inventory.armor`, `Storage.Inventory.inventory.items`
+- Method: Toggle mode: every 0.1 s, armour on while a target is within Range, off otherwise; On Key: flips once. Off = `quick_move` transaction on the armour slot (`InventoryDraggingController:transact{operation='quick_move', slot={container='armor', index=0..2}}`); on = the same quick_move on the slot holding the best piece (highest damageReductionMultiplier per slot).
+- Ours: bw-40 `BwArmorSwitch*`
+- Test: PRIVATE MATCH 18 Dec (bw-42, moves sent with `InventoryDraggingController:sendTransaction(tx, nil)` as their file does, found after the user pointed me back at their loader files): On Key flipped all three leather pieces off / on / off / on, 0.2-0.3 s each, read from the server's slot list; Toggle mode with nobody within 30 studs took them off. Toggle putting armour on when an enemy comes near: not exercised (no enemy)
+- Options:
+  - Mode: dropdown {'Toggle','On Key'}, default first entry
+  - (unnamed): targets picker (Players true, NPCs true)
+  - Range: slider 1–30 studs, default 30
+
+### [x] AutoBank
+- Uses: `Controllers.AppController`, `Controllers.BedwarsShop.getShopItem`, `Controllers.BedwarsShopController`, `Controllers.ClientScript`, `Controllers.Store`, `Storage.Inventory.inventory.items`, `Storage.MatchState`, `BasePart`, `BedwarsItemShop`, `BedwarsItemShopApp`, `BedwarsPurchaseItem`, `CallServer`, `CallServerAsync`, `ChestApp`, `ChestGetItem`, `ChestGiveItem`, `GuiObject`, `HotbarHealthbarContainer`, `ImageLabel`
+- Method: Loop 0.1 s, within Range of a `personal-chest`, match running: every whitelisted stack (wool = any wool colour) -> `Inventory/ChestGiveItem(personalFolder, tool)` unless a shop / chest menu is open; a type whose banked amount went down (you took it out) is left alone 6 s. Withdraw at shop: near a shop, `ChestGetItem` for every whitelisted banked item. Purchases: the `BedwarsPurchaseItem` call (and team upgrades) is wrapped: when pocket < price <= pocket + bank, the currency is withdrawn first. Display resources: banked counts above the hotbar. Keybind 'Withdraw now'.
+- Ours: bw-44 `BwAutoBank*` (whitelist is a comma list; display is one text line, not icons; team-upgrade purchases are not covered from the bank; no 'Withdraw now' key)
+- Test: PRIVATE MATCH 18 Dec, 14 studs from my chest: 54 iron + 8 emeralds banked in 0.4 s, line showed 'Bank: emerald 8 · diamond 0 · iron 54'; then with 0 iron in my pocket a wool purchase went through (iron pulled from the bank, 16 wool received). Withdraw at shop not exercised
+- Options:
+  - Whitelist: text list, default {'emerald','diamond', 'iron'} — Items to store in your personal chest, wool covers every wool color
+  - Range: slider 1–20 studs, default 19 — Max distance to a personal chest; the server rejects chest remotes past 20 studs
+  - Display resources: toggle, default on — Shows your personal chest resource counts above the hotbar
+  - Withdraw at shop: toggle, default false — Withdraws banked items near a shop within chest range, useful with AutoBuy
+
+### [x] AutoBuy
+- What: Automatically buys items when you go near the shop
+- Uses: `Controllers.AppController`, `Controllers.AudioManager`, `Controllers.BedwarsShop`, `Controllers.BedwarsShop.getShopItem`, `Controllers.BedwarsShop.getTeamWoolById`, `Controllers.BedwarsShopController`, `Controllers.BedwarsShopController.alreadyPurchasedMap`, `Controllers.ClientScript`, `Controllers.ShopOverride.getBedwarsShopOverrides`, `Controllers.Store`, `Events.InventoryChanged`, `Storage.EquippedKit`, `Storage.Inventory.inventory.armor`, `Storage.Inventory.inventory.items`, `BasePart`, `BedwarsAddItemPurchased`, `BedwarsItemShop`, `BedwarsItemShopApp`, `BedwarsPurchaseItem`, `PlayingAsKits`, `RequestPurchaseTeamUpgrade`, `TeamUpgradeApp`, `TeamUpgradeShopkeeper`
+- Method: Loop: within 20 studs of a `BedwarsItemShop` part (its name is the shopId) / a `TeamUpgradeShopkeeper`, not while the round is over: for each ladder (armour leather>iron>diamond>emerald chestplate, sword wood>stone>iron>diamond>emerald (kit variants: dao, ice/infernal/light sword), axe, pickaxe) it takes the tier after the one you own from `BedwarsShop.getShopItem(type, player)` and, when the currency is enough, calls `BedwarsPurchaseItem{itemType, shopId}`. Smart check holds iron tools back until iron armour and a stone sword. Upgrades: `RequestPurchaseTeamUpgrade(id)` for each ticked upgrade while the tier's cost is affordable (owned tier from `state.Bedwars.teamUpgrades[team]`). Item list entries priority/item/amount/after buy up to an amount. GUI check: only with the shop menu open (off = pauses while it is open).
+- Ours: bw-40 `BwAutoBuy*`. Upgrades are one comma list (`BwAutoBuyUpgradeList`, default ARMOR,DAMAGE) instead of one switch each; Items is a comma list of item/amount without priority/after; kit sword ladders not built; kit-only shop items are skipped
+- Test: PRIVATE MATCH 18 Dec: Buy Sword on, 50 iron: wood -> stone sword in 0.3 s. Defaults (Buy Armor), 104 iron: leather armour bought and worn in 0.4 s. Axe, pickaxe, upgrades (no diamonds reached) and the item list not exercised
+- Options:
+  - Buy Sword: toggle, default off
+  - Buy Axe: toggle, default off
+  - Buy Pickaxe: toggle, default off
+  - Buy Upgrades: toggle, default on
+  - `Buy {c7}`: toggle, default (c4=='ARMOR'or c4=='DAMAGE')
+  - Only Bedwars: toggle, default on — Only buys in BedWars modes, including Kit Fusion and Hyper Kits
+  - GUI check: toggle, default off — On: only buys while the shop menu is open. Off: pauses while the shop menu is open so it never fights your own purchases
+  - Smart check: toggle, default on — Buys iron armor before iron axe
+  - Item: text list (placeholder `priority/item/amount/after`)
+
+### [x] AutoChestSplit
+- What: Puts your split items into your personal chest as soon as you stand at one
+- Uses: `Controllers.AppController`, `Controllers.ClientScript`, `Storage.Inventory.inventory.items`, `Storage.MatchState`, `BasePart`, `BedwarsItemShopApp`, `ChestApp`, `ChestGiveItem`, `PlayerGui`, `PrivateInventory`, `TeamUpgradeApp`, `personal-chest`, `team-crate`
+- Method: Loop (0.1 s): within Range of a `personal-chest` (and, with Enemy base only, when the nearest `team-crate` is not my team's), every listed item with at least Minimum is stored with `Client:GetNamespace('Inventory'):Get('ChestGiveItem'):CallServer(personalFolder, tool)`; the folder is `PlayerGui.PrivateInventory[<name>_personal]` (fallback `ReplicatedStorage.Inventories`). Not while a shop / chest app is open.
+- Ours: bw-36 `BwChestSplit*` (Items is a comma-separated setting, no list widget yet; the 'app open' pause is not built)
+- Test: PRIVATE MATCH 18 Dec: 11 studs from my personal chest with Items = iron: 100 iron went into the chest in 0.4 s (chest then held iron x100)
+- Options:
+  - Items: text list, default {'diamond','emerald'} — Which items count as the split, by item id
+  - Range: slider 1–18 studs, default 18 — How close to the chest you have to be, the server stops taking items at about 20
+  - Minimum: slider 1–64, default 1 — Leaves the stack alone until you have at least this many
+  - Enemy base only: toggle, default on — Only stores items at a chest in an enemy base, judged by whose crate is closest
+  - Delay: slider 0–5 s, default 0.5
+
+### [~] AutoConsume
+- Uses: `Controllers.ClientScript`, `Controllers.GameAnimationUtil`, `Controllers.ViewmodelController`, `Events.InventoryChanged`, `Storage.Inventory.inventory.items`, `BasePart`, `CollectCollectableEntity`, `ConsumeItem`, `MaxHealth`, `MushroomType`, `StartConsume`, `StatusEffect_golden_apple`, `StatusEffect_speed`
+- Method: When health% <= Health Percent: orange / golden apple / apple; no speed effect: speed potion (up to 4 tries); shield empty: big / mini shield potion. Eating = `StartConsume{item}`, wait the item's consumeTime, `ConsumeItem{item}`. Mushrooms: `CollectCollectableEntity{id, collectableName}` for `forest_environment_plant` in Range by type (0 heal, 1 shield, 2 speed, 3 dizzy).
+- Ours: bw-40 `BwAutoConsume*` (polls every 0.15 s instead of listening to attribute changes; mushroom pick-up animation not built)
+- Test: NOT PROVEN, needs a kit: every eatable in the shop (apple, golden apple, pie) requires the baker kit and the server answers false without it (tried with 8 emeralds); no potions in this shop
+- Options:
+  - Health Percent: slider 1–99 %, default 70
+  - Speed Potions: toggle, default on
+  - Apple: toggle, default on
+  - Shield Potions: toggle, default on
+  - Mushrooms: toggle, default off — Eats mushrooms for you when you are in range
+  - Speed: toggle, default on — Speed mushrooms
+  - Heal: toggle, default on — Heal mushrooms
+  - Shield: toggle, default on — Shield mushrooms
+  - Dizzy: toggle, default off — Dizzy mushrooms
+  - Range: slider 1–12 studs, default 10
+  - Delay: slider 0.05–1 s, default 0.1
+  - Animation: toggle, default on — Plays the pickup animation
+
+### [-] AutoFish
+- What: Automatically fishes with fishing rod
+- Uses: `Controllers.AppController`, `Controllers.ClientScript`, `Controllers.FishingMinigameController`, `Controllers.FishingMinigameController.startMinigame`, `Controllers.FishingRodController`, `Controllers.GameQueryUtil`, `Controllers.ProjectileController`, `Storage.Hand.Tool`, `Storage.Map`, `FishFound`, `FishZone`, `PlayerGui`, `ProjectileShooter`, `WaitingForFish`
+- Method: Plays the fisherman kit's fishing: watches for my `fisherman_bobber`, wraps FishingMinigameController.startMinigame (Instant) or plays the Marker / FishZone bar (Legit, with Reaction / Clicks / Complete delay), cancels blacklisted loot by jumping, Auto Cast finds water within 17 studs.
+- Ours: not built here. The bar-playing half already exists for the winter event (bw-9 Fishing page)
+- Test: kit not owned: needs the fisherman kit's rod
+- Options:
+  - Blacklisted loot: text list, default {'iron'} — Jumps to cancel the catch when every item the fish drops is blacklisted
+  - Show loot drops: toggle, default off — Notifies ur next lootdrops
+  - Auto Minigame: toggle, default on — Automatically completes the minigame
+  - Minigame mode: dropdown { 'Instant','Legit'}, default first entry — Instant wins the moment the minigame opens, Legit plays the bar out itself
+  - Complete delay: range slider 0–25, default 0.1–0.9
+  - Reaction: range slider 0–1, default 0.06–0.19 — How long it takes to notice the fish moved away before it lets go
+  - Clicks: range slider 3–20, default 8–13 — How fast it taps to hover the bar on the fish
+  - Auto Cast: toggle, default off — Finds a spot to fish at and casts there, ignoring where ur camera looks
+  - Cast delay: range slider 0–5, default 0.3–1.2
+  - GUI Check: toggle, default off — Waits while a game menu like the shop or ur inventory is open before casting or playing the minigame
+
+### [x] AutoHotbar
+- What: Automatically arranges your hotbar
+- Uses: `Controllers.Store`, `Events.InventoryChanged`, `Storage.Inventory.hotbar`, `Storage.Inventory.inventory.items`, `Storage.Tools.Sword`, `Storage.Tools.stone`, `Storage.Tools.wood`, `ImageButton`, `ImageLabel`, `ScrollingFrame`, `TextBox`, `TextButton`, `TextLabel`, `UIGridLayout`
+- Method: On inventory change (Toggle) or once (On Key): for each slot of the chosen layout, the wanted item (diamond_sword / diamond_pickaxe / diamond_axe / wood_bow / wool_white stand for best sword / pickaxe / axe / bow / smallest block stack) is found in the slot list and moved with `swap_hotbar{slot, target={container='hotbar', index}}`; Clear Hotbar: `quick_move` everything else off the hotbar. Layouts are edited in their own hotbar editor.
+- Ours: bw-44 `BwAutoHotbar*`; the layout is the setting `BwAutoHotbarLayout` ("1=diamond_sword,2=wool_white,..."), no editor window and only one layout
+- Test: PRIVATE MATCH 18 Dec, On Key, layout 1=block 2=sword 3=pickaxe: [sword pickaxe wool] -> [wool sword pickaxe], 3 moves. Toggle mode and Clear Hotbar not exercised
+- Options:
+  - Activation: dropdown {'Toggle','On Key'}, default first entry
+  - Clear Hotbar: toggle, default off — Moves everything that is not in your hotbar list out of the hotbar
+
+### [x] AutoSteal
+- What: Takes the loot out of enemy team crates and puts it in your personal chest
+- Uses: `Controllers.AppController`, `Controllers.ClientScript`, `Storage.Inventory.inventory.items`, `BasePart`, `ChestApp`, `ChestFolderValue`, `ChestGetItem`, `ChestGiveItem`, `ObservedChestFolder`, `PlayerGui`, `PrivateInventory`, `SetObservedChest`, `personal-chest`, `team-crate`
+- Method: Loop: enemy `team-crate` within Range: SetObservedChest + ChestGetItem for every item, each taken type remembered 5 s; when a `personal-chest` is within Range those types are stored with ChestGiveItem. GUI check: only while a chest menu is open.
+- Ours: bw-40 `BwAutoSteal*`
+- Test: PRIVATE MATCH 18 Dec (put 8 emeralds in my team crate, then moved myself to another team with the host panel so the crate counted as an enemy's): crate emptied and the 8 emeralds stored in my personal chest 16 studs away, all in 0.5 s
+- Options:
+  - Range: slider 1–18 studs, default 18
+  - GUI check: toggle, default off — Only steals while a chest menu is open
+
+### [~] FastConsume
+- What: Makes you use/consume quicker
+- Uses: `PlayerGui`, `ScreenGui`
+- Method: Wraps `ClickHold.startClick`: the hold completes after max(duration x Multiplier / 40, duration - 0.2 s) (40 = normal speed; the server discards anything more than about 0.25 s early) and draws its own progress bar.
+- Ours: bw-34 `BwFastConsume*`: the duration is shortened for the game's own startClick (no custom bar); slider is 0-40 where theirs is 0-100 with 40 = normal
+- Test: Starts without error; not proven: `BW.buy("apple")` returned false in the private squads match (find the right item name or another consumable)
+- Options:
+  - Multiplier: slider 0–100, default 0 — 40 is normal speed, lower is faster The server throws away anything finished more than about 0.25s early, so it never goes past 0.2s faster
+
+
+## Legit (Match)
+
+### [x] Clock
+- What: Draws a clock with the current real-world time
+- Uses: `Events.Died`, `BasePart`, `BoxHandleAdornment`, `ForceField`, `HandInvItem`, `HttpService`, `HumanoidRootPart`, `ImageLabel`, `InflatedBalloons`, `InventoryAddToHotbar`, `InventoryFolder`, `InventorySelectHotbarSlot`, `ItemDrop`
+- Method: A draggable widget with an analog or digital clock of the real time and the date.
+- Ours: `BwClock`: digital only, one text line in our readout column at the top left (bw-55); their draggable widget, background and colour options are NOT built
+- Test: PRIVATE MATCH 18 Dec: '16:06:01  Fri 18 Dec'
+- Options:
+  - Clock Type: dropdown {'Analog', 'Digital'}, default first entry
+  - Show date: toggle, default on
+  - Render background: toggle, default on
+  - Background Color: colour, hue 0.8333, sat 0.0385, value 0.102, opacity 0.4
+
+### [x] Compass
+- What: Shows a compass indicating your direction
+- Uses: `ImageLabel`, `TextLabel`
+- Method: A widget showing the direction the camera faces.
+- Ours: `BwCompass`: one text line in our readout column at the top left (bw-55); their draggable widget, background and colour options are NOT built
+- Test: PRIVATE MATCH 18 Dec: 'Compass  N  0°'
+- Options:
+  - Render background: toggle, default on
+  - Background Color: colour, hue 0.8333, sat 0.0385, value 0.102, opacity 0.4
+
+### [x] Coords
+- What: Shows your current XYZ coordinates
+- Uses: `TextLabel`
+- Method: A widget with your X Y Z, horizontal or vertical.
+- Ours: `BwCoords` + Display Type: one text line in our readout column at the top left (bw-55); their draggable widget, background and colour options are NOT built
+- Test: PRIVATE MATCH 18 Dec: 'XYZ  104, 40, 360'
+- Options:
+  - Display Type: dropdown {'Horizontal','Vertical'}, default first entry
+  - Render background: toggle, default on
+  - Background Color: colour, hue 0.8333, sat 0.0385, value 0.102, opacity 0.4
+
+### [~] FFlagEditor
+- Method: Applies a saved list of `Name=Value` Roblox flags with setfflag (prefixes stripped), imports / exports json (also packed to the clipboard), reset.
+- Ours: bw-60 `BwFFlagEditor`: flags from the setting `BwFFlags` and from `BedWars/fflags.json`. NOT built: list editor, export, reset
+- Test: starts and applies 0 flags with an empty list. I did not set a real flag on your client on my own
+- Options:
+  - Flags: text list — One flag per entry as Name=Value, click a flag to leave it out without deleting it Saved with your profile, so it travels with an exported config
+  - FFlags: text box
+  - Import from file: button
+  - Export to file: button
+  - Reset: button
+
+### [x] FPS
+- What: Shows the current framerate
+- Uses: `TextLabel`
+- Method: A label with the framerate.
+- Ours: `BwFps`: one text line in our readout column at the top left (bw-55); their draggable widget, background and colour options are NOT built (font option too)
+- Test: PRIVATE MATCH 18 Dec: '60 FPS'
+- Options:
+  - Font: font picker
+
+### [x] FPSUnlocker
+- Method: `setfpscap(9999)`, the old cap put back when switched off.
+- Ours: bw-55 `BwFpsUnlocker`
+- Test: PRIVATE MATCH 18 Dec: cap 239 -> 9999 -> restored to 239
+
+### [x] Keystrokes
+- What: Shows when your movement keys or mouse buttons are pressed, as well as mouse clicks per second
+- Uses: `ImageLabel`, `MouseIcons`, `TextLabel`
+- Method: A widget of W A S D (or arrows), space bar, both mouse buttons and clicks per second.
+- Ours: `BwKeystrokes*`: a text line ([W] when held, LMB / RMB clicks per second): one text line in our readout column at the top left (bw-55); their draggable widget, background and colour options are NOT built
+- Test: PRIVATE MATCH 18 Dec: ' W  A  S  D  SPACE   LMB 0  RMB 0' (no key was held during the read)
+- Options:
+  - Key Style: dropdown {'Keyboard','Arrow'}, default first entry
+  - Show Spacebar: toggle, default on
+  - Show CPS Only: toggle, default off
+
+### [x] Memory
+- What: A label showing the memory currently used by roblox
+- Method: A label with Roblox's memory use.
+- Ours: `BwMemory`: one text line in our readout column at the top left (bw-55); their draggable widget, background and colour options are NOT built
+- Test: PRIVATE MATCH 18 Dec: '3791 MB'
+
+### [x] MotionBlur
+- What: Adds smooth camera motion blur when turning
+- Uses: `BlurEffect`, `CatMotionBlur`, `CatMotionLink`, `In-game`, `PlayerGui`, `ScreenGui`
+- Method: In-game: a BlurEffect whose size follows how fast the camera turns (Strength, Max blur, Smoothness) plus your movement (Movement amount). Shader app: hands the motion to an outside program through two coloured pixels.
+- Ours: bw-60 `BwMotionBlur*`: In-game mode. NOT built: Shader app mode
+- Test: PRIVATE MATCH 18 Dec: spinning the camera gave a peak blur of 13.6 (cap 14); the effect is removed after off
+- Options:
+  - Mode: dropdown {'In-game','Shader app'}, default first entry — Shader app hands the camera motion to motionblur.exe, which smears the picture along your turn. Without that program running it does nothing
+  - Strength: slider 0.5–10, default 3 — How long a smear camera movement leaves
+  - Movement amount: slider 0–10, default 0 — How much your own speed adds to the blur
+  - Max blur: slider 2–30, default 14 — Caps blur size during fast flicks
+  - Smoothness: slider 2–120, default 100 — How closely the blur follows the camera, lower lets it trail behind
+
+### [x] Ping
+- What: Shows the current connection speed to the game server
+- Method: A label with the ping.
+- Ours: `BwPing`: one text line in our readout column at the top left (bw-55); their draggable widget, background and colour options are NOT built
+- Test: PRIVATE MATCH 18 Dec: '33 ms'
+
+### [x] Speedmeter
+- What: A label showing the average velocity in studs
+- Method: A label with your average speed in studs.
+- Ours: `BwSpeedmeter`: one text line in our readout column at the top left (bw-55); their draggable widget, background and colour options are NOT built
+- Test: PRIVATE MATCH 18 Dec: '0.0 studs/s' standing still (moving value not read)
+
+### [-] TexturePacks
+- What: Gives you custom looks for items and uis
+- Uses: `AbsoluteSize`, `BasePart`, `BaseScript`, `BillboardGui`, `CooldownId`, `DiamondShield`, `EmeraldShield`, `EmeraldShieldKit`, `EntityUtil`, `FatCat`, `ForceField`, `ImageLabel`
+- Method: Sword / item texture packs (11 named packs) swapped onto held items and an optional custom hotbar UI; 159 KB of pack data in their file.
+- Ours: not built
+- Test: skipped for now: it is mostly their own image-asset tables; come back at the end if wanted
+- Options:
+  - Sword packs: toggle, default on
+  - Texture pack: dropdown {'Normal','Acidic','Devourer','Enlightened','FatCat','Fury','Makima','Marin-Kitsawaba', 'Moon4Real','Nebula','Onyx','Prime','Simply','Vile','VioletsDreams','Wichtiger'}, default first entry
+  - Hotbar: toggle, default off
+  - Hotbar scale: slider 1–3, default 2 — Custom hotbar UI Scale
+
+### [x] BedAlarm
+- What: Notifies when an enemy is near your bed
+- Uses: `Controllers.AudioManager`, `Controllers.BedAlarmController`, `Controllers.NotificationController`, `BasePart`, `TeamId`
+- Method: Loop: an enemy within Range of my bed -> the game's info notification, its bed-alarm sound (near / far), intruder outlines via BedAlarmController:addIntruderPlayerHighlight; quiet for 3 s; Pearl detection predicts where an enemy's thrown pearl lands.
+- Ours: bw-58 `BwBedAlarm*`. NOT built: Pearl detection
+- Test: PRIVATE MATCH 18 Dec, with me counted as the intruder through a test switch: 1 alarm, the game's alarm sound played; no further alarm after off. Not seen with a real enemy
+- Options:
+  - Highlight intruders: toggle, default on — Outlines the intruders through walls (just like bedwars own bed alarm)
+  - Pearl detection: toggle, default on — Also alarms the moment an enemy throws a pearl that lands at your bed
+  - Range: slider 1–100 studs, default 70
+  - Volume multiplier: slider 0.1–2, default 1.4
+
+### [~] BedBreakEffect
+- Uses: `Controllers.ClientScript`, `BedBreakEffectTriggered`, `BedwarsBedBreak`
+- Method: On `BedwarsBedBreak`: fires the game's own `BedBreakEffectTriggered` client handler (firesignal) with the effect you picked.
+- Ours: bw-60 `BwBedBreakEffect` + setting `BwBedBreakEffectName` (first effect when empty; no drop-down)
+- Test: starts without error and resolves an effect ('snake'); no bed was broken while it was on, so the effect has not been seen
+- Options:
+  - Effect: dropdown cr, default first entry
+
+### [x] BlockOverlay
+- Uses: `Controllers.GameQueryUtil`, `BasePart`, `SelectionBox`
+- Method: Watches workspace for the game's selection part (anchored, invisible Part with a SelectionBox), hides its box and shows our own box (fill / outline colour, thickness), gliding to the next block.
+- Ours: bw-58 `BwBlockOverlay*`: white outline + faint fill, thickness. NOT built: colours, Animate
+- Test: starts and cleans up; with a pickaxe in hand looking at the (unbreakable) base floor the game showed no selection part, so the takeover was not seen. Re-test with a block in hand outside the base
+- Options:
+  - Fill Color: colour, sat 0, opacity 0.25
+  - Outline Color: colour, sat 0
+  - Thickness: slider 0.01–0.2, default 0.04
+  - Animate: toggle, default on — Glides the overlay onto the next block instead of snapping to it
+- Test (private match, 18 Dec late): with wool in hand looking at the floor the game showed its selection part and ours took it over (1)
+
+### [x] CrossHair
+- What: Swaps the first person crosshair for a game image or one you build yourself
+- Uses: `Controllers.ViewmodelController`, `CanvasGroup`, `OverrideMouseIconBehavior`
+- Method: Custom: four lines + dot built from Length / Gap / Rotation / Dot / T Style / Outline; Image: a game image or an image id; Mouse: also replaces the mouse pointer.
+- Ours: bw-57 `BwCrossHair*`: Custom mode. NOT built: Image mode (+ Image, Image ID), outline colour
+- Test: PRIVATE MATCH 18 Dec: 4 lines + dot drawn at the screen centre; gone after off
+- Options:
+  - Mode: dropdown {'Custom', 'Image'}, default Custom — Custom - Draws your own crosshair from the options below Image - Uses one of the game's crosshairs or any image id
+  - Mouse: toggle, default off — Uses the crosshair as your mouse too, in third person and menus
+  - Image: dropdown {'PC','Mobile','Turret','Mouse lock', 'Image ID'}, default PC
+  - Image ID: text box
+  - Length: slider 0–40 px, default 8 — 0 hides the lines, pair it with Dot for a dot only crosshair
+  - Gap: slider 0–40 px, default 4
+  - Rotation: slider 0–90 degrees, default 0
+  - Dot: slider 0–10 px, default 0 — Size of the center dot, 0 hides it
+  - T Style: toggle, default off — Hides the top line
+  - Outline: toggle, default on
+  - Outline Color: colour, value 0, opacity 0.6
+
+### [x] DamageIndicator
+- Uses: `Controllers.DamageIndicatorController`, `EnumItem`, `GothamBlack`, `baseColor`, `textSize`
+- Method: Finds the settings table (textSize, baseColor ...) among the upvalues of `DamageIndicatorController.spawnDamageIndicator` and the Font constant; sets size, colour, outline, hold time, font; restores on off.
+- Ours: bw-58 `BwDamageIndicator*`: size, colour hue, outline, hold. NOT built: Font
+- Test: PRIVATE MATCH 18 Dec: the game's damage-number size 28 -> 40 while on -> 28 after off (read from the game's own table). A restyled number itself has not been seen (no hit)
+- Options:
+  - Font: dropdown cz, default first entry
+  - Color: colour, hue 0.01, sat 0.73
+  - Size: slider 8–64 px, default 28
+  - Outline: toggle, default on
+
+### [x] FOV
+- What: Changes how wide your camera sees
+- Uses: `Controllers.FovController`, `Controllers.Store`, `FieldOfView`
+- Method: Keeps the camera's FieldOfView at the slider value.
+- Ours: bw-57 `BwFov`, `BwFovValue`
+- Test: PRIVATE MATCH 18 Dec: 77 -> 110 -> 77 after off
+- Options:
+  - FOV: slider 30–120 degrees, default 90
+
+### [x] HitColor
+- What: Changes the color of the flash players get when they take damage
+- Uses: `Events.EntityDamageEvent`
+- Method: On every damage event (`require(PlayerScripts.TS.lib.network).EntityDamageEventZap.On`) the hit entity's `_DamageHighlight_` Highlight gets your fill colour / opacity; reset to red 0.4 on off.
+- Ours: bw-58 `BwHitColor*` (hue + opacity settings)
+- Test: starts without error; needs someone to take damage: my two attempts to hurt myself by falling did not produce a damage event. Prove in the 1v1 session
+- Options:
+  - Color: colour, hue 0, sat 1, value 1, opacity 0.6
+- Test (1v1, 18 Dec): 6 flashes recoloured; the opponent's damage flash was the chosen blue (0, 0.4, 1) instead of red
+
+### [-] HitFix
+- Uses: `Controllers.GameQueryUtil`, `Controllers.SwordController`
+- Method: In `SwordController.swingSwordAtMouse`: constant 'Raycast' -> 'raycast' and the workspace upvalue -> GameQueryUtil, so the swing's aim ray uses the game's query helper.
+- Ours: bw-59 `BwHitFix` (switches itself off with a message)
+- Test: NOT NEEDED ANY MORE, seen live 18 Dec: the game's swingSwordAtMouse already holds GameQueryUtil and has no workspace 'Raycast' left, so there is nothing to patch
+
+### [x] NoClickDelay
+- What: Removes the 9 clicks a second cap the client puts on swinging
+- Uses: `Controllers.DrillTabletController`, `Controllers.DrillTabletController.isClickingTooFast`, `Controllers.SwordController`
+- Method: Replaces `SwordController.isClickingTooFast` with a check against your own clicks-per-second limit; Swing lock makes `getSwordSwingDisabled` answer false; Drill does the same for the drill tablet.
+- Ours: bw-55 `BwNoClickDelay*`
+- Test: PRIVATE MATCH 18 Dec: of 30 swing checks in one second the game allowed 10 normally, 17 with it on (limit 20), 10 again after off. Swing lock / Drill not exercised
+- Options:
+  - Delay: slider 1–30 CPS, default 20 — Highest clicks per second a swing still goes through at
+  - Swing lock: toggle, default off — Also lets you swing while a kit ability has swinging turned off, like sigrid on her elk
+  - Drill: toggle, default on — Removes the same cap on the drill tablet
+
+### [x] PotionStatus
+- What: Shows your currently active effects
+- Uses: `Controllers.StatusEffectUtil`, `AbsoluteContentSize`, `ImageLabel`, `TextLabel`, `UIListLayout`
+- Method: A widget listing your active status effects with icons and timers; positive ones optional.
+- Ours: bw-58 `BwPotionStatus*`: a text line in the readout column, no icons / timers / background
+- Test: PRIVATE MATCH 18 Dec: 'Effects  none' -> 'Effects  speed' when a speed effect attribute was set on my character
+- Options:
+  - Show Positive Effects: toggle, default on
+  - Render background: toggle, default on
+  - Background Color: colour, value 0, opacity 0.5
+
+### [x] ReachDisplay
+- What: Shows how far away you were from the last player you hit
+- Uses: `Events.EntityDamageEvent`
+- Method: On a damage event caused by me: distance between me and the hit entity, shown for 1 s.
+- Ours: bw-58 `BwReachDisplay` (a line in the readout column)
+- Test: line shows 'Reach  0.00 studs'; needs me to hit a player. Prove in the 1v1 session
+- Test (1v1, 18 Dec): after Killaura hit the opponent the line read 'Reach  13.53 studs'
+
+### [x] TimeChanger
+- What: Changes the time of day in your world
+- Uses: `Controllers.LightingController`
+- Method: Keeps Lighting.ClockTime at the slider value.
+- Ours: bw-57 `BwTimeChanger*`
+- Test: PRIVATE MATCH 18 Dec: clock 14.0 -> 0.0 -> 14.0 after off
+- Options:
+  - Time: slider 0–24, default 12
+
+### [x] ViewModel
+- What: Moves, resizes and restyles your first person hand
+- Uses: `Controllers.InventoryViewmodelController`, `Controllers.ScaleModel.scaleTool`, `Controllers.Store`, `Controllers.ViewmodelController`, `Controllers.ViewmodelController.`, `Controllers.ViewmodelController.playAnimation`, `Storage.MatchState`, `BasePart`, `ConstantManager_DEPTH_OFFSET`, `ConstantManager_HORIZONTAL_OFFSET`, `ConstantManager_VERTICAL_OFFSET`, `HumanoidRootPart`, `LowerTorso`, `RightHand`, `RightWrist`, `viewmodel-controller`
+- Method: Offsets: attributes `ConstantManager_DEPTH_OFFSET / HORIZONTAL_OFFSET / VERTICAL_OFFSET` on the viewmodel-controller script; Size: `Viewmodel:ScaleTo` (+ torso joint correction, held tools rescaled); Rotation X/Y/Z on the right wrist; No Bobbing drops the FP_WALK animation; Visuals highlights the held item.
+- Ours: bw-60 `BwViewModel*`. NOT built: Visuals (+ colours), the torso-joint correction and tool rescale when sized
+- Test: PRIVATE MATCH 18 Dec: offsets 0/0/0 -> -0.8/0.8/-0.2 -> 0/0/0 after off; hand model scale 1.5 while on -> 1 after off. Rotation and No Bobbing not looked at
+- Options:
+  - Depth: slider 0–2, default 0.8
+  - Horizontal: slider 0–2, default 0.8
+  - Vertical: slider -0.2–2, default -0.2
+  - Size: slider 0.1–2, default 1
+  - cR: slider 0–360 degrees, default 0
+  - No Bobbing: toggle, default on
+  - Visuals: toggle, default off — Highlights the item held in your hand
+  - Fill Color: colour, sat 0, opacity 0.5
+  - Outline Color: colour, value 0
+
+### [x] WinEffect
+- What: Allows you to select any clientside win effect
+- Uses: `Controllers.ClientScript`, `Events.MatchEndEvent`, `WinEffectTriggered`
+- Method: At the end of a match: calls the game's `WinEffectTriggered` client handlers (getconnections) with the effect you picked and you as the winner.
+- Ours: bw-60 `BwWinEffect` + setting `BwWinEffectName` (first effect when empty; no drop-down); match end is read from the store's matchState
+- Test: PRIVATE MATCH 18 Dec: played through the game's handlers by a test call ('dust_devil'), no error. I did not look at the screen, and a real match end has not triggered it yet
+- Options:
+  - Effects: dropdown cs, default first entry
+
+
+## Kits (AutoKit)
+- Test (1v1 no. 2, 18 Dec): played once by itself when a real match ended (matchState 2). I did not look at the screen
+
+### [ ] Abaddon
+- Uses: `Controllers.AbilityController`, `BasePart`, `PlacedByUserId`
+- Method: _to be written when rebuilt_
+- Ours: not built · Test: —
+- Options:
+  - Hives: slider 1–10, default 3 — Stops once this many of your hives are already standing nearby
+  - Range: slider 5–100 studs, default 40 — How far out hives still count toward the limit
+  - Delay: slider 0.1–5, default 1.5
+
+### [ ] Adetunde
+- Uses: `Controllers.AppController`, `Controllers.ClientScript`, `FrostyHammerApp`, `UpgradeFrostyHammer`
+- Method: _to be written when rebuilt_
+- Ours: not built · Test: —
+- Options:
+  - `Adetunde buy {cy}`: toggle, default on
+  - Last upgrade: dropdown cx, default None — Saves this upgrade for last, so your crystals go into the others until they are maxed
+  - GUI check: toggle, default off — Only upgrades when the frosty hammer menu is open
+
+### [ ] Agni
+- Uses: `Controllers.AbilityController`, `Storage.Map`
+- Method: _to be written when rebuilt_
+- Ours: not built · Test: —
+- Options:
+  - Void save: toggle, default on — Boosts the moment you drop off the map with nothing below you
+  - Escape: toggle, default on — Boosts away once you are low and somebody is on you
+  - Health: slider 1–100 %, default 35
+  - Range: slider 1–60 studs, default 20
+
+### [ ] Arachne
+- Uses: `Controllers.AbilityController`
+- Method: _to be written when rebuilt_
+- Ours: not built · Test: —
+- Options:
+  - Range: slider 1–60 studs, default 30
+  - Enemy count: slider 1–8, default 1 — Enemies in range before summoning
+
+### [ ] Beekeeper
+- Uses: `Controllers.ClientScript`, `Storage.Hand.Tool`, `Storage.Hand.Tool.Name`, `AutoBeekeeper`, `PickUpBee`, `PlacedByUserId`, `ProximityPrompt`
+- Method: _to be written when rebuilt_
+- Ours: not built · Test: —
+- Options:
+  - Collect bees: toggle, default on
+  - Collect range: slider 1–22 studs, default 20
+  - Collect delay: slider 0–2, default 0.1
+  - Limit to item: toggle, default off — Only collects when you hold the bee net
+  - Deposit bees: toggle, default off — Automatically puts the bees into a beehive
+  - Deposit range: slider 1–14 studs, default 14
+  - Deposit delay: slider 0–2, default 0.1
+
+### [ ] BountyHunter
+- Uses: `Controllers.AbilityController`, `Controllers.AbilityController.enabledAbilities`, `Controllers.BountyHunterUtil`, `Controllers.BountyHunterUtil.getBountyHunterLevel`, `Controllers.Store`
+- Method: _to be written when rebuilt_
+- Ours: not built · Test: —
+- Options:
+  - Auto track: toggle, default on — Uses the tracking ability whenever it comes off cooldown, the marker lasts 15 seconds
+  - Delay: slider 0–5 s, default 0.5
+  - Auto reroll: toggle, default off — Rerolls the bounty when your target is dead, gone or further away than the range below
+  - Reroll range: slider 10–500 studs, default 250
+
+### [ ] Builder
+- Uses: `Controllers.BlockController`, `Controllers.ClientScript`, `Controllers.GameAnimationUtil`, `Storage.Hand.Tool`, `BuilderFortify`, `FortifyBlock`, `NoBreak`, `PlacedByUserId`
+- Method: _to be written when rebuilt_
+- Ours: not built · Test: —
+- Options:
+  - Bed check: toggle, default off — Only fortifies blocks that are close to your bed
+  - Animation: toggle, default on — Plays the hammer sound and animation
+  - Limit to items: toggle, default on — Only fortifies when you are holding the hammer
+  - Blacklist: text list (placeholder `block`), default {'cannon','wool'}
+
+### [ ] Caitlyn
+- Uses: `Controllers.BedwarsController`, `Controllers.ClientScript`, `Controllers.Store`, `Controllers.TeamController`, `Events.EntityDamageEvent`, `BleedSource`, `BloodAssassinSelectContract`
+- Method: _to be written when rebuilt_
+- Ours: not built · Test: —
+- Options:
+  - Minimum health: slider 1–100, default 30 — How low their health has to be before you contract them
+  - Target mode: dropdown cJ, default Distance — Who gets your contract when more than one player you hit has one up, sorted the same way as killaura
+  - Range: slider 1–50 studs, default 50
+  - Target priorities: toggle, default off — Takes the contract with the best reward and easiest kill in range right away, instead of waiting for contract mode and target mode
+  - Drop contract: toggle, default off — Drops your contract once 60 seconds have passed since taking it (the soonest the game allows) so you can take a new one. It is kept while the target is alive within range, and dropped when they die
+
+### [ ] Card
+- Uses: `Controllers.AbilityController`
+- Method: _to be written when rebuilt_
+- Ours: not built · Test: —
+- Options:
+  - Range: slider 1–100 studs, default 60 — Throws cards at anyone this close to you
+  - Delay: slider 0.1–3, default 0.4 — Time to wait between card throws
+
+### [ ] Cobalt
+- Uses: `Controllers.BatteryEffectsController`, `Controllers.ClientScript`, `ConsumeBattery`
+- Method: _to be written when rebuilt_
+- Ours: not built · Test: —
+
+### [ ] Cogsworth
+- Uses: `Controllers.ClientScript`, `Controllers.GatherBotBasicController`, `GatherBotCollectItems`, `HeldItemAmount`, `PlacedByUserId`
+- Method: _to be written when rebuilt_
+- Ours: not built · Test: —
+- Options:
+  - Collect bots: toggle, default on — The games own collect prompt stops at 10 studs, the server never checks it
+  - Steal enemy bots: toggle, default off — Also empties gather bots that somebody else placed
+  - Range: slider 5–500 studs, default 250
+  - Delay: slider 0.1–3, default 0.3
+  - Overclock: toggle, default on — Overclocks when an enemy is close
+  - Overclock range: slider 1–60 studs, default 25
+
+### [ ] Conqueror
+- Uses: `Controllers.BlockController`, `Controllers.Store`, `Events.EntityDamageEvent`, `Storage.Inventory.hotbarSlot`, `BasePart`, `InventorySelectHotbarSlot`, `flag-kit`
+- Method: _to be written when rebuilt_
+- Ours: not built · Test: —
+- Options:
+  - Banner: dropdown {'Fire','Defense','Heal'}, default first entry — Which banner to put down, Fire gives the damage buff
+  - Place on: dropdown {'On attack','On near'}, default first entry — On attack waits until you trade hits, On near drops it as soon as someone walks up
+  - Range: slider 5–100 studs, default 30 — How close an enemy has to be for On near
+  - Cooldown: slider 1–60 s, default 30 — Time before it puts another one down, a banner lasts 30 seconds
+  - Legit switch: toggle, default off — Holds the banner through the hotbar and puts your item back after
+
+### [ ] Crocowolf
+- Uses: `Controllers.AbilityController`
+- Method: _to be written when rebuilt_
+- Ours: not built · Test: —
+- Options:
+  - Range: slider 1–60 studs, default 30
+  - Enemy count: slider 1–8, default 1 — Enemies in range before transforming
+
+### [ ] Cyber
+- Uses: `Controllers.AudioManager`, `Controllers.ClientScript`, `Storage.Hand.Tool`, `Storage.Hand.Tool.Name`, `Storage.Map`, `BasePart`, `DropDroneItem`, `FireGuidedProjectile`, `HeldItem`, `HeldItemAmount`, `ItemDrops`, `PickupItemDrop`, `PlayerUserId`
+- Method: _to be written when rebuilt_
+- Ours: not built · Test: —
+- Options:
+  - Drop mode: dropdown {'Player','Generator'}, default Player — Where the stolen items get dropped to
+  - Whitelist: text list, default {'emerald','diamond'}
+  - Visualize: toggle, default on — Shows which item the drone is going for and how far away it is
+  - Steal split: toggle, default on — Steals the generator split of other teams
+  - Limit to item: toggle, default off — Only runs when you are holding the drone
+
+### [ ] DaveyAim
+- What: Aims a nearby cannon at your cursor and launches you onto a safe spot
+- Method: _to be written when rebuilt_
+- Ours: not built · Test: —
+
+### [ ] Davey
+- Uses: `Controllers.AnimationUtil`, `Controllers.BlockBreakController`, `Controllers.BlockController`, `Controllers.CannonController`, `Controllers.CannonController.startAiming`, `Controllers.CannonHandController`, `Controllers.CannonHandController.launchSelf`, `Controllers.ClientDamageBlock`, `Controllers.ClientScript`, `Controllers.GameQueryUtil`, `Controllers.SwordController`, `Controllers.ViewmodelController`, `Events.InventoryChanged`, `Storage.AntiHit`, `AimCannon`, `AimPrompt`, `AutoDavey`, `BasePart`, `BedPlating`, `BedPlatingAmount`, `BedPlatingExpireTime`, `BedPlatingTotal`, `BillboardGui`, `DamageBlock`, `DaveyAim`, `DenyBlockBreak`
+- Method: _to be written when rebuilt_
+- Ours: not built · Test: —
+- Options:
+  - Jump on impact: toggle, default off — Jumps right after the cannon launches you
+  - Break on impact: toggle, default on — Breaks the cannon when it launches you
+  - Legit switch: toggle, default off — Switches to the right tool like a normal player
+  - Limit to items: toggle, default off — Only breaks when you hold a tool
+  - Aim Mode: dropdown {'Blatant','Legit'}, default Blatant — Blatant snaps the cannon immediately, legit turns your camera first
+  - Position Mode: dropdown {'Mouse','Camera'}, default Mouse — Where to aim from
+  - Search Range: slider 1–18 studs, default 10
+  - Place Cannon: toggle, default on — Puts a cannon down on the nearest free block when there is none in range
+  - Auto Switch: toggle, default on — Holds the cannon before placing it
+  - Launch Cannon: toggle, default on — Launches you automatically, turn this off to aim and launch yourself
+  - Safe Landing: toggle, default on — Finds the nearest safe clear block near your cursor and lets you click under a block to cannon up onto it
+  - Flight Assist: toggle, default on — Keeps your arc locked onto the target and stops horizontal slide on landing; turn off for pure cannon physics
+  - Show Target: toggle, default on — Highlights the block you are landing on until you land
+  - Kit check: toggle, default on — Only aims while you are using the Davey kit
+
+### [ ] DragonSword
+- Uses: `Controllers.AbilityController`
+- Method: _to be written when rebuilt_
+- Ours: not built · Test: —
+- Options:
+  - Range: slider 1–60 studs, default 25
+  - Enemy count: slider 1–8, default 1 — Enemies in range before using the ultimate
+
+### [ ] Drill
+- Uses: `Controllers.ClientScript`, `Controllers.DrillTabletController`, `BasePart`, `DrillAttack`, `ExtractFromDrill`, `PlacedByUserId`, `PlayerUseDrillController`, `RootPart`
+- Method: _to be written when rebuilt_
+- Ours: not built · Test: —
+- Options:
+  - Auto collect: toggle, default on — Takes the diamonds and emeralds out of your drills
+  - Notify on collect: toggle, default off
+  - Auto attack: toggle, default on — Makes your drills shoot at nearby enemies
+  - Range: slider 1–10 studs, default 10
+  - Legit range: toggle, default on — Uses the normal drill range instead of the range slider
+  - Attack delay: slider 0.1–1, default 0.3
+  - Collect delay: slider 0.1–3, default 0.5
+  - Sort: dropdown cI, default Distance
+
+### [ ] Elder
+- Uses: `Controllers.AudioManager`, `Controllers.ClientScript`, `Controllers.EldertreeController`, `Controllers.GameAnimationUtil`, `Controllers.ViewmodelController`, `ConsumeTreeOrb`, `TreeOrbSecret`, `maxActivationDistance`, `treeOrb`
+- Method: _to be written when rebuilt_
+- Ours: not built · Test: —
+- Options:
+  - Streamer mode: toggle, default off — Useful for when ur screensharing, holds the prompt for you instead
+  - Animation: toggle, default on — Plays the collect animation
+  - Sync to legit range: button
+  - Delay: slider 0–1, default 0.2
+
+### [ ] Eldric
+- Uses: `Controllers.AbilityController`, `Controllers.ClientScript`, `Storage.Hand.Tool`, `Storage.Hand.Tool.Name`, `WarlockLinkTarget`
+- Method: _to be written when rebuilt_
+- Ours: not built · Test: —
+- Options:
+  - Range: slider 1–60 studs, default 24
+  - Sync to legit range: button
+  - Priority: dropdown {'Enemies', 'Teammates'}, default first entry — Which side the staff links first when both are in range
+  - Heal teammates: toggle, default on — Links a hurt teammate when no enemy is in range
+
+### [ ] Elektra
+- Uses: `Controllers.AbilityController`
+- Method: _to be written when rebuilt_
+- Ours: not built · Test: —
+- Options:
+  - Range: slider 1–60 studs, default 25
+  - Face target: toggle, default on — Turns you at them first so the dash actually goes through them
+
+### [ ] Ember
+- Uses: `Controllers.ClientScript`, `Storage.Hand.Tool`, `HellBladeRelease`
+- Method: _to be written when rebuilt_
+- Ours: not built · Test: —
+- Options:
+  - Delay: slider 0–1, default 0.1
+  - Range: slider 1–22 studs, default 22
+  - Limit to item: toggle, default off
+
+### [ ] Evelynn
+- Uses: `Controllers.ClientScript`, `Controllers.SpiritAssassinController`, `EvelynnSoul`, `SpiritSecret`, `UseSpirit`, `maxActivationDistance`
+- Method: _to be written when rebuilt_
+- Ours: not built · Test: —
+- Options:
+  - Range: slider 1–120 studs, default 60 — How far away a spirit can be for you to eat it
+  - Sync to legit range: button — Sets the range to the one the game normally allows
+  - Delay: slider 0–2 s, default 0.1 — How long to wait between eating spirits
+
+### [ ] Falconer
+- Uses: `Controllers.AbilityController`
+- Method: _to be written when rebuilt_
+- Ours: not built · Test: —
+- Options:
+  - Range: slider 1–150 studs, default 80
+  - Delay: slider 0.1–5, default 1 — How long to wait between sending the falcon
+  - Recall when clear: toggle, default on — Calls the falcon back once nobody is in range
+
+### [ ] Farmer
+- Uses: `Controllers.BlockController`, `BasePart`, `CropHarvest`, `HarvestableCrop`, `ItemDrop`, `PickupItemDrop`, `PickupReadyTime`, `PlacedByUserId`
+- Method: _to be written when rebuilt_
+- Ours: not built · Test: —
+- Options:
+  - Collect drops: toggle, default on — Picks up the crops and seeds lying on the ground
+  - Range: slider 1–60 studs, default 25 — The games own harvest prompt stops at 6 studs, so the server may refuse anything much further out
+  - Sync to legit range: button
+
+### [ ] Flora
+- Uses: `Controllers.AbilityController`, `Storage.Map`
+- Method: _to be written when rebuilt_
+- Ours: not built · Test: —
+- Options:
+  - Mode: dropdown {'Void','Any Drop'}, default Void — Void - only when there is no floor at all under you Any Drop - also for long falls onto the map
+  - Ground check: slider 5–200 studs, default 40 — How far down to look for ground in Any Drop mode
+  - Fall speed: slider 1–100, default 20 — How fast you have to be dropping before it glides
+
+### [ ] Freiya
+- Uses: `Controllers.AbilityController`, `IceQueenStacks`
+- Method: _to be written when rebuilt_
+- Ours: not built · Test: —
+- Options:
+  - Range: slider 1–60 studs, default 40
+  - Delay: slider 0–2 s, default 0
+  - Stacks: slider 1–10, default 3 — Ice stacks an enemy needs before detonating
+
+### [ ] GingerbreadMan
+- Uses: `Controllers.BlockController`, `Controllers.LaunchPadController`, `Controllers.LaunchPadController.attemptLaunch`, `Storage.PlaceCPS`, `Storage.Tools`, `Storage.Tools.Sword`, `BasePart`, `PlacedByUserId`
+- Method: _to be written when rebuilt_
+- Ours: not built · Test: —
+- Options:
+  - Place pads: toggle, default on — Drops a bounce pad into the cell below you whenever it is empty, so a jump lands you straight back onto one
+  - Place delay: slider 0–1, default 0
+  - Break launch pad: toggle, default on — Breaks the launch pad after it launches you
+  - Jump after launch: toggle, default off
+  - Legit switch: toggle, default off — Switches to the right tool before breaking the pad
+  - Own pads only: toggle, default on
+  - Successful launch only: toggle, default on — Only reacts when the pad actually launched you
+  - Range: slider 1–30 studs, default 30
+  - Break delay: slider 0–1, default 0.05
+
+### [ ] Grim
+- Uses: `Controllers.GrimReaperController`, `ConsumeGrimReaperSoul`, `GrimReaperChannel`, `GrimReaperSoulSecret`, `GrimSoul`, `MaxHealth`, `maxActivationDistance`
+- Method: _to be written when rebuilt_
+- Ours: not built · Test: —
+- Options:
+  - Range: slider 1–120 studs, default 12
+  - Sync to legit range: button
+  - Health: slider 1–100, default 25 — Only eats a soul once your health drops to this share of your maximum
+  - Delay: slider 0–2 s, default 0.1
+
+### [ ] Grove
+- Method: _to be written when rebuilt_
+- Ours: not built · Test: —
+
+### [ ] Hannah
+- Uses: `Controllers.ClientScript`, `Controllers.StatusEffectUtil`, `HannahExecuteInteraction`, `HannahPromptTrigger`
+- Method: _to be written when rebuilt_
+- Ours: not built · Test: —
+- Options:
+  - Target mode: dropdown cz, default Health
+  - Range: slider 1–30 studs, default 30
+  - Only killaura target: toggle, default off — Only executes targets that killaura is attacking
+
+### [ ] Hephaestus
+- Uses: `Controllers.AbilityController`, `Controllers.SwordController`, `Controllers.TinkerKitController`
+- Method: _to be written when rebuilt_
+- Ours: not built · Test: —
+- Options:
+  - Summon tinker: toggle, default off — Calls the machine back whenever you are not mounted on it
+
+### [ ] Jade
+- Uses: `Controllers.AbilityController`, `Controllers.JadeHammerController`, `Storage.Hand.Tool`, `Storage.Map`, `AutoJade`
+- Method: _to be written when rebuilt_
+- Ours: not built · Test: —
+- Options:
+  - Height: slider 3–60 studs, default 15 — Slams once the ground is this close beneath you
+  - Fall speed: slider 0–100, default 10 — Only slams once you are dropping this fast
+  - Legit switch: toggle, default off — Takes the hammer out through the hotbar instead of silently
+  - Switch delay: slider 0–1 s, default 0.05
+  - Limit to items: toggle, default off — Only slams if the hammer is already in your hand
+
+### [ ] Kaida
+- Uses: `Controllers.AbilityController`, `Controllers.AbilityIndicatorUtil`, `Controllers.AppController`, `Controllers.ClientScript`, `Controllers.KaidaUtil`, `Controllers.SummonerClawController`, `Controllers.SummonerClawHandController`, `Storage.Hand.Tool`, `Storage.Inventory.inventory.items`, `SummonerClawAttackRequest`
+- Method: _to be written when rebuilt_
+- Ours: not built · Test: —
+- Options:
+  - Target mode: dropdown cQ, default first entry
+  - Swing range: slider 1–32 studs, default 32
+  - Attack range: slider 1–32 studs, default 32
+  - Auto summon: toggle, default off — Charges and drops the summon circle on its own
+  - Summon at: dropdown { 'Target','Camera'}, default first entry — Target drops the circle on the closest enemy, Camera drops it where you are looking
+  - Charge: slider 1–100 %, default 100 — How far to charge before releasing, 100% is the full radius for your spell level
+  - Summon range: slider 1–120 studs, default a.floor(b2.Instances.
+SummonerKitBalance and y(b2.Instances.SummonerKitBalance.SPELL_CAST_RANGE)=='number'and b2.Instances.SummonerKitBalance.SPELL_CAST_RANGE or 45) — Capped at the range the game allows, which KitExtender can raise
+  - Swing during ability: toggle, default on — Continue claw attacks while the ability is charging
+  - Limit to items: toggle, default off — Only attacks while the claw is held
+  - Require mouse down: toggle, default off
+
+### [ ] Kaliyah
+- Uses: `Controllers.AbilityController`, `Controllers.DragonSlayerController`, `Controllers.SprintController`, `maxActivationDistance`
+- Method: _to be written when rebuilt_
+- Ours: not built · Test: —
+- Options:
+  - No slow: toggle, default on — Stops you from being slowed down after punching
+  - Range: slider 1–20 studs, default 18
+  - Sync to legit range: button
+  - Stacks: slider 1–3, default 1 — How many emblems a target needs before the punch fires, 3 stacks deals 25 damage against a wall instead of 10
+  - Delay: slider 0–1, default 0.1
+
+### [ ] Krystal
+- Uses: `Controllers.AbilityController`, `PlacedByUserId`
+- Method: _to be written when rebuilt_
+- Ours: not built · Test: —
+
+### [ ] Lani
+- Uses: `Controllers.ClientScript`, `PaladinAbilityRequest`, `PaladinStartTime`
+- Method: _to be written when rebuilt_
+- Ours: not built · Test: —
+- Options:
+  - Selected player: dropdown {'None'}, default first entry — Player to use the ability on
+  - Use enemy: toggle, default off — Uses the ability on the selected enemy instead of your teammate
+  - Delay: slider 1–20, default 5 — How long to wait before using the ability
+
+### [ ] Lasso
+- Uses: `Controllers.ClientScript`, `Controllers.IdUtil`, `Controllers.SwordController`, `Storage.Hand`, `Storage.Hand.Tool`, `Storage.Map`, `ProjectileFire`, `ProjectileHit`
+- Method: _to be written when rebuilt_
+- Ours: not built · Test: —
+- Options:
+  - Range: slider 1–60 studs, default 22 — How far away someone can be for you to throw the lasso
+  - Fire rate: range slider 0–1, default 0.05–0.12 — Extra random wait between lasso throws
+  - Switch delay: slider 0–1 s, default 0.02 — How long to wait after throwing before switching back
+
+### [ ] Lucia
+- Uses: `Controllers.ClientScript`, `BasePart`, `DepositCoins`
+- Method: _to be written when rebuilt_
+- Ours: not built · Test: —
+- Options:
+  - Legit range: toggle, default off — Only deposits candy when your pinata is within 6 studs of you, off deposits from any distance
+
+### [ ] Lumen
+- Uses: `Controllers.SwordController`, `Storage.Hand.Tool.Name`
+- Method: _to be written when rebuilt_
+- Ours: not built · Test: —
+- Options:
+  - Range: slider 1–120 studs, default 60
+  - Full charge: toggle, default on — Holds the swing until it is fully charged, an upgraded lumen only fires the multi beam at full charge
+  - Delay: slider 0–2 s, default 0.1
+
+### [ ] Marina
+- Uses: `Controllers.AbilityController`, `PlacedByUserId`
+- Method: _to be written when rebuilt_
+- Ours: not built · Test: —
+- Options:
+  - Range: slider 1–65 studs, default 50
+
+### [ ] Marrow
+- Uses: `Controllers.AbilityController`
+- Method: _to be written when rebuilt_
+- Ours: not built · Test: —
+- Options:
+  - Mode: dropdown {'Both','Low Health','Enemy Near'}, default Both
+  - Range: slider 1–40 studs, default 12
+  - Health: slider 1–100 %, default 45 — Drops the clouds once you fall under this
+
+### [ ] Martin
+- Uses: `Controllers.AbilityController`
+- Method: _to be written when rebuilt_
+- Ours: not built · Test: —
+- Options:
+  - Range: slider 1–22 studs, default 22
+  - Delay: slider 0–2 s, default 0
+
+### [ ] Melody
+- Uses: `Controllers.ClientScript`, `Storage.Hand.Tool`, `Storage.Inventory.hotbarSlot`, `InventorySelectHotbarSlot`, `PlayGuitar`, `StopPlayingGuitar`
+- Method: _to be written when rebuilt_
+- Ours: not built · Test: —
+- Options:
+  - Self heal: toggle, default on
+  - Range: slider 1–51 studs, default 51 — The guitar reaches 51 studs, which is what this defaults to
+  - Use hotbar: toggle, default off — Visibly swaps onto the guitar slot before healing instead of playing it silently
+
+### [ ] Metal
+- Uses: `Controllers.AudioManager`, `Controllers.ClientScript`, `Controllers.GameAnimationUtil`, `Controllers.HiddenMetalController`, `Storage.Hand.Tool`, `Storage.Hand.Tool.Name`, `CollectCollectableEntity`, `hidden-metal`, `hidden-metal-prompt`, `maxActivationDistance`
+- Method: _to be written when rebuilt_
+- Ours: not built · Test: —
+- Options:
+  - Limit to item: toggle, default off — Only collects when you are holding the metal detector
+  - Streamer mode: toggle, default off — Actually does the metal prompt thing for you
+  - Animation: toggle, default on — Plays the metal collect animation
+  - Range: slider 1–20 studs, default cz
+  - Sync to legit range: button
+  - Delay: slider 0–1, default 0.2
+
+### [ ] Mimic
+- Uses: `Controllers.AbilityController`, `Controllers.AudioManager`, `Controllers.ClientScript`, `Controllers.MimicController`, `MimicBLockPickPocketPlayer`, `MimicBlockPickPocketPlayer`, `MimicBlockPickPocketReady`, `maxActivationDistance`
+- Method: _to be written when rebuilt_
+- Ours: not built · Test: —
+- Options:
+  - Range: slider 1–30 studs, default cx
+  - Sync to legit range: button
+  - Hide when clear: toggle, default off — Goes back into the block once nobody is in range
+
+### [ ] Miner
+- Uses: `Controllers.ClientScript`, `BasePart`, `DestroyPetrifiedPlayer`, `PetrifyId`, `petrified-player`
+- Method: _to be written when rebuilt_
+- Ours: not built · Test: —
+- Options:
+  - Legit range: toggle, default off — Only breaks petrified players within 6 studs of you, off breaks them from any distance
+
+### [ ] Mushroom
+- Uses: `Controllers.AbilityController`
+- Method: _to be written when rebuilt_
+- Ours: not built · Test: —
+- Options:
+  - Ingredient: dropdown {'Mushrooms','Flowers','Thorns'}, default first entry — What to top the flask up with
+  - Delay: slider 0.1–5, default 0.5
+
+### [ ] Nahila
+- Uses: `Controllers.AbilityController`
+- Method: _to be written when rebuilt_
+- Ours: not built · Test: —
+- Options:
+  - Health: slider 1–100, default 60 — Heals at or below this much health
+  - Heal teammates: toggle, default on
+  - Ally range: slider 1–60 studs, default 25
+
+### [ ] Nazar
+- Uses: `LifeForce`
+- Method: _to be written when rebuilt_
+- Ours: not built · Test: —
+- Options:
+  - Health: slider 1–100, default 70 — Consumes once your health drops below this
+  - Life force: slider 1–150, default 35 — Life force you need stored before consuming
+  - Range: slider 1–60 studs, default 25
+  - Consume life force: toggle, default on — Converts stored life force into health when hurt
+  - Empower attacks: toggle, default on — Turns on empowered attacks when an enemy is close and turns them off after
+
+### [ ] Necromancer
+- Uses: `Controllers.ClientScript`, `ActivateGravestone`, `ArmorType`, `BowType`, `GravestonePlayerUserId`, `GravestonePosition`, `GravestoneSecret`, `SwordType`
+- Method: _to be written when rebuilt_
+- Ours: not built · Test: —
+- Options:
+  - Range: slider 1–40 studs, default 12
+  - Delay: slider 0.1–3, default 0.3 — How long to wait between claiming gravestones
+
+### [ ] Noelle
+- Uses: `Storage.Hand.`, `Storage.Hand.Tool.Name`, `RequestMoveSlime`, `SlimeData`, `SlimeModelFolder`
+- Method: _to be written when rebuilt_
+- Ours: not built · Test: —
+- Options:
+  - Notify on direct: toggle, default off
+  - Limit to item: toggle, default off
+  - Frosty slime target: dropdown {'None'}, default first entry — Player to send frosty slimes to
+  - Heal slime target: dropdown { 'None'}, default first entry — Player to send heal slimes to
+  - Sticky slime target: dropdown {'None'}, default first entry — Player to send sticky slimes to
+  - Void slime target: dropdown {'None'}, default first entry — Player to send void slimes to
+
+### [ ] Nyx
+- Uses: `Controllers.AbilityController`
+- Method: _to be written when rebuilt_
+- Ours: not built · Test: —
+
+### [ ] Pyro
+- Uses: `UpgradeFlamethrower`
+- Method: _to be written when rebuilt_
+- Ours: not built · Test: —
+- Options:
+  - Delay: slider 0–2 s, default 0.1 — Wait between each upgrade it buys
+  - `Pyro buy {cx}`: toggle, default on
+
+### [ ] Ragnar
+- Uses: `Controllers.AbilityController`
+- Method: _to be written when rebuilt_
+- Ours: not built · Test: —
+
+### [ ] Ramil
+- Uses: `Controllers.AbilityController`
+- Method: _to be written when rebuilt_
+- Ours: not built · Test: —
+- Options:
+  - Target mode: dropdown cy, default Distance
+  - Range: slider 1–25 studs, default 25
+  - Use moving tornado: toggle, default off — Also uses the moving tornado when a target is in tornado range
+  - Tornado range: slider 1–35 studs, default 25
+
+### [ ] Raven
+- Uses: `Controllers.ClientScript`, `Controllers.RavenController`, `Storage.EquippedKits`, `BodyForce`, `SpawnRaven`
+- Method: _to be written when rebuilt_
+- Ours: not built · Test: —
+- Options:
+  - Teleport: button — Spawns a raven and teleports it to the player nearest your mouse
+
+### [ ] SheepHerder
+- Uses: `Controllers.ClientScript`, `SheepData`, `SheepModel`, `TameSheep`
+- Method: _to be written when rebuilt_
+- Ours: not built · Test: —
+- Options:
+  - Range: slider 1–200 studs, default 20
+  - Infinite range: toggle, default off — Tames every sheep on the map, the server may still reject far ones
+  - Delay: slider 0–1, default 0.1
+
+### [ ] ShielderUlt
+- Uses: `Controllers.InfernalShieldController`
+- Method: _to be written when rebuilt_
+- Ours: not built · Test: —
+- Options:
+  - Enemy count: slider 1–8, default 1 — Enemies in range before slamming
+  - Delay: slider 0.5–10, default 2
+
+### [ ] Sigrid
+- Uses: `Controllers.AbilityController`
+- Method: _to be written when rebuilt_
+- Ours: not built · Test: —
+- Options:
+  - Only in combat: toggle, default off — Waits until somebody is nearby instead of resummoning on cooldown
+  - Charge attack: toggle, default off — Charges at whoever is in range when you are riding the elk
+  - Range: slider 1–80 studs, default 40
+
+### [ ] Silas
+- Uses: `Controllers.AbilityController`, `UpdateRebellionAura`
+- Method: _to be written when rebuilt_
+- Ours: not built · Test: —
+- Options:
+  - Swap aura: toggle, default on — Uses the damage aura near enemies and the healing aura near hurt allies
+  - Press the attack: toggle, default on — Uses the shield ability when an enemy gets close
+
+### [ ] Skoll
+- Uses: `Controllers.AbilityController`, `Controllers.ClientScript`, `Controllers.VoidHunterKitController`, `Controllers.VoidHunterKitController.`, `Controllers.VoidHunterKitController.onAbilityUsed`, `AutoSkoll`, `TotalShield`, `VoidHunter_MarkAbilityRequest`, `VoidHunter_TargetMarkRemoved`, `VoidHunter_TargetMarked`
+- Method: _to be written when rebuilt_
+- Ours: not built · Test: —
+- Options:
+  - Target mode: dropdown cF, default first entry
+  - Range: slider 1–100 studs, default 50 — Fenrir travels 39 studs a second and lives 3 seconds
+  - Aim wolf: toggle, default on — Throws Fenrir straight at your target instead of wherever your camera points
+  - Auto detonate: toggle, default on — Sets the mark off, which costs you the damage buff on them
+  - Detonate at: dropdown {'Low health','Instantly','Before it expires'}, default first entry — Low health finishes them off, Before it expires keeps the buff until the mark runs out
+  - Health: slider 1–100 %, default 30 — Blows the mark for 20 damage once they drop under this
+
+### [ ] Smoke
+- Uses: `Controllers.ClientScript`, `ConsumeItem`
+- Method: _to be written when rebuilt_
+- Ours: not built · Test: —
+- Options:
+  - Range: slider 1–60 studs, default 25
+  - Health: slider 1–100 %, default 50 — Pops the bomb at or below this much health
+  - Delay: slider 0.5–15, default 5
+
+### [ ] Sophia
+- Uses: `Controllers.ClientScript`, `Controllers.IdUtil`, `Storage.Hand.Tool`, `Storage.Hand.Type`, `ProjectileFire`
+- Method: _to be written when rebuilt_
+- Ours: not built · Test: —
+- Options:
+  - Range: slider 1–60 studs, default 22
+  - Fire rate: range slider 0–1, default 0.05–0.12 — Extra random wait between staff shots
+  - Switch delay: slider 0–1 s, default 0.02 — How long it holds the staff before swapping back
+
+### [ ] StarCollector
+- Uses: `Controllers.GameAnimationUtil`, `Controllers.StarCollectorController`, `Controllers.ViewmodelController`, `stars_ProximityPrompt`
+- Method: _to be written when rebuilt_
+- Ours: not built · Test: —
+- Options:
+  - Animation: toggle, default on — Plays the collect animation
+  - Range: slider 1–20 studs, default 12
+  - Delay: slider 0–1, default 0.2
+
+### [ ] Styx
+- Uses: `Controllers.StyxKitController`
+- Method: _to be written when rebuilt_
+- Ours: not built · Test: —
+
+### [ ] Taliyah
+- Uses: `Controllers.BedwarsShop.getShopItem`, `Controllers.BedwarsShopController`, `Controllers.ClientScript`, `Controllers.Store`, `Controllers.TaliyahUtil`, `BedwarsAddItemPurchased`, `BedwarsItemShop`, `BedwarsPurchaseItem`
+- Method: _to be written when rebuilt_
+- Ours: not built · Test: —
+- Options:
+  - Iron: toggle, default on — Sells your chicken when the currency is iron
+  - Emerald: toggle, default on — Sells your chicken when the currency is emerald
+  - Diamond: toggle, default on — Sells your chicken when the currency is diamond
+  - Amount: slider 1–1000, default 2 — Only sells if the currency is selling for the selected amount
+
+### [ ] Terra
+- Uses: `Controllers.BlockKickerKitController`, `Controllers.BlockKickerKitController.getKickBlockProjectileOriginPosition`, `AutoTerra`
+- Method: _to be written when rebuilt_
+- Ours: not built · Test: —
+- Options:
+  - Distance: slider 1–1000 px, default 1000 — How far from your mouse a target can be on screen for your kicked block to aim at them
+
+### [ ] Trap
+- Uses: `Controllers.AbilityController`, `Controllers.BlockController`, `Controllers.BlockPlacementController`, `Controllers.GameQueryUtil`, `Controllers.Store`, `Controllers.TrapperController`, `Controllers.TrapperUtil`, `Storage.Hand.Tool`, `Storage.Inventory.hotbarSlot`, `DontBlockAbilityRaycast`, `InventorySelectHotbarSlot`, `IsCasting`, `PlacedByUserId`, `SnapTrapState`, `TrapperSurfaceNormal`
+- Method: _to be written when rebuilt_
+- Ours: not built · Test: —
+- Options:
+  - Mode: dropdown {'Bed ring','Enemies'}, default first entry — Bed ring surrounds a bed, Enemies throws ahead of nearby targets so the trap lands where they are going
+  - Type: dropdown {'Auto','Snap','Venom','Explosive'}, default first entry — Auto uses your selected stocked trap on enemies and the Traps list around beds
+  - Bed: dropdown {'Your bed','Enemy bed'}, default first entry
+  - Radius: slider 1–5, default 2
+  - Bed range: slider 4–60 studs, default 20 — How close the bed has to be before placing
+  - Amount: slider 1–8, default 3 — How many traps to throw each time around a bed
+  - Place range: slider 1–45 studs, default 30 — How far you can throw, capped at the game's throw range
+  - Delay: slider 0.35–10 s, default 0.5 — Wait between enemy throws or bed rings, never faster than the game's cooldown
+  - Ignore behind walls: toggle, default off — Skips enemies you can't see, the throw path is always checked
+  - Auto detonate: toggle, default on — Sets off your armed explosives when an enemy is inside the blast and will still be there
+  - Switch back: toggle, default on — Goes back to your old hotbar slot after placing an inventory trap, Trapper throws never change your held item
+  - Trap notify: toggle, default off
+  - List: text list (placeholder `item`), default { 'snap_trap','venom_trap','explosive_trap','invisible_landmine','spike_trap','tesla_trap','grave_trap','lucky_block_trap'} — Bed ring trap priority, Trapper traps use your kit stock and other traps use your inventory
+
+### [ ] Triton
+- Uses: `Controllers.ClientScript`, `Controllers.IdUtil`, `Storage.Hand.Tool`, `Storage.Hand.Tool.Name`, `Storage.Map`, `ProjectileFire`
+- Method: _to be written when rebuilt_
+- Ours: not built · Test: —
+- Options:
+  - Fall speed: slider 10–200 studs, default 60 — How fast you have to be falling before it throws
+  - Search range: slider 4–60 studs, default 40 — How far out it looks for ground to land on
+  - Legit switch: toggle, default on — Shows the item switch on your screen
+  - Switch back: toggle, default on — Goes back to your last item after throwing
+  - Switch back delay: range slider 0–2, default 0.1–0.2
+  - Limit to item: toggle, default off — Only throws when you are already holding the trident
+
+### [ ] Trixie
+- Uses: `Controllers.AbilityController`, `Controllers.AbilityController.cooldownController`, `Controllers.AbilityController.cooldownController.setOnCooldown`, `Controllers.AbilityController.useAbility`, `AutoTrixie`
+- Method: _to be written when rebuilt_
+- Ours: not built · Test: —
+- Options:
+  - Warp to target: toggle, default on — Turns you at the closest enemy before warping so the portal lands on them
+  - Warp range: slider 5–80 studs, default 40
+  - Rewind on low health: toggle, default on — Rifts you back out when your health gets low
+  - Health: slider 1–100 %, default 40
+  - Infinite warp: toggle, default off — Removes Rift Warp's clientside cooldown
+
+### [ ] Uma
+- Uses: `Controllers.AbilityController`, `Controllers.AudioManager`, `Controllers.ClientScript`, `Controllers.GameAnimationUtil`, `Controllers.IdUtil`, `Storage.Hand.Tool`, `Storage.Map`, `ItemDrop`, `ProjectileFire`, `ReadySummonedAttackSpirits`, `ReadySummonedHealSpirits`
+- Method: _to be written when rebuilt_
+- Ours: not built · Test: —
+- Options:
+  - Range: slider 1–80 studs, default 50
+  - Animation: toggle, default on
+  - Auto summon: toggle, default off — Summons spirits for you when you run out
+  - Use heal spirit: toggle, default on
+  - Use attack spirit: toggle, default on
+  - Target item drops: toggle, default on
+  - Diamond: toggle, default on
+
+### [ ] Vanessa
+- Uses: `Controllers.TripleShotProjectileController`, `AutoVanessa`
+- Method: _to be written when rebuilt_
+- Ours: not built · Test: —
+
+### [ ] VoidKnight
+- Uses: `Controllers.AbilityController`
+- Method: _to be written when rebuilt_
+- Ours: not built · Test: —
+- Options:
+  - Keep: slider 0–64, default 0 — Resources left untouched in your inventory
+  - Range: slider 1–60 studs, default 30
+  - Iron: toggle, default on
+  - Emeralds: toggle, default on
+  - Ascend: toggle, default on — Uses void ascension when an enemy is close
+
+### [ ] VoidRegent
+- Uses: `Controllers.AbilityController`, `Controllers.BlockController`, `Controllers.VoidAxeController`, `Storage.Hand.Tool`, `Storage.Map`, `AutoVoidRegent`
+- Method: _to be written when rebuilt_
+- Ours: not built · Test: —
+- Options:
+  - Height: slider 3–60 studs, default 15 — Slams once the ground is this close beneath you
+  - Fall speed: slider 0–100, default 10 — Only slams once you are dropping this fast
+  - Legit switch: toggle, default off — Takes the axe out through the hotbar instead of silently
+  - Switch delay: slider 0–1 s, default 0.05
+  - Limit to items: toggle, default off — Only slams if the axe is already held
+  - Auto clutch: toggle, default off — Dashes the void axe back towards solid ground when you fall off the map
+  - Clutch range: slider 10–60 studs, default 45 — How far to look for ground to dash back to
+  - Clutch depth: slider 10–150 studs, default 60 — Nothing beneath you within this counts as the void
+  - Clutch fall speed: slider 0–100, default 10 — Only clutches once you are dropping this fast
+  - Clutch face ground: toggle, default on — Turns you towards the ground first, the dash always goes where you face
+
+### [ ] Vulcan
+- Uses: `Controllers.Store`, `Controllers.TurretCameraController`
+- Method: _to be written when rebuilt_
+- Ours: not built · Test: —
+- Options:
+  - Range: slider 1–1000 studs, default 500
+
+### [ ] Warden
+- Uses: `Controllers.JailorController`
+- Method: _to be written when rebuilt_
+- Ours: not built · Test: —
+- Options:
+  - Range: slider 1–60 studs, default 25
+
+### [ ] Warrior
+- Uses: `Controllers.AbilityController`
+- Method: _to be written when rebuilt_
+- Ours: not built · Test: —
+- Options:
+  - Range: slider 1–40 studs, default 14
+  - Enemy count: slider 1–8, default 1 — Enemies in range before striking
+
+### [ ] Whim
+- Uses: `Controllers.ClientScript`, `Controllers.IdUtil`, `Controllers.MageController`, `Controllers.MageKitUtil.MageElementMeta`, `Controllers.MageKitUtil.changeMageKitAppearance`, `Controllers.MageKitUtil.getUnlockedMageElements`, `Controllers.Store`, `Controllers.SwordController`, `Storage.Hand.Type`, `Storage.Inventory.`, `Storage.Map`, `BasePart`, `ElementTome`, `InventorySelectHotbarSlot`, `LearnElementTome`, `MageElementIndex`, `ProjectileFire`, `ProjectileHit`, `TomeSecret`
+- Method: _to be written when rebuilt_
+- Ours: not built · Test: —
+- Options:
+  - Cast spells: toggle, default on — Casts the magic book at whoever you are hitting
+  - Range: slider 1–60 studs, default 22
+  - Fire rate: range slider 0–1, default 0.05–0.12
+  - Switch delay: slider 0–1 s, default 0.02
+  - Read tomes: toggle, default on — Reads every Tome of the Elements it can reach so Whim unlocks its spells
+  - Tome range: slider 1–500 studs, default 10 — The prompt the game gives you stops at 10 studs
+  - Tome delay: slider 0.1–5 s, default 0.5 — How often it looks for a tome
+  - Notify: toggle, default on — Tells you which element you picked up
+
+### [ ] Whisper
+- Uses: `Controllers.AbilityController`, `Controllers.ClientScript`, `Controllers.OwlAbilityController`, `Controllers.OwlKitController`, `Controllers.OwlKitController.`, `Controllers.OwlKitController.onAbilityUsed`, `AutoWhisper`, `HumanoidRootPart`, `IsOwlTarget`, `MaxHealth`, `SummonOwl`
+- Method: _to be written when rebuilt_
+- Ours: not built · Test: —
+- Options:
+  - Heal: toggle, default on — Heals the player your owl is on when their health gets low
+  - Health: slider 1–100 %, default 99
+  - Fly: toggle, default on — Lifts the player your owl is on once they fall well below where they last stood over the void, so it never fires on normal jumps or when bridging
+  - Auto owl: toggle, default off — Sends the owl to the teammate you pick as soon as the ability is up
+  - Teammate: dropdown cJ, default first entry — Who the owl gets summoned onto
+  - FOV: slider 1–1000, default 150
+  - Range circle: toggle, default off — Shows the FOV as a circle around your mouse
+  - Circle color: colour
+  - Circle transparency: slider 0–1, default 0.5
+  - Circle thickness: slider 1–10, default 1 — How wide the circle's outline is, has no effect when the circle is filled
+  - Circle filled: toggle, default off
+
+### [ ] Xurot
+- Uses: `Controllers.ClientScript`, `DragonBreath`, `VoidDragonAction`, `VoidDragonDeactive`
+- Method: _to be written when rebuilt_
+- Ours: not built · Test: —
+- Options:
+  - Range: slider 1–200 studs, default 120
+  - Delay: slider 0.1–3, default 0.5 — How long to wait between breaths
+
+### [ ] Yeti
+- Uses: `Controllers.AbilityController`
+- Method: _to be written when rebuilt_
+- Ours: not built · Test: —
+- Options:
+  - Range: slider 1–60 studs, default 30
+  - Enemies: slider 1–8, default 1 — How many enemies need to be in range before it roars
+
+### [ ] Yuzi
+- Uses: `Controllers.DaoController`, `AutoYuzi`, `enterChargingState`
+- Method: _to be written when rebuilt_
+- Ours: not built · Test: —
+
+### [ ] Zeno
+- Uses: `Controllers.AbilityController`, `Controllers.WizardStaffController`, `Controllers.WizardUtil`, `Storage.Hand.Tool`, `Storage.Inventory.inventory.items`
+- Method: _to be written when rebuilt_
+- Ours: not built · Test: —
+- Options:
+  - Target mode: dropdown cG, default Distance
+  - Limit to item: toggle, default on — Only casts when you are holding a staff
+  - AFK check: toggle, default off — Stops casting once you have not touched your mouse or keyboard for 30 seconds
+  - Use lightning strike: toggle, default on
+  - Zeno use lightning storm: toggle, default off
+  - Auto shockwave: toggle, default off — Uses the shockwave ability when a target is near
+  - Range: slider 1–60 studs, default 35
+  - Delay: slider 0–10, default 0.5
+
+### [ ] Zephyr
+- Uses: `Controllers.JumpHeightController`, `NotifyAirJump`
+- Method: _to be written when rebuilt_
+- Ours: not built · Test: —
+- Options:
+  - Lead: slider 0.05–0.5 s, default 0.15 — How long before the pull down it jumps
+
+### [ ] Zola
+- Uses: `Controllers.ClientScript`, `Events.EntityDamageEvent`, `AttemptSoulLink`, `SoulLinkFormed`, `SoulLinkRemoved`
+- Method: _to be written when rebuilt_
+- Ours: not built · Test: —
+- Options:
+  - Range: slider 1–50 studs, default 30
+
+
+## Utility (Lobby)
+
+### [-] AutoMatchDodge
+- What: Holds you on the loading screen of your next match so you can leave before it counts, its checks are set in the match
+- Uses: `Storage.Inventory`, `Storage.Inventory.inventory`, `Controllers.InventoryViewmodelController`, `Controllers.Store`, `Storage.Inventory`, `Storage.Inventory.inventory`, `Controllers.Store`, `Controllers.InventoryViewmodelController`, `Controllers.Store`, `Storage.Inventory`, `Storage.Inventory.inventory`, `AbsoluteContentSize`, `AbsolutePosition`, `AbsoluteSize`, `AimAssist`, `Anti-AFK`, `AntiEffect`, `AntiFall`, `AntiFall/Mode`, `AntiHit`, `AntiLasso`, `AntiSuffocate`, `AntiVoidFlag`
+- Method: Their loader holds the join on the loading screen with a namecall hook installed before the game loads; in the match it scores every opponent from fetched stats (win rate, K/D, rank, kit, level...) and, in ranked queues by default, tells you to leave when more than one opponent scores higher, or when your team is smaller; otherwise it releases the load after Load timeout.
+- Ours: not built
+- Test: skipped for now: it needs a hook that runs before the game loads (our hub starts later) and by default only acts in ranked queues, which I do not queue. Come back at the end
+
 ### [-] AutoGamble
 - What: Automatically opens lucky crates
 - Uses: `Controllers.ClientScript`, `Controllers.CrateAltarController`, `Controllers.Store`, `CrateOpened`, `OpenRewardCrate`, `RewardCrate`

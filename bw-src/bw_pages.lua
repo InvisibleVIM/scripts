@@ -557,6 +557,7 @@
 		toggle(page, "Kit check", "BwKrystalKit", "Only while you play Krystal.")
 		heading(page, "Queue", "right")
 		toggle(page, "AutoQueue", "BwAutoQueue", "In the lobby: joins the queue for the chosen mode.")
+		toggle(page, "AutoGamble", "BwAutoGamble", "In the lobby: opens the reward crates you already own, one by one. Never buys any.")
 		heading(page, "Saves", "left")
 		toggle(page, "Clutch", "BwClutch", "Places a block under you when you fall into the void or from a deadly height.")
 		toggle(page, "On lethal fall", "BwClutchLethal")
@@ -619,7 +620,7 @@
 		toggle(page, "Freecam", "BwFreecam", "Flies your camera around without moving you. WASD, E / Q up and down, Shift slow.")
 		UI.slider(page, "Freecam speed", "BwFreecamSpeed", 1, 150, 1, studs)
 		toggle(page, "KitSpy", "BwKitSpy", "Tells you when enemies dig something up, pick up a bee or catch a fish.")
-		failures(page, { "BwScaffold", "BwAutoQueue", "BwPickUp", "BwVoidDrop", "BwAntiSuffocate", "BwAntiAfk", "BwKrystal", "BwClutch", "BwAutoPearl", "BwDeviceSpoofer", "BwFreecam", "BwKitSpy", "BwStunDisabler", "BwFakeLag", "BwNickHider", "BwAutoShoot", "BwCheatDetector", "BwMatchHistory", "BwSetEmote" })
+		failures(page, { "BwScaffold", "BwAutoQueue", "BwAutoGamble", "BwPickUp", "BwVoidDrop", "BwAntiSuffocate", "BwAntiAfk", "BwKrystal", "BwClutch", "BwAutoPearl", "BwDeviceSpoofer", "BwFreecam", "BwKitSpy", "BwStunDisabler", "BwFakeLag", "BwNickHider", "BwAutoShoot", "BwCheatDetector", "BwMatchHistory", "BwSetEmote" })
 	end
 	do
 		local page = makePage("Fishing", "Plays the fishing bar for you.", "Play")
