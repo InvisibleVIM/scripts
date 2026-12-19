@@ -1160,6 +1160,17 @@
 			end
 		end)
 		local safe, fallingSince
+		local holding, ghost = false, nil
+		local carryUntil
+		undo(function()
+			if holding and type(setfflag) == "function" then
+				pcall(setfflag, "PhysicsSenderMaxBandwidthBps", "38760")
+				pcall(setfflag, "S2PhysicsSenderRate", "15")
+			end
+			if ghost then
+				ghost:Destroy()
+			end
+		end)
 		local down = Vector3.new(0, -1000, 0)
 		local connection = runService.PreSimulation:Connect(function()
 			local _, root, life = body()
@@ -1170,7 +1181,7 @@
 			end
 			params.FilterDescendantsInstances = { map }
 			local mode = Config.BwAntiFallMode
-			if mode == "Collide" or mode == "Velocity" then
+			if mode == "Collide" or mode == "Velocity" or mode == "Normal" then
 				if not (plane and plane.Parent) then
 					local low = math.huge
 					for _, part in ipairs(map:GetDescendants()) do
@@ -1186,6 +1197,41 @@
 				end
 				plane.CanCollide = mode == "Collide"
 				plane.Position = Vector3.new(root.Position.X, plane.Position.Y, root.Position.Z)
+				-- how the plane looks: hidden, or a material in your colour
+				local look = Config.BwAntiFallMaterial
+				local material = look and look ~= "Hidden" and Enum.Material[look] or nil
+				plane.Transparency = material and 0.5 or 1
+				if material then
+					plane.Material = material
+					plane.Color = Color3.fromHSV(tonumber(Config.BwAntiFallHue) or 0.55, tonumber(Config.BwAntiFallSat) or 0.8, 1)
+				end
+				if mode == "Normal" then
+					-- the last block you stood on is remembered; touching the plane carries you back to it
+					local under = workspace:Raycast(root.Position, down, params)
+					if life.FloorMaterial ~= Enum.Material.Air and under and not carryUntil then
+						safe = root.CFrame
+					elseif safe and not carryUntil and root.Position.Y < plane.Position.Y + 6 then
+						carryUntil = os.clock() + 5
+					end
+					if carryUntil and safe and owned(root) then
+						-- up first, then across: the way back must not run into the side of the island
+						local goal = safe.Position + Vector3.new(0, 4, 0)
+						local gap = goal - root.Position
+						local flat = Vector3.new(gap.X, 0, gap.Z)
+						if (flat.Magnitude < 3 and math.abs(gap.Y) < 6) or os.clock() > carryUntil then
+							if flat.Magnitude < 12 then
+								root.CFrame = safe + Vector3.new(0, 1, 0)
+								BW.state.antiFalls = (BW.state.antiFalls or 0) + 1
+							end
+							root.AssemblyLinearVelocity = Vector3.zero
+							carryUntil = nil
+						elseif gap.Y > 2 then
+							root.AssemblyLinearVelocity = Vector3.new(0, math.min(gap.Y * 6 + 20, 90), 0)
+						else
+							root.AssemblyLinearVelocity = flat.Unit * math.min(flat.Magnitude * 6 + 10, 70) + Vector3.new(0, gap.Y * 6, 0)
+						end
+					end
+				end
 				if mode == "Velocity" and root.Position.Y < plane.Position.Y + 6 and root.AssemblyLinearVelocity.Y < 0 then
 					root.AssemblyLinearVelocity = Vector3.new(root.AssemblyLinearVelocity.X, 100, root.AssemblyLinearVelocity.Z)
 					BW.state.antiFalls = (BW.state.antiFalls or 0) + 1
@@ -1205,6 +1251,40 @@
 				return
 			end
 			fallingSince = fallingSince or os.clock()
+			if mode == "Desync" and type(setfflag) == "function" and not holding and owned(root) then
+				-- the fall is never sent: my position updates stop, I am put back on safe ground, then they start again
+				holding = true
+				fallingSince = nil
+				local seenAt = root.CFrame
+				pcall(setfflag, "PhysicsSenderMaxBandwidthBps", "0")
+				pcall(setfflag, "S2PhysicsSenderRate", "0")
+				if Config.BwAntiFallShow ~= false then
+					ghost = Instance.new("Part")
+					ghost.Name, ghost.Anchored, ghost.CanCollide, ghost.CanQuery, ghost.CanTouch = "PotentDesync", true, false, false, false
+					ghost.Size, ghost.Material, ghost.Transparency = Vector3.new(4, 5, 2), Enum.Material.ForceField, 0.3
+					ghost.Color = Color3.fromHSV(tonumber(Config.BwAntiFallShowHue) or 0, tonumber(Config.BwAntiFallShowSat) or 0.8, 1)
+					ghost.CFrame = safe
+					ghost.Parent = workspace
+				end
+				root.CFrame = safe
+				root.AssemblyLinearVelocity = Vector3.zero
+				BW.state.antiFalls = (BW.state.antiFalls or 0) + 1
+				BW.state.antiFallDesync = tostring(seenAt.Position)
+				task.delay(0.35, function()
+					pcall(setfflag, "PhysicsSenderMaxBandwidthBps", "38760")
+					pcall(setfflag, "S2PhysicsSenderRate", "15")
+					task.wait(0.4)
+					if ghost then
+						ghost:Destroy()
+						ghost = nil
+					end
+					holding = false
+				end)
+				return
+			end
+			if holding then
+				return
+			end
 			if os.clock() - fallingSince >= 0.2 and owned(root) then
 				root.CFrame = safe
 				root.AssemblyLinearVelocity = Vector3.zero
@@ -1515,33 +1595,143 @@
 				end
 			end
 		end
-		undo(function()
+		local function thaw()
 			for _, connection in ipairs(frozen) do
 				pcall(connection.Enable, connection)
 			end
-		end)
-		local seen
-		local lastSpeed, lastSent, busy = 0, 0, false
-		local connection = runService.PostSimulation:Connect(function()
-			local _, root, life = body()
-			if not root or busy then
-				lastSpeed = 0
+			table.clear(frozen)
+		end
+		undo(thaw)
+		local rayParams = RaycastParams.new()
+		rayParams.FilterType = Enum.RaycastFilterType.Exclude
+		local down = Vector3.new(0, -500, 0)
+		--- Legit: the item is put in hand, thrown straight down, and the old item comes back.
+		local function throw(item, name, speed, switchTime)
+			local client = Game.remotes()
+			local before = hand()
+			local _, root = body()
+			if not root then
 				return
 			end
-			if life ~= seen then
-				seen = life
-				task.delay(0.5, function()
-					if entry.on and life.Parent then
-						freeze(life)
-					end
+			if before ~= item.tool then
+				pcall(function()
+					client:Get("SetInvItem"):CallServerAsync({ hand = item.tool })
 				end)
+				setthreadidentity(8)
+				if Config.BwNoFallLegitSwitch ~= false then
+					BW.selectOnHotbar(item.tool)
+				end
+				task.wait(switchTime)
+			end
+			_, root = body()
+			if not (entry.on and root and Config.BwNoFallMode == "Legit") then
+				return
+			end
+			pcall(function()
+				client:Get("ProjectileFire"):CallServerAsync(item.tool, name, name, root.Position, root.Position, Vector3.new(0, -speed, 0), Game.idUtil().generateId(8), { shotId = Game.idUtil().generateId(8), drawDurationSec = 1 }, workspace:GetServerTimeNow() - 0.045)
+			end)
+			setthreadidentity(8)
+			BW.state.noFallThrows = (BW.state.noFallThrows or 0) + 1
+			BW.state.noFallLast = name
+			if Config.BwNoFallBack ~= false and before and before ~= item.tool and before.Parent then
+				task.wait(between("BwNoFallBackLow", "BwNoFallBackHigh"))
+				if entry.on and Config.BwNoFallMode == "Legit" then
+					pcall(function()
+						client:Get("SetInvItem"):CallServerAsync({ hand = before })
+					end)
+					setthreadidentity(8)
+					if Config.BwNoFallLegitSwitch ~= false then
+						BW.selectOnHotbar(before)
+					end
+				end
+			end
+		end
+		local seen, mode
+		local lastSpeed, lastSent, busy = 0, 0, false
+		local lastY, final = nil, false
+		local peak, thrown = nil, false
+		local connection = runService.PostSimulation:Connect(function(step)
+			local character, root, life = body()
+			if not root or busy then
+				lastSpeed, lastY, final, peak, thrown = 0, nil, false, nil, false
+				return
+			end
+			local wanted = Config.BwNoFallMode == "Legit" and "Legit" or "Blatant"
+			if wanted ~= mode or life ~= seen then
+				mode, seen = wanted, life
+				thaw()
+				if wanted == "Blatant" then
+					task.delay(0.5, function()
+						if entry.on and life.Parent and mode == "Blatant" then
+							freeze(life)
+						end
+					end)
+				end
 			end
 			if life.FloorMaterial ~= Enum.Material.Air then
-				lastSpeed = 0
+				lastSpeed, lastY, final, peak, thrown = 0, nil, false, nil, false
 				return
 			end
 			local velocity = root.AssemblyLinearVelocity
-			if lastSpeed < -45 then
+			local position = root.Position
+			local stand = life.HipHeight + root.Size.Y * 0.5
+			rayParams.FilterDescendantsInstances = { character }
+			if mode == "Legit" then
+				-- the fall is counted from its highest point (also the part still to come while going up)
+				local gravity = workspace.Gravity
+				local rising = math.max(velocity.Y, 0)
+				peak = math.max(peak or position.Y, position.Y + rising * rising / (2 * gravity))
+				if thrown or velocity.Y >= 0 then
+					return
+				end
+				local hit = workspace:Raycast(position, down, rayParams)
+				if not hit then
+					return
+				end
+				local groundY = hit.Position.Y
+				if peak - (groundY + stand) - 21.5 < (tonumber(Config.BwNoFallTrigger) or 10) then
+					return
+				end
+				local drop = math.max(position.Y - stand - groundY, 0)
+				local impact = math.sqrt(velocity.Y * velocity.Y + 2 * gravity * drop)
+				local ping = me:GetNetworkPing()
+				local height = position.Y - groundY
+				local metas = Game.projectileMeta() or {}
+				local held = hand()
+				for _, name in ipairs({ "fireball", "telepearl" }) do
+					local allowed = (name == "fireball" and Config.BwNoFallFireball ~= false) or (name == "telepearl" and Config.BwNoFallPearl ~= false)
+					local item = allowed and BW.carried(name) or nil
+					local meta = metas[name]
+					if item and item.tool and meta and type(meta.launchVelocity) == "number" and meta.launchVelocity > 0 then
+						local speed, pull = meta.launchVelocity, meta.gravitationalAcceleration or 0
+						local flight = pull > 0 and (math.sqrt(speed * speed + 2 * pull * height) - speed) / pull or height / speed
+						local switchTime = held == item.tool and 0 or math.max(0.04, ping)
+						local spare = (velocity.Y + impact) / gravity - (switchTime + ping + flight)
+						if spare >= 0 then
+							if spare <= step * 2 + (name == "fireball" and 0.05 or 0.15) then
+								thrown = true
+								task.spawn(throw, item, name, speed, switchTime)
+							end
+							break
+						end
+					end
+				end
+				return
+			end
+			-- Blatant. Fall Damage > 0: the last reset happens at the exact height that still costs that much.
+			local keepLine
+			local keep = tonumber(Config.BwNoFallDamage) or 0
+			if keep > 0 and velocity.Y < -5 then
+				local hit = workspace:Raycast(position, down, rayParams)
+				if hit then
+					keepLine = hit.Position.Y + stand + 21.5 + keep - math.max(-velocity.Y, 0) * (me:GetNetworkPing() * 2 + 0.08)
+				end
+			end
+			local crossing = keepLine ~= nil and lastY ~= nil and lastY > keepLine and position.Y <= keepLine
+			local normal = lastSpeed < -45 and (not keepLine or position.Y > keepLine)
+			lastY = position.Y
+			if not final and (crossing or normal) then
+				final = crossing
 				busy = true
 				root.AssemblyLinearVelocity = Vector3.new(0, 2.5, 0)
 				life:ChangeState(Enum.HumanoidStateType.Landed)
@@ -1623,13 +1813,60 @@
 	feature("BwScaffold", "Scaffold", function(undo, entry)
 		local nextAt = 0
 		local towerCell, towerAt = nil, 0
+		-- Visual: an outlined box on the cell the next block goes into. Block Count: how many of that block are left.
+		local preview = Instance.new("Part")
+		preview.Name, preview.Anchored, preview.CanCollide, preview.CanQuery, preview.CanTouch = "PotentScaffold", true, false, false, false
+		preview.Size, preview.Transparency = Vector3.new(3, 3, 3), 1
+		local outline = Instance.new("SelectionBox")
+		outline.Adornee, outline.LineThickness, outline.SurfaceTransparency = preview, 0.05, 0.85
+		outline.Parent = preview
+		undo(preview)
+		local hud = Instance.new("ScreenGui")
+		hud.Name, hud.ResetOnSpawn, hud.IgnoreGuiInset = "PotentScaffoldCount", false, true
+		local count = Instance.new("TextLabel")
+		count.AnchorPoint, count.Size, count.BackgroundTransparency = Vector2.new(0.5, 0.5), UDim2.fromOffset(160, 20), 1
+		count.Font, count.TextSize, count.TextColor3, count.TextStrokeTransparency = Enum.Font.GothamBold, 16, Color3.new(1, 1, 1), 0.4
+		count.Parent = hud
+		hud.Parent = (gethui and gethui()) or game:GetService("CoreGui")
+		undo(hud)
+		local function draw(item, feet, direction)
+			local engine = Game.blockEngine()
+			if Config.BwScaffoldVisual and item and engine then
+				local cell = engine:getBlockPosition(feet + direction * 3)
+				preview.Position = Vector3.new(cell.X * 3, cell.Y * 3, cell.Z * 3)
+				local colour = Color3.fromHSV(tonumber(Config.BwScaffoldHue) or 0.55, tonumber(Config.BwScaffoldSat) or 0.8, 1)
+				outline.Color3, outline.SurfaceColor3 = colour, colour
+				preview.Parent = workspace
+			else
+				preview.Parent = nil
+			end
+			if Config.BwScaffoldCount and item then
+				local total = 0
+				local state = Game.store() and Game.store():getState()
+				local inventory = state and state.Inventory and state.Inventory.observedInventory
+				for _, entryItem in ipairs(inventory and inventory.inventory and inventory.inventory.items or {}) do
+					if entryItem.itemType == item then
+						total += entryItem.amount or 1
+					end
+				end
+				local x, y = tostring(Config.BwScaffoldHud or "0,60"):match("^%s*(-?%d+)%s*,%s*(-?%d+)")
+				count.Position = UDim2.new(0.5, tonumber(x) or 0, 0.5, tonumber(y) or 60)
+				count.Text = tostring(total) .. " blocks"
+				count.TextColor3 = total > 16 and Color3.new(1, 1, 1) or Color3.fromRGB(229, 72, 77)
+				count.Visible = true
+			else
+				count.Visible = false
+			end
+		end
 		local connection = runService.PreSimulation:Connect(function()
 			local _, root, life = body()
 			if not root or (Config.BwScaffoldMouse and not mouseDown) then
+				draw(nil)
 				return
 			end
 			local item = blockItem(Config.BwScaffoldItems)
 			if not item then
+				draw(nil)
 				return
 			end
 			local now = os.clock()
@@ -1642,6 +1879,7 @@
 			if not Config.BwScaffoldDiagonal and direction ~= Vector3.zero then
 				direction = math.abs(direction.X) > math.abs(direction.Z) and Vector3.new(math.sign(direction.X), 0, 0) or Vector3.new(0, 0, math.sign(direction.Z))
 			end
+			draw(item, feet, direction)
 			if jumping and direction == Vector3.zero then
 				-- Tower: your own jump lifts you; one block goes into the lowest free cell under your feet each
 				-- time you are clear of it. It must touch a block, be at or below your feet, and the same cell is
@@ -3546,6 +3784,33 @@
 			return wanted
 		end
 		local poolWanted = {}
+		-- what is drawn: a red box on the block being broken, a blue one on the bed it covers, and my own health bar
+		local overlay = Instance.new("Folder")
+		overlay.Name = "PotentNuker"
+		overlay.Parent = (gethui and gethui()) or game:GetService("CoreGui")
+		undo(overlay)
+		local function box(color)
+			local outline = Instance.new("SelectionBox")
+			outline.Color3, outline.LineThickness, outline.SurfaceColor3, outline.SurfaceTransparency = color, 0.04, color, 0.8
+			outline.Parent = overlay
+			return outline
+		end
+		local targetBox, bedBox = box(Color3.fromRGB(229, 72, 77)), box(Color3.fromRGB(70, 130, 255))
+		local bar = Instance.new("BillboardGui")
+		bar.Size, bar.AlwaysOnTop, bar.StudsOffset, bar.Enabled = UDim2.fromScale(4, 0.5), true, Vector3.new(0, 2.6, 0), false
+		local back = Instance.new("Frame")
+		back.Size, back.BackgroundColor3, back.BorderSizePixel = UDim2.fromScale(1, 1), Color3.fromRGB(22, 33, 42), 0
+		back.Parent = bar
+		local fill = Instance.new("Frame")
+		fill.Size, fill.BackgroundColor3, fill.BorderSizePixel = UDim2.fromScale(1, 1), Color3.fromRGB(70, 196, 126), 0
+		fill.Parent = back
+		bar.Parent = overlay
+		local barUntil, nextHit = 0, 0
+		local function show(target, bed)
+			local on = Config.BwNukerBox ~= false
+			targetBox.Adornee = on and target or nil
+			bedBox.Adornee = on and bed ~= target and bed or nil
+		end
 		undo(collection:GetInstanceAddedSignal("block"):Connect(function(block)
 			if poolWanted[block.Name] then
 				pool[block] = true
@@ -3578,7 +3843,10 @@
 		end)
 		task.spawn(function()
 			while entry.on and B.alive do
-				task.wait(math.max(tonumber(Config.BwNukerDelay) or 0.25, 0.03))
+				task.wait(1 / math.clamp(tonumber(Config.BwNukerRate) or 60, 1, 120))
+				if os.clock() > barUntil then
+					bar.Enabled = false
+				end
 				local character, root = body()
 				local camera = workspace.CurrentCamera
 				if not root or not camera then
@@ -3621,6 +3889,9 @@
 					local score = offset.Magnitude
 					if Config.BwNukerCrosshair then
 						score = 1 - (block.Position - eye).Unit:Dot(look)
+					elseif Config.BwNukerSort ~= "Distance" then
+						-- weakest first, the nearer one when two are as weak
+						score = (tonumber(block:GetAttribute("Health")) or 1000000) + offset.Magnitude / 1000
 					end
 					if not bestScore or score < bestScore then
 						best, bestScore = block, score
@@ -3644,6 +3915,7 @@
 					end
 				end
 				if not best then
+					show(nil, nil)
 					continue
 				end
 				local target = best
@@ -3655,7 +3927,97 @@
 						target = hit.Instance
 					end
 				end
+				if Config.BwNukerPlayerCheck then
+					-- someone standing between me and the block: leave it for now
+					local bodies = {}
+					for _, player in ipairs(players:GetPlayers()) do
+						if player ~= me and player.Character then
+							table.insert(bodies, player.Character)
+						end
+					end
+					if #bodies > 0 then
+						local only = RaycastParams.new()
+						only.FilterType = Enum.RaycastFilterType.Include
+						only.FilterDescendantsInstances = bodies
+						if workspace:Raycast(eye, target.Position - eye, only) then
+							show(nil, nil)
+							BW.state.nukerBlocked = (BW.state.nukerBlocked or 0) + 1
+							continue
+						end
+					end
+				end
+				show(target, best)
+				if os.clock() < nextHit then
+					continue
+				end
+				local tool = breakTool(target.Name)
+				local holder = character:FindFirstChild("HandInvItem")
+				if tool and holder and holder.Value ~= tool then
+					local pause = between("BwNukerSwitchLow", "BwNukerSwitchHigh")
+					if pause > 0 then
+						task.wait(pause)
+					end
+					if Config.BwNukerLegitSwitch then
+						selectOnHotbar(tool)
+					end
+				end
+				local healthBefore = tonumber(target:GetAttribute("Health"))
 				local result, why = hitBlock(target)
+				nextHit = os.clock() + math.max(tonumber(Config.BwNukerDelay) or 0.25, 0.03)
+				if result and result ~= "cancelled" then
+					local breakController = Game.controller("BlockBreakController")
+					local breaker = breakController and breakController.blockBreaker
+					local engine = Game.blockEngine()
+					local cell = engine and engine:getBlockPosition(target.Position)
+					if Config.BwNukerEffects ~= false and cell then
+						local health = target.Parent and tonumber(target:GetAttribute("Health")) or 0
+						local most = tonumber(target:GetAttribute("MaxHealth")) or healthBefore or health
+						if result == "destroyed" then
+							health = 0
+						end
+						if Config.BwNukerCustomBar ~= false then
+							if most and most > 0 and result ~= "destroyed" then
+								bar.Adornee, bar.Enabled = target, true
+								fill.Size = UDim2.fromScale(math.clamp(health / most, 0, 1), 1)
+								barUntil = os.clock() + 1.5
+							else
+								bar.Enabled = false
+							end
+						elseif breaker and type(breaker.updateHealthbar) == "function" then
+							pcall(breaker.updateHealthbar, breaker, { blockPosition = cell }, health, most or health, math.max((healthBefore or health) - health, 0), target)
+							setthreadidentity(8)
+						end
+						local effect = breaker and breaker.breakEffect
+						if effect then
+							pcall(function()
+								if result == "destroyed" then
+									effect:playBreak(target.Name, cell, me)
+								else
+									effect:playHit(target.Name, cell, me)
+								end
+							end)
+							setthreadidentity(8)
+						end
+					end
+					local animation = Config.BwNukerAnimation
+					if animation == "Minimal" or animation == "Full" then
+						-- the game's own block-hit swing; Minimal cuts it off right after it starts
+						pcall(function()
+							local util = gameRequire(replicatedStorage.TS.animation["animation-util"]).GameAnimationUtil
+							setthreadidentity(2)
+							local track = util:playAnimation(me, engine:getAnimationController():getAssetId(1))
+							setthreadidentity(8)
+							if animation == "Minimal" and track then
+								task.delay(0.1, function()
+									pcall(function()
+										track:Stop(0.05)
+									end)
+								end)
+							end
+						end)
+						setthreadidentity(8)
+					end
+				end
 				BW.state.nukerTarget = target.Name .. (why and (" (" .. why .. ")") or "")
 				if not result or result == "cancelled" then
 					-- Not breakable right now (protected, too far for the server): look at the others for 3 s.
@@ -4338,15 +4700,125 @@
 	-- falling more than x blocks.
 	feature("BwClutch", "Clutch", function(undo, entry)
 		local used, failUntil = 0, 0
-		undo(runService.PreSimulation:Connect(function()
+		local session, serial = nil, 0
+		local dampUntil, stairAt = 0, 0
+		local label
+		undo(function()
+			if label then
+				label.Parent:Destroy()
+				label = nil
+			end
+		end)
+		--- Ends a save: old item back in hand, camera back to where it looked, both after their own delays.
+		local function finish()
+			local done = session
+			session = nil
+			if not done then
+				return
+			end
+			serial += 1
+			local mine = serial
+			dampUntil = os.clock() + (tonumber(Config.BwClutchMove) or 0) * 0.05
+			if Config.BwClutchReturn ~= false and done.hand and done.switched then
+				task.delay((tonumber(Config.BwClutchReturnDelay) or 3) * 0.05, function()
+					if entry.on and serial == mine and done.hand.Parent then
+						if not selectOnHotbar(done.hand) then
+							pcall(function()
+								Game.remotes():Get("SetInvItem"):CallServerAsync({ hand = done.hand })
+							end)
+							setthreadidentity(8)
+						end
+					end
+				end)
+			end
+			if not Config.BwClutchSilent and Config.BwClutchReset ~= false and done.look then
+				task.delay((tonumber(Config.BwClutchResetDelay) or 3) * 0.05, function()
+					local started = os.clock()
+					while entry.on and serial == mine and os.clock() - started < 0.6 do
+						local step = runService.PreRender:Wait()
+						local camera = workspace.CurrentCamera
+						if not camera then
+							return
+						end
+						local goal = CFrame.lookAt(camera.CFrame.Position, camera.CFrame.Position + done.look)
+						camera.CFrame = camera.CFrame:Lerp(goal, math.clamp(step * math.max(tonumber(Config.BwClutchSpeed) or 15, 1) * 1.5, 0, 1))
+						if camera.CFrame.LookVector:Dot(done.look) >= 0.999 then
+							return
+						end
+					end
+				end)
+			end
+		end
+		undo(function()
+			session = nil
+		end)
+		undo(runService.PreSimulation:Connect(function(step)
 			local state, ground, amount = falling()
-			local _, root = body()
-			if not state or not root then
+			local _, root, life = body()
+			local now = os.clock()
+			if Config.BwClutchCount then
+				if not label then
+					local gui = Instance.new("ScreenGui")
+					gui.Name, gui.ResetOnSpawn, gui.IgnoreGuiInset = "PotentClutchCount", false, true
+					label = Instance.new("TextLabel")
+					label.AnchorPoint, label.Position, label.Size = Vector2.new(0.5, 0), UDim2.new(0.5, 0, 0.5, 28), UDim2.fromOffset(160, 18)
+					label.BackgroundTransparency, label.Font, label.TextSize = 1, Enum.Font.GothamBold, 15
+					label.TextColor3, label.TextStrokeTransparency = Color3.new(1, 1, 1), 0.4
+					label.Parent = gui
+					gui.Parent = (gethui and gethui()) or game:GetService("CoreGui")
+				end
+				local name = blockItem(Config.BwClutchHeld)
+				local _, total = carried(name or "")
+				label.Text = name and (tostring(total) .. " blocks") or "no blocks"
+				label.TextColor3 = (total or 0) > 8 and Color3.new(1, 1, 1) or Color3.fromRGB(229, 72, 77)
+			elseif label then
+				label.Parent:Destroy()
+				label = nil
+			end
+			if not root then
 				used = 0
+				session = nil
+				return
+			end
+			-- Clutch move delay: after a save, sideways speed is held down for a moment so you don't slide off
+			if now < dampUntil and life.FloorMaterial ~= Enum.Material.Air then
+				local velocity = root.AssemblyLinearVelocity
+				root.AssemblyLinearVelocity = Vector3.new(velocity.X * 0.2, velocity.Y, velocity.Z * 0.2)
+			end
+			-- Staircase up: for a few seconds after a save, holding jump puts a block under you at the top of each jump
+			if Config.BwClutchStairs ~= false and now - stairAt < 4 and not state and life.FloorMaterial == Enum.Material.Air and inputService:IsKeyDown(Enum.KeyCode.Space) and not inputService:GetFocusedTextBox() and now >= failUntil then
+				-- a block can only go next to another one: the lowest free cell under the feet that rests on a block
+				local engine = Game.blockEngine()
+				local store = engine and engine:getStore()
+				local item = store and blockItem(Config.BwClutchHeld)
+				if item then
+					local soles = root.Position.Y - life.HipHeight - root.Size.Y * 0.5
+					local cell = engine:getBlockPosition(Vector3.new(root.Position.X, soles - 1.5, root.Position.Z))
+					local base
+					for depth = 0, 4 do
+						if store:getBlockAt(cell - Vector3.yAxis * depth) then
+							base = cell - Vector3.yAxis * (depth - 1)
+							break
+						end
+					end
+					if base and base.Y * 3 + 1.5 <= soles + 0.15 and not store:getBlockAt(base) then
+						if BW.placeAt(Vector3.new(base.X * 3, base.Y * 3, base.Z * 3), item) then
+							stairAt = now
+							BW.state.clutchStairs = (BW.state.clutchStairs or 0) + 1
+						end
+						failUntil = now + 0.12
+					end
+				end
+			end
+			if not state then
+				used = 0
+				if session and life.FloorMaterial ~= Enum.Material.Air then
+					finish()
+				end
 				return
 			end
 			local go = state == "void" or (state == "lethal" and Config.BwClutchLethal) or (Config.BwClutchFar and lastGround and lastGround.Y - root.Position.Y > (tonumber(Config.BwClutchBlocks) or 5) * 3)
-			if not go or os.clock() < failUntil or Config.BwFly or (Config.BwClutchLimit and used >= (tonumber(Config.BwClutchMax) or 4)) then
+			if not go or now < failUntil or Config.BwFly or (Config.BwClutchLimit and used >= (tonumber(Config.BwClutchMax) or 4)) then
 				return
 			end
 			local item = blockItem(Config.BwClutchHeld)
@@ -4356,12 +4828,30 @@
 			-- Under my feet, a little ahead of where I am falling to.
 			local velocity = root.AssemblyLinearVelocity
 			local spot = root.Position + Vector3.new(velocity.X, velocity.Y, velocity.Z) * 0.08 - Vector3.new(0, 4.5, 0)
+			local camera = workspace.CurrentCamera
+			if not session then
+				local held = hand()
+				local block = carried(item)
+				session = { hand = held, look = camera and camera.CFrame.LookVector, began = now, switched = false }
+				if block and block.tool and held ~= block.tool then
+					session.switched = selectOnHotbar(block.tool)
+				end
+			end
+			if not Config.BwClutchSilent and camera then
+				-- the camera really turns to the spot; the block goes down once it nearly faces it
+				local goal = CFrame.lookAt(camera.CFrame.Position, spot)
+				camera.CFrame = camera.CFrame:Lerp(goal, math.clamp(step * math.max(tonumber(Config.BwClutchSpeed) or 15, 1) * 1.5, 0, 1))
+				if camera.CFrame.LookVector:Dot(goal.LookVector) < 0.9 and now - session.began < 0.35 then
+					return
+				end
+			end
 			if BW.placeAt(spot, item) then
 				used += 1
+				stairAt = now
 				BW.state.clutchPlaced = (BW.state.clutchPlaced or 0) + 1
-				failUntil = os.clock() + 0.05
+				failUntil = now + 0.05
 			else
-				failUntil = os.clock() + (tonumber(Config.BwClutchFail) or 100) / 1000
+				failUntil = now + (tonumber(Config.BwClutchFail) or 100) / 1000
 			end
 		end))
 	end)

@@ -1,8 +1,8 @@
 # Parity gaps: CatVape options not found on our pages
 
-Automatic, name-based (a renamed row can show up here wrongly). 217 of 629 options not found, in 52 features.
+Automatic, name-based (a renamed row can show up here wrongly). 184 of 629 options not found, in 49 features.
 
-Most missing first: Killaura (27), ESP (25), ItemESP (15), Nuker (10), Clutch (9), BedESP (9), SilentAura (7), NoFall (7), FPSBooster (6), BedProtector (6), AutoFish (6), Chams (5), AntiFall (5), AimAssist (5), ViewModel (4), TriggerBot (4), Scaffold (4), CrossHair (4), ChestSteal (4), StaffDetector (3), Shaders (3), FakeLag (3), FFlagEditor (3), Clock (3), BlockOverlay (3), Speed (2), PotionStatus (2), KitExtender (2), InfiniteJump (2), HeadBlockESP (2), CrosshairPlace (2), Coords (2), Compass (2), Block-In (2), BedAssist (2), StorageESP (1), SilentAim (1), NickHider (1), MotionBlur (1), LongJump (1), KitESP (1), HitColor (1), Fly (1), FPS (1), DamageIndicator (1), BedPlates (1), BedAlarm (1), AutoShoot (1), AutoQueue (1), AutoConsume (1), AutoClicker (1), AutoBuy (1)
+Most missing first: Killaura (27), ESP (25), ItemESP (15), BedESP (9), SilentAura (7), FPSBooster (6), BedProtector (6), AutoFish (6), Chams (5), AimAssist (5), ViewModel (4), TriggerBot (4), CrossHair (4), ChestSteal (4), StaffDetector (3), Shaders (3), FakeLag (3), FFlagEditor (3), Clock (3), BlockOverlay (3), Speed (2), PotionStatus (2), KitExtender (2), InfiniteJump (2), HeadBlockESP (2), CrosshairPlace (2), Coords (2), Compass (2), Block-In (2), BedAssist (2), StorageESP (1), SilentAim (1), Nuker (1), NickHider (1), MotionBlur (1), LongJump (1), KitESP (1), HitColor (1), Fly (1), FPS (1), DamageIndicator (1), BedPlates (1), BedAlarm (1), AutoShoot (1), AutoQueue (1), AutoConsume (1), AutoClicker (1), AutoBuy (1), AntiFall (1)
 
 ## Clock (`BwClock`): 3 of 4 options not found
 - [Dropdown] **Clock Type** List={'Analog',
@@ -46,12 +46,8 @@ Most missing first: Killaura (27), ESP (25), ItemESP (15), Nuker (10), Clutch (9
 - [Toggle] **Compact** Default=true — Shows a compacted version of the player viewer, with only the number count of each roles (you can still view e
 - [Toggle] **b7** Default=true — `Enables the {c.lower(b7)} staff check`
 
-## AntiFall (`BwAntiFall`): 5 of 6 options not found
-- [Dropdown] **Material** List=cH
-- [ColorSlider] **Color** 
+## AntiFall (`BwAntiFall`): 1 of 6 options not found
 - [Toggle] **Work on flag**  — AntiFall will work even if you get flagged
-- [Toggle] **Show your desync position** Default=true
-- [ColorSlider] **Visual Color** 
 
 ## Fly (`BwFly`): 1 of 5 options not found
 - [Toggle] **Show Progressbar** Default=true — Shows a bar counting down to the next TP Down while you have no balloons
@@ -92,15 +88,6 @@ Most missing first: Killaura (27), ESP (25), ItemESP (15), Nuker (10), Clutch (9
 
 ## LongJump (`BwLongJump`): 1 of 3 options not found
 - [Toggle] **Show Progressbar** Default=true
-
-## NoFall (`BwNoFall`): 7 of 7 options not found
-- [Slider] **Fall Damage** Min=0, Max=100, Default=0 — How much health a long fall still takes, 0 takes none NoFall lets the fall count again from the exact height t
-- [Slider] **Health Trigger** Min=0.1, Max=100, Default=10 — Only uses an item when the fall would take at least this much health Counted from the highest point of the fal
-- [Toggle] **Fireball** Default=true — Shoots a fireball at the ground so its knockback reaches you right before you land
-- [Toggle] **Telepearl** Default=true — Throws a pearl at the ground so you teleport onto it before you land, used when a fireball can't make it in ti
-- [Toggle] **Legit switch** Default=true — Shows the switch to the item on your own screen too
-- [Toggle] **Switch back** Default=true — Goes back to what you were holding after the throw
-- [TwoSlider] **Switch back delay** Min=0, Max=2, DefaultMin=0.1, DefaultMax=0.2 — Random wait in seconds between both ends before switching back
 
 ## Speed (`BwSpeed`): 2 of 8 options not found
 - [Toggle] **Damage Boost**  — Goes faster for a moment after you take knockback, while the server still allows it
@@ -281,17 +268,6 @@ Most missing first: Killaura (27), ESP (25), ItemESP (15), Nuker (10), Clutch (9
 - [Toggle] **Auto Frosty**  — Also shoots sophia's frost staff, swapping it out of mist mode on its own
 - (has a Targets picker: Players=true, Walls=true)
 
-## Clutch (`BwClutch`): 9 of 16 options not found
-- [Toggle] **Silent aim** Default=true — Places blocks without moving your visible camera
-- [Slider] **Speed** Min=1, Max=30, Default=15 — How fast your camera rotates toward blocks when Silent aim is off
-- [Toggle] **Reset angle** Default=true — Returns your camera back to its original angle after clutching
-- [Slider] **Reset angle delay** Min=0, Max=20, Default=3 — Delay in ticks before returning your camera angle
-- [Toggle] **Return to last slot** Default=true — Switches back to the item you were holding after clutching
-- [Slider] **Return delay** Min=0, Max=20, Default=3 — Delay in ticks before returning to your previous hotbar slot
-- [Slider] **Clutch move delay** Min=0, Max=10, Default=0 — Briefly dampens horizontal momentum after landing a clutch so you don't slide off
-- [Toggle] **Allow staircase up** Default=true — Places blocks beneath you as you jump so you can climb back up onto the island
-- [Toggle] **Show block count**  — Shows your remaining usable blocks below the crosshair
-
 ## KitExtender (`BwKitExtender`): 2 of 5 options not found
 - [Toggle] **cE.
 Name**  — cE.Tooltip
@@ -299,12 +275,6 @@ Name**  — cE.Tooltip
 
 ## NickHider (`BwNickHider`): 1 of 5 options not found
 - [Toggle] **Hide kit**  — Hides your kit icon in the tab list
-
-## Scaffold (`BwScaffold`): 4 of 11 options not found
-- [Toggle] **Visual**  — Renders an overlay on the block about to be placed
-- [ColorSlider] **Outline Color** 
-- [TextBox] **HUD Position** Default=0,60
-- [Toggle] **Block Count**  — Open the menu and drag the HUD to move it
 
 ## BedAssist (`BwBedAssist`): 2 of 10 options not found
 - [Toggle] **Show aim direction**  — Draws an arrow at your feet pointing where Silent mode is actually aiming you
@@ -332,15 +302,5 @@ Name**  — cE.Tooltip
 - [Toggle] **Hold to place** Default=true — Keeps placing blocks at your crosshair while holding the Auto Bridge button
 - [TwoSlider] **Place CPS** Min=1, Max=20, DefaultMin=12, DefaultMax=12 — Blocks per second while holding the Auto Bridge button
 
-## Nuker (`BwNuker`): 10 of 22 options not found
-- [Slider] **Update rate** Min=1, Max=120, Default=60 — How many times a second Nuker looks for blocks
-- [Dropdown] **Sort by** Default=Health, List={'Health','Distance'}
-- [Toggle] **Player check**  — Skips a block while a player stands between you and it, so you dont mine through them
-- [Toggle] **Legit switch**  — Shows the switch to the right tool on your own screen too
-- [TwoSlider] **Switch delay** Min=0, Max=1, DefaultMin=0.15, DefaultMax=0.3 — Random wait in seconds between both ends before swapping to the tool a block needs Only applies when your hand
-- [Toggle] **Healthbar & effects** Default=true
-- [Toggle] **Custom healthbar** Default=true
+## Nuker (`BwNuker`): 1 of 22 options not found
 - [Toggle] **Show block breaking** 
-- [Toggle] **Target box** Default=true — Draws the red, blue and green boxes on the block being broken and the blocks in the way Turn off to keep them 
-- [Dropdown] **Animation** List={'No Animation','Minimal'
-,'Full'} — Minimal plays the tiny stub you get while macroing, Full plays the whole swing
