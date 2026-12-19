@@ -59,6 +59,11 @@
 	end
 	do
 		local page = makePage("Combat", "Fighting other players.", "Match")
+		toggle(page, "HitregAdjuster", "BwHitreg", "Swaps the game's attack cooldown for a hit count of your own.")
+		UI.slider(page, "Hitreg", "BwHitregRate", 1, 36, 1, function(v)
+			return v .. (v == 1 and " hit / 10s" or " hits / 10s")
+		end)
+		UI.hint(page, "35 and 36 time every hit to the server's hit window, like Killaura. Lower values space your hits out. A fury potion still speeds it up.")
 		heading(page, "Sprint", "left")
 		toggle(page, "Sprint", "BwSprint", "Keeps you sprinting all the time, also after you respawn.")
 		heading(page, "Velocity", "left", "Reduces the knockback you take.")
@@ -89,7 +94,7 @@
 		UI.button(page, "Sync to legit range", function()
 			BW.reachLegit()
 		end)
-		failures(page, { "BwSprint", "BwVelocity", "BwReach" })
+		failures(page, { "BwHitreg", "BwSprint", "BwVelocity", "BwReach" })
 	end
 	local function cps(v)
 		return v .. " a second"

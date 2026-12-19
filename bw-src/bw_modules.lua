@@ -692,6 +692,90 @@
 		end)
 	end)
 
+	-- ── Combat: HitregAdjuster ──
+	-- Swaps the game's attack cooldown for a hit count of your own. The client-side swing cooldown is lifted (the
+	-- SwordSwing sync event's attackSpeed is set to 0 for the game's own check and put back for everyone after
+	-- it), and SwordController.sendServerRequest is paced instead: hits leave no closer together than
+	-- 10 s / Hitreg. A hit that comes too early is held and sent the moment it is due.
+	feature("BwHitreg", "HitregAdjuster", function(undo, entry)
+		local sword = assert(Game.controller("SwordController"), "no SwordController")
+		assert(type(sword.sendServerRequest) == "function", "sendServerRequest is missing")
+		local events = gameRequire(me.PlayerScripts.TS["client-sync-events"])
+		events = events and (events.ClientSyncEvents or events)
+		local swing = assert(events and events.SwordSwing, "no SwordSwing sync event")
+		local stock
+		local early = swing:setPriority(150):connect(function(event)
+			stock = event.attackSpeed
+			if entry.on then
+				event.attackSpeed = 0
+			end
+		end)
+		local late = swing:setPriority(300):connect(function(event)
+			if stock ~= nil then
+				event.attackSpeed = stock
+			end
+		end)
+		undo(function()
+			pcall(function()
+				early:Destroy()
+			end)
+			pcall(function()
+				late:Destroy()
+			end)
+		end)
+		local function spacing()
+			local rate = math.clamp(tonumber(Config.BwHitregRate) or 35, 1, 36)
+			-- 35 and 36 mean "as fast as the server takes them": measured, hits sent 0.278 s apart get some
+			-- thrown away (29 landed per 10 s, fewer than the game's own 32), so the floor is the 0.295 s
+			-- window that Killaura uses.
+			local gap = rate >= 35 and 0.295 or math.max(10 / math.max(rate - 1, 1), 0.295)
+			-- a fury potion speeds the game's own swings up: keep that
+			local character = me.Character
+			local fury = character and tonumber(character:GetAttribute("StatusEffect_fury_potion"))
+			if fury and fury - workspace:GetServerTimeNow() > 0.3 then
+				gap *= 0.8
+			end
+			return gap
+		end
+		local lastSent, pending, waiting = 0, nil, false
+		swap(undo, sword, "sendServerRequest", function(original)
+			return function(...)
+				if not entry.on then
+					return original(...)
+				end
+				local due = lastSent + spacing()
+				if os.clock() >= due then
+					lastSent = os.clock()
+					BW.state.hitregSent = (BW.state.hitregSent or 0) + 1
+					return original(...)
+				end
+				-- too early: keep only the newest one and let it go when its time comes
+				pending = table.pack(...)
+				if not waiting then
+					waiting = true
+					task.spawn(function()
+						local giveUp = os.clock() + 0.6
+						while entry.on and pending and os.clock() < giveUp do
+							if os.clock() >= lastSent + spacing() then
+								local args = pending
+								pending = nil
+								lastSent = os.clock()
+								BW.state.hitregSent = (BW.state.hitregSent or 0) + 1
+								BW.state.hitregHeld = (BW.state.hitregHeld or 0) + 1
+								pcall(original, table.unpack(args, 1, args.n))
+								setthreadidentity(8)
+								break
+							end
+							runService.Heartbeat:Wait()
+						end
+						pending, waiting = nil, false
+					end)
+				end
+				return nil
+			end
+		end)
+	end)
+
 	-- ── Combat: SilentAura ──
 	-- Picks an enemy in sword reach and reports the hit itself, without turning you: the same SwordHit message a
 	-- real swing sends ({weapon, chargedAttack, entityInstance, validate = {raycast, targetPosition, selfPosition}}),

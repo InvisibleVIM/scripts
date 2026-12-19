@@ -111,13 +111,14 @@ Also inside `bedwars.luau` and NOT features: their menu library ("dropdown" UI, 
   - Touch place: toggle, default off — Hold anywhere on the screen on mobile to keep placing blocks while holding one
   - Place CPS: range slider 1–20, default 20–20 — Clicks per second when placing blocks
 
-### [-] HitregAdjuster
-- Uses: `Controllers.ClientScript`, `Controllers.SwordController`, `Events.EntityDamageEvent`, `Storage.Attacking`, `Storage.Hand.Type`, `Storage.SwordDistance`, `LastDamageTakenTime`, `LastDamagedByUser`, `StatusEffect_fury_potion`, `SwordHit`
-- Method: Replaces `SwordController.sendServerRequest`: holds each swing's hit until their timing model says the server will accept it (tracks `SyncEvents.SwordSwing` attackSpeed, `LastDamageTakenTime` on the target, a trail of my past positions; sends the same SwordHit payload with a led target position). Slider: hits per 10 s (1-36, default 35).
-- Ours: DEFERRED to the end: it stands on a separate timing library of theirs (`Constants`, `Shared`, `Trail`: Stride, Due, Spin, Settle, Mark) that has to be read and understood first; a copy without it would only be a rate limiter
-- Test: —
+### [~] HitregAdjuster
+- What: Swaps the games attack cooldown for a hit count of your own
+- Uses: `Controllers.SwordController.sendServerRequest`, `SyncEvents.SwordSwing` (priorities 150 / 300 / 500), `Events.EntityDamageEvent`, `LastDamageTakenTime`, `LastDamagedByUser`, their shared hit-window model (Stride / Due / Spin / Settle, a position trail)
+- Method: SwordSwing sync event: attackSpeed set to 0 at priority 150 (client cooldown gone) and put back at 300; SwordController.sendServerRequest is hooked: the request is held and their own SwordHit is sent when their server-window model says it is due (35-36 = every server window, lower = 10 / (n - 1) s apart), with back-tracked positions for the validate fields.
+- Ours: bw-72 `BwHitreg` + `BwHitregRate` (1-36, default 35), Combat page. Same two hooks; a too-early request is held and the GAME'S OWN request is sent when due (no hand-built SwordHit, no position trail). Spacing 10 / (n - 1) s, never under 0.295 s (the window Killaura uses).
+- Test: 18 Dec on Diamond Guardians (BW.testNpcs), fast clicking: off = 30.5 and 32.1 hits landed per 10 s (the game sends one request every 0.33 s with a wood sword); on at 10 = 9.0 per 10 s; on at 36 with 0.278 s spacing = 15 sent (14 of them held first, so the client cooldown is really lifted) but only 29.4 landed per 10 s: the server threw some away, WORSE than stock -> floor set to 0.295 s. The top setting with the 0.295 floor is NOT measured yet (could not get back into reach of a creature). Off: back to 32 per 10 s.
 - Options:
-  - Hitreg: slider 1–36, default 35 — 35 and 36 time every hit to the server hit window like Killaura, lower values space your hits out (fury potion still speeds it up)
+  - Hitreg: slider 1-36 hits / 10s, default 35 — 35 and 36 time every hit to the server hit window like Killaura, lower values space your hits out (fury potion still speeds it up)
 
 ### [x] Reach
 - What: Allows you to attack, break and place further
