@@ -12408,6 +12408,302 @@
 			end
 		end)
 	end)
+	local function kitMenuOpen()
+		local ok, open = pcall(function()
+			local layers = gameRequire(replicatedStorage.rbxts_include.node_modules["@easy-games"]["game-core"].out).UILayers
+			return Game.apps():isLayerOpen(layers.MAIN) == true
+		end)
+		setthreadidentity(8)
+		return ok and open == true
+	end
+	-- Whim: casts the spellbook at whoever you are hitting, and reads the element tomes for you.
+	feature("BwKitWhim", "Whim", function(undo, entry)
+		local readyAt, tomeAt, tried = 0, 0, {}
+		local function mageUtil()
+			return gameRequire(replicatedStorage.TS.games.bedwars.kit.kits.mage["mage-kit-util"]).MageKitUtil
+		end
+		local function spell(root)
+			local book = carried("mage_spellbook")
+			if not book then
+				return
+			end
+			local source
+			pcall(function()
+				local util = mageUtil()
+				local cycle = gameRequire(replicatedStorage.TS.balance["balance-file"]).BalanceFile.MAGE_ELEMENT_CYCLE
+				local element = cycle[(me:GetAttribute("MageElementIndex") or 0) + 1]
+				if not element or table.find(util.getUnlockedMageElements(me), element) == nil then
+					element = "BASE"
+				end
+				source = util.MageElementMeta[element] and util.MageElementMeta[element].projectileSource
+			end)
+			setthreadidentity(8)
+			local target = source and kitFacing(tonumber(Config.BwKitWhimRange) or 22, Config.BwKitWhimNpcs == true or BW.testNpcs == true)
+			if not target then
+				return
+			end
+			local projectile = type(source.projectileType) == "function" and source.projectileType("mage_spellbook") or source.projectileType
+			local meta = projectile and Game.projectileMeta()[projectile]
+			if not meta then
+				return
+			end
+			local before = kitSwitch(book.tool, true)
+			task.wait(0.05)
+			local _, now = body()
+			if entry.on and now and target.part.Parent then
+				local origin = now.Position + Vector3.new(0, 1.5, 0)
+				local gravity = meta.gravitationalAcceleration or 196.2
+				local direction, flight = ballistic(origin, target.part.Position, target.part.AssemblyLinearVelocity, meta.launchVelocity, gravity)
+				if direction then
+					local shot
+					local ok, result = pcall(function()
+						local ids = Game.idUtil()
+						shot = ids.generateId(8)
+						local item = Game.items()[book.itemType]
+						local draw = math.max(1, item and item.projectileSource and item.projectileSource.maxStrengthChargeSec or 0)
+						return Game.remotes():Get("ProjectileFire"):CallServer(book.tool, projectile, projectile, origin, now.Position, direction * meta.launchVelocity, shot, { shotId = ids.generateId(8), drawDurationSec = draw }, workspace:GetServerTimeNow() - 0.045)
+					end)
+					setthreadidentity(8)
+					local accepted = ok and type(result) == "table" and result.accepted and true or false
+					BW.state.whimShots = (BW.state.whimShots or 0) + 1
+					BW.state.whimAccepted = accepted
+					if accepted then
+						pcall(function()
+							if typeof(result.model) == "Instance" then
+								result.model.Parent = replicatedStorage
+							end
+						end)
+						-- the game expects the thrower to report the hit: done when the spell would arrive
+						local model, part = target.model, target.part
+						local landing = part.Position
+						task.delay(math.clamp(tonumber(flight) or (landing - origin).Magnitude / meta.launchVelocity, 0.03, meta.lifetimeSec or 2), function()
+							if entry.on and model.Parent and part.Parent and (part.Position - landing).Magnitude <= 8 then
+								pcall(function()
+									Game.remotes():Get("ProjectileHit"):SendToServer(shot, model)
+								end)
+								setthreadidentity(8)
+								BW.state.whimHits = (BW.state.whimHits or 0) + 1
+							end
+						end)
+						readyAt = os.clock() + (source.fireDelaySec or 0.5) + between("BwKitWhimRateLow", "BwKitWhimRateHigh")
+						task.wait(tonumber(Config.BwKitWhimSwitch) or 0.02)
+					else
+						readyAt = os.clock() + 1
+					end
+				end
+			end
+			kitBack(before, book.tool, true)
+		end
+		local function learn(tome)
+			local secret = tome:GetAttribute("TomeSecret")
+			if not secret or (tried[secret] or 0) > os.clock() then
+				return
+			end
+			tried[secret] = os.clock() + 3
+			local ok, answer = pcall(function()
+				return Game.remotes():Get("LearnElementTome"):CallServer({ secret = secret })
+			end)
+			setthreadidentity(8)
+			BW.state.whimTomes = (BW.state.whimTomes or 0) + 1
+			if not (ok and type(answer) == "table" and answer.element) then
+				return
+			end
+			pcall(function()
+				local controller = Game.controller("MageController")
+				controller:destroyTomeGuidingBeam()
+				controller:playLearnTomeEffect(me, tome, answer.element)
+				local wait = gameRequire(replicatedStorage.TS.balance["balance-file"]).BalanceFile.LEARN_TOME_DURATION or 2
+				task.delay(wait, function()
+					pcall(function()
+						controller:fadeOutTome(tome)
+						if me.Character then
+							mageUtil().changeMageKitAppearance(me, me.Character, answer.element)
+						end
+					end)
+				end)
+			end)
+			setthreadidentity(8)
+			if Config.BwKitWhimNotify ~= false then
+				toast("Whim", "Learned the " .. tostring(answer.element) .. " element")
+			end
+		end
+		kitLoop(entry, function(root)
+			local now = os.clock()
+			local _, _, kind = hand()
+			if Config.BwKitWhimCast ~= false and kind == "sword" and now >= readyAt and (swungJustNow(0.2) or BW.kitTestSwing) then
+				spell(root)
+			end
+			if Config.BwKitWhimTomes ~= false and now >= tomeAt then
+				tomeAt = now + (tonumber(Config.BwKitWhimTomeDelay) or 0.5)
+				local range = tonumber(Config.BwKitWhimTomeRange) or 10
+				for _, tome in ipairs(kitTags:GetTagged("ElementTome")) do
+					local part = tome.Parent and kitPart(tome)
+					if part and (part.Position - root.Position).Magnitude <= range then
+						learn(tome)
+					end
+				end
+			end
+		end)
+	end)
+	-- Kaida: claw attacks at range and (optionally) charges and drops the summon circle.
+	feature("BwKitKaida", "Kaida", function(undo, entry)
+		local busyUntil, lastClaw = 0, 0
+		local function kaida()
+			local util, balance
+			pcall(function()
+				util = gameRequire(replicatedStorage.TS.games.bedwars.kit.kits.summoner["summoner-kit-util"])
+				util = type(util.summoner_isItemClaw) == "function" and util or nil
+				balance = gameRequire(replicatedStorage.TS.games.bedwars.kit.kits.summoner["summoner-kit-balance"]).SummonerKitBalance
+			end)
+			setthreadidentity(8)
+			return util, balance
+		end
+		local function claw(util)
+			local held = hand()
+			if held and util.summoner_isItemClaw(held.Name) then
+				return held
+			end
+			if Config.BwKitKaidaHeld == true then
+				return nil
+			end
+			for _, item in ipairs(inventoryItems()) do
+				if util.summoner_isItemClaw(item.itemType) then
+					return item.tool
+				end
+			end
+			return nil
+		end
+		local function sorted(range)
+			local list, root = targets(range, Config.BwKitKaidaNpcs == true or BW.testNpcs == true)
+			table.sort(list, function(a, b)
+				if Config.BwKitKaidaSort == "Health" then
+					return a.life.Health < b.life.Health
+				end
+				return a.distance < b.distance
+			end)
+			return list[1], root
+		end
+		local function cast(util, balance)
+			local _, root = body()
+			if not root then
+				return
+			end
+			local limit = math.min(tonumber(Config.BwKitKaidaSummonRange) or 45, balance and tonumber(balance.SPELL_CAST_RANGE) or 45)
+			local point
+			local ok = pcall(function()
+				local indicator = gameRequire(replicatedStorage.TS.games.bedwars.items["ability-indicator"]["ability-indicator-util"]).AbilityIndicatorUtil
+				local rules = { allowArenaBarrierTarget = false }
+				if Config.BwKitKaidaAt == "Camera" then
+					local view = workspace.CurrentCamera.CFrame
+					local spot = indicator:calculateBlockTargetPoint(view.Position, view.LookVector, 300, nil, rules)
+					if spot and (spot - root.Position).Magnitude <= limit then
+						point = spot
+					end
+				else
+					local target = sorted(limit)
+					if target then
+						local spot = indicator:calculateBlockTargetPoint(target.part.Position + Vector3.new(0, 3, 0), Vector3.new(0, -1, 0), 30, nil, rules)
+						point = spot and (spot - root.Position).Magnitude <= limit and spot or target.part.Position
+					end
+				end
+			end)
+			setthreadidentity(8)
+			local abilities = Game.abilities()
+			if not (ok and point and abilities:canUseAbility("summoner_start_charging")) then
+				setthreadidentity(8)
+				return
+			end
+			busyUntil = os.clock() + 6
+			pcall(function()
+				abilities:useAbility("summoner_start_charging", nil, { targetPosition = point })
+			end)
+			setthreadidentity(8)
+			BW.state.kaidaCasts = (BW.state.kaidaCasts or 0) + 1
+			local needed = 1
+			pcall(function()
+				local level = util.summoner_getPlayerSpellLevel(me) or 1
+				needed = math.max(util.summoner_getTotalCastTimeRequired(level) * (tonumber(Config.BwKitKaidaCharge) or 100) / 100, balance.SPELL_MINIMUM_CAST_TIME or 0)
+			end)
+			local controller = Game.controller("SummonerKitController")
+			local function casting()
+				local good, value = pcall(function()
+					return controller:isPlayerCastingSpell(me)
+				end)
+				return good and value == true
+			end
+			local untilAt = os.clock() + needed
+			while os.clock() < untilAt and entry.on and body() and casting() do
+				task.wait()
+			end
+			if entry.on and body() and casting() then
+				pcall(function()
+					abilities:useAbility("summoner_finish_charging")
+				end)
+				BW.state.kaidaReleased = (BW.state.kaidaReleased or 0) + 1
+			end
+			setthreadidentity(8)
+			busyUntil = 0
+		end
+		kitLoop(entry, function(root)
+			local util, balance = kaida()
+			if not util then
+				return
+			end
+			local controller = Game.controller("SummonerKitController")
+			local casting = false
+			pcall(function()
+				casting = controller:isPlayerCastingSpell(me) == true
+			end)
+			local canCast = false
+			if Config.BwKitKaidaSummon == true and os.clock() > busyUntil and not casting then
+				pcall(function()
+					canCast = Game.abilities():canUseAbility("summoner_start_charging") == true
+				end)
+			end
+			setthreadidentity(8)
+			if canCast then
+				task.spawn(cast, util, balance)
+			end
+			if Config.BwKitKaidaMouse == true and not inputService:IsMouseButtonPressed(Enum.UserInputType.MouseButton1) then
+				return
+			end
+			if Config.BwKitKaidaGui == true and kitMenuOpen() then
+				return
+			end
+			local tool = claw(util)
+			local hands = Game.controller("SummonerClawHandController")
+			local last = hands and type(hands.lastAttackTime) == "number" and hands.lastAttackTime or lastClaw
+			local serverNow = workspace:GetServerTimeNow()
+			if not tool or serverNow - last <= (balance and balance.CLAW_COOLDOWN or 0.5) or (casting and Config.BwKitKaidaDuring == false) then
+				return
+			end
+			local target = sorted(tonumber(Config.BwKitKaidaSwing) or 32)
+			if not target then
+				return
+			end
+			local offset = target.part.Position - root.Position
+			local distance = offset.Magnitude
+			local direction = distance > 0.001 and offset / distance or root.CFrame.LookVector
+			kitSwitch(tool, false)
+			if distance <= (tonumber(Config.BwKitKaidaAttack) or 32) then
+				pcall(function()
+					Game.remotes():Get("SummonerClawAttackRequest"):SendToServer({ position = root.Position + direction * math.max(distance - 16.399, 0), direction = direction, clientTime = serverNow })
+				end)
+				BW.state.kaidaClaws = (BW.state.kaidaClaws or 0) + 1
+			end
+			lastClaw = serverNow
+			pcall(function()
+				if hands then
+					hands.lastAttackTime = serverNow
+				end
+				local show = Game.controller("SummonerClawController")
+				if show and type(show.clawAttack) == "function" then
+					show:clawAttack(me, root.Position, direction, tool.Name)
+				end
+			end)
+			setthreadidentity(8)
+		end)
+	end)
 
 	-- ── Kits: KitExtender ──
 	-- Pushes kit movement abilities further: each ability's own controller method is wrapped and an extra

@@ -137,3 +137,9 @@ Items that `/i` gives (checked against the item table): bee, bee_net, beehive, c
 |---|---|---|
 | GingerbreadMan | BwKitGingerbread | PROVEN with the item, no kit: 12 s on = 10 pads placed under me, 10 launches, climbed 74 studs; off = 0 calls. Only 2 of the 10 pads were broken: each launch carries me out of reach before the pickaxe finishes. Cell choice fixed (first empty cell wholly below the feet with support under it). Nothing can be built within ~10 studs of the team spawn |
 | Lucia, Metal, Cobalt, Grim, Necromancer, Miner, Warden, StarCollector, Zephyr, Hannah, Evelynn, Elder | BwKitLucia, BwKitMetal, BwKitCobalt, BwKitGrim, BwKitNecromancer, BwKitMiner, BwKitWarden, BwKitStar, BwKitZephyr, BwKitHannah, BwKitEvelynn, BwKitElder | built from CatVape's logic with its options, under "Collectors (need the kit)". All 12 load and idle with no error; every remote and module they use exists. NOT proven: their objects only exist while somebody plays the kit. Not built: the three "Sync to legit range" buttons (Metal, Grim, Evelynn, Elder) |
+
+### bw-92
+| Kit | Feature key | Status |
+|---|---|---|
+| Whim | BwKitWhim | built (cast on sword swing with hit report, read tomes, notify). RAW with /i mage_spellbook: 6 shots sent in 8 s, none accepted by the server, guardian 450 -> 450; off = 0 shots. Needs the kit. Tome reading unproven (no tomes without the kit) |
+| Kaida | BwKitKaida | built (claw attack at range, auto summon, all 11 options). RAW with /i summoner_claw_1: 8 claw requests in 6 s from 40 studs (beyond the game's 32) = no damage, so the claw is NOT proven either way; summon started once but never entered casting = summon needs the kit; off = 0 requests. Retest the claw within 32 studs |

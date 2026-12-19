@@ -2801,3 +2801,8 @@ LESSON: read where the reward is actually paid before copying a farm loop: the u
 - MISTAKE: tested building at the team spawn. Nothing can be placed within about 10 studs of the spawn (wool, pads, anything; no error). Walk at least 12 studs away before any placement test.
 - A block under you is only accepted when the cell is wholly below your feet and has support under it.
 - MISTAKE: printed a whole one-line defaults dict with grep. Use `grep -c` or cut -c1-200 on build_bw.py.
+
+### BedWars bw-92 (2026-12-19): Whim, Kaida
+- `TS.games.bedwars.kit.kits.mage["mage-kit-util"].MageKitUtil` (MageElementMeta, getUnlockedMageElements); `...kits.summoner["summoner-kit-util"]` exports its functions directly (summoner_isItemClaw, ...), balance in `["summoner-kit-balance"].SummonerKitBalance` (CLAW_COOLDOWN 0.45, SPELL_CAST_RANGE 45). Claw items: summoner_claw_1..4. `TS.games.bedwars.items["ability-indicator"]["ability-indicator-util"].AbilityIndicatorUtil`.
+- Whim's spellbook shots are refused without the kit. Kaida's summon never starts casting without the kit.
+- MISTAKE: the travel loop's "6 InfiniteJump hops when stuck" lifted me 40 studs above the guardian, and after a reset the character sat stuck at (46,46,348) for two whole 60 s probes. When a travel probe makes no progress in its first 10 s, stop it and look (screenshot / blocks around me) instead of running it out.
