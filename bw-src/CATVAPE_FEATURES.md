@@ -1043,12 +1043,12 @@ Also inside `bedwars.luau` and NOT features: their menu library ("dropdown" UI, 
 - Options:
   - Extra activation range: slider 0–10 studs, default 5
 
-### [~] Anti-AFK
+### [x] Anti-AFK
 - What: Lets you stay ingame without getting kicked
 - Uses: `Controllers.ClientScript`, `AfkInfo`
 - Method: Disables the `Player.Idled` connections and the Heartbeat connection whose constants include `AfkInfo`, then sends `Client:Get('AfkInfo'):SendToServer{afk = false}`.
 - Ours: bw-31 `BwAntiAfk`
-- Test: Not exercised (the lobby probe returned before reaching it)
+- Test: PROVEN 18 Dec in the lobby: the 2 Player.Idled listeners were disabled while on and enabled again when off. The idle kick itself was not waited for.
 
 ### [x] AutoTool
 - Uses: `Controllers.AppController`, `Controllers.BlockBreakController`, `Controllers.BlockPlacementController`, `Controllers.BlockPlacementController.blockPlacer`, `Events.InventoryChanged`, `Storage.BlockPlacer`, `Storage.BreakCallbacks`, `Storage.Hand.Tool`, `BindableEvent`, `NoBreak`, `block-break`
