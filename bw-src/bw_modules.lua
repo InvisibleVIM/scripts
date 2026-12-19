@@ -3095,6 +3095,28 @@
 		setthreadidentity(8)
 		return ok and result == true
 	end
+	--- Test helper: gets an item onto the hotbar (the slot comes from the game's own slot list, not from the
+	--- order of the item list) and into the hand. Returns the name of what is then held.
+	function BW.toHotbar(itemType)
+		local item = carried(itemType)
+		if not item or not item.tool then
+			return nil
+		end
+		for _ = 1, 3 do
+			if selectOnHotbar(item.tool) then
+				task.wait(0.35)
+				local held = hand()
+				return held and held.Name
+			end
+			local where = slotOf(item.tool)
+			if where then
+				quickMove(where.container, where.index)
+			end
+			task.wait(0.35)
+		end
+		local held = hand()
+		return held and held.Name
+	end
 	local function personalFolder()
 		local gui = me:FindFirstChildOfClass("PlayerGui")
 		local private = gui and gui:FindFirstChild("PrivateInventory")

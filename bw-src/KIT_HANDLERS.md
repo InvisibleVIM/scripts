@@ -119,3 +119,9 @@ Items that `/i` gives (checked against the item table): bee, bee_net, beehive, c
 | Lumen | BwKitLumen | built (SwordChargeController start/stopCharging, swing with the charge time, SwordChargedSwing event); not tried for the same reason |
 | Raven | BwKitRaven | built (Teleport button); SpawnRaven gave no raven without the kit - needs the kit |
 | Marina | BwKitMarina | built; `electrify_jellyfish` reports usable, but a jellyfish block does not place without the kit - needs the kit |
+
+### bw-89 proofs (test helper BW.toHotbar)
+| Kit | Result |
+|---|---|
+| Eldric | PROVEN without the kit: staff in hand, 1 link, server answered true, guardian 450 -> 384 hp in 5 s |
+| Lumen | charges and swings by itself (4 swings in 7 s, no error); no damage seen on a guardian 27 studs away and 11 above me - effect not shown |

@@ -2785,3 +2785,8 @@ LESSON: read where the reward is actually paid before copying a farm loop: the u
 
 ### BedWars bw-88 (2026-12-19): Eldric, Raven, Marina, Lumen built
 - Raven and Marina need the kit (no raven from SpawnRaven; jellyfish block not placed). Eldric and Lumen are built but UNTESTED: my test could not put the staff / light sword in hand - after emptying hotbar slots 3-9 with quick_move, the quick_move of the wanted inventory item did not land it on the hotbar and `selectOnHotbar` returned false (hand stayed infernal_saber). TODO first thing next run: write a reliable `BW.toHotbar(itemType)` (find the item's index in observedInventory.inventory.items, quick_move, re-read the hotbar, retry, then select) and use it for every kit test.
+
+### BedWars bw-89 (2026-12-19): test helper + Eldric proven
+- `BW.toHotbar(itemType)` puts an item on the hotbar and in hand. LESSON: quick_move's `slot.index` is the index in the game's SLOT list (`slotOf(tool)` -> {container, index}), NOT the position in `observedInventory.inventory.items` (index 3 of the item list moved the wool instead of the staff).
+- Eldric WORKS without the kit (WARLOCK_LINK + WarlockLinkTarget -> true, 66 damage in 5 s). Lumen charges and swings (SwordChargeController) but showed no damage from 27 studs.
+- The guardian at (105,54,525) stands on a raised island: after bridging at base height I end 20 below it and must tower up beside it.
