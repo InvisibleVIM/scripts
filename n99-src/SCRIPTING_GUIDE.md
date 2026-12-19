@@ -2778,3 +2778,7 @@ LESSON: read where the reward is actually paid before copying a farm loop: the u
 - RAW: lasso and frost_staff_1 shots are ACCEPTED without the kit (`result.accepted` is a table for the staff, so test truthiness, not == true). Banner blocks are not placed without the kit.
 - Not proven on a target this run: I got stuck INSIDE my own tower (block placed into my cell: `store:getBlockAt(my cell)` true, humanoid cannot move at all) and Scaffold then failed to start once with "invalid argument #1 to 'cloneref'" (gethui hiccup). If steer / humanoid:Move moves 0 studs, check the block at your own cell and respawn.
 - FrostyGunMode is NOT at kits.frosty["frosty-gun-mode"]; modules that exist: games.bedwars.kit.kits["frosty-gun"]["frosty-gun-util"], balance["frosty-balance"]. Code now reads `.FrostyGunMode` from frosty-gun-util inside a pcall (unverified: if nil, the staff is treated as ready to shoot).
+
+### Kit proofs on a guardian (2026-12-19, bw-87)
+- Ember WORKS without the kit (HellBladeRelease{chargeTime = 1, weapon, player}: 450 -> 102 hp in 4 s). Lasso throws + reports its hit, no visible effect on a guardian. Sophia: refused in projectile mode (needs the kit); FrostyGunMode = {PROJECTILE = 1, MIST = 0}.
+- Travel: an old bridge of mine overhead stops the tower (the climb ends early and the bridge loop then runs into it). Use the simple loop: Scaffold + Speed + steer at the current height, and when 2 s pass without 4 studs of progress, 6 InfiniteJump hops. That reached a guardian 256 studs away in under 100 s.

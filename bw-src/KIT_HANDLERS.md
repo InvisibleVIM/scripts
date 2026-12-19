@@ -104,3 +104,10 @@ Items that `/i` gives (checked against the item table): bee, bee_net, beehive, c
 | Lasso | BwKitLasso | built (bw-87); RAW: lasso ProjectileFire accepted without the kit (speed 200, gravity 135, 8 s delay); not yet shown on a target |
 | Sophia | BwKitSophia | built (bw-87); RAW: frost_staff_1 fires frosty_snowball_1 (speed 280, no gravity, 1 s delay), accepted without the kit; mist-mode enum not found yet (FrostyGunController.projectileMode was 0); not yet shown on a target |
 | Conqueror | BwKitConqueror | built (bw-87); banner block placement is not taken without the kit (0 flag-kit tagged, banners not used up) - needs the kit |
+
+### Target proofs on a Diamond Guardian (bw-87, no kit, items from /i)
+| Kit | Result |
+|---|---|
+| Ember | PROVEN: 8 blasts in 4 s took the guardian from 450 to 102 hp |
+| Lasso | throws and reports the hit (1 throw, 1 hit in 5 s; 8 s item cooldown) but the guardian was not pulled and got no effect - works mechanically, effect on a PLAYER not shown |
+| Sophia | swapped the staff out of mist mode by itself (FrostyGunMode: PROJECTILE = 1, MIST = 0, in kits["frosty-gun"]["frosty-gun-util"]), then 4 shots, all answered false and no damage - needs the kit (a shot in mist mode had been "accepted" earlier but does nothing) |
