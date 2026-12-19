@@ -1169,8 +1169,8 @@
 		toggle(page, "Auto Layer", "BwBedProtectorAutoLayer", "Counts the layers already around your bed and keeps that many filled.")
 		textField(page, "Whitelist", "BwBedProtectorWhitelist", "Patch mode: only these block types are put back, with commas.")
 		UI.slider(page, "Defense Radius", "BwBedProtectorRadius", 3, 30, 1, studs, "How far out from the bed still counts as your defense.")
-		toggle(page, "Limit to blocks", "BwBedProtectorLimitToBlocks", "Saved and loaded with profiles; the module does not use it yet.")
-		toggle(page, "No Animation", "BwBedProtectorNoAnimation", "Saved and loaded with profiles; the module does not use it yet.")
+		toggle(page, "Limit to blocks", "BwBedProtectorLimitToBlocks", "Only places while you hold a block, and only that block.")
+		toggle(page, "No Animation", "BwBedProtectorNoAnimation", "Patch mode: hides the arm swing every patched block would play.")
 		heading(page, "Block-In", "left")
 		toggle(page, "Block-In", "BwBlockIn", "Builds walls, a floor and a roof around you.")
 		UI.segmented(page, "Mode", "BwBlockInMode", { "On bind", "When near" })
@@ -1210,8 +1210,8 @@
 		toggle(page, "CrosshairPlace", "BwCrosshairPlace", "Phones: the Auto Bridge button places where your crosshair aims.")
 		toggle(page, "Crosshair preview", "BwCrosshairPlacePreview")
 		toggle(page, "Auto bridge fallback", "BwCrosshairPlaceFallback")
-		toggle(page, "Hold to place", "BwCrosshairPlaceHoldToPlace", "Saved and loaded with profiles; the module does not use it yet.")
-		UI.slider(page, "Place CPS from", "BwCrosshairPlacePlaceCPSMin", 1, 20, 1, tostring, "Saved and loaded with profiles; the module does not use it yet.")
+		toggle(page, "Hold to place", "BwCrosshairPlaceHoldToPlace", "Keeps placing blocks at your crosshair while the Auto Bridge button is held.")
+		UI.slider(page, "Place CPS from", "BwCrosshairPlacePlaceCPSMin", 1, 20, 1, tostring, "Blocks per second while the button is held.")
 		UI.slider(page, "Place CPS to", "BwCrosshairPlacePlaceCPSMax", 1, 20, 1, tostring)
 		heading(page, "FastProxPrompt", "right")
 		toggle(page, "FastProxPrompt", "BwFastPrompt", "Shortens how long you have to hold proximity prompts.")
@@ -1260,7 +1260,7 @@
 		toggle(page, "Target box", "BwNukerBox", "Red box on the block being broken, blue on the bed behind it.")
 		UI.segmented(page, "Animation", "BwNukerAnimation", { "No Animation", "Minimal", "Full" })
 		toggle(page, "Lucky blocks", "BwNukerLuckyBlocks")
-		toggle(page, "Show block breaking", "BwNukerShowBlockBreaking", "Saved and loaded with profiles; the module does not use it yet.")
+		toggle(page, "Show block breaking", "BwNukerShowBlockBreaking", "A Breaker bar under the crosshair: how far through the current block it is.")
 		heading(page, "PhaseMine", "right")
 		toggle(page, "PhaseMine", "BwPhaseMine", "Allows you to mine through opponents.")
 		heading(page, "PhasePlace", "left")
@@ -3500,8 +3500,26 @@
 			end
 		end
 		local gear = label({ Name = "Gear", Position = UDim2.fromOffset(s(180), 0), Size = UDim2.fromOffset(s(40), s(40)), Text = "" }, mainHeader, "TextButton")
-		local paintGear = glyph(gear, "Settings", s(15), s(19))
-		paintGear(P.Icon)
+		-- the owner's two gear pictures: the darker one at rest, the lighter one under the pointer
+		local gearDark, gearLight = UI.logo("icon_Gear"), UI.logo("icon_GearHover")
+		if gearDark and gearLight then
+			local picture = make("ImageLabel", { Name = "Glyph", AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromOffset(s(22), s(19)), Size = UDim2.fromOffset(s(16), s(16)), BackgroundTransparency = 1, Image = gearDark, ScaleType = Enum.ScaleType.Fit }, gear)
+			own(gear.MouseEnter:Connect(function()
+				picture.Image = gearLight
+			end))
+			own(gear.MouseLeave:Connect(function()
+				picture.Image = gearDark
+			end))
+		else
+			local paintGear = glyph(gear, "Settings", s(15), s(19))
+			paintGear(P.Icon)
+			own(gear.MouseEnter:Connect(function()
+				paintGear(P.ArrowHover)
+			end))
+			own(gear.MouseLeave:Connect(function()
+				paintGear(P.Icon)
+			end))
+		end
 		local categoryButtons, homeParts = {}, {}
 		local function showColumn(category, shown)
 			local column = columns[category]
@@ -4200,8 +4218,16 @@
 		function BW.v4Show(viewName)
 			if Config.MenuStyle == "V4" then
 				setStyle("V4")
-				if viewName and viewName ~= "Home" then
-					showView(viewName)
+				if viewName then
+					-- any spelling of a known view; an unknown name goes home rather than to an empty window
+					local wanted = tostring(viewName):lower()
+					local known = "Home"
+					for _, name in ipairs({ "Home", "Settings", "General", "GUI", "Notifications" }) do
+						if name:lower() == wanted then
+							known = name
+						end
+					end
+					showView(known)
 				end
 			end
 		end

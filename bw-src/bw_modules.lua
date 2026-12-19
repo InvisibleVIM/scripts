@@ -4441,10 +4441,44 @@
 	end
 	BW.hitBlock = hitBlock
 
+	--- A small progress bar under the crosshair: update(fraction 0..1, text) shows it, update(nil) hides it.
+	local function screenBar(undo, name, offsetY)
+		local back
+		return function(part, text)
+			if part == nil then
+				if back then
+					back.Visible = false
+				end
+				return
+			end
+			if not back then
+				local gui = Instance.new("ScreenGui")
+				gui.Name, gui.ResetOnSpawn = "BwBar" .. name, false
+				back = Instance.new("Frame")
+				back.AnchorPoint, back.Position, back.Size = Vector2.new(0.5, 0.5), UDim2.new(0.5, 0, 0.5, offsetY or 60), UDim2.fromOffset(180, 16)
+				back.BackgroundColor3, back.BackgroundTransparency, back.BorderSizePixel = Color3.fromRGB(26, 25, 26), 0.25, 0
+				Instance.new("UICorner", back).CornerRadius = UDim.new(0, 4)
+				local fill = Instance.new("Frame")
+				fill.Name, fill.Size, fill.BorderSizePixel, fill.BackgroundColor3 = "Fill", UDim2.fromScale(0, 1), 0, Color3.fromRGB(5, 133, 104)
+				Instance.new("UICorner", fill).CornerRadius = UDim.new(0, 4)
+				fill.Parent = back
+				local label = Instance.new("TextLabel")
+				label.Name, label.Size, label.BackgroundTransparency, label.TextColor3, label.TextSize, label.Font = "Text", UDim2.fromScale(1, 1), 1, Color3.new(1, 1, 1), 12, Enum.Font.Arial
+				label.Parent = back
+				back.Parent = gui
+				gui.Parent = (gethui and gethui()) or game:GetService("CoreGui")
+				undo(gui)
+			end
+			back.Visible = true
+			back.Fill.Size = UDim2.fromScale(math.clamp(part, 0, 1), 1)
+			back.Text.Text = text or ("%s %d%%"):format(name, math.clamp(part, 0, 1) * 100)
+		end
+	end
 	-- Nuker: breaks beds / tesla traps / beehives / iron ore / listed blocks around you. Legit mode (their
 	-- default) breaks what covers a bed first (the first block a line from your head to the bed meets) and only
 	-- inside the view angle.
 	feature("BwNuker", "Nuker", function(undo, entry)
+		local breakBar, breakBarUntil = screenBar(undo, "Breaker", 84), 0
 		local collection = game:GetService("CollectionService")
 		local params = RaycastParams.new()
 		params.FilterType = Enum.RaycastFilterType.Exclude
@@ -4668,6 +4702,19 @@
 						if result == "destroyed" then
 							health = 0
 						end
+						if Config.BwNukerShowBlockBreaking then
+							-- Show block breaking: how far through the current block the breaker is
+							local _, mine = body()
+							if mine and (target.Position - mine.Position).Magnitude <= 30 and most and most > 0 then
+								breakBar(math.clamp(1 - health / most, 0, 0.99), nil)
+								breakBarUntil = os.clock() + 1.2
+								task.delay(1.25, function()
+									if os.clock() >= breakBarUntil then
+										breakBar(nil)
+									end
+								end)
+							end
+						end
 						if Config.BwNukerCustomBar ~= false then
 							if most and most > 0 and result ~= "destroyed" then
 								bar.Adornee, bar.Enabled = target, true
@@ -4862,8 +4909,28 @@
 			end
 			return count
 		end
+		-- No Animation (Patch mode; ported from CatVape 19f6dfc67b on 2026-12-19): the block-place arm swing is
+		-- dropped while a patch is being placed.
+		local patching = 0
+		pcall(function()
+			local util = gameRequire(replicatedStorage.TS.animation["animation-util"]).GameAnimationUtil
+			local animations = Game.blockEngine() and Game.blockEngine():getAnimationController()
+			local placeId = animations and animations:getAssetId(0)
+			if placeId ~= nil and type(util.playAnimation) == "function" then
+				swap(undo, util, "playAnimation", function(original)
+					return function(a, b, c, d, ...)
+						if entry.on and patching > 0 and Config.BwBedProtectorNoAnimation and Config.BwBedProtectorMode == "Patch" and c == placeId then
+							BW.state.bedSwingsHidden = (BW.state.bedSwingsHidden or 0) + 1
+							return
+						end
+						return original(a, b, c, d, ...)
+					end
+				end)
+			end
+		end)
+		setthreadidentity(8)
 		local function switchTo(itemType)
-			if Config.BwBedProtectorSwitch then
+			if Config.BwBedProtectorSwitch and not Config.BwBedProtectorLimitToBlocks then
 				local item = carried(itemType)
 				if item and item.tool then
 					selectOnHotbar(item.tool)
@@ -4882,10 +4949,29 @@
 						if os.clock() - hole.at > 60 or blockAt(hole.point) then
 							table.remove(broken, index)
 						elseif (hole.point - root.Position).Magnitude <= reach then
-							local item = carried(hole.type)
+							local useType = hole.type
+							local item
+							if Config.BwBedProtectorLimitToBlocks then
+								-- Limit to blocks: only with a block in hand, and only that block (when it is on the
+								-- whitelist; with Wool only, only wool). Nothing is switched.
+								local held, _, kind = hand()
+								local wool = held and held.Name:find("wool", 1, true) ~= nil
+								if kind == "block" and held and (not Config.BwBedProtectorWool or wool) and whitelisted(wool and "wool" or held.Name) then
+									useType, item = held.Name, held
+								end
+							else
+								item = carried(hole.type)
+							end
 							if item then
-								switchTo(hole.type)
-								if BW.placeAt(hole.point, hole.type) then
+								if not Config.BwBedProtectorLimitToBlocks then
+									switchTo(hole.type)
+								end
+								patching += 1
+								local placed = BW.placeAt(hole.point, useType)
+								task.delay(0.3, function()
+									patching -= 1
+								end)
+								if placed then
 									BW.state.bedPatched = (BW.state.bedPatched or 0) + 1
 									table.remove(broken, index)
 									task.wait(1 / 12)
@@ -4895,6 +4981,14 @@
 					end
 				elseif bed then
 					local blocks = buildBlocks(Config.BwBedProtectorWool, Config.BwBedProtectorBlacklist, false)
+					if Config.BwBedProtectorLimitToBlocks then
+						local held, _, kind = hand()
+						for index = #blocks, 1, -1 do
+							if not (kind == "block" and held and blocks[index].type == held.Name) then
+								table.remove(blocks, index)
+							end
+						end
+					end
 					if #blocks > 0 then
 						local layers = math.clamp(tonumber(Config.BwBedProtectorLayers) or 2, 1, 6)
 						if Config.BwBedProtectorAutoLayer then
@@ -5035,6 +5129,119 @@
 				return nil
 			end
 		end)
+		-- Hold to place (ported from CatVape 19f6dfc67b on 2026-12-19, untested: phones only). While the Auto
+		-- Bridge button is held, the placer's autoBridge is called "Place CPS" times a second, under the same
+		-- conditions: a block in hand, no menu open, placement enabled, not casting, 1/24 s since the last block.
+		do
+			local buildImage = "rbxassetid://129776989005769"
+			pcall(function()
+				local ids = gameRequire(replicatedStorage.TS.image["image-id"]).BedwarsImageId
+				if type(ids) == "table" and type(ids.BUILD_MOBILE) == "string" then
+					buildImage = ids.BUILD_MOBILE
+				end
+			end)
+			setthreadidentity(8)
+			local holding
+			local function stopHold()
+				if holding then
+					holding:Disconnect()
+					holding = nil
+				end
+			end
+			undo(stopHold)
+			local function placeAtCrosshair()
+				local _, _, kind = hand()
+				if not entry.on or kind ~= "block" or BW.menuOpen() then
+					return
+				end
+				local placement = Game.controller("BlockPlacementController")
+				local placer = placement and placement.blockPlacer
+				if not placer or placement.disabled then
+					return
+				end
+				local casting = me:GetAttribute("IsCasting")
+				if casting and casting ~= 0 and casting ~= "" then
+					return
+				end
+				local cps = Game.controller("BlockCpsController")
+				local now = workspace:GetServerTimeNow()
+				if now - (cps and cps.lastPlaceTimestamp or 0) < (1 / 12) * 0.5 then
+					return
+				end
+				local knock = Game.controller("KnockbackController")
+				local lastKnock = 0
+				pcall(function()
+					lastKnock = knock and knock:getLastKnockbackTime() or 0
+				end)
+				task.spawn(function()
+					pcall(placer.autoBridge, placer, now - lastKnock >= 0.2)
+					setthreadidentity(8)
+				end)
+				BW.state.crosshairHeld = (BW.state.crosshairHeld or 0) + 1
+			end
+			local function startHold()
+				stopHold()
+				if Config.BwCrosshairPlaceHoldToPlace == false then
+					return
+				end
+				local waited, gap = 0, 1 / math.max(between("BwCrosshairPlacePlaceCPSMin", "BwCrosshairPlacePlaceCPSMax"), 1)
+				holding = runService.Heartbeat:Connect(function(delta)
+					if not entry.on or Config.BwCrosshairPlaceHoldToPlace == false then
+						stopHold()
+						return
+					end
+					waited += delta
+					if waited >= gap then
+						waited, gap = 0, 1 / math.max(between("BwCrosshairPlacePlaceCPSMin", "BwCrosshairPlacePlaceCPSMax"), 1)
+						placeAtCrosshair()
+					end
+				end)
+			end
+			BW.crosshairHold = { start = startHold, stop = stopHold }
+			local hooked = {}
+			local function isBridgeButton(object)
+				if not object:IsA("GuiButton") then
+					return false
+				end
+				if object:IsA("ImageButton") and object.Image == buildImage then
+					return true
+				end
+				for _, child in ipairs(object:GetDescendants()) do
+					if (child:IsA("ImageLabel") or child:IsA("ImageButton")) and child.Image == buildImage then
+						return true
+					end
+				end
+				return false
+			end
+			local function hookButton(object)
+				if hooked[object] or not isBridgeButton(object) then
+					return
+				end
+				hooked[object] = true
+				undo(object.MouseButton1Down:Connect(startHold))
+				undo(object.MouseButton1Up:Connect(stopHold))
+				undo(object.Destroying:Once(function()
+					hooked[object] = nil
+					stopHold()
+				end))
+			end
+			local function watchMobile(gui)
+				if gui.Name ~= "MobileUI" then
+					return
+				end
+				for _, object in ipairs(gui:GetDescendants()) do
+					hookButton(object)
+				end
+				undo(gui.DescendantAdded:Connect(hookButton))
+			end
+			local playerGui = me:FindFirstChildOfClass("PlayerGui")
+			if playerGui then
+				for _, gui in ipairs(playerGui:GetChildren()) do
+					watchMobile(gui)
+				end
+				undo(playerGui.ChildAdded:Connect(watchMobile))
+			end
+		end
 		swap(undo, selector, "getMouseInfo", function(original)
 			return function(self, mode, options, ...)
 				if Config.BwCrosshairPlacePreview and mode == 0 and (type(options) ~= "table" or options.ray == nil) then

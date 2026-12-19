@@ -6,9 +6,6 @@ Made by `bw-src/add_missing_rows.py` from the live option list of the reference 
 - **AntiFall**: Work on flag (toggle)
 - **Shaders**: Mode (dropdown); Moon cycle (dropdown)
 - **SetEmote**: Emote (dropdown)
-- **BedProtector**: Limit to blocks (toggle); No Animation (toggle)
-- **CrosshairPlace**: Hold to place (toggle); Place CPS (range)
-- **Nuker**: Show block breaking (toggle)
 
 ## Could not be added by the script
 
@@ -220,3 +217,5 @@ Same game calls, arguments, conditions and timings as the reference handler; cou
 | SilentAim: Server side only (namecall hook on ProjectileFire, 6th value) | 19f6dfc67b | 2026-12-19 |
 | AutoConsume: Animation (PUNCH + FP_USE_ITEM on mushroom pickup) | 19f6dfc67b | 2026-12-19 |
 | NickHider: Hide kit (PlayerKitFrame in the tab list) | 19f6dfc67b | 2026-12-19 |
+| CrosshairPlace: Hold to place + Place CPS (phones: Auto Bridge button) | 19f6dfc67b | 2026-12-19 |
+| BedProtector: No Animation (drops the place swing during a patch) | 19f6dfc67b | 2026-12-19 |
