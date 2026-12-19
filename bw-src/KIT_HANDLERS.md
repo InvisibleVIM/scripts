@@ -166,3 +166,8 @@ Items that `/i` gives (checked against the item table): bee, bee_net, beehive, c
 | Grove, Ragnar, Mushroom, Warrior, Krystal, Arachne, Yeti, Crocowolf, Martin, DragonSword, Freiya | BwKitGrove ... BwKitFreiya | built with one shared builder (`abilityKit`) and CatVape's options (plus an "also NPCs" toggle). All load without error and idle; Grove and Mushroom press their ability on their delay even without the kit (no effect). Need the kit: not proven. Ragnar (berserker) is owned: prove in a real match |
 | Nyx, Hephaestus, Styx | BwKitNyx, BwKitHephaestus, BwKitStyx | built from CatVape's logic; load without error. Need the kit: not proven |
 | Yuzi, Vanessa | BwKitYuzi, BwKitVanessa | built (dash always fully charged; triple shot without charge time); hooks go on and come off cleanly. Need the kit: not proven |
+
+### bw-96
+| Kit | Feature key | Status |
+|---|---|---|
+| ShielderUlt, Card, Nahila, SheepHerder, Elektra, Marrow, Falconer, Vulcan, Flora, VoidKnight, Xurot, Adetunde, Ramil, Agni | BwKitShielder, BwKitCard, BwKitNahila, BwKitSheep, BwKitElektra, BwKitMarrow, BwKitFalconer, BwKitVulcan, BwKitFlora, BwKitVoidKnight, BwKitXurot, BwKitAdetunde, BwKitRamil, BwKitAgni | built from CatVape's logic with its options (plus "also NPCs" toggles). All 14 on for 4 s: no errors; VoidKnight pressed consume-iron 20 times and Falconer recall twice without the kit (no effect: iron 200 -> 200). Need the kit: not proven. Adetunde's upgrade names are fixed (shield, speed, strength - read from the game); it spends frost crystals only |

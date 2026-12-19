@@ -13633,6 +13633,322 @@
 			controller.overchargeStartTime = before
 		end)
 	end)
+	local function kitLow(character, percentKey, fallback)
+		local health, most = character:GetAttribute("Health"), character:GetAttribute("MaxHealth")
+		if not (health and most and most > 0) then
+			local life = character:FindFirstChildOfClass("Humanoid")
+			health, most = life and life.Health or 100, life and life.MaxHealth or 100
+		end
+		return health <= most * (tonumber(Config[percentKey]) or fallback) / 100
+	end
+	local function kitNoFloor(root, depth)
+		local map = workspace:FindFirstChild("Map")
+		if not map then
+			return false
+		end
+		local params = RaycastParams.new()
+		params.FilterType = Enum.RaycastFilterType.Include
+		params.FilterDescendantsInstances = { map }
+		return workspace:Raycast(root.Position, Vector3.new(0, -depth, 0), params) == nil
+	end
+	feature("BwKitShielder", "ShielderUlt", function(undo, entry)
+		local nextAt = 0
+		kitLoop(entry, function()
+			local controller = Game.controller("InfernalShieldController")
+			if os.clock() < nextAt or not (controller and type(controller.useUlt) == "function") then
+				return
+			end
+			if enemiesWithin("BwKitShielderRange", 25, "BwKitShielderCount", "BwKitShielderNpcs")() then
+				nextAt = os.clock() + (tonumber(Config.BwKitShielderDelay) or 2)
+				pcall(function()
+					controller:useUlt()
+				end)
+				setthreadidentity(8)
+				BW.state.shielderUlts = (BW.state.shielderUlts or 0) + 1
+			end
+		end)
+	end)
+	abilityKit("BwKitCard", "Card", "CARD_THROW", enemiesWithin("BwKitCardRange", 60, nil, "BwKitCardNpcs"), "BwKitCardDelay")
+	abilityKit("BwKitNahila", "Nahila", "oasis_heal_veil", function(root, character)
+		if kitLow(character, "BwKitNahilaHealth", 60) then
+			return true
+		end
+		if Config.BwKitNahilaTeam == false then
+			return false
+		end
+		for _, player in ipairs(players:GetPlayers()) do
+			local theirs = player ~= me and team(player) == team(me) and player.Character
+			local part = theirs and theirs.PrimaryPart
+			if part and (part.Position - root.Position).Magnitude <= (tonumber(Config.BwKitNahilaRange) or 25) and kitLow(theirs, "BwKitNahilaHealth", 60) then
+				return true
+			end
+		end
+		return false
+	end)
+	feature("BwKitSheep", "SheepHerder", function(undo, entry)
+		kitLoop(entry, function(root)
+			local folder = workspace:FindFirstChild("SheepModel")
+			if not folder then
+				return
+			end
+			for _, sheep in ipairs(folder:GetChildren()) do
+				local part = sheep:IsA("Model") and sheep.PrimaryPart
+				if part and (Config.BwKitSheepInfinite == true or (part.Position - root.Position).Magnitude <= (tonumber(Config.BwKitSheepRange) or 20)) then
+					local wait = tonumber(Config.BwKitSheepDelay) or 0.1
+					if wait > 0 then
+						task.wait(wait)
+					end
+					local data = sheep.Parent and sheep:FindFirstChild("SheepData")
+					if entry.on and body() and data and data.Value then
+						pcall(function()
+							Game.remotes():GetNamespace("SheepHerder"):Get("TameSheep"):SendToServer(data.Value)
+						end)
+						setthreadidentity(8)
+						BW.state.sheepTamed = (BW.state.sheepTamed or 0) + 1
+					end
+				end
+			end
+		end)
+	end)
+	feature("BwKitElektra", "Elektra", function(undo, entry)
+		local nextAt = 0
+		kitLoop(entry, function(root)
+			if os.clock() < nextAt or not kitAbilityReady("ELECTRIC_DASH") then
+				return
+			end
+			local list = targets(tonumber(Config.BwKitElektraRange) or 25, Config.BwKitElektraNpcs == true or BW.testNpcs == true)
+			table.sort(list, function(a, b)
+				return a.distance < b.distance
+			end)
+			local target = list[1]
+			if target then
+				if Config.BwKitElektraFace ~= false then
+					local flat = (target.part.Position - root.Position) * Vector3.new(1, 0, 1)
+					if flat.Magnitude > 0.001 then
+						root.CFrame = CFrame.lookAlong(root.Position, flat)
+					end
+				end
+				nextAt = os.clock() + 0.5
+				kitUse("ELECTRIC_DASH")
+			end
+		end)
+	end)
+	abilityKit("BwKitMarrow", "Marrow", "skeleton_ability", function(root, character)
+		local mode = Config.BwKitMarrowMode or "Both"
+		if (mode == "Low Health" or mode == "Both") and kitLow(character, "BwKitMarrowHealth", 45) then
+			return true
+		end
+		return (mode == "Enemy Near" or mode == "Both") and enemiesWithin("BwKitMarrowRange", 12, nil, "BwKitMarrowNpcs")()
+	end)
+	feature("BwKitFalconer", "Falconer", function(undo, entry)
+		local nextAt = 0
+		kitLoop(entry, function()
+			if os.clock() < nextAt then
+				return
+			end
+			local canSend = kitAbilityReady("SEND_FALCON")
+			local canRecall = Config.BwKitFalconerRecall ~= false and kitAbilityReady("RECALL_FALCON")
+			if not (canSend or canRecall) then
+				return
+			end
+			local anyone = enemiesWithin("BwKitFalconerRange", 80, nil, "BwKitFalconerNpcs")()
+			if anyone and canSend then
+				nextAt = os.clock() + (tonumber(Config.BwKitFalconerDelay) or 1)
+				kitUse("SEND_FALCON")
+			elseif not anyone and canRecall then
+				kitUse("RECALL_FALCON")
+			end
+		end)
+	end)
+	-- Vulcan: aims the turret you are controlling at the nearest enemy.
+	feature("BwKitVulcan", "Vulcan", function(undo, entry)
+		kitLoop(entry, function()
+			local turret
+			pcall(function()
+				turret = Game.store():getState().Game.selectedTurret
+			end)
+			setthreadidentity(8)
+			local pivot = turret and turret:FindFirstChild("Rotate")
+			if not pivot then
+				return
+			end
+			local best, nearest
+			local range = tonumber(Config.BwKitVulcanRange) or 500
+			for _, target in ipairs(targets(1000, Config.BwKitVulcanNpcs == true or BW.testNpcs == true)) do
+				local score = Config.BwKitVulcanSort == "Health" and target.life.Health or (target.part.Position - pivot.Position).Magnitude
+				if (target.part.Position - pivot.Position).Magnitude <= range and (not nearest or score < nearest) then
+					best, nearest = target, score
+				end
+			end
+			local camera = Game.controller("TurretCameraController")
+			local direction = best and camera and ballistic(pivot.Position, best.part.Position, best.part.AssemblyLinearVelocity, 320, 10)
+			if direction then
+				camera.angleX = math.atan2(-direction.X, -direction.Z)
+				camera.angleY = math.clamp(math.atan2(direction.Y, math.sqrt(direction.X * direction.X + direction.Z * direction.Z)), -0.8, 0.8)
+				BW.state.vulcanAims = (BW.state.vulcanAims or 0) + 1
+			end
+		end)
+	end)
+	abilityKit("BwKitFlora", "Flora", "QUEEN_BEE_GLIDE", function(root)
+		if root.AssemblyLinearVelocity.Y > -(tonumber(Config.BwKitFloraFall) or 20) then
+			return false
+		end
+		return kitNoFloor(root, Config.BwKitFloraMode == "Any Drop" and (tonumber(Config.BwKitFloraGround) or 40) or 2000)
+	end, "BwKitFloraDelay")
+	feature("BwKitVoidKnight", "VoidKnight", function(undo, entry)
+		task.spawn(function()
+			while entry.on and B.alive do
+				task.wait(0.2)
+				if body() then
+					local function feed(itemType, ability)
+						local _, amount = carried(itemType)
+						if (amount or 0) > (tonumber(Config.BwKitVoidKnightKeep) or 0) and kitAbilityReady(ability) then
+							kitUse(ability)
+						end
+					end
+					if Config.BwKitVoidKnightIron ~= false then
+						feed("iron", "void_knight_consume_iron")
+					end
+					if Config.BwKitVoidKnightEmerald ~= false then
+						feed("emerald", "void_knight_consume_emerald")
+					end
+					if Config.BwKitVoidKnightAscend ~= false and kitAbilityReady("void_knight_ascend") and enemiesWithin("BwKitVoidKnightRange", 30, nil, "BwKitVoidKnightNpcs")() then
+						kitUse("void_knight_ascend")
+					end
+				end
+			end
+		end)
+	end)
+	-- Xurot: breathes at the nearest enemy while you are the dragon.
+	feature("BwKitXurot", "Xurot", function(undo, entry)
+		local dragon, nextAt = false, 0
+		pcall(function()
+			undo(Game.remotes():Get("VoidDragonAction"):Connect(function(event)
+				if type(event) == "table" and (event.player == nil or event.player == me) then
+					if event.action == "transform" then
+						dragon = true
+					elseif event.action == "dragon_deactive" then
+						dragon = false
+					end
+				end
+			end))
+			undo(Game.remotes():Get("VoidDragonDeactive"):Connect(function(event)
+				if type(event) ~= "table" or event.player == nil or event.player == me then
+					dragon = false
+				end
+			end))
+		end)
+		setthreadidentity(8)
+		undo(me.CharacterAdded:Connect(function()
+			dragon = false
+		end))
+		task.spawn(function()
+			while entry.on and B.alive do
+				task.wait(0.05)
+				local _, root = body()
+				if dragon and root and os.clock() >= nextAt then
+					local list = targets(tonumber(Config.BwKitXurotRange) or 120, Config.BwKitXurotNpcs == true or BW.testNpcs == true)
+					table.sort(list, function(a, b)
+						return a.distance < b.distance
+					end)
+					if list[1] then
+						nextAt = os.clock() + (tonumber(Config.BwKitXurotDelay) or 0.5)
+						pcall(function()
+							Game.remotes():Get("DragonBreath"):SendToServer({ player = me, targetPoint = list[1].part.Position })
+						end)
+						setthreadidentity(8)
+						BW.state.xurotBreaths = (BW.state.xurotBreaths or 0) + 1
+					end
+				end
+			end
+		end)
+	end)
+	-- Adetunde: spends frost crystals on the hammer upgrades you ticked.
+	feature("BwKitAdetunde", "Adetunde", function(undo, entry)
+		local ORDER = { "shield", "speed", "strength" }
+		local KEYS = { shield = "BwKitAdetundeShield", speed = "BwKitAdetundeSpeed", strength = "BwKitAdetundeStrength" }
+		task.spawn(function()
+			while entry.on and B.alive do
+				task.wait(0.5)
+				local open = true
+				if Config.BwKitAdetundeGui == true then
+					open = false
+					pcall(function()
+						open = Game.apps():isAppOpen("FrostyHammerApp") == true
+					end)
+					setthreadidentity(8)
+				end
+				if open and carried("frost_crystal") then
+					local meta, owned
+					pcall(function()
+						local folder = replicatedStorage.TS.games.bedwars.items["frosty-hammer"]
+						meta = gameRequire(folder["frosty-hammer-upgrades"]).FrostyHammerUpgradeMeta
+						owned = gameRequire(folder["frosty-hammer-util"]).FrostyHammerUtil.getUpgradesFromHammer(me) or {}
+					end)
+					setthreadidentity(8)
+					if meta and owned then
+						local last = Config.BwKitAdetundeLast ~= "None" and tostring(Config.BwKitAdetundeLast):lower() or nil
+						local order, othersLeft = {}, false
+						for _, name in ipairs(ORDER) do
+							if owned[name] ~= nil and name ~= last then
+								order[#order + 1] = name
+								if Config[KEYS[name]] ~= false and meta[name] and meta[name].tiers[owned[name] + 1] then
+									othersLeft = true
+								end
+							end
+						end
+						if last and owned[last] ~= nil and not othersLeft then
+							order[#order + 1] = last
+						end
+						for _, name in ipairs(order) do
+							local _, crystals = carried("frost_crystal")
+							local tier = Config[KEYS[name]] ~= false and meta[name] and meta[name].tiers[owned[name] + 1]
+							if tier and (crystals or 0) >= tier.price then
+								pcall(function()
+									Game.remotes():Get("UpgradeFrostyHammer"):CallServer(name)
+								end)
+								setthreadidentity(8)
+								BW.state.adetundeUpgrades = (BW.state.adetundeUpgrades or 0) + 1
+								task.wait(0.1)
+							end
+						end
+					end
+				end
+			end
+		end)
+	end)
+	feature("BwKitRamil", "Ramil", function(undo, entry)
+		kitLoop(entry, function(root)
+			local still = kitAbilityReady("airbender_tornado")
+			local moving = Config.BwKitRamilMoving == true and kitAbilityReady("airbender_moving_tornado")
+			if not (still or moving) then
+				return
+			end
+			local near, far = tonumber(Config.BwKitRamilRange) or 25, tonumber(Config.BwKitRamilTornado) or 25
+			local list = targets(math.max(still and near or 0, moving and far or 0), Config.BwKitRamilNpcs == true or BW.testNpcs == true)
+			table.sort(list, function(a, b)
+				if Config.BwKitRamilSort == "Health" then
+					return a.life.Health < b.life.Health
+				end
+				return a.distance < b.distance
+			end)
+			local target = list[1]
+			if target then
+				if still and target.distance <= near then
+					kitUse("airbender_tornado")
+				end
+				if moving and target.distance <= far then
+					kitUse("airbender_moving_tornado")
+				end
+			end
+		end)
+	end)
+	abilityKit("BwKitAgni", "Agni", "rocket_detonate", function(root, character)
+		if Config.BwKitAgniVoid ~= false and root.AssemblyLinearVelocity.Y <= -20 and kitNoFloor(root, 2000) then
+			return true
+		end
+		return Config.BwKitAgniEscape ~= false and kitLow(character, "BwKitAgniHealth", 35) and enemiesWithin("BwKitAgniRange", 20, nil, "BwKitAgniNpcs")()
+	end, "BwKitAgniDelay")
 
 	-- ── Kits: KitExtender ──
 	-- Pushes kit movement abilities further: each ability's own controller method is wrapped and an extra
