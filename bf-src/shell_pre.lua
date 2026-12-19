@@ -2745,10 +2745,15 @@ BeyRivals.ui = UI
 		local brand = create("Frame", { Size = UDim2.new(1, 0, 0, HEADER), BackgroundTransparency = 1, Parent = side })
 		label({ Position = UDim2.fromOffset(GUTTER, 17), Size = UDim2.new(1, -GUTTER - 8, 0, 20), Text = "Blox Fruits", FontFace = CODE_BOLD, TextSize = px(16), TextTruncate = Enum.TextTruncate.AtEnd, Parent = brand })
 		label({ Position = UDim2.fromOffset(GUTTER, 38), Size = UDim2.new(1, -GUTTER - 8, 0, 16), Text = "Potent Hub " .. tostring(BeyRivals.VERSION), TextSize = px(12), TextColor3 = UI.roles.Muted, TextTruncate = Enum.TextTruncate.AtEnd, Parent = brand })
-		tabBar = create("Frame", {
+		tabBar = create("ScrollingFrame", {
 			Position = UDim2.fromOffset(10, HEADER),
 			Size = UDim2.new(1, -20, 1, -HEADER - 44),
 			BackgroundTransparency = 1,
+			BorderSizePixel = 0,
+			ScrollBarThickness = 3,
+			CanvasSize = UDim2.new(),
+			AutomaticCanvasSize = Enum.AutomaticSize.Y,
+			ScrollingDirection = Enum.ScrollingDirection.Y,
 			Parent = side,
 		}, { create("UIListLayout", { SortOrder = Enum.SortOrder.LayoutOrder, Padding = UDim.new(0, 2) }) })
 		UI.keyHint = label({
@@ -5324,7 +5329,7 @@ BeyRivals.ui = UI
 		-- the top of the list swaps which set is listed and is named after the set it takes you to.
 		local order = 0
 		local sets = { Game = { rows = {}, first = nil }, Universal = { rows = {}, first = nil } }
-		for _, group in ipairs({ "Play", "Menu", "Universal" }) do
+		for _, group in ipairs({ "Match", "Play", "Menu", "Universal" }) do
 			local set = sets[group == "Universal" and "Universal" or "Game"]
 			local opened = false
 			for _, name in ipairs(UI.order) do
