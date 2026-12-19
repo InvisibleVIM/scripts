@@ -1,0 +1,93 @@
+# Kit handlers
+
+Account owns only: berserker (Ragnar), defender, sword_shield. A custom match has no way to set a kit, so every handler is tried with the kit ITEM from `/i` first ("raw"). CatVape pieces are cut to /home/claude/cvwork/kits/<Name>.lua (not in this repo).
+
+| Kit | game kit id | remotes | controllers | tags | options | status |
+|---|---|---|---|---|---|---|
+| Abaddon | scarab |  | AbilityController, BlockController | chest, scarab_spawner | 7 |  |
+| Adetunde | frost_hammer_kit | UpgradeFrostyHammer | AdetundeUtil |  | 2 |  |
+| Agni | agni |  | AbilityController |  | 4 |  |
+| Arachne | spider_queen |  | AbilityController |  | 2 |  |
+| Beekeeper | beekeeper | PickUpBee |  | bee, beehive | 8 | RAW: beehive placement not taken (0 tagged), no bees in the world without the kit |
+| BountyHunter | bounty_hunter |  | AbilityController, BountyHunterUtil |  | 4 |  |
+| Builder | builder | FortifyBlock | BlockController, GameAnimationUtil | bed, block | 4 |  |
+| Caitlyn | blood_assassin | BloodAssassinSelectContract | BedwarsController, TeamController |  | 6 |  |
+| Card | card |  | AbilityController |  | 2 |  |
+| Cobalt | battery | ConsumeBattery | BatteryEffectsController |  | 0 |  |
+| Cogsworth | steam_engineer | GatherBotCollectItems | GatherBotBasicController |  | 5 |  |
+| Conqueror | vesta |  | BlockController | flag-kit | 6 |  |
+| Crocowolf | beast |  | AbilityController |  | 2 |  |
+| Cyber | cyber | DropDroneItem, PickupItemDrop | AudioManager | Drone | 6 |  |
+| Davey | davey | DamageBlock | AnimationUtil, BlockBreakController, BlockController, CannonController, CannonHandController, ClientDamageBlock, GameQueryUtil, SwordController, ViewmodelController | cannon | 14 | built + proven (AutoDavey, DaveyAim) |
+| DragonSword | dragon_sword |  | AbilityController |  | 2 |  |
+| Drill | drill | DrillAttack, ExtractFromDrill, PlayerUseDrillController | DrillTabletController | Drill | 8 |  |
+| Elder | bigman | ConsumeTreeOrb | AudioManager, EldertreeController, GameAnimationUtil, ViewmodelController | treeOrb | 5 |  |
+| Eldric | warlock | WarlockLinkTarget | AbilityController |  | 4 |  |
+| Elektra | elektra |  | AbilityController |  | 2 |  |
+| Ember | ember | HellBladeRelease |  |  | 3 |  |
+| Evelynn | spirit_assassin | UseSpirit | SpiritAssassinController, StatusEffectUtil | EvelynnSoul | 4 |  |
+| Falconer | falconer |  | AbilityController |  | 3 |  |
+| Farmer | farmer_cletus | CropHarvest, PickupItemDrop | BlockController | HarvestableCrop, ItemDrop | 5 |  |
+| Flora | queen_bee |  | AbilityController |  | 3 |  |
+| Freiya | ice_queen |  | AbilityController |  | 3 |  |
+| GingerbreadMan | gingerbread_man |  | BlockController, LaunchPadController |  | 9 |  |
+| Grim | grim_reaper | ConsumeGrimReaperSoul | GrimReaperController | GrimSoul | 4 |  |
+| Grove | spirit_gardener |  |  |  | 1 |  |
+| Hannah | hannah | HannahPromptTrigger | StatusEffectUtil |  | 3 |  |
+| Hephaestus | tinker |  | AbilityController, SwordController, TinkerKitController |  | 1 |  |
+| Jade | jade |  | AbilityController, JadeHammerController |  | 5 | KitExtender proven; AutoKit part open |
+| Kaida | summoner | SummonerClawAttackRequest | AbilityController, AbilityIndicatorUtil, KaidaUtil, SummonerClawController, SummonerClawHandController, SummonerKitController |  | 11 |  |
+| Kaliyah | dragon_slayer |  | AbilityController, DragonSlayerController, SprintController |  | 5 |  |
+| Krystal | glacial_skater |  | AbilityController | bed, block | 0 |  |
+| Lani | paladin | PaladinAbilityRequest |  |  | 4 |  |
+| Lasso | cowgirl | ProjectileFire, ProjectileHit | IdUtil, SwordController |  | 3 |  |
+| Lucia | pinata | DepositCoins |  |  | 1 |  |
+| Lumen | lumen |  | SwordChargeController, SwordController |  | 3 |  |
+| Marina | jellyfish |  | AbilityController | jellyfish | 1 |  |
+| Marrow | skeleton |  | AbilityController |  | 3 |  |
+| Martin | cactus |  | AbilityController |  | 2 |  |
+| Melody | melody | PlayGuitar, StopPlayingGuitar |  |  | 5 | RAW REFUSED without the kit: PlayGuitar healed nothing (40 -> 40), guitar in hand |
+| Metal |  | CollectCollectableEntity | AudioManager, GameAnimationUtil, HiddenMetalController | hidden-metal | 5 |  |
+| Mimic | mimic | MimicBlockPickPocketPlayer, MimicBlockPickPocketReady | AbilityController, AudioManager, MimicController |  | 3 |  |
+| Miner | miner | DestroyPetrifiedPlayer |  | petrified-player | 1 |  |
+| Mushroom | alchemist |  | AbilityController |  | 2 |  |
+| Nahila | oasis |  | AbilityController |  | 3 |  |
+| Nazar |  |  |  |  | 4 |  |
+| Necromancer | necromancer | ActivateGravestone |  | Gravestone | 2 |  |
+| Noelle | slime_tamer | RequestMoveSlime |  |  | 6 |  |
+| Nyx | midnight |  | AbilityController |  | 0 |  |
+| Pyro | pyro | UpgradeFlamethrower |  |  | 1 |  |
+| Ragnar | berserker |  | AbilityController | bed | 0 |  |
+| Ramil | airbender |  | AbilityController |  | 4 |  |
+| Raven | raven |  | RavenController |  | 1 |  |
+| SheepHerder |  | TameSheep |  |  | 3 |  |
+| ShielderUlt | shielder |  | InfernalShieldController |  | 3 |  |
+| Sigrid | elk_master |  | AbilityController |  | 4 |  |
+| Silas | rebellion_leader |  | AbilityController |  | 3 |  |
+| Skoll | void_hunter |  | AbilityController, VoidHunterKitController |  | 6 |  |
+| Smoke | smoke | ConsumeItem |  |  | 3 | RAW REFUSED without the kit: ConsumeItem answered false |
+| Sophia | winter_lady | ProjectileFire | FrostyGunController, IdUtil |  | 3 |  |
+| StarCollector | star_collector |  | GameAnimationUtil, StarCollectorController, ViewmodelController | stars | 4 |  |
+| Styx | styx |  | StyxKitController |  | 0 |  |
+| Taliyah | taliyah | BedwarsPurchaseItem | BedwarsShop, BedwarsShopController, TaliyahUtil | BedwarsItemShop | 4 |  |
+| Terra | block_kicker |  | BlockKickerKitController |  | 1 |  |
+| Trap |  |  | AbilityController, BlockController, BlockPlacementController, GameQueryUtil, TrapperController, TrapperUtil | DontBlockAbilityRaycast, bed, trapper_trap | 13 |  |
+| Triton | harpoon | ProjectileFire | IdUtil |  | 6 | RAW OK without the kit: harpoon thrown at ground pulled me 15 studs |
+| Trixie | void_walker |  | AbilityController |  | 5 |  |
+| Uma | spirit_summoner | ProjectileFire | AbilityController, AudioManager, GameAnimationUtil, IdUtil | ItemDrop | 9 |  |
+| Vanessa | triple_shot |  | TripleShotProjectileController |  | 0 |  |
+| VoidKnight | void_knight |  | AbilityController |  | 5 |  |
+| VoidRegent | regent |  | AbilityController, BlockController, VoidAxeController |  | 10 | KitExtender |
+| Vulcan | vulcan |  | TurretCameraController |  | 2 |  |
+| Warden | jailor |  | JailorController | jailor_soul | 1 |  |
+| Warrior | warrior |  | AbilityController |  | 2 |  |
+| Whim | mage | LearnElementTome, ProjectileHit | IdUtil, MageController, MageKitUtil, SwordController | ElementTome | 8 |  |
+| Whisper | owl | SummonOwl | AbilityController, OwlAbilityController, OwlKitController | block | 11 |  |
+| Xurot | void_dragon | DragonBreath, VoidDragonAction, VoidDragonDeactive |  |  | 2 | KitExtender |
+| Yeti | yeti |  | AbilityController |  | 2 |  |
+| Yuzi | dasher |  | DaoController |  | 0 | KitExtender |
+| Zeno | wizard |  | AbilityController, WizardStaffController, WizardUtil |  | 8 |  |
+| Zephyr | wind_walker | NotifyAirJump | JumpHeightController |  | 1 |  |
+| Zola | soul_broker | AttemptSoulLink, SoulLinkFormed, SoulLinkRemoved |  |  | 1 |  |
+
+Items that `/i` gives (checked against the item table): bee, bee_net, beehive, candy, cannon, chicken_shop_item, damage_banner, defense_banner, heal_banner, drone, flamethrower, frost_crystal, frost_staff_1..3, grave_trap, guitar, gumdrop_bounce_pad, hammer, harpoon, infernal_saber, invisible_landmine, jellyfish, lasso, light_sword, lucky_block_trap, mage_spellbook, metal_detector, raven, scarab_spawner, slime_tamer_flute, smoke_bomb, snap_trap, spike_trap, spirit_staff, summon_stone, tesla_trap, venom_trap, void_axe, warlock_staff, explosive_trap.
