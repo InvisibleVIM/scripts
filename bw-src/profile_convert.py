@@ -2,6 +2,7 @@ import json,re,sys,difflib
 R=json.load(open('/mnt/user-data/uploads/TwentyOne/cv/registry.json'))
 def norm(x): return re.sub(r'[^a-z0-9]','',x.lower().replace('colour','color'))
 names={m['name']:m for m in R}
+ALLROWS={m['name']:m['rows'] for m in R}
 ALIAS={'targets/players':'players','targets/npcs':'npcs','targets/ignoreinvisible':'ignoreinvisible','targets/ignorebehindwalls':'ignorebehindwalls','targets/priority':'priority'}
 EXTRA=json.load(open('/tmp/alias.json')) if len(sys.argv)>1 else {}
 def convert(prof,report=False):
@@ -23,6 +24,12 @@ def convert(prof,report=False):
         if k=='dropdown' and isinstance(v,str):
             lst=r.get('list') or []
             hit=[x for x in lst if isinstance(x,str) and norm(x)==norm(v)]
+            if not hit:
+                # another row of the same name in this module may be the one meant (a kit's own "Priority" next to the targets' one)
+                for r2 in ALLROWS.get(where[0],[]):
+                    if r2 is not r and r2.get('key') and r2['kind']=='dropdown' and norm(r2['label'])==norm(r['label']):
+                        h2=[x for x in (r2.get('list') or []) if isinstance(x,str) and norm(x)==norm(v)]
+                        if h2: out[r2['key']]=h2[0]; return True
             if hit: out[r['key']]=hit[0]; return True
             un.setdefault(where[0],[]).append(f'{where[1]}="{v}" NOT IN {lst}'); return None
         if k=='text' and isinstance(v,str): out[r['key']]=v; return True

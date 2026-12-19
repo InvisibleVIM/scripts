@@ -6,7 +6,6 @@ Made by `bw-src/add_missing_rows.py` from the live option list of the reference 
 - **SilentAim**: Show FOV (toggle); FOV color (color); FOV thickness (slider); FOV filled (toggle); Server side only (toggle)
 - **AntiFall**: Work on flag (toggle)
 - **LongJump**: Show Progressbar (toggle)
-- **ProjectileAimbot**: Target Mode (dropdown)
 - **Shaders**: Mode (dropdown); Moon cycle (dropdown)
 - **BedESP**: Box style (dropdown); Color (color); Name color (color)
 - **BedPlates**: Background Color (color)
@@ -17,7 +16,6 @@ Made by `bw-src/add_missing_rows.py` from the live option list of the reference 
 - **HeadBlockESP**: Outline color (color)
 - **ItemESP**: Name scale (slider); Icon scale (slider); Amount scale (slider); Amount color (color)
 - **StaffDetector**: Profile (dropdown); Compact (toggle)
-- **AutoMatchDodge**: Players whitelist (list)
 - **CheatDetector**: Killaura (toggle); Reach (toggle); FastBreak (toggle); Scaffold (toggle); ChestSteal (toggle)
 - **Clutch**: Blacklist (list)
 - **NickHider**: Hide kit (toggle)
@@ -27,9 +25,7 @@ Made by `bw-src/add_missing_rows.py` from the live option list of the reference 
 - **CrosshairPlace**: Hold to place (toggle); Place CPS (range)
 - **Nuker**: Show block breaking (toggle)
 - **AutoBank**: Withdraw now (toggle)
-- **AutoBuy**: Buy Damage (toggle); Buy Team Gen (toggle); Buy Break Speed (toggle); Buy Diamond Gen (toggle); Buy Protection (toggle)
-- **AutoConsume**: Speed Potions (toggle); Shield Potions (toggle); Heal (toggle); Animation (toggle)
-- **AutoFish**: Cast delay (range)
+- **AutoConsume**: Animation (toggle)
 
 ## Could not be added by the script
 

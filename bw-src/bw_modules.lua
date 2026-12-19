@@ -657,10 +657,53 @@
 		return target.part
 	end
 	BW.partOf, BW.nearestPartToMouse, BW.headshotWeapon = partOf, nearestPartToMouse, headshotWeapon
+	--- The best sword damage a player carries (their "threat"), read from their replicated inventory.
+	local threatCache, threatAt = {}, 0
+	local function threatOf(target)
+		if os.clock() - threatAt > 0.5 then
+			table.clear(threatCache)
+			threatAt = os.clock()
+		end
+		local player = target.player
+		if not player then
+			return 0
+		end
+		if threatCache[player] ~= nil then
+			return threatCache[player]
+		end
+		local most = 0
+		local folder = replicatedStorage:FindFirstChild("Inventories")
+		folder = folder and folder:FindFirstChild(player.Name)
+		local metas = Game.items() or {}
+		for _, item in ipairs(folder and folder:GetChildren() or {}) do
+			local sword = metas[item.Name] and metas[item.Name].sword
+			if sword and (tonumber(sword.damage) or 0) > most then
+				most = tonumber(sword.damage) or 0
+			end
+		end
+		threatCache[player] = most
+		return most
+	end
+	--- Picks one target. Modes: Distance, Health, Angle, and three more ordered as the reference orders
+	-- them: Damage (hit longest ago first), Threat (best sword first), Contract (your bounty target first).
+	-- Kit (the reference ranks kits by a table of its own) falls back to distance here.
 	local function pick(list, mode)
 		local best, bestScore
+		local contract
+		if mode == "Contract" then
+			local state = Game.store() and Game.store():getState()
+			local kit = state and state.Kit
+			contract = kit and ((kit.activeContract and kit.activeContract.target) or kit.bountyHunterTarget)
+		end
 		for _, target in ipairs(list) do
 			local score = (mode == "Health" and target.life.Health) or (mode == "Angle" and target.angle) or target.distance
+			if mode == "Damage" then
+				score = tonumber(target.model:GetAttribute("LastDamageTakenTime")) or 0
+			elseif mode == "Threat" then
+				score = -threatOf(target) * 1000 + target.distance
+			elseif mode == "Contract" and contract ~= nil and (target.model == contract or target.player == contract) then
+				score = -1
+			end
 			if not bestScore or score < bestScore then
 				best, bestScore = target, score
 			end
@@ -893,7 +936,7 @@
 					table.remove(list, index)
 				end
 			end
-			local target = pick(list, Config.BwAimTarget == "Distance" and "Distance" or (Config.BwAimTarget == "Health" and "Health" or "Angle"))
+			local target = pick(list, Config.BwAimTarget or "Angle")
 			if not target then
 				locked = nil
 				if turned then
@@ -2607,8 +2650,11 @@
 						-- behind or beside the camera the screen point means nothing: rank those by distance, last
 						gap = 100000 + target.distance
 					end
-					if ((tonumber(Config.BwProjAimFov) or 1000) >= 1000 or (visible and gap <= (tonumber(Config.BwProjAimFov) or 1000))) and (not bestGap or gap < bestGap) then
-						best, bestGap = target, gap
+					-- Target Mode: Mouse = nearest the crosshair, Distance = nearest to you; the FOV still limits both
+					local inside = (tonumber(Config.BwProjAimFov) or 1000) >= 1000 or (visible and gap <= (tonumber(Config.BwProjAimFov) or 1000))
+					local score = Config.BwProjectileAimbotTargetMode == "Mouse" and gap or target.distance
+					if inside and (not bestGap or score < bestGap) then
+						best, bestGap = target, score
 					end
 				end
 				if not best then
@@ -3709,10 +3755,12 @@
 					local meta, mine = Game.upgradeMeta(), me:GetAttribute("Team")
 					local all = state.Bedwars and state.Bedwars.teamUpgrades
 					local owned = all and mine ~= nil and (all[mine] or all[tostring(mine)]) or {}
-					local wanted = "," .. tostring(Config.BwAutoBuyUpgradeList or "ARMOR,DAMAGE"):gsub("%s", ""):upper() .. ","
 					for id, upgrade in pairs(meta or {}) do
 						local blocked = upgrade.disabledInQueue and table.find(upgrade.disabledInQueue, queue)
-						if wanted:find("," .. tostring(id):upper() .. ",", 1, true) and not blocked then
+						-- one switch per team upgrade, named as the shop names it ("Armor" is the Protection switch)
+						local shown = tostring(upgrade.name or id)
+						local switch = "BwAutoBuyBuy" .. (shown == "Armor" and "Protection" or shown):gsub("[^%w]", "")
+						if Config[switch] == true and not blocked then
 							for index = (owned[id] or 0) + 1, #upgrade.tiers do
 								local tier = upgrade.tiers[index]
 								if not tier.availableOnlyInQueue or table.find(tier.availableOnlyInQueue, queue) then
