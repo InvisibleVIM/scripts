@@ -193,3 +193,11 @@ Items that `/i` gives (checked against the item table): bee, bee_net, beehive, c
 
 ### bw-100: Cyber delivery
 The drone's throws were mostly not recognised (the thrown drop appears with speed 0 for the first frames): now a drop of the item the drone just let go of, appearing near it, counts too (6 of 14 recognised in 95 s, before 1 of 14). Delivery still does NOT work without the kit: 12 grabs, 14 drop calls, 6 drops carried to my feet, 0 items in my pockets (emerald 23 -> 23, diamond 0 -> 0). PickupItemDrop answers nil - the server does not accept the pick-up (it keeps its own position for the drop, or refuses without the kit; which of the two was not established). Stopped here.
+
+### bw-101: the four things that were not built
+| What | Status |
+|---|---|
+| "Sync to legit range" buttons (Metal, Grim, Evelynn, Elder, Mimic, Kaliyah) | built the way CatVape does it (the number after "maxActivationDistance" in the controller function's constants, else the same fallback). Read live: Metal 8, Grim 120, Evelynn 120; Elder / Mimic / Kaliyah have no such constant here so they use CatVape's fallbacks 10 / 25 / 14.4. Pressing the Elder button in the menu set the slider 3 -> 10 |
+| Uma "Animation" | built (cast animation + sound after an accepted throw). Needs the kit to be seen |
+| Player dropdowns (Noelle x4, Lani x2, Whisper) | built with the hub's dropdown, refilled when opened (teammates, or enemies for Lani's enemy); rows present in the menu. With no other players the list is just "None" |
+| Whisper FOV circle | now a Drawing circle like CatVape's (overlay only where Drawing is missing): reports "drawing", shown |

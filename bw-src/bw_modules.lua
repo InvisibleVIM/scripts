@@ -11943,6 +11943,18 @@
 	end)
 
 	-- Uma: summons spirits when you run out and throws them at emeralds / diamonds lying nearby.
+	local function kitUmaShow()
+		pcall(function()
+			local animations = gameRequire(replicatedStorage.TS.animation["animation-type"]).AnimationType
+			gameRequire(replicatedStorage.TS.animation["animation-util"]).GameAnimationUtil:playAnimation(me.Character, animations.WIZARD_BALL_CAST)
+			local sounds = gameRequire(replicatedStorage.TS.sound["game-sound"]).GameSound
+			local sample = Instance.new("Sound")
+			sample.SoundId, sample.Volume, sample.PlayOnRemove = sounds.SPIRIT_SUMMONER_CHANGE_AFFINITY, 0.6, true
+			sample.Parent = workspace
+			sample:Destroy()
+		end)
+		setthreadidentity(8)
+	end
 	feature("BwKitUma", "Uma", function(undo, entry)
 		local collection = game:GetService("CollectionService")
 		local sight = RaycastParams.new()
@@ -12003,6 +12015,9 @@
 						end)
 						setthreadidentity(8)
 						BW.state.umaThrows = (BW.state.umaThrows or 0) + 1
+						if Config.BwKitUmaAnimation ~= false and ok and type(result) == "table" and result.accepted then
+							kitUmaShow()
+						end
 						BW.state.umaAnswer = tostring(ok and type(result) == "table" and (result.accepted and "accepted" or "refused") or result)
 						task.wait(1.5)
 					end
@@ -12062,6 +12077,27 @@
 				end
 			end
 		end))
+	end
+	--- The range the game's own prompt uses: the number that follows "maxActivationDistance" in the
+	--- controller function's constants. Falls back to the given default.
+	function BW.legitRange(controllerName, method, fallback)
+		local found = fallback
+		pcall(function()
+			local controller = Game.controller(controllerName)
+			local work = controller and controller[method]
+			if type(work) == "function" and type(debug.getconstants) == "function" then
+				local after = false
+				for _, value in pairs(debug.getconstants(work)) do
+					if after then
+						found = type(value) == "number" and value or found
+						break
+					end
+					after = value == "maxActivationDistance"
+				end
+			end
+		end)
+		setthreadidentity(8)
+		return found
 	end
 	feature("BwKitLucia", "Lucia", function(undo, entry)
 		kitLoop(entry, function(root)
@@ -15105,23 +15141,46 @@
 				return original(self, character, used, ...)
 			end
 		end)
-		-- the FOV ring round the mouse
-		local screen = Instance.new("ScreenGui")
-		screen.Name, screen.ResetOnSpawn, screen.IgnoreGuiInset = "PotentOwlFov", false, true
-		local ring = Instance.new("Frame")
-		ring.AnchorPoint, ring.BorderSizePixel, ring.Visible = Vector2.new(0.5, 0.5), 0, false
-		local round = Instance.new("UICorner")
-		round.CornerRadius = UDim.new(1, 0)
-		round.Parent = ring
-		local stroke = Instance.new("UIStroke")
-		stroke.Parent = ring
-		ring.Parent = screen
-		screen.Parent = (gethui and gethui()) or game:GetService("CoreGui")
-		undo(screen)
+		-- the FOV ring round the mouse: a Drawing circle like CatVape's, a screen overlay where Drawing is missing
+		local circle
+		if Drawing and Drawing.new then
+			pcall(function()
+				circle = Drawing.new("Circle")
+				circle.NumSides, circle.Visible = 100, false
+			end)
+		end
+		local screen, ring, stroke
+		if circle then
+			undo(function()
+				pcall(function()
+					circle.Visible = false
+					circle:Remove()
+				end)
+			end)
+		else
+			screen = Instance.new("ScreenGui")
+			screen.Name, screen.ResetOnSpawn, screen.IgnoreGuiInset = "PotentOwlFov", false, true
+			ring = Instance.new("Frame")
+			ring.AnchorPoint, ring.BorderSizePixel, ring.Visible = Vector2.new(0.5, 0.5), 0, false
+			local round = Instance.new("UICorner")
+			round.CornerRadius = UDim.new(1, 0)
+			round.Parent = ring
+			stroke = Instance.new("UIStroke")
+			stroke.Parent = ring
+			ring.Parent = screen
+			screen.Parent = (gethui and gethui()) or game:GetService("CoreGui")
+			undo(screen)
+		end
+		BW.state.whisperRing = circle and "drawing" or "overlay"
 		undo(runService.RenderStepped:Connect(function()
 			local camera = workspace.CurrentCamera
 			local show = Config.BwKitWhisperAuto == true and Config.BwKitWhisperFovCheck == true and Config.BwKitWhisperCircle == true and camera ~= nil
-			ring.Visible = show
+			if circle then
+				circle.Visible = show
+			else
+				ring.Visible = show
+			end
+			BW.state.whisperRingShown = show
 			if not show then
 				return
 			end
@@ -15129,9 +15188,15 @@
 			local radius = tonumber(Config.BwKitWhisperFov) or 150
 			local color = Color3.fromHSV(tonumber(Config.BwKitWhisperCircleHue) or 0, tonumber(Config.BwKitWhisperCircleSat) or 0, 1)
 			local alpha = tonumber(Config.BwKitWhisperCircleAlpha) or 0.5
-			ring.Position, ring.Size = UDim2.fromOffset(mouse.X, mouse.Y), UDim2.fromOffset(radius * 2, radius * 2)
-			ring.BackgroundColor3, ring.BackgroundTransparency = color, Config.BwKitWhisperCircleFilled == true and alpha or 1
-			stroke.Color, stroke.Transparency, stroke.Thickness = color, alpha, tonumber(Config.BwKitWhisperCircleThickness) or 1
+			local thickness = tonumber(Config.BwKitWhisperCircleThickness) or 1
+			if circle then
+				circle.Position, circle.Radius, circle.Color = mouse, radius, color
+				circle.Transparency, circle.Thickness, circle.Filled = 1 - alpha, thickness, Config.BwKitWhisperCircleFilled == true
+			else
+				ring.Position, ring.Size = UDim2.fromOffset(mouse.X, mouse.Y), UDim2.fromOffset(radius * 2, radius * 2)
+				ring.BackgroundColor3, ring.BackgroundTransparency = color, Config.BwKitWhisperCircleFilled == true and alpha or 1
+				stroke.Color, stroke.Transparency, stroke.Thickness = color, alpha, thickness
+			end
 		end))
 		kitLoop(entry, function()
 			local owl = Game.controller("OwlAbilityController")

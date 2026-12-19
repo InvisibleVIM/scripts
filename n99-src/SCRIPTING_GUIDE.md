@@ -2845,3 +2845,8 @@ LESSON: read where the reward is actually paid before copying a farm loop: the u
 - All 84 CatVape kits have a handler (`BwKit*`, Kits page: named sections, then "Ability kits (need the kit)", then "Collectors (need the kit)"). Results per kit: bw-src/KIT_HANDLERS.md. Checklist: 10 kits [x] (proven with the /i item), the rest [~].
 - Cyber: the drone flies and grabs without the kit; items never reach the inventory (PickupItemDrop -> nil). A drop the drone throws shows speed 0 for its first frames: recognise it by "same item as the drone just dropped, near the drone", not by speed alone.
 - Kit proof still open and only possible with the kit (or other players): everything marked [~]; Ragnar (berserker, owned) can be proven in a real match.
+
+### BedWars bw-101 (2026-12-19): kit leftovers built
+- User (14:07): "build them all. they can be slightly different from catvape if you can't figure out how catvape does it. but if you know how make it the exact same. make everything in potent the exact same as catvape. look through everything and make sure it works the exact same or better than catvape." -> standing rule: where CatVape's way is known, copy the behaviour exactly (own code); differences only where it cannot be worked out, and say so.
+- `BW.legitRange(controllerName, method, fallback)`; pages: `playerPicker(page, label, key, "team"|"enemy", note)` (UI.cycler, options {id, name}), `legitButton(page, label, key, controller, method, fallback)`. Drawing exists in this executor: use Drawing circles where CatVape does.
+- Menu buttons can be pressed from a probe: find the TextLabel by text, getconnections(button.MouseButton1Click).

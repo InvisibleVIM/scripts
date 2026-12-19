@@ -18,6 +18,36 @@
 		return v .. "%"
 	end
 	--- A one-line text setting (lists are written with commas: iron, emerald).
+	--- A dropdown of players, refilled every time it is opened. kind: "team", "enemy".
+	local function playerPicker(page, label, key, kind, note)
+		local playerList = game:GetService("Players")
+		UI.cycler(page, label, function()
+			local options = { { id = "", name = "None" } }
+			local mine = playerList.LocalPlayer:GetAttribute("Team")
+			for _, player in ipairs(playerList:GetPlayers()) do
+				local theirs = player:GetAttribute("Team")
+				local spectating = player.Team and player.Team.Name == "Spectators"
+				if player ~= playerList.LocalPlayer and mine ~= nil and ((kind == "team" and theirs == mine) or (kind == "enemy" and theirs ~= nil and theirs ~= mine and not spectating)) then
+					table.insert(options, { id = player.Name, name = player.DisplayName ~= player.Name and (player.DisplayName .. " (@" .. player.Name .. ")") or player.Name })
+				end
+			end
+			return options
+		end, function()
+			local chosen = tostring(Config[key] or "")
+			return chosen ~= "" and chosen or "None"
+		end, function(option)
+			Config[key] = option.id
+		end, note)
+	end
+	--- CatVape's "Sync to legit range": sets the range slider to the distance the game's own prompt uses.
+	local function legitButton(page, label, key, controllerName, method, fallback)
+		UI.button(page, label, function()
+			local range = BW.legitRange(controllerName, method, fallback)
+			Config[key] = range
+			pcall(UI.refreshAll)
+			return "Range set to " .. tostring(range) .. " studs"
+		end)
+	end
 	local function textField(page, label, key, note)
 		heading(page, label, "left", note)
 		local row = UI.rowBase(page, 30, false)
@@ -1333,6 +1363,7 @@
 		toggle(page, "Uma", "BwKitUma", "Summons spirits and throws them at emeralds and diamonds lying nearby.")
 		UI.slider(page, "Range", "BwKitUmaRange", 1, 80, 1, studs)
 		toggle(page, "Limit to item", "BwKitUmaHeld", "Only throws when you are holding the spirit staff.")
+		toggle(page, "Animation", "BwKitUmaAnimation")
 		toggle(page, "Auto summon", "BwKitUmaSummon", "Summons spirits for you when you run out.")
 		toggle(page, "Use heal spirit", "BwKitUmaHeal")
 		toggle(page, "Use attack spirit", "BwKitUmaAttack")
@@ -1406,13 +1437,13 @@
 		UI.slider(page, "Clutch fall speed", "BwKitRegentClutchFall", 0, 100, 1, tostring)
 		toggle(page, "Clutch face ground", "BwKitRegentFace", "Turns you towards the ground first: the dash goes where you face.")
 		heading(page, "Noelle")
-		toggle(page, "Noelle", "BwKitNoelle", "Sends each kind of slime to the teammate you name (username or display name; empty = none).")
+		toggle(page, "Noelle", "BwKitNoelle", "Sends each kind of slime to the teammate picked for it.")
 		toggle(page, "Notify on direct", "BwKitNoelleNotify")
 		toggle(page, "Limit to item", "BwKitNoelleHeld")
-		textField(page, "Frosty slime target", "BwKitNoelleFrosty")
-		textField(page, "Heal slime target", "BwKitNoelleHeal")
-		textField(page, "Sticky slime target", "BwKitNoelleSticky")
-		textField(page, "Void slime target", "BwKitNoelleVoid")
+		playerPicker(page, "Frosty slime target", "BwKitNoelleFrosty", "team")
+		playerPicker(page, "Heal slime target", "BwKitNoelleHeal", "team")
+		playerPicker(page, "Sticky slime target", "BwKitNoelleSticky", "team")
+		playerPicker(page, "Void slime target", "BwKitNoelleVoid", "team")
 		heading(page, "Cyber")
 		toggle(page, "Cyber", "BwKitCyber", "Flies your drone to the listed items, grabs them and brings them back.")
 		UI.segmented(page, "Drop mode", "BwKitCyberMode", { "Player", "Generator" })
@@ -1577,6 +1608,7 @@
 		toggle(page, "Zola: also NPCs", "BwKitZolaNpcs")
 		toggle(page, "Mimic", "BwKitMimic", "Picks pockets when ready.")
 		UI.slider(page, "Mimic: range", "BwKitMimicRange", 1, 30, 1, studs)
+		legitButton(page, "Mimic: sync to legit range", "BwKitMimicRange", "MimicController", "onKitLocalActivated", 25)
 		toggle(page, "Mimic: hide when clear", "BwKitMimicHide", "Goes back into the block once nobody is in range.")
 		toggle(page, "Builder", "BwKitBuilder", "Fortifies placed blocks with the hammer.")
 		toggle(page, "Builder: bed check", "BwKitBuilderBed", "Only blocks close to your bed.")
@@ -1584,8 +1616,8 @@
 		toggle(page, "Builder: limit to items", "BwKitBuilderHeld", "Only while holding the hammer.")
 		textField(page, "Builder: blacklist", "BwKitBuilderBlacklist", "Blocks to leave alone, comma separated.")
 		toggle(page, "Lani", "BwKitLani", "Uses the paladin ability on the player you name.")
-		textField(page, "Lani: selected player", "BwKitLaniPlayer", "Teammate's username or display name.")
-		textField(page, "Lani: selected enemy", "BwKitLaniEnemy")
+		playerPicker(page, "Lani: selected player", "BwKitLaniPlayer", "team", "Player to use the ability on.")
+		playerPicker(page, "Lani: selected enemy", "BwKitLaniEnemy", "enemy", "Enemy to use the ability on.")
 		toggle(page, "Lani: use enemy", "BwKitLaniEnemyUse")
 		UI.slider(page, "Lani: delay", "BwKitLaniDelay", 1, 20, 0.1, tostring)
 		toggle(page, "Farmer", "BwKitFarmer", "Reaps ripe crops and picks up what they drop.")
@@ -1596,6 +1628,7 @@
 		toggle(page, "Kaliyah", "BwKitKaliyah", "Punches an emblem-marked enemy in range.")
 		toggle(page, "Kaliyah: no slow", "BwKitKaliyahNoSlow", "Stops you being slowed after punching.")
 		UI.slider(page, "Kaliyah: range", "BwKitKaliyahRange", 1, 20, 1, studs)
+		legitButton(page, "Kaliyah: sync to legit range", "BwKitKaliyahRange", "DragonSlayerController", "hasEligiblePunchTarget", 14.4)
 		UI.slider(page, "Kaliyah: stacks", "BwKitKaliyahStacks", 1, 3, 1, tostring)
 		UI.slider(page, "Kaliyah: delay", "BwKitKaliyahDelay", 0, 1, 0.01, tostring)
 		toggle(page, "Trixie", "BwKitTrixie", "Warps onto the nearest enemy and rewinds when low.")
@@ -1646,7 +1679,7 @@
 		UI.slider(page, "Whisper: health", "BwKitWhisperHealth", 1, 100, 1, percent)
 		toggle(page, "Whisper: fly", "BwKitWhisperFly", "Lifts them once they fall well below where they last stood.")
 		toggle(page, "Whisper: auto owl", "BwKitWhisperAuto", "Sends the owl to the teammate you name as soon as the ability is up.")
-		textField(page, "Whisper: teammate", "BwKitWhisperTeammate", "Username or display name; empty = none.")
+		playerPicker(page, "Whisper: teammate", "BwKitWhisperTeammate", "team", "Who the owl gets summoned onto.")
 		toggle(page, "Whisper: FOV check", "BwKitWhisperFovCheck", "Only a teammate inside the FOV round your mouse; with no name it picks whoever is closest to the mouse.")
 		UI.slider(page, "Whisper: FOV", "BwKitWhisperFov", 1, 1000, 1, tostring)
 		toggle(page, "Whisper: range circle", "BwKitWhisperCircle")
@@ -1664,10 +1697,12 @@
 		toggle(page, "Metal: streamer mode", "BwKitMetalStreamer", "Holds the dig prompt for you instead.")
 		toggle(page, "Metal: animation", "BwKitMetalAnimation")
 		UI.slider(page, "Metal: range", "BwKitMetalRange", 1, 20, 1, studs)
+		legitButton(page, "Metal: sync to legit range", "BwKitMetalRange", "HiddenMetalController", "onKitLocalActivated", 12)
 		UI.slider(page, "Metal: delay", "BwKitMetalDelay", 0, 1, 0.05, tostring)
 		toggle(page, "Cobalt", "BwKitCobalt", "Eats batteries within 10 studs.")
 		toggle(page, "Grim", "BwKitGrim", "Eats a soul when your health is low.")
 		UI.slider(page, "Grim: range", "BwKitGrimRange", 1, 120, 1, studs)
+		legitButton(page, "Grim: sync to legit range", "BwKitGrimRange", "GrimReaperController", "registerSoulInteractions", 12)
 		UI.slider(page, "Grim: health", "BwKitGrimHealth", 1, 100, 1, percent)
 		UI.slider(page, "Grim: delay", "BwKitGrimDelay", 0, 2, 0.1, tostring)
 		toggle(page, "Necromancer", "BwKitNecromancer", "Raises gravestones near you.")
@@ -1691,12 +1726,14 @@
 		toggle(page, "Hannah: also NPCs", "BwKitHannahNpcs")
 		toggle(page, "Evelynn", "BwKitEvelynn", "Eats spirits near you.")
 		UI.slider(page, "Evelynn: range", "BwKitEvelynnRange", 1, 120, 1, studs)
+		legitButton(page, "Evelynn: sync to legit range", "BwKitEvelynnRange", "SpiritAssassinController", "onKitLocalActivated", 120)
 		UI.slider(page, "Evelynn: delay", "BwKitEvelynnDelay", 0, 2, 0.1, tostring)
 		toggle(page, "Evelynn: enemy check", "BwKitEvelynnEnemy", "Only eats a spirit when somebody is still standing next to it.")
 		toggle(page, "Elder", "BwKitElder", "Collects tree orbs near you.")
 		toggle(page, "Elder: streamer mode", "BwKitElderStreamer", "Holds the orb prompt for you instead.")
 		toggle(page, "Elder: animation", "BwKitElderAnimation")
 		UI.slider(page, "Elder: range", "BwKitElderRange", 1, 20, 1, studs)
+		legitButton(page, "Elder: sync to legit range", "BwKitElderRange", "EldertreeController", "createTreeOrbInteraction", 10)
 		UI.slider(page, "Elder: delay", "BwKitElderDelay", 0, 1, 0.05, tostring)
 		failures(page, { "BwKitTriton", "BwKitMelody", "BwKitSmoke", "BwKitEmber", "BwKitBeekeeper", "BwKitPyro", "BwKitLasso", "BwKitSophia", "BwKitConqueror", "BwKitEldric", "BwKitRaven", "BwKitMarina", "BwKitLumen", "BwKitGingerbread", "BwKitUma", "BwKitLucia", "BwKitMetal", "BwKitCobalt", "BwKitGrim", "BwKitNecromancer", "BwKitMiner", "BwKitWarden", "BwKitStar", "BwKitZephyr", "BwKitHannah", "BwKitEvelynn", "BwKitElder", "BwKitWhim", "BwKitKaida", "BwKitTrap", "BwKitAbaddon", "BwKitJade", "BwKitRegent", "BwKitNoelle", "BwKitCyber", "BwKitGrove", "BwKitRagnar", "BwKitMushroom", "BwKitWarrior", "BwKitKrystal", "BwKitArachne", "BwKitYeti", "BwKitCrocowolf", "BwKitMartin", "BwKitDragonSword", "BwKitFreiya", "BwKitNyx", "BwKitHephaestus", "BwKitStyx", "BwKitYuzi", "BwKitVanessa", "BwKitShielder", "BwKitCard", "BwKitNahila", "BwKitSheep", "BwKitElektra", "BwKitMarrow", "BwKitFalconer", "BwKitVulcan", "BwKitFlora", "BwKitVoidKnight", "BwKitXurot", "BwKitAdetunde", "BwKitRamil", "BwKitAgni", "BwKitSilas", "BwKitTaliyah", "BwKitSigrid", "BwKitBounty", "BwKitNazar", "BwKitCogsworth", "BwKitTerra", "BwKitZola", "BwKitMimic", "BwKitBuilder", "BwKitLani", "BwKitFarmer", "BwKitKaliyah", "BwKitTrixie", "BwKitDrill", "BwKitZeno", "BwKitSkoll", "BwKitCaitlyn", "BwKitWhisper" })
 		failures(page, { "BwAutoDavey", "BwDaveyAim", "BwAutoFish", "BwKitExtender", "BwKitEsp" })
