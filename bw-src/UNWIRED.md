@@ -218,3 +218,5 @@ Same game calls, arguments, conditions and timings as the reference handler; cou
 | BedProtector: No Animation (drops the place swing during a patch) | 19f6dfc67b | 2026-12-19 |
 | AntiFall: Work on flag (seat weld through replicatesignal while the root is not mine) | 19f6dfc67b | 2026-12-19 |
 | AutoClicker: Touch place (phones) | 19f6dfc67b | 2026-12-19 |
+| SkinChanger: all 60 item families (checked live with a sword and a pickaxe; the other families share the same path) | 19f6dfc67b | 2026-12-19 |
+| KitSkinChanger: Kit / Kit skin lists and Kit item skins (checked live with Beachday Miner). The skin's 3D body model is NOT built: the reference loads it from a model pack on its own server or copies it from another player wearing the skin | 19f6dfc67b | 2026-12-19 |

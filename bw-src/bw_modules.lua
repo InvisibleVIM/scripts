@@ -10094,6 +10094,306 @@
 		end)
 	end
 
+	-- ── Render: KitSkinChanger ──
+	-- Ported from CatVape 19f6dfc67b on 2026-12-19: the kit-skin list (Kit / Kit skin dropdowns, the skin last
+	-- picked per kit) and "Kit item skins" (the skin's weapon, tool and armor item skins with their sword
+	-- sounds, on your own screen). NOT built: the skin's 3D body model. The reference takes that from a model
+	-- pack on its own server, or copies it from another player wearing the skin; neither is done here.
+	do
+		local catalog
+		function BW.kitSkinCatalog()
+			if catalog ~= nil then
+				return catalog or nil
+			end
+			local ok, result = pcall(function()
+				local folder = replicatedStorage.TS.games.bedwars
+				local skins = gameRequire(folder["kit-skin"]["bedwars-kit-skin-meta"]).BedwarsKitSkinMeta
+				local kits = gameRequire(folder.kit["bedwars-kit-meta"]).BedwarsKitMeta
+				local entries = {}
+				for id, meta in pairs(skins) do
+					if type(meta) == "table" and meta.kit and id ~= "default" then
+						local name = meta.name or id
+						if meta.variantOfSkin and meta.variantOfSkin.variantName then
+							name = ("%s (%s)"):format(name, meta.variantOfSkin.variantName)
+						end
+						local kit = kits[meta.kit]
+						table.insert(entries, { id = id, label = tostring(name), kit = meta.kit, kitName = tostring(kit and kit.name or meta.kit), meta = meta })
+					end
+				end
+				table.sort(entries, function(a, b)
+					if a.label ~= b.label then
+						return a.label < b.label
+					end
+					return tostring(a.id) < tostring(b.id)
+				end)
+				local data = { kits = {}, all = { "None" }, byKit = {}, byLabel = {}, shown = { "None" } }
+				for _, item in ipairs(entries) do
+					if data.byLabel[item.label] then
+						item.label = ("%s [%s]"):format(item.label, tostring(item.id))
+					end
+					data.byLabel[item.label] = item
+					table.insert(data.all, item.label)
+					if not data.byKit[item.kitName] then
+						data.byKit[item.kitName] = {}
+						table.insert(data.kits, item.kitName)
+					end
+					table.insert(data.byKit[item.kitName], item.label)
+				end
+				table.sort(data.kits)
+				table.insert(data.kits, 1, "All")
+				for _, list in pairs(data.byKit) do
+					table.sort(list)
+					table.insert(list, 1, "None")
+				end
+				return data
+			end)
+			setthreadidentity(8)
+			catalog = ok and result or false
+			if not ok then
+				log("KitSkinChanger: the game's kit skin list could not be read (" .. tostring(result) .. ")")
+			end
+			return catalog or nil
+		end
+		--- Keeps the "Kit skin" list in step with the "Kit" choice, and remembers the skin picked per kit.
+		function BW.kitSkinSync()
+			local data = BW.kitSkinCatalog()
+			if not data then
+				return
+			end
+			local kit = tostring(Config.BwKitSkinChangerKit or "All")
+			local wanted = kit == "All" and data.all or (data.byKit[kit] or { "None" })
+			local remembered = {}
+			pcall(function()
+				remembered = game:GetService("HttpService"):JSONDecode(Config.BwKitSkinChangerChoices or "{}")
+			end)
+			if data.shownFor ~= kit then
+				data.shownFor = kit
+				table.clear(data.shown)
+				for _, name in ipairs(wanted) do
+					table.insert(data.shown, name)
+				end
+				local last = remembered[kit]
+				if last and table.find(data.shown, last) and Config.BwKitSkinChangerKitSkin ~= last then
+					Config.BwKitSkinChangerKitSkin = last
+				end
+			end
+			local picked = data.byLabel[Config.BwKitSkinChangerKitSkin]
+			local changed = false
+			if picked and remembered[picked.kitName] ~= picked.label then
+				remembered[picked.kitName], changed = picked.label, true
+			elseif not picked and kit ~= "All" and remembered[kit] ~= nil then
+				remembered[kit], changed = nil, true
+			end
+			if changed then
+				Config.BwKitSkinChangerChoices = game:GetService("HttpService"):JSONEncode(remembered)
+			end
+		end
+
+		feature("BwKitSkinChanger", "KitSkinChanger", function(undo, entry)
+			local data = assert(BW.kitSkinCatalog(), "the game's kit skins are not loaded here")
+			local metaOf = gameRequire(replicatedStorage.TS.games.bedwars["item-skin"]["item-skin-meta"]).getItemSkinMeta
+			setthreadidentity(8)
+			local toolBefore, entryBefore, sounds, finished = {}, {}, {}, {}
+			local mapping, mappedFor = {}, nil
+			local function buildMapping(skin)
+				local map = {}
+				for _, itemSkin in pairs(skin and type(skin.meta.itemSkins) == "table" and skin.meta.itemSkins or {}) do
+					local ok, meta = pcall(metaOf, itemSkin)
+					if ok and meta and meta.itemType then
+						map[meta.itemType] = itemSkin
+					end
+				end
+				return map
+			end
+			local function syncEntry(item, skin)
+				if type(item) ~= "table" then
+					return false
+				end
+				local tool = typeof(item.tool) == "Instance" and item.tool or nil
+				if skin then
+					if tool then
+						local now = tool:GetAttribute("ItemSkin")
+						-- false stands for "had none" (written out: `x == nil and false or x` gives nil again)
+						if toolBefore[tool] == nil then
+							if now == nil then
+								toolBefore[tool] = false
+							else
+								toolBefore[tool] = now
+							end
+						end
+						if entryBefore[tool] == nil then
+							if item.itemSkin == nil then
+								entryBefore[tool] = false
+							else
+								entryBefore[tool] = item.itemSkin
+							end
+						end
+						if now ~= skin then
+							tool:SetAttribute("ItemSkin", skin)
+						end
+					end
+					if item.itemSkin ~= skin then
+						item.itemSkin = skin
+						return true
+					end
+				elseif tool and entryBefore[tool] ~= nil then
+					local attribute, stored = toolBefore[tool], entryBefore[tool]
+					-- the records are dropped after the whole pass: the hand entry is a second table for the same tool
+					finished[tool] = true
+					pcall(function()
+						-- (a direct call: handing SetAttribute to pcall drops the trailing nil that clears the attribute)
+						if attribute ~= false then
+							tool:SetAttribute("ItemSkin", attribute)
+						else
+							tool:SetAttribute("ItemSkin", nil)
+						end
+					end)
+					local back = stored ~= false and stored or nil
+					if item.itemSkin ~= back then
+						item.itemSkin = back
+						return true
+					end
+				end
+				return false
+			end
+			local function setSounds(map)
+				local items = Game.items()
+				for itemType, record in pairs(sounds) do
+					if not map[itemType] and items[itemType] and items[itemType].sword then
+						items[itemType].sword.swingSounds, items[itemType].sword.hitSounds = record.swing, record.hit
+						sounds[itemType] = nil
+					end
+				end
+				for itemType, itemSkin in pairs(map) do
+					local item = items[itemType]
+					local ok, meta = pcall(metaOf, itemSkin)
+					local sword = ok and meta and meta.sword
+					if item and item.sword and sword and (sword.swingSounds or sword.hitSounds) then
+						sounds[itemType] = sounds[itemType] or { swing = item.sword.swingSounds, hit = item.sword.hitSounds }
+						item.sword.swingSounds = sword.swingSounds or sounds[itemType].swing
+						item.sword.hitSounds = sword.hitSounds or sounds[itemType].hit
+					end
+				end
+			end
+			local function redraw()
+				local viewmodel = Game.controller("InventoryViewmodelController")
+				if viewmodel and type(viewmodel.handleStore) == "function" then
+					pcall(viewmodel.handleStore, viewmodel, Game.store():getState())
+					setthreadidentity(8)
+					BW.state.kitSkinRedraws = (BW.state.kitSkinRedraws or 0) + 1
+				end
+			end
+			local function apply(map)
+				local inventory = inventoryState()
+				local changed = false
+				for _, item in pairs(inventory.items or {}) do
+					if syncEntry(item, map[item.itemType]) then
+						changed = true
+					end
+				end
+				if inventory.hand and syncEntry(inventory.hand, map[inventory.hand.itemType]) then
+					changed = true
+				end
+				for tool in pairs(finished) do
+					toolBefore[tool], entryBefore[tool] = nil, nil
+				end
+				table.clear(finished)
+				local character = me.Character
+				for _, slot in ipairs({ "InventoryFolder", "HandInvItem" }) do
+					local value = character and character:FindFirstChild(slot)
+					local target = value and value:IsA("ObjectValue") and value.Value
+					for _, tool in ipairs(target and (slot == "InventoryFolder" and target:GetChildren() or { target }) or {}) do
+						local skin = map[tool.Name]
+						if skin then
+							if toolBefore[tool] == nil then
+								local now = tool:GetAttribute("ItemSkin")
+								if now == nil then
+									toolBefore[tool] = false
+								else
+									toolBefore[tool] = now
+								end
+							end
+							if tool:GetAttribute("ItemSkin") ~= skin then
+								tool:SetAttribute("ItemSkin", skin)
+							end
+						end
+					end
+				end
+				if changed then
+					redraw()
+				end
+				return changed
+			end
+			undo(function()
+				setSounds({})
+				pcall(apply, {})
+				for tool, attribute in pairs(toolBefore) do
+					if tool.Parent then
+						pcall(function()
+						-- (a direct call: handing SetAttribute to pcall drops the trailing nil that clears the attribute)
+						if attribute ~= false then
+							tool:SetAttribute("ItemSkin", attribute)
+						else
+							tool:SetAttribute("ItemSkin", nil)
+						end
+					end)
+					end
+				end
+				table.clear(toolBefore)
+				table.clear(entryBefore)
+				redraw()
+			end)
+			pcall(function()
+				BW.onDamage(undo, function(victim, _, damageType, _, fromEntity)
+					if fromEntity ~= me.Character or damageType ~= 0 or not Config.BwKitSkinChangerKitItemSkins then
+						return
+					end
+					local tool, _, kind = hand()
+					local skin = kind == "sword" and tool and toolBefore[tool] ~= nil and tool:GetAttribute("ItemSkin")
+					if not skin then
+						return
+					end
+					local ok, meta = pcall(metaOf, skin)
+					local list = ok and meta and meta.sword and meta.sword.hitSounds
+					if not list or #list == 0 then
+						return
+					end
+					local core = gameRequire(replicatedStorage.rbxts_include.node_modules["@easy-games"]["game-core"].out)
+					setthreadidentity(2)
+					core.AudioManager:playAudio(list[math.random(1, #list)], { position = victim and victim.PrimaryPart and victim.PrimaryPart.Position or nil })
+					setthreadidentity(8)
+				end)
+			end)
+			task.spawn(function()
+				while entry.on and B.alive do
+					local ok, problem = pcall(function()
+						BW.kitSkinSync()
+						local skin = data.byLabel[Config.BwKitSkinChangerKitSkin]
+						local key = tostring(skin and skin.id) .. "|" .. tostring(Config.BwKitSkinChangerKitItemSkins)
+						if key ~= mappedFor then
+							mappedFor = key
+							mapping = (skin and Config.BwKitSkinChangerKitItemSkins ~= false) and buildMapping(skin) or {}
+							setSounds(mapping)
+							BW.state.kitSkin = skin and (skin.label .. ": " .. tostring((function()
+								local count = 0
+								for _ in pairs(mapping) do
+									count += 1
+								end
+								return count
+							end)()) .. " item skins") or "none"
+						end
+						apply(mapping)
+					end)
+					setthreadidentity(8)
+					if not ok then
+						B.errors.KitSkinChanger = tostring(problem)
+					end
+					task.wait(0.25)
+				end
+			end)
+		end)
+	end
+
 	-- ── Legit: ViewModel, MotionBlur, BedBreakEffect, WinEffect, FFlagEditor ──
 	-- ViewModel: moves / resizes / turns your first-person hand. Offsets are attributes the game's viewmodel
 	-- script reads (ConstantManager_*_OFFSET); size and rotation are applied to the Viewmodel in the camera.
