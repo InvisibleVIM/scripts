@@ -3725,6 +3725,7 @@
 	feature("BwAutoTool", "AutoTool", function(undo, entry)
 		local userInput = game:GetService("UserInputService")
 		local previous
+		local moving = false
 		local function select(tool)
 			local _, observed = inventoryState()
 			for index, slot in ipairs(observed.hotbar or {}) do
@@ -3737,12 +3738,18 @@
 					return true
 				end
 			end
-			-- Not on the hotbar: put it in hand on the server.
-			local ok = pcall(function()
-				Game.remotes():Get("SetInvItem"):CallServerAsync({ hand = tool })
+			-- Not on the hotbar: bring it onto the hotbar the way a player would, then hold it.
+			if moving then
+				return false
+			end
+			moving = true
+			task.spawn(function()
+				pcall(BW.toHotbar, tool.Name)
+				setthreadidentity(8)
+				moving = false
 			end)
 			BW.state.toolSwaps = (BW.state.toolSwaps or 0) + 1
-			return ok
+			return true
 		end
 		local function toolFor(blockName)
 			local metas = Game.items() or {}
@@ -3761,35 +3768,104 @@
 			end
 			return best
 		end
+		-- Which block counts, and which tool: the game's own block picker says what the crosshair is on (the
+		-- same call its breaking uses), a block marked NoBreak (for everyone or for my team: map blocks,
+		-- bedrock, protected beds) is left alone, and the tool is the best one I carry for that block's
+		-- break type. No tool for it in my pockets = nothing happens and what I hold stays.
+		local function looked()
+			local breaker = Game.controller("BlockBreakController")
+			local placement = Game.controller("BlockPlacementController")
+			local owner = (breaker and breaker.blockBreaker) or (placement and placement.blockPlacer)
+			local ok, info = pcall(function()
+				return owner.clientManager:getBlockSelector():getMouseInfo(1)
+			end)
+			setthreadidentity(8)
+			return ok and info and info.target and info.target.blockInstance or nil
+		end
+		local function breakable(block)
+			if not block or not block.Parent then
+				return false
+			end
+			if block:GetAttribute("NoBreak") then
+				return false
+			end
+			local team = localPlayer:GetAttribute("Team") or 0
+			if block:GetAttribute("Team" .. tostring(team) .. "NoBreak") then
+				return false
+			end
+			-- two cases beyond the reference: blocks only a match host may break (bedrock, barriers) and a bed
+			-- under a shield. Players cannot break either, so the held item stays.
+			local meta = (Game.items() or {})[block.Name]
+			if meta and meta.block and meta.block.breakableOnlyByHosts then
+				return false
+			end
+			if (block:GetAttribute("BedShieldEndTime") or 0) > workspace:GetServerTimeNow() then
+				return false
+			end
+			return true
+		end
+		local function busyElsewhere()
+			return userInput:GetFocusedTextBox() ~= nil or game:GetService("GuiService").MenuIsOpen
+		end
+		local watched, readyAt, lastSwap = nil, 0, 0
+		BW.state.toolSkips = BW.state.toolSkips or 0
 		undo(runService.Heartbeat:Connect(function()
-			local character, root = body()
-			local camera = workspace.CurrentCamera
-			if not root or not camera then
+			local _, root = body()
+			if not root or busyElsewhere() then
 				return
 			end
 			local look = Config.BwAutoToolMode == "Look"
-			if not look and not userInput:IsMouseButtonPressed(Enum.UserInputType.MouseButton1) then
+			local held = hand()
+			local metas = Game.items() or {}
+			if look then
+				-- Look mode only acts while a breaking tool is already in hand, as the reference does
+				local heldMeta = held and metas[held.Name]
+				if not (heldMeta and heldMeta.breakBlock) then
+					watched, previous = nil, nil
+					return
+				end
+			elseif not userInput:IsMouseButtonPressed(Enum.UserInputType.MouseButton1) then
+				watched = nil
 				return
 			end
-			local params = RaycastParams.new()
-			params.FilterType = Enum.RaycastFilterType.Exclude
-			params.FilterDescendantsInstances = { character }
-			local mouse = userInput:GetMouseLocation()
-			local ray = camera:ViewportPointToRay(mouse.X, mouse.Y)
-			local hit = workspace:Raycast(ray.Origin, ray.Direction * 30, params)
-			local block = hit and hit.Instance and game:GetService("CollectionService"):HasTag(hit.Instance, "block") and hit.Instance
-			local tool = block and (block.Position - root.Position).Magnitude <= 30 and toolFor(block.Name)
-			local held = hand()
-			if tool and held ~= tool then
-				previous = previous or held
-				select(tool)
-			elseif not block and previous and look and Config.BwAutoToolBack then
-				if previous.Parent then
-					select(previous)
+			local block = looked()
+			if block and not breakable(block) then
+				if watched ~= block then
+					BW.state.toolSkips += 1
+					BW.state.toolLastSkip = block.Name
 				end
-				previous = nil
-			elseif not block then
-				previous = nil
+				watched = block
+				return
+			end
+			if not block then
+				watched = nil
+				if look and Config.BwAutoToolBack and previous then
+					if previous.Parent then
+						select(previous)
+					end
+					previous = nil
+				elseif not look then
+					previous = nil
+				end
+				return
+			end
+			if look then
+				-- the same block has to stay under the crosshair for the delay (rolled between the two values)
+				if watched ~= block then
+					watched, readyAt = block, os.clock() + between("BwAutoToolDelayMin", "BwAutoToolDelayMax")
+					return
+				end
+				if os.clock() < readyAt then
+					return
+				end
+			end
+			watched = block
+			local tool = toolFor(block.Name)
+			if tool and held ~= tool and os.clock() - lastSwap > 0.35 then
+				lastSwap = os.clock()
+				previous = previous or held
+				BW.state.toolLastBlock, BW.state.toolLastTool = block.Name, tool.Name
+				select(tool)
 			end
 		end))
 	end)
