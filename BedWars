@@ -83,7 +83,7 @@ if not shared then
 end
 loadstring("getfenv().LPH_NO_VIRTUALIZE = function(...) return ... end")()
 
-local BeyRivals = { connections = {}, toggleRefreshers = {}, segmentRefreshers = {}, VERSION = "bw-119", alive = true }
+local BeyRivals = { connections = {}, toggleRefreshers = {}, segmentRefreshers = {}, VERSION = "bw-120", alive = true }
 if shared.BedWars then
 	pcall(shared.BedWars.detach)
 end
@@ -5573,7 +5573,7 @@ local create, statusLabel, panel, nextOrder, makePage, rowBase, rowLabel, headin
 -- Ice fishing spots carry a "Catch Fish" prompt (range 10): pressing it when you stand in range is optional.
 ;(function()
 	local B = BeyRivals
-	B.VERSION = "bw-119"
+	B.VERSION = "bw-120"
 	B.errors = B.errors or {}
 	local BW = { log = {}, state = { rounds = 0, won = 0, lost = 0, presses = 0, insideFrames = 0, frames = 0 } }
 	B.bw = BW
@@ -6584,9 +6584,13 @@ end)()
 	local function begin(entry)
 		entry.on = true
 		entry.failed = nil
+		-- a start that follows a game call (profile load, a click passed through game code) can arrive at the
+		-- game's own thread identity, where gethui and CoreGui are out of reach
+		pcall(setthreadidentity, 8)
 		local ok, problem = pcall(entry.start, function(fn)
 			table.insert(entry.undo, fn)
 		end, entry)
+		pcall(setthreadidentity, 8)
 		if not ok then
 			entry.failed = tostring(problem)
 			B.errors[entry.name] = entry.failed
@@ -7309,6 +7313,7 @@ end)()
 	-- after each of your sword swings (SwordController.lastSwing).
 	feature("BwAim", "AimAssist", function(undo, entry)
 		local sword = Game.controller("SwordController")
+		pcall(setthreadidentity, 8)
 		local speed, speedAt, locked, lockedAt = 6, 0, nil, 0
 		local turned = false
 		-- Show aim direction: a small arrow beside the cursor pointing at the spot being aimed for

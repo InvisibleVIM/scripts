@@ -154,9 +154,13 @@
 	local function begin(entry)
 		entry.on = true
 		entry.failed = nil
+		-- a start that follows a game call (profile load, a click passed through game code) can arrive at the
+		-- game's own thread identity, where gethui and CoreGui are out of reach
+		pcall(setthreadidentity, 8)
 		local ok, problem = pcall(entry.start, function(fn)
 			table.insert(entry.undo, fn)
 		end, entry)
+		pcall(setthreadidentity, 8)
 		if not ok then
 			entry.failed = tostring(problem)
 			B.errors[entry.name] = entry.failed
@@ -879,6 +883,7 @@
 	-- after each of your sword swings (SwordController.lastSwing).
 	feature("BwAim", "AimAssist", function(undo, entry)
 		local sword = Game.controller("SwordController")
+		pcall(setthreadidentity, 8)
 		local speed, speedAt, locked, lockedAt = 6, 0, nil, 0
 		local turned = false
 		-- Show aim direction: a small arrow beside the cursor pointing at the spot being aimed for
