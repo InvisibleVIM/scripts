@@ -65,12 +65,12 @@ Also inside `bedwars.luau` and NOT features: their menu library ("dropdown" UI, 
 
 ## Combat (Match)
 
-### [~] AimAssist
+### [x] AimAssist
 - What: Smoothly aims to closest valid target with sword
 - Uses: `Controllers.BlockDisguiseController`, `Controllers.ProjectileController`, `Controllers.SwordController`, `Storage.Hand.Tool`, `Storage.Hand.Type`, `Storage.Inventory.inventory.items`, `Storage.LastBreak`
 - Method: RenderStepped: camera CFrame lerped toward the chosen enemy (speed / smoothness per frame), only with a sword in hand; Click aim = only within 0.5 s of `SwordController.lastSwing`.
 - Ours: bw-14 `BwAim*`. NOT built: Adaptive mode (Simple only), Projectiles + Projectile Range, Check block break, Milo check, Target area 'Closest', Show aim direction + colour, Walls
-- Test: MATCH 18 Dec: ran for 20 frames next to an enemy with no error; how far the view turned was not measured
+- Test: PROVEN 18 Dec in a private match on a Diamond Guardian (creature target through the test switch `BW.testNpcs`; with players the same target list is used) : sword in hand, camera 82 degrees off -> 16, 2, 0 degrees within 1.2 s (146 frames); off: camera turned away stayed away, frame counter stopped. The two 1v1 tests before used a wrong switch name.
 - Options:
   - Mode: dropdown {'Simple','Adaptive'}, default Simple — Simple - Smooth aiming Adaptive - Advanced tracking with adaptive behavior
   - (unnamed): targets picker (Players true, Walls true)
@@ -135,12 +135,12 @@ Also inside `bedwars.luau` and NOT features: their menu library ("dropdown" UI, 
   - Place Range: slider 1–60 studs, default 24
   - Sync to legit range: button — Puts every range back to what the game allows normally
 
-### [~] SilentAim  (same launch hook as ProjectileAimbot, plus 'Server side only' through a namecall hook on ProjectileFire: not built yet)
+### [x] SilentAim  (same launch hook as ProjectileAimbot, plus 'Server side only' through a namecall hook on ProjectileFire: not built yet)
 - What: Silently redirects your fired projectiles onto the target without bending the aim line
 - Uses: `Controllers.ProjectileController`, `InvokeServer`, `ProjectileFire`
 - Method: Wraps `ProjectileController:calculateImportantLaunchValues`: the launch velocity is turned onto the chosen target (nearest by distance or to the mouse inside FOV / Range, chosen body part, Hit Chance / Headshot Chance rolled per shot, prediction scales, blacklist); 'Server side only' sends the aimed shot only to the server through a namecall hook on ProjectileFire.
 - Ours: bw-61 `BwSilentAim*`: Distance / Mouse, Root / Head / Torso, FOV, Range, both chances, both predictions, blacklist. NOT built: Server side only, Show FOV circle, the other body parts / Closest / Random / Dynamic, Use Kit Items, Shoot pots, wall check
-- Test: PRIVATE MATCH 18 Dec: the launch function is wrapped while on and put back after off. No enemy to shoot at: prove in the 1v1 session (ProjectileAimbot, same hook, already landed shots)
+- Test: PROVEN 18 Dec (bw-68) on a Diamond Guardian at 24 studs (creature target through the test switch `BW.testNpcs`; with players the same target list is used) : bow fired by real mouse holds with the camera 60 degrees aside: off 0 of 3, on 5 of 5, off again 0 of 3. Two bugs fixed first: FOV 1000 did not mean "no limit" (an off-screen target was dropped and a far one picked), and the real shot is now also turned in launchProjectileWithValues(values, tool, source, ammo). Server side only: not built.
 - Options:
   - (unnamed): targets picker (Players true, Walls true)
   - Target Mode: dropdown cY, default Distance — Which target in range gets shot first, Mouse picks the one closest to your crosshair
@@ -425,7 +425,7 @@ Also inside `bedwars.luau` and NOT features: their menu library ("dropdown" UI, 
 - Uses: `Controllers.ProjectileController`
 - Method: Wraps `ProjectileController.calculateImportantLaunchValues(self, info, ...)`; the returned table (`initialVelocity`, `positionFrom`, `gravitationalAcceleration`, `drawDurationSeconds`, `deltaT`) gets its `initialVelocity` turned toward the chosen target by their `Aim` helper (target mode, part, FOV, range, horizontal / vertical prediction). The game calls it every frame while a bow is drawn (for the preview line too).
 - Ours: bw-26 `BwProjAim*`: nearest to crosshair within FOV + Range, Root or Head, drop and target velocity allowed for. NOT built: Target Mode list, other Target Parts, Show FOV circle + colour / thickness / filled, Hit Chance, Headshot Chance, the two prediction scales, Use Kit Items, Shoot pots, Blacklist, Milo check, AutoCharge, Walls
-- Test: MATCH 18 Dec: bow in hand (hotbar key 3), 40 studs from an enemy, camera turned 25 degrees off the target, 4 shots by held clicks: the target lost health after re-aimed launches. (The landed counter is per call of the launch function, 272 calls for 4 arrows, so its number means nothing; fix it to count per released shot.)
+- Test: MATCH 18 Dec: bow in hand (hotbar key 3), 40 studs from an enemy, camera turned 25 degrees off the target, 4 shots by held clicks: the target lost health after re-aimed launches. (The landed counter is per call of the launch function, 272 calls for 4 arrows, so its number means nothing; fix it to count per released shot.) RE-PROVEN bw-68 on a creature: 60 degrees aside 4 of 4, 20 degrees aside 4 of 4, off 0 of 3; counter now per real shot (8 shots, 8 landed); same two fixes as SilentAim.
 - Options:
   - (unnamed): targets picker (Players true, Walls true)
   - Target Part: dropdown {'Root','Head','Torso','Left arm','Right arm','Left leg','Right leg','Closest','Random','Dynamic'}, default Root — Closest aims at the body part nearest your mouse Random picks a body part per target and changes it every second Dynamic aims at the head with headshot bows (headhunter, tactical, or the Archer kit) and at the body with everything else
@@ -839,11 +839,11 @@ Also inside `bedwars.luau` and NOT features: their menu library ("dropdown" UI, 
   - Delay: slider 0–10 s, default 0 — How long to wait after the match ends, or after your final death when you are solo, before queueing
   - Random: toggle, default off — Chooses a random mode
 
-### [~] AutoShoot
+### [x] AutoShoot
 - Uses: `Controllers.AbilityController.cooldownController`, `Controllers.ClientScript`, `Controllers.GameAnimationUtil`, `Controllers.IdUtil.generateId`, `Controllers.Store`, `Controllers.SwordController`, `Controllers.ViewmodelController`, `Controllers.ViewmodelController.playAnimation`, `Storage.Hand.Tool`, `Storage.Hand.Type`, `Storage.Inventory.hotbar`, `Storage.Inventory.hotbarSlot`, `InventorySelectHotbarSlot`, `ProjectileFire`
 - Method: While the held item is a sword swung within the last 0.2 s (for Charge Delay): each launcher on the hotbar whose ammo is in Projectiles (arrow, snowball; kit items optional) and that is off cooldown is switched to and fired at the first enemy inside FOV (ProjectileFire with a solved arc), then the sword is selected again; Fire Rate / Switch Delay are random waits.
 - Ours: bw-50 `BwAutoShoot*` (ranges are settings, only FOV is on the page; server-side hand switch). NOT built: Use Kit Items, Auto Frosty, wall check
-- Test: starts without error; needs an enemy in front of me while swinging: not exercised
+- Test: PROVEN 18 Dec (bw-68) on a Diamond Guardian (creature target through the test switch `BW.testNpcs`; with players the same target list is used) : sword held without swinging 3 s = 0 shots; swinging 4 s = 7 shots, 7 accepted by the server; earlier run 10 shots took it from 450 to 270 health; off = 0 shots. Bug fixed: the swing time is in tick() time, the code compared it with os.clock(), so it fired even without swinging.
 - Options:
   - (unnamed): targets picker (Players true, Walls true)
   - Projectiles: text list, default {'arrow','snowball'}

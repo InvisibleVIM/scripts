@@ -473,7 +473,8 @@
 				add(player.Character, player)
 			end
 		end
-		if npcs then
+		-- BW.testNpcs is a test switch only: lets every targeting feature see the game's creatures too
+		if npcs or BW.testNpcs then
 			for _, model in ipairs(game:GetService("CollectionService"):GetTagged("entity")) do
 				if model:IsA("Model") and not players:GetPlayerFromCharacter(model) and model ~= me.Character then
 					add(model, nil)
@@ -1744,9 +1745,7 @@
 	-- target's movement allowed for.
 	feature("BwProjAim", "ProjectileAimbot", function(undo, entry)
 		local controller = assert(Game.controller("ProjectileController"), "no ProjectileController")
-		swap(undo, controller, "calculateImportantLaunchValues", function(original)
-			return function(self, info, ...)
-				local values = original(self, info, ...)
+		local function adjust(values, count)
 				if not entry.on or type(values) ~= "table" then
 					return values
 				end
@@ -1770,7 +1769,11 @@
 				for _, target in ipairs((targets(tonumber(Config.BwProjAimRange) or 1000, false))) do
 					local point, visible = camera:WorldToViewportPoint(target.part.Position)
 					local gap = (Vector2.new(point.X, point.Y) - mouse).Magnitude
-					if (visible or (tonumber(Config.BwProjAimFov) or 1000) >= 1000) and gap <= (tonumber(Config.BwProjAimFov) or 1000) and (not bestGap or gap < bestGap) then
+					if not visible then
+						-- behind or beside the camera the screen point means nothing: rank those by distance, last
+						gap = 100000 + target.distance
+					end
+					if ((tonumber(Config.BwProjAimFov) or 1000) >= 1000 or (visible and gap <= (tonumber(Config.BwProjAimFov) or 1000))) and (not bestGap or gap < bestGap) then
 						best, bestGap = target, gap
 					end
 				end
@@ -1785,18 +1788,37 @@
 				local direction = ballistic(from, aimAt, best.part.AssemblyLinearVelocity, velocity.Magnitude, values.gravitationalAcceleration or 196.2)
 				if direction then
 					values.initialVelocity = direction * velocity.Magnitude
-					BW.state.aimedShots = (BW.state.aimedShots or 0) + 1
-					local before, life = best.life.Health, best.life
-					task.delay(2, function()
-						if life.Health < before then
-							BW.state.aimedLanded = (BW.state.aimedLanded or 0) + 1
-						end
-					end)
+					if count then
+						-- counted once per real shot (the aim line asks for these numbers every frame)
+						BW.state.aimedShots = (BW.state.aimedShots or 0) + 1
+						local before, life = best.life.Health, best.life
+						task.delay(2, function()
+							if life.Health < before then
+								BW.state.aimedLanded = (BW.state.aimedLanded or 0) + 1
+							end
+						end)
+					end
 				end
 				return values
+		end
+		swap(undo, controller, "calculateImportantLaunchValues", function(original)
+			return function(self, info, ...)
+				return adjust(original(self, info, ...), false)
 			end
 		end)
+		-- the shot itself leaves through launchProjectileWithValues(values, tool, source, ammo): turned there too
+		if type(controller.launchProjectileWithValues) == "function" then
+			swap(undo, controller, "launchProjectileWithValues", function(original)
+				return function(self, values, ...)
+					if entry.on and type(values) == "table" then
+						adjust(values, true)
+					end
+					return original(self, values, ...)
+				end
+			end)
+		end
 	end)
+
 
 	-- ── Utility: AntiSuffocate ──
 	-- A block in the cell at your head for a quarter of a second = you are stuck inside blocks: you are lifted
@@ -4373,7 +4395,7 @@
 				local character, root = body()
 				local sword = Game.controller("SwordController")
 				local held, _, kind = hand()
-				local swinging = root and kind == "sword" and sword and type(sword.lastSwing) == "number" and os.clock() - sword.lastSwing < 0.2
+				local swinging = root and kind == "sword" and sword and type(sword.lastSwing) == "number" and tick() - sword.lastSwing < 0.2
 				if not swinging then
 					swingingSince = nil
 					continue
@@ -6445,9 +6467,7 @@
 	-- picked, body part, hit chance, headshot chance, how much of the target's movement is led, a blacklist.
 	feature("BwSilentAim", "SilentAim", function(undo, entry)
 		local controller = assert(Game.controller("ProjectileController"), "no ProjectileController")
-		swap(undo, controller, "calculateImportantLaunchValues", function(original)
-			return function(self, info, ...)
-				local values = original(self, info, ...)
+		local function adjust(values, info)
 				if not entry.on or type(values) ~= "table" or typeof(values.initialVelocity) ~= "Vector3" or typeof(values.positionFrom) ~= "Vector3" then
 					return values
 				end
@@ -6470,7 +6490,7 @@
 				for _, target in ipairs((targets(tonumber(Config.BwSilentAimRange) or 1000, false))) do
 					local point, visible = camera:WorldToViewportPoint(target.part.Position)
 					local gap = (Vector2.new(point.X, point.Y) - mouse).Magnitude
-					if (visible or fov >= 1000) and gap <= fov then
+					if fov >= 1000 or (visible and gap <= fov) then
 						local score = Config.BwSilentAimMode == "Mouse" and gap or (target.part.Position - values.positionFrom).Magnitude
 						if not bestScore or score < bestScore then
 							best, bestScore = target, score
@@ -6496,11 +6516,30 @@
 				local direction = ballistic(values.positionFrom, part.Position, lead, speed, values.gravitationalAcceleration or 196.2)
 				if direction then
 					values.initialVelocity = direction * speed
-					BW.state.silentShots = (BW.state.silentShots or 0) + 1
 				end
 				return values
+		end
+		swap(undo, controller, "calculateImportantLaunchValues", function(original)
+			return function(self, info, ...)
+				return adjust(original(self, info, ...), info)
 			end
 		end)
+		-- the shot itself leaves through launchProjectileWithValues(values, tool, source, ammo): the values are turned there
+		-- too, because the aim line's numbers are not always the ones the shot uses
+		if type(controller.launchProjectileWithValues) == "function" then
+			swap(undo, controller, "launchProjectileWithValues", function(original)
+				return function(self, values, ...)
+					if entry.on and type(values) == "table" then
+						local before = values.initialVelocity
+						adjust(values, { projectile = select(3, ...) })
+						if typeof(before) == "Vector3" and (values.initialVelocity - before).Magnitude > 0.01 then
+							BW.state.silentShots = (BW.state.silentShots or 0) + 1
+						end
+					end
+					return original(self, values, ...)
+				end
+			end)
+		end
 	end)
 
 	-- AutoPearlAggro: the moment an enemy throws a pearl, mine is thrown at the spot theirs will land on
