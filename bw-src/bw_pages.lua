@@ -343,6 +343,9 @@
 		UI.slider(page, "Time", "BwTimeChangerTime", 0, 24, 0.5, function(v)
 			return v .. " h"
 		end)
+		toggle(page, "Shaders", "BwShaders", "A time-of-day and weather look for the whole map. Only you see it.")
+		UI.segmented(page, "Time", "BwShadersTime", { "Day", "Midday", "Afternoon", "Evening", "Night" })
+		UI.segmented(page, "Weather", "BwShadersWeather", { "Clear", "Cloudy", "Overcast", "Fog", "Storm" })
 		toggle(page, "CrossHair", "BwCrossHair", "Draws your own crosshair.")
 		toggle(page, "Mouse", "BwCrossHairMouse", "Uses it as your mouse pointer too.")
 		UI.slider(page, "Length", "BwCrossHairLength", 0, 40, 1, tostring)
@@ -389,7 +392,7 @@
 		toggle(page, "PotionStatus", "BwPotionStatus", "Lists the effects on you.")
 		toggle(page, "Show Positive Effects", "BwPotionStatusPositive")
 		failures(page, { "BwHitColor", "BwReachDisplay", "BwDamageIndicator", "BwHitFix", "BwBlockOverlay", "BwBedAlarm", "BwPotionStatus" })
-		failures(page, { "BwClock", "BwCompass", "BwCoords", "BwFps", "BwPing", "BwMemory", "BwSpeedmeter", "BwKeystrokes", "BwFpsUnlocker", "BwFov", "BwTimeChanger", "BwCrossHair", "BwNoClickDelay" })
+		failures(page, { "BwClock", "BwCompass", "BwCoords", "BwFps", "BwPing", "BwMemory", "BwSpeedmeter", "BwKeystrokes", "BwFpsUnlocker", "BwFov", "BwTimeChanger", "BwShaders", "BwCrossHair", "BwNoClickDelay" })
 	end
 	do
 		local page = makePage("Render", "Seeing players, beds, items and chests.", "Match")

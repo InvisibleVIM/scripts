@@ -5643,6 +5643,100 @@
 			lighting.ClockTime = before
 		end)
 	end)
+	-- Shaders (small version): a time-of-day look and a weather look made only from Lighting values and three
+	-- post effects of our own. No drawing mode, no rain or snow, no sky textures.
+	feature("BwShaders", "Shaders", function(undo, entry)
+		local lighting = game:GetService("Lighting")
+		local rgb = Color3.fromRGB
+		local TIMES = {
+			Day = { clock = 15.65, brightness = 2.65, exposure = -0.14, ambient = rgb(65, 71, 81), outdoor = rgb(110, 123, 139), shift = rgb(0, 0, 0), softness = 0.43, contrast = 0.055, saturation = 0.035, tint = rgb(255, 254, 250), bloom = 0.42, bloomSize = 54, rays = 0.18, spread = 0.84 },
+			Midday = { clock = 12, brightness = 3, exposure = -0.24, ambient = rgb(69, 76, 87), outdoor = rgb(122, 135, 150), shift = rgb(0, 0, 0), softness = 0.3, contrast = 0.055, saturation = 0.025, tint = rgb(255, 255, 252), bloom = 0.42, bloomSize = 54, rays = 0.13, spread = 0.7 },
+			Afternoon = { clock = 16.3, brightness = 2.35, exposure = -0.1, ambient = rgb(65, 70, 82), outdoor = rgb(110, 119, 133), shift = rgb(12, 5, 0), softness = 0.46, contrast = 0.055, saturation = 0.045, tint = rgb(255, 250, 239), bloom = 0.42, bloomSize = 54, rays = 0.2, spread = 0.86 },
+			Evening = { clock = 17.65, brightness = 1.5, exposure = -0.06, ambient = rgb(55, 59, 78), outdoor = rgb(83, 91, 115), shift = rgb(24, 9, 1), softness = 0.62, contrast = 0.045, saturation = 0.045, tint = rgb(255, 241, 222), bloom = 0.42, bloomSize = 54, rays = 0.23, spread = 0.88 },
+			Night = { clock = 23.4, brightness = 0.8, exposure = -0.08, ambient = rgb(38, 43, 52), outdoor = rgb(63, 73, 88), shift = rgb(0, 0, 0), softness = 0.38, contrast = 0.045, saturation = -0.055, tint = rgb(249, 252, 255), bloom = 0.51, bloomSize = 58, rays = 0, spread = 0.8 },
+		}
+		-- direct = sun strength, sky = ambient strength, fog = how far you can see (1 = unchanged)
+		local WEATHER = {
+			Clear = { direct = 1, sky = 1, rays = 1, tint = rgb(255, 255, 255), fog = 1 },
+			Cloudy = { direct = 0.72, sky = 0.94, rays = 0.58, tint = rgb(221, 229, 238), fog = 0.75 },
+			Overcast = { direct = 0.37, sky = 0.88, rays = 0.07, tint = rgb(183, 195, 211), fog = 0.43 },
+			Fog = { direct = 0.55, sky = 0.92, rays = 0.24, tint = rgb(204, 215, 222), fog = 0.075 },
+			Storm = { direct = 0.13, sky = 0.56, rays = 0, tint = rgb(133, 142, 155), fog = 0.18 },
+		}
+		local FIELDS = { "ClockTime", "Brightness", "ExposureCompensation", "Ambient", "OutdoorAmbient", "ColorShift_Top", "ShadowSoftness", "FogEnd", "FogStart", "FogColor" }
+		local before, hidden = {}, {}
+		for _, field in ipairs(FIELDS) do
+			before[field] = lighting[field]
+		end
+		local color = Instance.new("ColorCorrectionEffect")
+		color.Name = "BwShaderColor"
+		local bloom = Instance.new("BloomEffect")
+		bloom.Name = "BwShaderBloom"
+		local rays = Instance.new("SunRaysEffect")
+		rays.Name = "BwShaderRays"
+		local ours = { [color] = true, [bloom] = true, [rays] = true }
+		-- the map's own post effects would stack on ours: switch them off and remember which
+		for _, child in ipairs(lighting:GetChildren()) do
+			if (child:IsA("PostEffect") or child:IsA("Atmosphere")) and not ours[child] then
+				if child:IsA("Atmosphere") then
+					hidden[child] = child.Density
+					child.Density = 0
+				elseif child.Enabled then
+					hidden[child] = true
+					child.Enabled = false
+				end
+			end
+		end
+		color.Parent, bloom.Parent, rays.Parent = lighting, lighting, lighting
+		local function apply()
+			local look = TIMES[Config.BwShadersTime] or TIMES.Day
+			local sky = WEATHER[Config.BwShadersWeather] or WEATHER.Clear
+			local wanted = {
+				ClockTime = look.clock,
+				Brightness = look.brightness * sky.direct,
+				ExposureCompensation = look.exposure,
+				Ambient = look.ambient:Lerp(Color3.new(0, 0, 0), 1 - sky.sky),
+				OutdoorAmbient = look.outdoor:Lerp(Color3.new(0, 0, 0), 1 - sky.sky),
+				ColorShift_Top = look.shift,
+				ShadowSoftness = look.softness,
+				FogStart = 0,
+				FogEnd = sky.fog >= 1 and 100000 or 2400 * sky.fog,
+				FogColor = sky.tint:Lerp(Color3.new(0, 0, 0), look == TIMES.Night and 0.75 or 0.15),
+			}
+			for field, value in pairs(wanted) do
+				if lighting[field] ~= value then
+					lighting[field] = value
+				end
+			end
+			color.Contrast, color.Saturation = look.contrast, look.saturation
+			color.TintColor = look.tint:Lerp(sky.tint, 0.5)
+			bloom.Intensity, bloom.Size, bloom.Threshold = look.bloom, look.bloomSize, 0.93
+			rays.Intensity, rays.Spread = look.rays * sky.rays, look.spread
+			BW.state.shaderLook = tostring(Config.BwShadersTime) .. " / " .. tostring(Config.BwShadersWeather)
+		end
+		apply()
+		-- the game keeps writing its own clock: put ours back each frame
+		local connection = runService.Heartbeat:Connect(apply)
+		undo(function()
+			connection:Disconnect()
+			color:Destroy()
+			bloom:Destroy()
+			rays:Destroy()
+			for child, value in pairs(hidden) do
+				if child.Parent then
+					if child:IsA("Atmosphere") then
+						child.Density = value
+					else
+						child.Enabled = true
+					end
+				end
+			end
+			for field, value in pairs(before) do
+				lighting[field] = value
+			end
+			BW.state.shaderLook = nil
+		end)
+	end)
 	-- CrossHair: draws your own crosshair (four lines + dot) at the screen centre and hides the mouse icon.
 	feature("BwCrossHair", "CrossHair", function(undo, entry)
 		local userInput = game:GetService("UserInputService")

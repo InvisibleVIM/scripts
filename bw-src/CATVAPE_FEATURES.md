@@ -489,12 +489,12 @@ Also inside `bedwars.luau` and NOT features: their menu library ("dropdown" UI, 
 ## Render (Match)
 - Test (private match, 18 Dec late): Velocity mode, real W key held against a wall 4 studs away: rose 16.9 studs in 4 s
 
-### [-] Shaders
+### [x] Shaders
 - What: Realistic lighting, weather, moon cycle, neon emission and optional Drawing post-processing
 - Uses: `AbsoluteSize`, `AlphaMode`, `BackgroundTransparency`, `BasePart`, `BillboardGui`, `BloomEffect`, `CatvapeGhost`, `CelestialBodiesShown`, `CelestialTint`, `CharacterAppearance`, `CollisionWeather`, `ColorCorrectionEffect`
 - Method: Time of day, weather, moon cycle, quality presets built from Lighting / Atmosphere / post effects, plus an optional Drawing-based bloom (168 KB).
-- Ours: not built
-- Test: deferred to the end (very large, purely cosmetic). TimeChanger and FPSBooster cover the basic lighting switches
+- Ours: bw-65 SMALL version, switch `BwShaders`, `BwShadersTime` (Day/Midday/Afternoon/Evening/Night), `BwShadersWeather` (Clear/Cloudy/Overcast/Fog/Storm). Lighting values per time (clock, brightness, exposure, ambient, colour shift, shadow softness) scaled by the weather (sun strength, ambient strength, fog distance, tint) + our own ColorCorrection, Bloom and SunRays; the map\'s own post effects are switched off while it is on. NOT built: Drawing mode, rain / snow / lightning, clouds, sky and moon textures, Quality, Moon cycle
+- Test: PROVEN in a private match: before clock 14.00 / brightness 2.00 / fog 100000; Evening+Clear 17.65 / 1.50; Night+Fog 23.40 / 0.44 / fog 180; Midday+Storm 12.00 / 0.39 / fog 432; dusk sky seen on a screenshot; after off every value back to 14.00 / 2.00 / 100000, same ambient, our effects gone, the map\'s 3 effects on again
 - Options:
   - Mode: dropdown {'Roblox','Drawing' }, default Roblox — Drawing adds HLSL bloom and lens glare if your executor supports Drawing shaders
   - Time: dropdown {'Day','Midday','Afternoon', 'Evening','Night'}, default Day
@@ -796,12 +796,12 @@ Also inside `bedwars.luau` and NOT features: their menu library ("dropdown" UI, 
   - Player check: toggle, default off — Dodges when your team has fewer players than an enemy team
   - Players whitelist: text list — Players that will be on your team if they are in the server
 
-### [~] AutoPearl
+### [x] AutoPearl
 - What: Automatically throws a pearl onto nearby ground after falling a certain distance.
 - Uses: `Controllers.Store`, `Storage.CannonFlight`, `Storage.ClutchUntil`, `Storage.Desyncing`, `Storage.Hand.Tool`, `Storage.Inventory.hotbarSlot`, `Storage.Map`, `Storage.Pearling`, `InflatedBalloons`, `InventorySelectHotbarSlot`, `ProjectileShooter`
 - Method: Loop: falling below the last ground spot with no ground under you (or falling fast with nothing within 60 studs), not while Fly / LongJump / AntiFall / InfiniteJump / Clutch are handling it: after Throw delay the telepearl is put in hand and fired (their projectile helper) at ground found on rings 0..36 studs around you, re-thrown if it fails; Pearl check blocks a second throw while yours flies; then Switch back (delay / wait for landing).
-- Ours: bw-49 `BwAutoPearl*` (pearl put in hand on the server with SetInvItem; no path-clear check on the throw). NOT built: Legit switch, Wait for landing
-- Test: PRIVATE MATCH 18 Dec (2 pearls bought, 2 emeralds each): walked off the island edge at y 31 -> one throw accepted by the server, 0.6 s later standing at y 28, 11 studs from the edge, same life. NOT CLEAN: both pearls were gone after one counted throw, and the landing spot was only 3 studs lower, so the pearl was not clearly what saved me. Re-test over a real void drop
+- Ours: bw-49 `BwAutoPearl*` (pearl put in hand on the server with SetInvItem); bw-64 added the path-clear check on the throw (arc walked in 0.05 s steps, must reach the target or stop within 5 studs of it). NOT built: Legit switch, Wait for landing
+- Test: PROVEN 18 Dec in a private match with bw-64 (pearls from `/i telepearl 16`): stepped off a bridge 40 studs above the island over the void -> pearl thrown 0.17 s after leaving (9 studs below the bridge), 1.03 s after leaving I stood on the island, 26 studs back from where I fell, same life, 15 -> 14 pearls. Before the path check (bw-63) two same drops both ended in death although the server accepted the throw. Not tested: Limit to item, throw delay, switch back; "off" was not proven by a death.
 - Options:
   - Pearl check: toggle, default on — Won't throw another pearl while one of yours is still flying
   - Limit to item: toggle, default off — Only throws while you're holding a pearl
