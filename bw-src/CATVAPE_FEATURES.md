@@ -312,12 +312,12 @@ Also inside `bedwars.luau` and NOT features: their menu library ("dropdown" UI, 
   - Expand: slider 0–14.4 studs, default 14.4
   - Show box: toggle, default off — Draws the bigger hitbox on every enemy so you can see it
 
-### [-] InfiniteFly
+### [x] InfiniteFly
 - What: Makes you go zoom
 - Uses: `Controllers.BlockController`, `Storage.Desyncing`, `Storage.Map`, `BasePart`, `BillboardGui`, `InfiniteFlyFake`, `InfiniteFlyView`, `TextLabel`
 - Method: READ, not built: a desync flight. The real root is kept at Y = 195 above the map (re-set whenever it sinks to within 4 studs of the camera part or ground is found below), your character is hidden and a local clone (`InfiniteFlyFake`) plus an invisible camera part show where you 'are'; refuses to start over ground; on switch-off it turns NoFall on, waits for the fall time / 2.55 and puts you on the ground centre. Options: Vertical Speed, Show distance
-- Ours: not built
-- Test: deferred to the end: a desync flight that parks the real character 195 studs up; flight was unreliable in my private matches (Fly lifted 0-4 studs), so it needs that sorted first
+- Ours: bw-76 `BwInfFly`, `BwInfFlySpeed` (Vertical Speed 1-150, default 50), `BwInfFlyDistance` (Show distance), Blatant page. Same idea as theirs: the real character keeps falling and is put back at height 195 whenever it has dropped to the steered height (or ground is near under it); the camera and a copy of the character ride at the steered height (Space up, Left Shift down); refuses to start under a roof and force-lands under one; switching off drops you a moment and then sets you on the ground under the stand-in. AutoPearl stands down while it is on. NOT built: their NoFall switch-on is replaced by setting our NoFall on at landing.
+- Test: PROVEN 18 Dec in a private match with the anti-cheat ENABLED: 6 s of walking in the air = 49 studs sideways with 0 snaps back, the real character between y 74 and 195 (put back up 24 times), stand-in rose 51 studs on Space and came down on Left Shift, label "24 blocks"; switched off over the island: same life, standing on the floor exactly under the stand-in, not pulled back 2 s later, 20 of 1000 health lost. Switched off over the void: nothing to land on, fell and died (a toast now says so).
 - Options:
   - Vertical Speed: slider 1–150 studs, default 50
   - Show distance: toggle, default on
@@ -783,12 +783,12 @@ Also inside `bedwars.luau` and NOT features: their menu library ("dropdown" UI, 
 - Test: Not exercised (needs me buried in blocks: place wool over my head in a test)
 - Test (private match, 18 Dec late): could not make the condition: a block 'placed' in my own head cell was not created (0 lifts)
 
-### [-] AutoMatchDodge
+### [~] AutoMatchDodge
 - What: Holds you on the loading screen so you can leave a match before it counts
 - Uses: `Controllers.AppController`, `Controllers.ClientScript`, `Controllers.MatchController`, `Controllers.MatchDraftController`, `Controllers.SettingsController`, `Controllers.Store`, `Storage.MatchState`, `FetchRanks`, `GetSettings`, `MatchDraftApp`, `PlayerConnected`, `PlayingAsKits`, `RequestProfileData`, `SettingsUpdateAll`, `UserInputType`
 - Method: Their loader holds the join on the loading screen with a namecall hook installed before the game loads; in the match it scores every opponent from fetched stats (win rate, K/D, rank, kit, level...) and, in ranked queues by default, tells you to leave when more than one opponent scores higher, or when your team is smaller; otherwise it releases the load after Load timeout.
-- Ours: not built
-- Test: skipped for now: it needs a hook that runs before the game loads (our hub starts later) and by default only acts in ranked queues, which I do not queue. Come back at the end
+- Ours: bw-75 `BwMatchDodge` (Utility page, works from the lobby and in a match) with Mode (Auto / Manual), Load button, Load timeout (1-90 s, default 45), Skill check, Rank check, Player check + Players list. The hold is at the very top of the hub file (bw-src/bw_hold.lua): when the file BedWars/matchdodge.txt says true and the PlayerConnected attribute is not set yet, a namecall hook keeps back the FireServer of the remotes named PlayerConnect and PlayerReady and sends them on release (45 s safety release). Skill check uses MY OWN simple strength figure (win share in the queue, kills per death, rank, level from RequestProfileData / FetchRanks), not their 12-term formula.
+- Test: PARTLY: switch on writes the file "true", off writes "false"; both remotes exist under those names; queue meta read (ranked has rankCategory, solos not). The HOLD ITSELF has never run: it needs the hub to start through the Potent loader before the game reports loaded, and I started the hub by hand after every teleport; and the checks only matter in ranked, which I do not queue. Unverified whether our loader runs early enough.
 - Options:
   - Mode: dropdown {'Auto','Manual'}, default Auto — Auto loads in after the timeout unless a check says to dodge, Manual waits for you to press Load
   - Load: button — Loads into this match now
@@ -1419,7 +1419,7 @@ Also inside `bedwars.luau` and NOT features: their menu library ("dropdown" UI, 
 - Uses: `AbsoluteSize`, `BasePart`, `BaseScript`, `BillboardGui`, `CooldownId`, `DiamondShield`, `EmeraldShield`, `EmeraldShieldKit`, `EntityUtil`, `FatCat`, `ForceField`, `ImageLabel`
 - Method: Sword / item texture packs (11 named packs) swapped onto held items and an optional custom hotbar UI; 159 KB of pack data in their file.
 - Ours: not built
-- Test: skipped for now: it is mostly their own image-asset tables; come back at the end if wanted
+- Test: NOT BUILT, two reasons (told to the user 18 Dec): (1) "Sword packs" downloads a script from another person's GitHub (raw.githubusercontent.com/Maxlasertech/TexturePacks/<pack>.luau) and runs it: I do not run code fetched from a third party at run time; (2) "Hotbar" is a 150 KB Minecraft-style hotbar / hearts / armour UI built on their own image assets. Options there: Sword packs, Texture pack (16 names), Hotbar, Hotbar scale.
 - Options:
   - Sword packs: toggle, default on
   - Texture pack: dropdown {'Normal','Acidic','Devourer','Enlightened','FatCat','Fury','Makima','Marin-Kitsawaba', 'Moon4Real','Nebula','Onyx','Prime','Simply','Vile','VioletsDreams','Wichtiger'}, default first entry
@@ -2403,12 +2403,12 @@ SummonerKitBalance and y(b2.Instances.SummonerKitBalance.SPELL_CAST_RANGE)=='num
 
 ## Utility (Lobby)
 
-### [-] AutoMatchDodge
+### [~] AutoMatchDodge
 - What: Holds you on the loading screen of your next match so you can leave before it counts, its checks are set in the match
 - Uses: `Storage.Inventory`, `Storage.Inventory.inventory`, `Controllers.InventoryViewmodelController`, `Controllers.Store`, `Storage.Inventory`, `Storage.Inventory.inventory`, `Controllers.Store`, `Controllers.InventoryViewmodelController`, `Controllers.Store`, `Storage.Inventory`, `Storage.Inventory.inventory`, `AbsoluteContentSize`, `AbsolutePosition`, `AbsoluteSize`, `AimAssist`, `Anti-AFK`, `AntiEffect`, `AntiFall`, `AntiFall/Mode`, `AntiHit`, `AntiLasso`, `AntiSuffocate`, `AntiVoidFlag`
 - Method: Their loader holds the join on the loading screen with a namecall hook installed before the game loads; in the match it scores every opponent from fetched stats (win rate, K/D, rank, kit, level...) and, in ranked queues by default, tells you to leave when more than one opponent scores higher, or when your team is smaller; otherwise it releases the load after Load timeout.
-- Ours: not built
-- Test: skipped for now: it needs a hook that runs before the game loads (our hub starts later) and by default only acts in ranked queues, which I do not queue. Come back at the end
+- Ours: bw-75 `BwMatchDodge` (Utility page, works from the lobby and in a match) with Mode (Auto / Manual), Load button, Load timeout (1-90 s, default 45), Skill check, Rank check, Player check + Players list. The hold is at the very top of the hub file (bw-src/bw_hold.lua): when the file BedWars/matchdodge.txt says true and the PlayerConnected attribute is not set yet, a namecall hook keeps back the FireServer of the remotes named PlayerConnect and PlayerReady and sends them on release (45 s safety release). Skill check uses MY OWN simple strength figure (win share in the queue, kills per death, rank, level from RequestProfileData / FetchRanks), not their 12-term formula.
+- Test: PARTLY: switch on writes the file "true", off writes "false"; both remotes exist under those names; queue meta read (ranked has rankCategory, solos not). The HOLD ITSELF has never run: it needs the hub to start through the Potent loader before the game reports loaded, and I started the hub by hand after every teleport; and the checks only matter in ranked, which I do not queue. Unverified whether our loader runs early enough.
 
 ### [x] AutoGamble
 - What: Automatically opens lucky crates

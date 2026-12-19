@@ -4141,7 +4141,7 @@
 				task.wait()
 				local state, ground = falling()
 				local character, root = body()
-				local busy = Config.BwFly or Config.BwInfJump or Config.BwLongJump or (Config.BwAntiFall and Config.BwAntiFallMode ~= "Teleport")
+				local busy = Config.BwFly or Config.BwInfJump or Config.BwLongJump or Config.BwInfFly or (Config.BwAntiFall and Config.BwAntiFallMode ~= "Teleport")
 				if state ~= "void" or not root or busy then
 					since, thrown = nil, false
 					continue
@@ -7663,6 +7663,190 @@
 				end
 			end
 		end)
+	end)
+
+	-- ── Blatant: InfiniteFly ──
+	-- You fly without ever "flying": the real character is kept falling high in the sky (put back at height
+	-- 195 each time it has dropped to where you appear to be), which is ordinary falling to the game, while
+	-- your screen follows a stand-in at the height you steer with Space / Left Shift. You move sideways by
+	-- walking in the air as usual. Switching off sets you down on the ground under the stand-in.
+	feature("BwInfFly", "InfiniteFly", function(undo, entry)
+		local character, root = body()
+		if not root then
+			error("not alive")
+		end
+		local params = RaycastParams.new()
+		params.FilterType = Enum.RaycastFilterType.Exclude
+		params.FilterDescendantsInstances = { character }
+		if workspace:Raycast(root.Position, Vector3.new(0, 250, 0), params) then
+			error("cannot fly from under a roof")
+		end
+		local camera = workspace.CurrentCamera
+		local start = root.Position
+		local view = Instance.new("Part")
+		view.Name = "BwInfFlyView"
+		view.Anchored, view.CanCollide, view.CanQuery, view.CanTouch = true, false, false, false
+		view.Transparency = 1
+		view.Size = Vector3.new(1, 1, 1)
+		view.CFrame = CFrame.new(root.Position + Vector3.new(0, 1.5, 0))
+		view.Parent = workspace
+		params.FilterDescendantsInstances = { character, view }
+		-- the stand-in you see: a copy of your character that rides along at the steered height
+		local ghost
+		pcall(function()
+			character.Archivable = true
+			ghost = character:Clone()
+			character.Archivable = false
+			ghost.Name = "BwInfFlyGhost"
+			for _, item in ipairs(ghost:GetDescendants()) do
+				if item:IsA("BasePart") then
+					item.Anchored, item.CanCollide, item.CanQuery, item.CanTouch = true, false, false, false
+				elseif item:IsA("LuaSourceContainer") or item:IsA("BillboardGui") then
+					item:Destroy()
+				end
+			end
+			ghost.Parent = workspace
+			params.FilterDescendantsInstances = { character, view, ghost }
+		end)
+		local hidden = {}
+		local function hide(item)
+			if item:IsA("BasePart") or item:IsA("Decal") then
+				hidden[item] = item.LocalTransparencyModifier
+				item.LocalTransparencyModifier = 1
+			end
+		end
+		for _, item in ipairs(character:GetDescendants()) do
+			hide(item)
+		end
+		local added = character.DescendantAdded:Connect(hide)
+		local oldSubject = camera.CameraSubject
+		camera.CameraSubject = view
+		local up, down = 0, 0
+		local label
+		local connections = {
+			added,
+			inputService.InputBegan:Connect(function(input)
+				if inputService:GetFocusedTextBox() then
+					return
+				end
+				if input.KeyCode == Enum.KeyCode.Space or input.KeyCode == Enum.KeyCode.ButtonA then
+					up = 1
+				elseif input.KeyCode == Enum.KeyCode.LeftShift or input.KeyCode == Enum.KeyCode.ButtonL2 then
+					down = -1
+				end
+			end),
+			inputService.InputEnded:Connect(function(input)
+				if input.KeyCode == Enum.KeyCode.Space or input.KeyCode == Enum.KeyCode.ButtonA then
+					up = 0
+				elseif input.KeyCode == Enum.KeyCode.LeftShift or input.KeyCode == Enum.KeyCode.ButtonL2 then
+					down = 0
+				end
+			end),
+		}
+		local viewY = view.Position.Y
+		local landed = false
+		local function land()
+			if landed then
+				return
+			end
+			landed = true
+			for _, connection in ipairs(connections) do
+				connection:Disconnect()
+			end
+			local _, now = body()
+			if now then
+				local spot = workspace:Raycast(Vector3.new(now.Position.X, viewY + 2, now.Position.Z), Vector3.new(0, -600, 0), params)
+				if not spot then
+					toast("InfiniteFly", "Nothing to land on under you: you are falling from the sky.", 6)
+				end
+				if spot then
+					-- a moment of real falling first, so the drop to the ground is not one instant jump
+					local height = math.max(now.Position.Y - spot.Position.Y, 0)
+					task.wait(math.min(math.sqrt(2 * height / workspace.Gravity) / 2.55, 1.2))
+					local _, again = body()
+					if again then
+						Config.BwNoFall = true
+						again.CFrame = CFrame.new(spot.Position + Vector3.new(0, 3.2, 0)) * again.CFrame.Rotation
+						again.AssemblyLinearVelocity = Vector3.zero
+					end
+				end
+			end
+			for item, value in pairs(hidden) do
+				if item.Parent then
+					item.LocalTransparencyModifier = value
+				end
+			end
+			if camera.CameraSubject == view then
+				local humanoid = me.Character and me.Character:FindFirstChildOfClass("Humanoid")
+				camera.CameraSubject = humanoid or oldSubject
+			end
+			view:Destroy()
+			if ghost then
+				ghost:Destroy()
+			end
+			if label then
+				label:Destroy()
+			end
+			BW.state.infFly = "landed"
+		end
+		undo(land)
+		BW.state.infFly = "flying"
+		table.insert(connections, runService.PreSimulation:Connect(function(delta)
+			local _, now = body()
+			if not now or now ~= root then
+				Config.BwInfFly = false
+				return
+			end
+			local position = now.Position
+			if workspace:Raycast(position, Vector3.new(0, 250, 0), params) then
+				BW.state.infFly = "forced landing (roof above)"
+				Config.BwInfFly = false
+				return
+			end
+			viewY += (up + down) * (tonumber(Config.BwInfFlySpeed) or 50) * delta
+			-- never steer into the ground
+			local floor = workspace:Raycast(Vector3.new(position.X, viewY + 3, position.Z), Vector3.new(0, -6, 0), params)
+			if floor then
+				viewY = math.max(viewY, floor.Position.Y + 3)
+			end
+			if position.Y <= viewY + 4 or workspace:Raycast(position, Vector3.new(0, -12, 0), params) then
+				now.CFrame = CFrame.lookAlong(Vector3.new(position.X, math.max(195, viewY + 60), position.Z), now.CFrame.LookVector)
+				BW.state.infFlyResets = (BW.state.infFlyResets or 0) + 1
+			end
+		end))
+		table.insert(connections, runService.RenderStepped:Connect(function()
+			local _, now = body()
+			if not now then
+				return
+			end
+			local spot = Vector3.new(now.Position.X, viewY, now.Position.Z)
+			view.CFrame = CFrame.new(spot)
+			if ghost and ghost.PrimaryPart then
+				ghost:PivotTo(CFrame.new(spot - Vector3.new(0, 1.5, 0)) * now.CFrame.Rotation)
+			end
+			if Config.BwInfFlyDistance then
+				if not label then
+					label = Instance.new("ScreenGui")
+					label.Name = "BwInfFly"
+					label.ResetOnSpawn = false
+					local text = Instance.new("TextLabel")
+					text.AnchorPoint = Vector2.new(0.5, 0)
+					text.Position = UDim2.new(0.5, 0, 0.5, 60)
+					text.Size = UDim2.fromOffset(160, 20)
+					text.BackgroundTransparency = 1
+					text.TextColor3 = Color3.new(1, 1, 1)
+					text.TextStrokeTransparency = 0.3
+					text.Font = Enum.Font.GothamMedium
+					text.TextSize = 18
+					text.Parent = label
+					label.Parent = guiRoot
+				end
+				label:FindFirstChildOfClass("TextLabel").Text = math.round((spot - start).Magnitude / 3) .. " blocks"
+			elseif label then
+				label:Destroy()
+				label = nil
+			end
+		end))
 	end)
 
 	-- ── Utility: AutoMatchDodge ──
