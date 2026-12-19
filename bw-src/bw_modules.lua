@@ -7026,5 +7026,296 @@
 		end)
 	end)
 
+	-- ── Kits: Davey (cannons) ──
+	-- A cannon is a placed block (tag "cannon", 8 health, broken with a pickaxe). Its direction is set with
+	-- AimCannon{cannonBlockPos, lookVector} (the block's LookVector attribute confirms it) and
+	-- CannonHandController:launchSelf(cannon) fires you along it at 200 studs a second.
+	local function cannonSpeed()
+		local controller = Game.controller("CannonHandController")
+		local class = controller and getmetatable(controller)
+		local launch = class and type(class.__index) == "table" and rawget(class.__index, "launchSelf")
+		if type(launch) == "function" and islclosure(launch) then
+			for _, value in pairs(debug.getconstants(launch)) do
+				if type(value) == "number" and value > 0 then
+					return value
+				end
+			end
+		end
+		return 200
+	end
+	--- Hits the cannon until one more hit would break it (never the last hit). Returns true when the next hit
+	--- breaks it. The Health attribute lags behind the hits, so the health is counted here: the first hit also
+	--- brings the pickaxe out, after which the game's own calculateBlockDamage gives what one hit takes off.
+	local function weakenCannon(cannon)
+		local engine = Game.blockEngine()
+		local health = cannon:GetAttribute("Health")
+		if type(health) ~= "number" then
+			return false
+		end
+		local function perHit()
+			local ok, damage = pcall(function()
+				return engine:calculateBlockDamage(me, { blockPosition = engine:getBlockPosition(cannon.Position) })
+			end)
+			setthreadidentity(8)
+			return ok and type(damage) == "number" and damage > 0 and damage or nil
+		end
+		-- with the wrong thing in hand the figure is too small; the tool's own figure can only be larger
+		local tool = breakTool(cannon.Name)
+		local toolMeta = tool and Game.items()[tool.Name]
+		local damage = perHit()
+		local best = toolMeta and toolMeta.breakBlock and toolMeta.breakBlock.stone
+		if type(best) == "number" and (not damage or best > damage) then
+			damage = best
+		end
+		if not damage then
+			return false
+		end
+		for _ = 1, 8 do
+			if health <= damage then
+				return cannon.Parent ~= nil
+			end
+			local result, why = hitBlock(cannon)
+			if why or not cannon.Parent then
+				return false
+			end
+			health -= damage
+			local now = perHit()
+			if now and now > damage then
+				-- that hit was made with the pickaxe, so it took off the larger figure
+				health -= now - damage
+				damage = now
+			end
+		end
+		return false
+	end
+	-- AutoDavey: when you launch yourself from a cannon it is broken as you leave, so it is back in your hands
+	-- for the next jump (hit down to its last hit first, finished off the moment you fly), and you can jump on
+	-- launch.
+	feature("BwAutoDavey", "AutoDavey", function(undo, entry)
+		local controller = assert(Game.controller("CannonHandController"), "no CannonHandController")
+		swap(undo, controller, "launchSelf", function(original)
+			return function(self, cannon, ...)
+				if not entry.on or typeof(cannon) ~= "Instance" then
+					return original(self, cannon, ...)
+				end
+				local character, root = body()
+				local held = hand()
+				local near = root and (cannon.Position - root.Position).Magnitude <= 20
+				local ready = false
+				if Config.BwAutoDaveyBreak and near and not (Config.BwAutoDaveyItems and not held) then
+					ready = weakenCannon(cannon)
+				end
+				local results = table.pack(pcall(original, self, cannon, ...))
+				setthreadidentity(8)
+				BW.state.daveyLaunches = (BW.state.daveyLaunches or 0) + 1
+				if Config.BwAutoDaveyJump and character then
+					local humanoid = character:FindFirstChildOfClass("Humanoid")
+					if humanoid then
+						humanoid:ChangeState(Enum.HumanoidStateType.Jumping)
+					end
+				end
+				if ready then
+					task.spawn(function()
+						for _ = 1, 3 do
+							if not cannon.Parent then
+								break
+							end
+							hitBlock(cannon)
+						end
+						if not cannon.Parent then
+							BW.state.daveyBroken = (BW.state.daveyBroken or 0) + 1
+						end
+					end)
+				end
+				if not results[1] then
+					error(results[2], 0)
+				end
+				return table.unpack(results, 2, results.n)
+			end
+		end)
+	end)
+	-- DaveyAim: one press = one cannon jump to where you point. Uses a cannon within range (or puts one down),
+	-- turns it to the arc that lands on the spot under your mouse, launches you, and holds you on that arc until
+	-- you land (the game slows you sideways in the air otherwise). Switches itself off after.
+	feature("BwDaveyAim", "DaveyAim", function(undo, entry)
+		local character, root = body()
+		if not root then
+			error("not alive")
+		end
+		local controller = assert(Game.controller("CannonHandController"), "no CannonHandController")
+		local engine = assert(Game.blockEngine(), "no block engine")
+		local collection = game:GetService("CollectionService")
+		local camera = workspace.CurrentCamera
+		local params = RaycastParams.new()
+		params.FilterType = Enum.RaycastFilterType.Exclude
+		params.FilterDescendantsInstances = { character }
+		-- where to land
+		local ray
+		if Config.BwDaveyAimFrom == "Camera" then
+			ray = Ray.new(camera.CFrame.Position, camera.CFrame.LookVector)
+		else
+			local at = inputService:GetMouseLocation()
+			ray = camera:ViewportPointToRay(at.X, at.Y)
+		end
+		local hit = workspace:Raycast(ray.Origin, ray.Direction * 400, params)
+		local target = BW.daveyTarget or (hit and hit.Position)
+		if not target then
+			error("point at a block to land on")
+		end
+		target += Vector3.new(0, 3, 0)
+		-- the cannon
+		local range = tonumber(Config.BwDaveyAimRange) or 10
+		local function nearest()
+			local best, gap
+			for _, block in ipairs(collection:GetTagged("cannon")) do
+				-- right after placing there is a client-side copy first; only the server's block can be aimed
+				if block:IsA("BasePart") and block:GetAttribute("ServerPlaced") then
+					local distance = (block.Position - root.Position).Magnitude
+					if distance <= range and (not gap or distance < gap) then
+						best, gap = block, distance
+					end
+				end
+			end
+			return best
+		end
+		local stopped = false
+		undo(function()
+			stopped = true
+		end)
+		task.spawn(function()
+			local function finish(text)
+				BW.state.daveyAim = text
+				Config.BwDaveyAim = false
+			end
+			local cannon = nearest()
+			if not cannon and Config.BwDaveyAimPlace then
+				local item = carried("cannon")
+				if not (item and item.tool) then
+					return finish("no cannon in range and none carried")
+				end
+				pcall(function()
+					Game.remotes():Get("SetInvItem"):CallServerAsync({ hand = item.tool }):await()
+				end)
+				setthreadidentity(8)
+				local slot = slotOf(item.tool)
+				if slot then
+					pcall(function()
+						Game.store():dispatch({ type = "InventorySelectHotbarSlot", slot = slot })
+					end)
+					setthreadidentity(8)
+				end
+				task.wait(0.15)
+				local feet = root.Position - Vector3.new(0, 1.5, 0)
+				for _, offset in ipairs({ Vector3.new(3, 0, 0), Vector3.new(-3, 0, 0), Vector3.new(0, 0, 3), Vector3.new(0, 0, -3), Vector3.new(6, 0, 0), Vector3.new(-6, 0, 0), Vector3.new(0, 0, 6), Vector3.new(0, 0, -6) }) do
+					local spot = feet + offset
+					-- needs ground under it and room above it
+					if workspace:Raycast(spot + Vector3.new(0, 1, 0), Vector3.new(0, -4, 0), params) and not workspace:Raycast(spot, Vector3.new(0, 5, 0), params) and BW.placeAt(spot, "cannon") then
+						local limit = os.clock() + 1.2
+						repeat
+							task.wait(0.05)
+							cannon = nearest()
+						until cannon or os.clock() > limit
+						if cannon then
+							break
+						end
+					end
+				end
+				setthreadidentity(8)
+			end
+			if not cannon then
+				return finish("no cannon in range")
+			end
+			if stopped then
+				return
+			end
+			-- the arc: low one first, the high one when the low one is blocked
+			local speed, gravity = cannonSpeed() * 0.96, workspace.Gravity
+			local origin = root.Position
+			local offset = target - origin
+			local flat = Vector3.new(offset.X, 0, offset.Z)
+			local distance = flat.Magnitude
+			local inside = speed ^ 4 - gravity * (gravity * distance * distance + 2 * offset.Y * speed * speed)
+			if distance < 6 or inside < 0 then
+				return finish(distance < 6 and "too close" or "too far for a cannon")
+			end
+			local chosen, flight
+			for _, sign in ipairs({ -1, 1 }) do
+				local angle = math.atan2(speed * speed + sign * math.sqrt(inside), gravity * distance)
+				local direction = flat.Unit * math.cos(angle) + Vector3.yAxis * math.sin(angle)
+				local time = distance / (speed * math.cos(angle))
+				local clear, last = true, origin
+				for step = 1, 40 do
+					local t = time * step / 40
+					local point = origin + direction * speed * t - Vector3.new(0, 0.5 * gravity * t * t, 0)
+					local blocked = workspace:Raycast(last, point - last, params)
+					if blocked and blocked.Instance ~= cannon and (blocked.Position - target).Magnitude > 6 then
+						clear = false
+						break
+					end
+					last = point
+				end
+				if clear then
+					chosen, flight = direction, time
+					break
+				end
+			end
+			if not chosen then
+				return finish("something is in the way of both arcs")
+			end
+			local cell = engine:getBlockPosition(cannon.Position)
+			local aim = Game.remotes():Get("AimCannon")
+			local limit, matched = os.clock() + 1.5, false
+			repeat
+				pcall(function()
+					aim:SendToServer({ cannonBlockPos = cell, lookVector = chosen })
+				end)
+				setthreadidentity(8)
+				task.wait(0.1)
+				local now = cannon.Parent and cannon:GetAttribute("LookVector")
+				matched = typeof(now) == "Vector3" and (now - chosen).Magnitude < 0.01
+			until matched or os.clock() > limit or stopped
+			if not matched then
+				return finish("the cannon refused the aim")
+			end
+			if not Config.BwDaveyAimLaunch then
+				return finish("aimed, launch it yourself")
+			end
+			local started = os.clock()
+			pcall(controller.launchSelf, controller, cannon)
+			setthreadidentity(8)
+			BW.state.daveyAim = ("flying %.0f studs, %.1f s"):format(distance, flight)
+			if Config.BwDaveyAimAssist then
+				local humanoid = character:FindFirstChildOfClass("Humanoid")
+				-- the flight starts when the launch has really thrown me (speed jumps), not when the call returns
+				local waitUntil = os.clock() + 1
+				while not stopped and root.Parent and root.AssemblyLinearVelocity.Magnitude < speed * 0.5 and os.clock() < waitUntil do
+					runService.PreSimulation:Wait()
+				end
+				started = os.clock()
+				local cruise = (chosen * speed * Vector3.new(1, 0, 1)).Magnitude
+				-- sideways only: keep heading for the spot (the game bleeds sideways speed off in the air), slow
+				-- down on the way in, and stand still over it. Up and down is left to the cannon and gravity.
+				while not stopped and root.Parent and os.clock() - started < flight + 4 do
+					local elapsed = os.clock() - started
+					if elapsed > 0.2 and humanoid and humanoid.FloorMaterial ~= Enum.Material.Air then
+						break
+					end
+					local left = Vector3.new(target.X - root.Position.X, 0, target.Z - root.Position.Z)
+					local now = root.AssemblyLinearVelocity
+					local sideways = left.Magnitude < 1.5 and Vector3.zero or left.Unit * math.min(cruise, math.max(left.Magnitude * 5, 12))
+					root.AssemblyLinearVelocity = Vector3.new(sideways.X, now.Y, sideways.Z)
+					runService.PreSimulation:Wait()
+				end
+				if root.Parent then
+					local now = root.AssemblyLinearVelocity
+					root.AssemblyLinearVelocity = Vector3.new(0, now.Y, 0)
+				end
+			end
+			task.wait(0.3)
+			local _, after = body()
+			finish(after and ("landed %.0f studs from the spot"):format((after.Position - target).Magnitude) or "died")
+		end)
+	end)
+
 	log("Match features ready: " .. #Features.order)
 end)()

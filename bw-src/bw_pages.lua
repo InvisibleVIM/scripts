@@ -629,6 +629,22 @@
 		failures(page, { "BwScaffold", "BwAutoQueue", "BwAutoGamble", "BwPickUp", "BwVoidDrop", "BwAntiSuffocate", "BwAntiAfk", "BwKrystal", "BwClutch", "BwAutoPearl", "BwDeviceSpoofer", "BwFreecam", "BwKitSpy", "BwStunDisabler", "BwFakeLag", "BwNickHider", "BwAutoShoot", "BwCheatDetector", "BwMatchHistory", "BwSetEmote" })
 	end
 	do
+		local page = makePage("Kits", "Kit helpers. Each one needs that kit's item.", "Match")
+		heading(page, "Davey (cannons)", "left")
+		toggle(page, "AutoDavey", "BwAutoDavey", "When a cannon launches you it is broken as you leave, so you can pick the next jump.")
+		toggle(page, "Break on launch", "BwAutoDaveyBreak", "Breaks the cannon when it launches you.")
+		toggle(page, "Jump on launch", "BwAutoDaveyJump", "Jumps right after the cannon launches you.")
+		toggle(page, "Only with a tool in hand", "BwAutoDaveyItems", "Only breaks while you hold something.")
+		toggle(page, "DaveyAim", "BwDaveyAim", "One press: turns a nearby cannon to land you where you point, and launches you. Switches itself off after.")
+		UI.segmented(page, "Aim from", "BwDaveyAimFrom", { "Mouse", "Camera" })
+		UI.slider(page, "Cannon search range", "BwDaveyAimRange", 1, 18, 1, function(v)
+			return v .. " studs"
+		end)
+		toggle(page, "Place a cannon", "BwDaveyAimPlace", "Puts a cannon down next to you when none is in range.")
+		toggle(page, "Launch", "BwDaveyAimLaunch", "Launches you by itself. Off: it only aims.")
+		toggle(page, "Flight assist", "BwDaveyAimAssist", "Keeps you on the arc to the spot. Off: plain cannon flight, which falls short.")
+		failures(page, { "BwAutoDavey", "BwDaveyAim" })
+
 		local page = makePage("Fishing", "Plays the fishing bar for you.", "Play")
 		heading(page, "Fishing bar", "left", "The same bar is used by the Fisherman kit and by ice fishing in the winter event.")
 		toggle(page, "Play the bar", "BwFishPlay", "Holds and lets go of the left mouse button so your bar stays over the fish. Nothing is sent to the game by this script; the game reports the catch itself, as when you play by hand.")
