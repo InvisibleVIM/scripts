@@ -3777,11 +3777,287 @@
 		glyph(searchTop, "Search", s(195), s(18))(P.Icon)
 		local results = make("Frame", { Name = "Results", Size = UDim2.new(1, 0, 0, 0), AutomaticSize = Enum.AutomaticSize.Y, BackgroundTransparency = 1, LayoutOrder = 1 }, searchBar)
 		make("UIListLayout", { SortOrder = Enum.SortOrder.LayoutOrder }, results)
-		legitSwitch.MouseButton1Click:Connect(function()
-			if columns.Legit and Config.V4Legit ~= false then
-				showColumn("Legit", not columns.Legit.frame.Visible)
+		-- ── Legit window: the 700 x 380 grid the search bar's left sign opens (measured from the reference menu:
+		-- cards 163 x 114 with 6 between, tabs Favorite / All / HUD / Game, search box, settings panel on its right) ──
+		do
+			local HUD = { Clock = true, Compass = true, Coords = true, FFlagEditor = true, FPS = true, FPSUnlocker = true, Keystrokes = true, Memory = true, MotionBlur = true, Ping = true, Speedmeter = true, TexturePacks = true }
+			local light = Config.V4Theme == "Light"
+			local bright = light and P.Text or Color3.new(1, 1, 1)
+			local legitGui = make("Frame", { Name = "LegitGui", Size = UDim2.fromScale(1, 1), BackgroundTransparency = 1, Visible = false }, screen)
+			local frame = label({ Name = "LegitWindow", AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5), Size = UDim2.fromOffset(s(700), s(380)), Text = "", BackgroundTransparency = 0, BackgroundColor3 = P.Main, AutoButtonColor = false }, legitGui, "TextButton")
+			make("UICorner", { CornerRadius = UDim.new(0, s(5)) }, frame)
+			make("UIStroke", { Color = Color3.fromHex("555555"), Thickness = 1, Transparency = 0.8 }, frame)
+			do
+				local image, wide, high = UI.logo("mark")
+				if image then
+					make("ImageLabel", { Position = UDim2.fromOffset(s(18), s(11)), Size = UDim2.fromOffset(math.floor(s(16) * wide / high + 0.5), s(16)), BackgroundTransparency = 1, Image = image, ScaleType = Enum.ScaleType.Fit }, frame)
+				end
 			end
-		end)
+			local close = label({ Name = "Close", Position = UDim2.fromOffset(s(665), s(7)), Size = UDim2.fromOffset(s(24), s(24)), Text = "\u{00D7}", TextSize = s(20), TextColor3 = Color3.fromHex("5A5A5A"), TextXAlignment = Enum.TextXAlignment.Center }, frame, "TextButton")
+			-- search box
+			local box = make("Frame", { Name = "Search", Position = UDim2.fromOffset(s(447), s(42)), Size = UDim2.fromOffset(s(242), s(29)), BackgroundColor3 = P.Panel, BorderSizePixel = 0 }, frame)
+			make("UICorner", { CornerRadius = UDim.new(0, s(4)) }, box)
+			make("UIStroke", { Color = P.Hover, Thickness = 1 }, box)
+			local find = make("TextBox", { Position = UDim2.fromOffset(s(8), 0), Size = UDim2.fromOffset(s(209), s(29)), Text = "", PlaceholderText = "", ClearTextOnFocus = false, FontFace = SANS, TextSize = s(14), TextColor3 = P.Dim, BackgroundTransparency = 1, TextXAlignment = Enum.TextXAlignment.Left }, box)
+			glyph(box, "Search", s(217), s(15))(P.Icon)
+			-- grid
+			local grid = make("ScrollingFrame", { Name = "Cards", Position = UDim2.fromOffset(s(14), s(76)), Size = UDim2.fromOffset(s(684), s(301)), BackgroundTransparency = 1, BorderSizePixel = 0, ScrollBarThickness = math.max(2, s(2)), ScrollBarImageColor3 = P.Icon, CanvasSize = UDim2.new(), AutomaticCanvasSize = Enum.AutomaticSize.Y }, frame)
+			make("UIGridLayout", { CellSize = UDim2.fromOffset(s(163), s(114)), CellPadding = UDim2.fromOffset(s(6), s(6)), SortOrder = Enum.SortOrder.LayoutOrder }, grid)
+			local empty = make("Frame", { Name = "Empty", Position = UDim2.fromOffset(s(14), s(76)), Size = UDim2.fromOffset(s(684), s(301)), BackgroundTransparency = 1, Visible = false }, frame)
+			label({ AnchorPoint = Vector2.new(0.5, 0), Position = UDim2.new(0.5, 0, 0, s(156)), Size = UDim2.fromOffset(s(200), s(20)), Text = "No Favorites", TextSize = s(16), TextColor3 = Color3.fromHex("5A5A5A"), TextXAlignment = Enum.TextXAlignment.Center }, empty)
+			do
+				local star = UI.logo("icon_StarB")
+				if star then
+					make("ImageLabel", { AnchorPoint = Vector2.new(0.5, 0), Position = UDim2.new(0.5, 0, 0, s(100)), Size = UDim2.fromOffset(s(44), s(44)), BackgroundTransparency = 1, Image = star, ImageColor3 = P.Text, ScaleType = Enum.ScaleType.Fit }, empty)
+				end
+			end
+			-- tabs
+			local tab, tabs = "All", {}
+			local refresh
+			for _, spec in ipairs({ { "Favorite", 25 }, { "All", 101 }, { "HUD", 149 }, { "Game", 208 } }) do
+				local button = label({ Name = spec[1], Position = UDim2.fromOffset(s(spec[2]), s(46)), Size = UDim2.fromOffset(s(#spec[1] * 6), s(20)), Text = spec[1], TextSize = s(12), TextColor3 = P.Dim, TextXAlignment = Enum.TextXAlignment.Left }, frame, "TextButton")
+				-- as wide as its own text (the dotted underline is cut to that width, plus 2)
+				local function fitTab()
+					if button.TextBounds.X > 0 then
+						button.Size = UDim2.fromOffset(button.TextBounds.X, s(20))
+					end
+				end
+				own(button:GetPropertyChangedSignal("TextBounds"):Connect(fitTab))
+				task.defer(fitTab)
+				local line = make("Frame", { Name = "Underline", Position = UDim2.new(0, 0, 0, s(17)), Size = UDim2.new(1, s(2), 0, math.max(2, s(2))), BackgroundTransparency = 1, ClipsDescendants = true, Visible = false }, button)
+				for dot = 0, 14 do
+					make("Frame", { Position = UDim2.fromOffset(dot * math.max(4, s(4)), 0), Size = UDim2.fromOffset(math.max(2, s(2)), math.max(2, s(2))), BackgroundColor3 = P.Text, BorderSizePixel = 0 }, line)
+				end
+				tabs[spec[1]] = { button = button, line = line }
+				button.MouseButton1Click:Connect(function()
+					tab = spec[1]
+					refresh()
+				end)
+			end
+			-- settings panel on the right of the window
+			local shade = label({ Name = "Settings", Size = UDim2.fromScale(1, 1), Text = "", BackgroundTransparency = 1, Visible = false, AutoButtonColor = false, ZIndex = 5 }, frame, "TextButton")
+			local panel = label({ Name = "Panel", Position = UDim2.fromOffset(s(700), 0), Size = UDim2.fromOffset(s(220), s(380)), Text = "", BackgroundTransparency = 0, BackgroundColor3 = P.Main, AutoButtonColor = false, ZIndex = 5 }, shade, "TextButton")
+			make("UICorner", { CornerRadius = UDim.new(0, s(5)) }, panel)
+			make("UIStroke", { Color = Color3.fromHex("555555"), Thickness = 1, Transparency = 0.8 }, panel)
+			local panelTitle = label({ Position = UDim2.fromOffset(s(36), s(12)), Size = UDim2.fromOffset(s(120), s(20)), Text = "", TextSize = s(13), TextColor3 = P.Dim }, panel)
+			local back = label({ Position = UDim2.fromOffset(s(6), s(8)), Size = UDim2.fromOffset(s(26), s(26)), Text = "<", TextSize = s(14), TextColor3 = P.Icon, TextXAlignment = Enum.TextXAlignment.Center }, panel, "TextButton")
+			local bindButton = label({ Name = "Bind", Position = UDim2.fromOffset(s(186), s(8)), Size = UDim2.fromOffset(s(22), s(26)), Text = "", TextSize = s(12), TextColor3 = P.Text, TextXAlignment = Enum.TextXAlignment.Center }, panel, "TextButton")
+			local bindMark
+			do
+				local image = UI.logo("icon_Bind")
+				if image then
+					bindMark = make("ImageLabel", { AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5), Size = UDim2.fromOffset(s(16), s(15)), BackgroundTransparency = 1, Image = image, ImageColor3 = P.Icon, ScaleType = Enum.ScaleType.Fit }, bindButton)
+				end
+			end
+			local favButton = label({ Name = "Favorite", Position = UDim2.fromOffset(s(162), s(10)), Size = UDim2.fromOffset(s(22), s(22)), Text = "" }, panel, "TextButton")
+			local paintFav = glyph(favButton, "StarB", s(3))
+			local children = make("ScrollingFrame", { Name = "Children", Position = UDim2.fromOffset(0, s(41)), Size = UDim2.fromOffset(s(220), s(335)), BackgroundColor3 = P.Main, BorderSizePixel = 0, ScrollBarThickness = math.max(2, s(2)), ScrollBarImageColor3 = P.Icon, CanvasSize = UDim2.new(), AutomaticCanvasSize = Enum.AutomaticSize.Y }, panel)
+			local opened
+			local function closePanel()
+				if opened and opened.legitHolder then
+					opened.legitHolder.Visible = false
+				end
+				opened = nil
+				shade.Visible = false
+			end
+			shade.MouseButton1Click:Connect(closePanel)
+			back.MouseButton1Click:Connect(closePanel)
+			local function openPanel(entry)
+				closePanel()
+				opened = entry
+				panelTitle.Text = entry.name
+				if not entry.legitHolder then
+					entry.legitRefreshers = {}
+					entry.legitHolder = make("Frame", { Name = entry.name, Size = UDim2.new(1, 0, 0, 0), AutomaticSize = Enum.AutomaticSize.Y, BackgroundColor3 = C.options, BorderSizePixel = 0 }, children)
+					make("UIListLayout", { SortOrder = Enum.SortOrder.LayoutOrder }, entry.legitHolder)
+					local count = 0
+					for index, row in ipairs(shapeRows(entry.rows)) do
+						local build = BUILDERS[row.kind]
+						if build then
+							build(entry.legitHolder, row, index, entry.legitRefreshers)
+							count += 1
+						end
+					end
+					if count == 0 then
+						label({ Size = UDim2.new(1, 0, 0, s(30)), Text = "   No options", TextSize = s(11), TextColor3 = P.Muted }, entry.legitHolder)
+					end
+				end
+				entry.legitHolder.Visible = true
+				fire(entry.legitRefreshers)
+				shade.Visible = true
+			end
+			favButton.MouseButton1Click:Connect(function()
+				if opened then
+					favorites[opened.name] = not favorites[opened.name] or nil
+					Config.V4Favorites = httpService:JSONEncode(favorites)
+					paintRow(opened)
+					refresh()
+				end
+			end)
+			bindButton.MouseButton1Click:Connect(function()
+				if not opened then
+					return
+				end
+				if binding == opened then
+					binding = nil
+					binds[opened.name] = nil
+					Config.V4Binds = httpService:JSONEncode(binds)
+				else
+					binding = opened
+				end
+				paintRow(opened)
+			end)
+			-- cards
+			local cards = {}
+			for position, entry in ipairs(byCategory.Legit or {}) do
+				local card = label({ Name = entry.name, Text = "", BackgroundTransparency = 0, BackgroundColor3 = P.Hover, AutoButtonColor = false, LayoutOrder = (HUD[entry.name] and 0 or 100) + position }, grid, "TextButton")
+				make("UICorner", { CornerRadius = UDim.new(0, s(5)) }, card)
+				local picture = UI.logo(HUD[entry.name] and "icon_Render" or "icon_Utility")
+				local icon = picture and make("ImageLabel", { Position = UDim2.fromOffset(s(18), s(12)), Size = UDim2.fromOffset(s(16), s(16)), BackgroundTransparency = 1, Image = picture, ImageColor3 = P.Star, ScaleType = Enum.ScaleType.Fit }, card)
+				local name = label({ Position = UDim2.fromOffset(s(16), s(81)), Size = UDim2.fromOffset(s(140), s(20)), Text = entry.name, TextSize = s(13), TextColor3 = Color3.fromHex("787878"), TextTruncate = Enum.TextTruncate.AtEnd }, card)
+				local pill = make("Frame", { Position = UDim2.fromOffset(s(106), s(15)), Size = UDim2.fromOffset(s(22), s(12)), BackgroundColor3 = P.Off, BorderSizePixel = 0 }, card)
+				make("UICorner", { CornerRadius = UDim.new(1, 0) }, pill)
+				local knob = make("Frame", { Position = UDim2.fromOffset(s(2), s(2)), Size = UDim2.fromOffset(s(8), s(8)), BackgroundColor3 = P.Main, BorderSizePixel = 0 }, pill)
+				make("UICorner", { CornerRadius = UDim.new(1, 0) }, knob)
+				local dots = label({ Name = "Dots", Position = UDim2.fromOffset(s(132), s(9)), Size = UDim2.fromOffset(s(22), s(24)), Text = "" }, card, "TextButton")
+				for dot = -1, 1 do
+					local mark = make("Frame", { AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.new(0.5, 0, 0.5, dot * math.max(5, s(5))), Size = UDim2.fromOffset(math.max(2, s(2)), math.max(2, s(2))), BackgroundColor3 = Color3.fromHex("787378"), BorderSizePixel = 0 }, dots)
+					make("UICorner", { CornerRadius = UDim.new(1, 0) }, mark)
+				end
+				local record = { entry = entry, card = card, shown = nil }
+				function record.paint(animate)
+					local on = Config[entry.key] == true
+					if record.shown == on then
+						return
+					end
+					record.shown = on
+					local goal = { Position = UDim2.fromOffset(s(on and 12 or 2), s(2)) }
+					if animate then
+						tweenService:Create(knob, TWEEN, goal):Play()
+						tweenService:Create(pill, TWEEN, { BackgroundColor3 = on and accent() or P.Off }):Play()
+					else
+						knob.Position, pill.BackgroundColor3 = goal.Position, on and accent() or P.Off
+					end
+					name.TextColor3 = on and bright or Color3.fromHex("787878")
+					if icon then
+						icon.ImageColor3 = on and bright or P.Star
+					end
+				end
+				card.MouseButton1Click:Connect(function()
+					Config[entry.key] = not (Config[entry.key] == true)
+					record.paint(true)
+					paintRow(entry)
+					if alertToggle then
+						alertToggle(entry)
+					end
+					pcall(UI.refreshAll)
+				end)
+				card.MouseButton2Click:Connect(function()
+					openPanel(entry)
+				end)
+				dots.MouseButton1Click:Connect(function()
+					openPanel(entry)
+				end)
+				card.MouseEnter:Connect(function()
+					card.BackgroundColor3 = P.Raised
+					if showTip and tipFor then
+						local text = tipFor(entry)
+						if text then
+							showTip(card, text)
+						end
+					end
+				end)
+				card.MouseLeave:Connect(function()
+					card.BackgroundColor3 = P.Hover
+					if hideTip then
+						hideTip(card)
+					end
+				end)
+				table.insert(cards, record)
+			end
+			function refresh()
+				local wanted = find.Text:lower():gsub("%s", "")
+				local shown = 0
+				for _, record in ipairs(cards) do
+					local name = record.entry.name
+					local fits = (tab == "All") or (tab == "Favorite" and favorites[name] == true) or (tab == "HUD" and HUD[name] == true) or (tab == "Game" and not HUD[name])
+					if fits and wanted ~= "" and not name:lower():find(wanted, 1, true) then
+						fits = false
+					end
+					record.card.Visible = fits
+					shown += fits and 1 or 0
+					record.paint(false)
+				end
+				empty.Visible = shown == 0 and tab == "Favorite"
+				for name, parts in pairs(tabs) do
+					parts.button.TextColor3 = name == tab and bright or Color3.fromHex("A3A3A3")
+					parts.line.Visible = name == tab
+				end
+			end
+			find:GetPropertyChangedSignal("Text"):Connect(function()
+				refresh()
+			end)
+			-- showing it swaps it with the click menu, as in the reference
+			local hiddenFrames = {}
+			local function showLegit(shown)
+				if shown == legitGui.Visible then
+					return
+				end
+				if shown then
+					table.clear(hiddenFrames)
+					for _, child in ipairs(screen:GetChildren()) do
+						if child:IsA("GuiObject") and child ~= legitGui and child.Visible and child.Name ~= "Tip" then
+							hiddenFrames[child] = true
+							child.Visible = false
+						end
+					end
+					refresh()
+				else
+					closePanel()
+					for child in pairs(hiddenFrames) do
+						if child.Parent then
+							child.Visible = true
+						end
+					end
+					table.clear(hiddenFrames)
+				end
+				legitGui.Visible = shown
+			end
+			BW.v4Legit = showLegit
+			close.MouseButton1Click:Connect(function()
+				showLegit(false)
+			end)
+			legitSwitch.MouseButton1Click:Connect(function()
+				if Config.V4Legit ~= false then
+					showLegit(true)
+				end
+			end)
+			-- keep the cards and the panel's buttons in step with changes made elsewhere (binds, profiles)
+			task.spawn(function()
+				while token == v4Token and screen.Parent do
+					task.wait(0.25)
+					if legitGui.Visible and screen.Enabled then
+						for _, record in ipairs(cards) do
+							if record.card.Visible then
+								record.paint(true)
+							end
+						end
+						if opened then
+							paintFav(favorites[opened.name] and Color3.fromRGB(255, 200, 40) or P.Star)
+							local key = binds[opened.name]
+							local capturing = binding == opened
+							bindButton.Text = capturing and "\u{00D7}" or (key and tostring(key):sub(1, 3) or "")
+							if bindMark then
+								bindMark.Visible = not capturing and key == nil
+							end
+						end
+					elseif not screen.Enabled and legitGui.Visible then
+						-- the menu was closed while the grid was up: next time it opens on the click menu again
+						showLegit(false)
+					end
+				end
+			end)
+		end
 		function applyFilter()
 			local wanted = search.Text:lower():gsub("%s", "")
 			for _, child in ipairs(results:GetChildren()) do
