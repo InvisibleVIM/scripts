@@ -112,6 +112,10 @@
 			return v .. " px"
 		end, "How far from your mouse a target can be on screen.")
 		textField(page, "Blacklist", "BwSilentAimBlacklist", "Projectiles that are never aimed, with commas.")
+		toggle(page, "Use Kit Items", "BwSilentAimKit", "Also aims shots from kit items like frost staffs, the spellbook, chakrams, the lasso and the harpoon.")
+		toggle(page, "Other Projectiles", "BwSilentAimOther", "Aims everything that is not an arrow or a splash potion.")
+		toggle(page, "Shoot pots", "BwSilentAimPots", "Aims heal, poison and sleep splash potions.")
+		toggle(page, "Milo check", "BwSilentAimMilo", "Skips Milo players while they are disguised as a block.")
 		UI.slider(page, "Range", "BwSilentAimRange", 1, 1000, 1, studs)
 		UI.slider(page, "Hit Chance from", "BwSilentAimHitLow", 0, 100, 1, percent)
 		UI.slider(page, "Hit Chance to", "BwSilentAimHitHigh", 0, 100, 1, percent)
@@ -129,6 +133,9 @@
 			return v .. " s"
 		end)
 		toggle(page, "Aggro limit to item", "BwPearlAggroHeld")
+		toggle(page, "Legit switch", "BwPearlAggroLegit", "Shows the switch to the pearl on your own screen too.")
+		toggle(page, "Wait for landing", "BwPearlAggroWait", "Holds the pearl until it lands, then switches back.")
+		toggle(page, "Pearl check", "BwPearlAggroCheck", "Won't throw another pearl while one of yours is still flying.")
 		failures(page, { "BwSilentAim", "BwPearlAggro" })
 		UI.slider(page, "Switch back delay from", "BwPearlAggroBackLow", 0, 2, 0.01, function(v)
 			return v .. " s"
@@ -175,6 +182,7 @@
 		local page = makePage("Aiming", "AimAssist and SilentAura.", "Match")
 		heading(page, "AimAssist", "left", "Turns your view toward the closest valid target while you hold a sword.")
 		toggle(page, "AimAssist", "BwAim")
+		toggle(page, "Milo check", "BwAimMilo", "Skips Milo players while they are disguised as a block.")
 		toggle(page, "Click aim", "BwAimClick", "Only for half a second after each sword swing.")
 		toggle(page, "Require mouse down", "BwAimMouse")
 		toggle(page, "Strafe increase", "BwAimStrafe")
@@ -242,6 +250,9 @@
 		UI.hint(page, "The server takes one hit about every 0.25 s. 0.25 is the fastest that helps; lower values get hits cancelled and break slower.")
 		toggle(page, "CannonSpeed", "BwCannon", "Makes you go faster with a cannon.")
 		UI.slider(page, "Cannon speed", "BwCannonSpeed", 1, 400, 5, studs)
+		UI.button(page, "Sync to legit speed", function()
+			Config.BwCannonSpeed = 200
+		end)
 		toggle(page, "AntiVoidFlag", "BwAntiVoidFlag", "Takes your character back when the server pulls you back over the void, and puts you on the nearest edge.")
 		heading(page, "Jumping", "left")
 		toggle(page, "HighJump", "BwHighJump", "Lets you jump higher.")
@@ -270,6 +281,8 @@
 		UI.segmented(page, "Target part", "BwProjAuraPart", { "Root", "Head" })
 		toggle(page, "Wall check", "BwProjAuraWalls")
 		toggle(page, "AFK check", "BwProjAuraAfk")
+		textField(page, "Projectiles", "BwProjAuraProjectiles", "What it may shoot, with commas.")
+		toggle(page, "Use Kit Items", "BwProjAuraKit", "Also shoots kit items like frost staffs, the spellbook, chakrams and life bows.")
 		UI.slider(page, "Fire rate from", "BwProjAuraDelayMin", 0, 1, 0.01, function(v)
 			return v .. " s"
 		end)
@@ -354,7 +367,7 @@
 		toggle(page, "PhaseMine", "BwPhaseMine", "Allows you to mine through opponents.")
 		heading(page, "Items", "right")
 		toggle(page, "FastConsume", "BwFastConsume", "Eat and drink faster.")
-		UI.slider(page, "Consume time", "BwFastConsumeTicks", 0, 40, 1, function(v)
+		UI.slider(page, "Multiplier (consume time)", "BwFastConsumeTicks", 0, 40, 1, function(v)
 			return math.floor(v / 40 * 100) .. "% of normal"
 		end)
 		heading(page, "Chests", "left")
@@ -712,6 +725,8 @@
 		toggle(page, "AutoPearl", "BwAutoPearl", "Throws a pearl back onto ground when you fall into the void.")
 		toggle(page, "Pearl check", "BwAutoPearlCheck", "Not while one of your pearls is still flying.")
 		toggle(page, "Limit to item", "BwAutoPearlHeld", "Only while you hold a pearl.")
+		toggle(page, "Legit switch", "BwAutoPearlLegit", "Shows the switch to the pearl on your own screen too.")
+		toggle(page, "Wait for landing", "BwAutoPearlWait", "Holds the pearl until it lands, then switches back.")
 		UI.slider(page, "Throw delay from", "BwAutoPearlDelayLow", 0, 1, 0.01, function(v)
 			return v .. " s"
 		end)
@@ -756,16 +771,17 @@
 			return v .. " deg"
 		end)
 		textField(page, "Projectiles", "BwAutoShootProjectiles", "What it may shoot, with commas.")
+		toggle(page, "Use Kit Items", "BwAutoShootKit", "Also shoots items that belong to a kit, like frost staffs, spellbooks and chakrams.")
 		UI.slider(page, "Fire rate from", "BwAutoShootRateLow", 0, 1, 0.01, function(v)
 			return v .. " s"
 		end)
 		UI.slider(page, "Fire rate to", "BwAutoShootRateHigh", 0, 1, 0.01, function(v)
 			return v .. " s"
 		end)
-		UI.slider(page, "Charge time from", "BwAutoShootChargeLow", 0, 2, 0.01, function(v)
+		UI.slider(page, "Charge Delay from", "BwAutoShootChargeLow", 0, 2, 0.01, function(v)
 			return v .. " s"
 		end)
-		UI.slider(page, "Charge time to", "BwAutoShootChargeHigh", 0, 2, 0.01, function(v)
+		UI.slider(page, "Charge Delay to", "BwAutoShootChargeHigh", 0, 2, 0.01, function(v)
 			return v .. " s"
 		end)
 		UI.slider(page, "Switch delay from", "BwAutoShootSwitchLow", 0, 1, 0.01, function(v)

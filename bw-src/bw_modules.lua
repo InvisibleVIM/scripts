@@ -656,7 +656,7 @@
 			local list = targets(tonumber(Config.BwAimDistance) or 30, false)
 			local limit = (tonumber(Config.BwAimAngle) or 70) / 2
 			for index = #list, 1, -1 do
-				if list[index].angle > limit then
+				if list[index].angle > limit or (Config.BwAimMilo and BW.disguised and BW.disguised(list[index].player)) then
 					table.remove(list, index)
 				end
 			end
@@ -1785,6 +1785,23 @@
 					if not meta or type(meta.launchVelocity) ~= "number" or now < (ready[launcher.item.itemType] or 0) then
 						continue
 					end
+					-- Projectiles list for plain launchers; kit launchers (staffs, spellbook, chakram ...) only with Use Kit Items
+					local toolName = launcher.item.itemType
+					local plain = toolName:find("bow", 1, true) or toolName:find("snowball", 1, true) or toolName:find("fireball", 1, true) or toolName:find("potion", 1, true) or toolName:find("pearl", 1, true)
+					if plain then
+						local wanted = false
+						for word in tostring(Config.BwProjAuraProjectiles or "arrow,snowball"):gmatch("[^,%s]+") do
+							if word == launcher.ammo or word == launcher.projectile then
+								wanted = true
+								break
+							end
+						end
+						if not wanted then
+							continue
+						end
+					elseif not Config.BwProjAuraKit then
+						continue
+					end
 					local aimAt = target.part.Position
 					if Config.BwProjAuraPart == "Head" then
 						local head = target.model:FindFirstChild("Head")
@@ -1831,6 +1848,66 @@
 		end)
 	end)
 
+	--- Is the thing in hand a kit's launcher (frost staff, spellbook, chakram ...) rather than a plain bow?
+	local function kitLauncher(toolName)
+		toolName = toolName or ""
+		return toolName ~= "" and not (toolName:find("bow", 1, true) or toolName:find("snowball", 1, true) or toolName:find("fireball", 1, true) or toolName:find("potion", 1, true) or toolName:find("pearl", 1, true))
+	end
+	--- The shared rule for "may this shot be aimed": prefix names the feature's settings (Kit / Pots / Other).
+	local function shotAllowed(prefix, projectile, toolName)
+		if kitLauncher(toolName) or projectile == "harpoon_projectile" or projectile == "spear" then
+			return Config[prefix .. "Kit"] and true or false
+		elseif projectile:find("splash_potion", 1, true) then
+			return Config[prefix .. "Pots"] and true or false
+		end
+		return Config[prefix .. "Other"] ~= false or projectile:find("arrow", 1, true) ~= nil or projectile == ""
+	end
+	--- True while that player is Milo disguised as a block.
+	local function disguised(player)
+		local disguises = player and Game.controller("BlockDisguiseController")
+		if disguises and type(disguises.getPlayerBlockModel) == "function" then
+			local ok, model = pcall(disguises.getPlayerBlockModel, disguises, player)
+			return ok and model ~= nil
+		end
+		return false
+	end
+	BW.disguised = disguised
+	--- Shows the pearl (or any tool) in hand the way a player would: picks its hotbar slot. False when it is not on the hotbar.
+	local function selectOnHotbar(tool)
+		local state = Game.store() and Game.store():getState()
+		local observed = state and state.Inventory and state.Inventory.observedInventory
+		for index, slot in ipairs(observed and observed.hotbar or {}) do
+			if slot.item and slot.item.tool == tool then
+				if observed.hotbarSlot ~= index - 1 then
+					pcall(function()
+						Game.store():dispatch({ type = "InventorySelectHotbarSlot", slot = index - 1 })
+					end)
+					setthreadidentity(8)
+				end
+				return true
+			end
+		end
+		return false
+	end
+	BW.selectOnHotbar = selectOnHotbar
+	--- Waits until none of my pearls is in the air any more (or the limit runs out).
+	local function pearlLanded(limit)
+		local deadline = os.clock() + limit
+		task.wait(0.15)
+		while os.clock() < deadline do
+			local flying = false
+			for _, child in ipairs(workspace:GetChildren()) do
+				if child.Name == "telepearl" and child:GetAttribute("ProjectileShooter") == me.UserId then
+					flying = true
+					break
+				end
+			end
+			if not flying then
+				return
+			end
+			task.wait(0.05)
+		end
+	end
 	-- ── Blatant: ProjectileAimbot ──
 	-- Your own shots are re-aimed: the game works out every launch in
 	-- ProjectileController:calculateImportantLaunchValues(info); the result's launch velocity is turned toward the
@@ -4228,6 +4305,9 @@
 				thrown = true
 				local before = held
 				local client = Game.remotes()
+				if Config.BwAutoPearlLegit then
+					selectOnHotbar(pearl.tool)
+				end
 				local ok, result = pcall(function()
 					if held ~= pearl.tool then
 						client:Get("SetInvItem"):CallServerAsync({ hand = pearl.tool }):await()
@@ -4238,7 +4318,13 @@
 				BW.state.pearls = (BW.state.pearls or 0) + 1
 				BW.state.pearlResult = tostring(ok) .. " " .. tostring(result)
 				if Config.BwAutoPearlBack and before and before.Parent then
+					if Config.BwAutoPearlWait then
+						pearlLanded(10)
+					end
 					task.wait(between("BwAutoPearlBackLow", "BwAutoPearlBackHigh"))
+					if Config.BwAutoPearlLegit then
+						selectOnHotbar(before)
+					end
 					pcall(function()
 						client:Get("SetInvItem"):CallServerAsync({ hand = before })
 					end)
@@ -4614,7 +4700,8 @@
 				local metas, client, fired = Game.projectileMeta(), Game.remotes(), false
 				for _, launcher in ipairs(launchers()) do
 					local meta = metas[launcher.projectile]
-					if meta and type(meta.launchVelocity) == "number" and onHotbar[launcher.item.tool] and listed(Config.BwAutoShootProjectiles, launcher.ammo) and os.clock() >= (ready[launcher.item.itemType] or 0) then
+					local kitItem = kitLauncher(launcher.item.itemType)
+					if meta and type(meta.launchVelocity) == "number" and onHotbar[launcher.item.tool] and ((kitItem and Config.BwAutoShootKit) or (not kitItem and listed(Config.BwAutoShootProjectiles, launcher.ammo))) and os.clock() >= (ready[launcher.item.itemType] or 0) then
 						local origin = root.Position + Vector3.new(0, 1.5, 0)
 						local direction, time = ballistic(origin, target.part.Position, target.part.AssemblyLinearVelocity, meta.launchVelocity, meta.gravitationalAcceleration or 196.2)
 						if direction and time <= (meta.lifetimeSec or 3) then
@@ -6662,6 +6749,10 @@
 						return values
 					end
 				end
+				local heldNow = hand()
+				if not shotAllowed("BwSilentAim", projectile, heldNow and heldNow.Name) then
+					return values
+				end
 				if math.random(1, 100) > between("BwSilentAimHitLow", "BwSilentAimHitHigh") then
 					return values
 				end
@@ -6673,6 +6764,9 @@
 				local fov = tonumber(Config.BwSilentAimFov) or 1000
 				local best, bestScore
 				for _, target in ipairs((targets(tonumber(Config.BwSilentAimRange) or 1000, false))) do
+					if Config.BwSilentAimMilo and disguised(target.player) then
+						continue
+					end
 					local point, visible = camera:WorldToViewportPoint(target.part.Position)
 					local gap = (Vector2.new(point.X, point.Y) - mouse).Magnitude
 					if fov >= 1000 or (visible and gap <= fov) then
@@ -6766,6 +6860,13 @@
 			if not pearl or not pearl.tool or (Config.BwPearlAggroHeld and (not held or held.Name ~= "telepearl")) then
 				return
 			end
+			if Config.BwPearlAggroCheck then
+				for _, child in ipairs(workspace:GetChildren()) do
+					if child.Name == "telepearl" and child:GetAttribute("ProjectileShooter") == me.UserId then
+						return
+					end
+				end
+			end
 			if (tonumber(Config.BwPearlAggroHealth) or 0) > 0 and (character:GetAttribute("Health") or 0) < (tonumber(Config.BwPearlAggroHealth) or 0) then
 				return
 			end
@@ -6787,6 +6888,9 @@
 			end
 			nextAt = os.clock() + (tonumber(Config.BwPearlAggroCooldown) or 1)
 			local client = Game.remotes()
+			if Config.BwPearlAggroLegit then
+				selectOnHotbar(pearl.tool)
+			end
 			local ok, result = pcall(function()
 				if held ~= pearl.tool then
 					client:Get("SetInvItem"):CallServerAsync({ hand = pearl.tool }):await()
@@ -6797,7 +6901,13 @@
 			BW.state.aggroPearls = (BW.state.aggroPearls or 0) + 1
 			BW.state.aggroResult = tostring(ok) .. " " .. tostring(result)
 			if Config.BwPearlAggroBack and held and held.Parent then
+				if Config.BwPearlAggroWait then
+					pearlLanded(10)
+				end
 				task.wait(between("BwPearlAggroBackLow", "BwPearlAggroBackHigh"))
+				if Config.BwPearlAggroLegit then
+					selectOnHotbar(held)
+				end
 				pcall(function()
 					client:Get("SetInvItem"):CallServerAsync({ hand = held })
 				end)
@@ -7248,12 +7358,7 @@
 		local tool = breakTool(cannon.Name)
 		if Config.BwAutoDaveyLegit and tool then
 			-- Legit switch: the pickaxe is picked on the hotbar the way a player would, so it shows in hand
-			local slot = slotOf(tool)
-			if slot then
-				pcall(function()
-					Game.store():dispatch({ type = "InventorySelectHotbarSlot", slot = slot })
-				end)
-				setthreadidentity(8)
+			if selectOnHotbar(tool) then
 				task.wait(0.05)
 			end
 		end
@@ -7436,13 +7541,7 @@
 					Game.remotes():Get("SetInvItem"):CallServerAsync({ hand = item.tool }):await()
 				end)
 				setthreadidentity(8)
-				local slot = slotOf(item.tool)
-				if slot then
-					pcall(function()
-						Game.store():dispatch({ type = "InventorySelectHotbarSlot", slot = slot })
-					end)
-					setthreadidentity(8)
-				end
+				selectOnHotbar(item.tool)
 				task.wait(0.15)
 				local feet = root.Position - Vector3.new(0, 1.5, 0)
 				for _, offset in ipairs({ Vector3.new(3, 0, 0), Vector3.new(-3, 0, 0), Vector3.new(0, 0, 3), Vector3.new(0, 0, -3), Vector3.new(6, 0, 0), Vector3.new(-6, 0, 0), Vector3.new(0, 0, 6), Vector3.new(0, 0, -6) }) do

@@ -1,8 +1,8 @@
 # Parity gaps: CatVape options not found on our pages
 
-Automatic, name-based (a renamed row can show up here wrongly). 232 of 629 options not found, in 57 features.
+Automatic, name-based (a renamed row can show up here wrongly). 217 of 629 options not found, in 52 features.
 
-Most missing first: Killaura (27), ESP (25), ItemESP (15), Nuker (10), Clutch (9), BedESP (9), SilentAura (7), NoFall (7), FPSBooster (6), BedProtector (6), AutoFish (6), AimAssist (6), Chams (5), AntiFall (5), ViewModel (4), TriggerBot (4), SilentAim (4), Scaffold (4), CrossHair (4), ChestSteal (4), StaffDetector (3), Shaders (3), FakeLag (3), FFlagEditor (3), Clock (3), BlockOverlay (3), AutoShoot (3), AutoPearlAggro (3), Speed (2), ProjectileAura (2), PotionStatus (2), KitExtender (2), InfiniteJump (2), HeadBlockESP (2), CrosshairPlace (2), Coords (2), Compass (2), Block-In (2), BedAssist (2), AutoPearl (2), StorageESP (1), NickHider (1), MotionBlur (1), LongJump (1), KitESP (1), HitColor (1), Fly (1), FastConsume (1), FPS (1), DamageIndicator (1), CannonSpeed (1), BedPlates (1), BedAlarm (1), AutoQueue (1), AutoConsume (1), AutoClicker (1), AutoBuy (1)
+Most missing first: Killaura (27), ESP (25), ItemESP (15), Nuker (10), Clutch (9), BedESP (9), SilentAura (7), NoFall (7), FPSBooster (6), BedProtector (6), AutoFish (6), Chams (5), AntiFall (5), AimAssist (5), ViewModel (4), TriggerBot (4), Scaffold (4), CrossHair (4), ChestSteal (4), StaffDetector (3), Shaders (3), FakeLag (3), FFlagEditor (3), Clock (3), BlockOverlay (3), Speed (2), PotionStatus (2), KitExtender (2), InfiniteJump (2), HeadBlockESP (2), CrosshairPlace (2), Coords (2), Compass (2), Block-In (2), BedAssist (2), StorageESP (1), SilentAim (1), NickHider (1), MotionBlur (1), LongJump (1), KitESP (1), HitColor (1), Fly (1), FPS (1), DamageIndicator (1), BedPlates (1), BedAlarm (1), AutoShoot (1), AutoQueue (1), AutoConsume (1), AutoClicker (1), AutoBuy (1)
 
 ## Clock (`BwClock`): 3 of 4 options not found
 - [Dropdown] **Clock Type** List={'Analog',
@@ -53,9 +53,6 @@ Most missing first: Killaura (27), ESP (25), ItemESP (15), Nuker (10), Clutch (9
 - [Toggle] **Show your desync position** Default=true
 - [ColorSlider] **Visual Color** 
 
-## CannonSpeed (`BwCannon`): 1 of 2 options not found
-- [Button] **Sync to legit speed** 
-
 ## Fly (`BwFly`): 1 of 5 options not found
 - [Toggle] **Show Progressbar** Default=true — Shows a bar counting down to the next TP Down while you have no balloons
 
@@ -105,20 +102,14 @@ Most missing first: Killaura (27), ESP (25), ItemESP (15), Nuker (10), Clutch (9
 - [Toggle] **Switch back** Default=true — Goes back to what you were holding after the throw
 - [TwoSlider] **Switch back delay** Min=0, Max=2, DefaultMin=0.1, DefaultMax=0.2 — Random wait in seconds between both ends before switching back
 
-## ProjectileAura (`BwProjAura`): 2 of 6 options not found
-- [TextList] **Projectiles** Default={'arrow','snowball'}
-- [Toggle] **Use Kit Items**  — Also shoots kit items like frost staffs, the spellbook, chakrams and life bows, off leaves those alone
-- (has a Targets picker: Players=true, Walls=true)
-
 ## Speed (`BwSpeed`): 2 of 8 options not found
 - [Toggle] **Damage Boost**  — Goes faster for a moment after you take knockback, while the server still allows it
 - [Toggle] **Auto calculate** Default=true — Works the extra speed out from the knockback you took and your ping
 
-## AimAssist (`BwAim`): 6 of 17 options not found
+## AimAssist (`BwAim`): 5 of 17 options not found
 - [Toggle] **Check block break** 
 - [Toggle] **Projectiles**  — While you hold a bow or another damaging projectile, aims where the shot will meet a moving target instead of 
 - [Slider] **Projectile Range** Min=1, Max=300, Default=200 — How far away a target can be while you hold a projectile, used instead of Distance
-- [Toggle] **Milo check** Default=true — Skips Milo players while they are disguised as a block
 - [Toggle] **Show aim direction**  — Draws an arrow around your cursor pointing where third person aiming is turning your character
 - [ColorSlider] **Aim direction color** 
 - (has a Targets picker: Players=true, Walls=true)
@@ -126,11 +117,8 @@ Most missing first: Killaura (27), ESP (25), ItemESP (15), Nuker (10), Clutch (9
 ## AutoClicker (`BwClicker`): 1 of 10 options not found
 - [Toggle] **Touch place**  — Hold anywhere on the screen on mobile to keep placing blocks while holding one
 
-## SilentAim (`BwSilentAim`): 4 of 17 options not found
+## SilentAim (`BwSilentAim`): 1 of 17 options not found
 - [Toggle] **Server side only**  — Your shot flies exactly where you aimed on your own screen and only the server gets the aimed one Needs an exe
-- [Toggle] **Use Kit Items** Default=true — Also aims shots from kit items like frost staffs, the spellbook, chakrams, the lasso, Triton's harpoon and Are
-- [Toggle] **Shoot pots** Default=true — Aims heal, poison and sleep splash potions, separate from Other Projectiles
-- [Toggle] **Milo check** Default=true — Skips Milo players while they are disguised as a block
 - (has a Targets picker: Players=true, Walls=true)
 
 ## SilentAura (`BwAura`): 7 of 16 options not found
@@ -165,9 +153,6 @@ Most missing first: Killaura (27), ESP (25), ItemESP (15), Nuker (10), Clutch (9
 - [TwoSlider] **Reaction** Min=0, Max=1, DefaultMin=0.06, DefaultMax=0.19 — How long it takes to notice the fish moved away before it lets go
 - [TwoSlider] **Clicks** Min=3, Max=20, DefaultMin=8, DefaultMax=13 — How fast it taps to hover the bar on the fish
 - [Toggle] **GUI Check**  — Waits while a game menu like the shop or ur inventory is open before casting or playing the minigame
-
-## FastConsume (`BwFastConsume`): 1 of 1 options not found
-- [Slider] **Multiplier** Min=0, Max=100 — 40 is normal speed, lower is faster The server throws away anything finished more than about 0.25s early, so i
 
 ## BedAlarm (`BwBedAlarm`): 1 of 4 options not found
 - [Toggle] **Pearl detection** Default=true — Also alarms the moment an enemy throws a pearl that lands at your bed
@@ -289,22 +274,11 @@ Most missing first: Killaura (27), ESP (25), ItemESP (15), Nuker (10), Clutch (9
 ## StorageESP (`BwStorageEsp`): 1 of 3 options not found
 - [ColorSlider] **Background Color** 
 
-## AutoPearl (`BwAutoPearl`): 2 of 7 options not found
-- [Toggle] **Legit switch** Default=true — Shows the switch to the pearl on your own screen too
-- [Toggle] **Wait for landing**  — Holds the pearl until it lands, then switches back
-
-## AutoPearlAggro (`BwPearlAggro`): 3 of 10 options not found
-- [Toggle] **Legit switch** Default=true — Shows the switch to the pearl on your own screen too
-- [Toggle] **Wait for landing**  — Holds the pearl until it lands, then switches back
-- [Toggle] **Pearl check** Default=true — Won't throw another pearl while one of yours is still flying
-
 ## AutoQueue (`BwAutoQueue`): 1 of 2 options not found
 - [Toggle] **Random**  — Chooses a random mode
 
-## AutoShoot (`BwAutoShoot`): 3 of 7 options not found
-- [Toggle] **Use Kit Items**  — Also shoots items that belong to a kit, like frost staffs, spellbooks and chakrams
+## AutoShoot (`BwAutoShoot`): 1 of 7 options not found
 - [Toggle] **Auto Frosty**  — Also shoots sophia's frost staff, swapping it out of mist mode on its own
-- [TwoSlider] **Charge Delay** Min=0, Max=2, DefaultMin=0.25, DefaultMax=0.75 — How long your sword has to swing for before auto swapping
 - (has a Targets picker: Players=true, Walls=true)
 
 ## Clutch (`BwClutch`): 9 of 16 options not found
