@@ -143,3 +143,10 @@ Items that `/i` gives (checked against the item table): bee, bee_net, beehive, c
 |---|---|---|
 | Whim | BwKitWhim | built (cast on sword swing with hit report, read tomes, notify). RAW with /i mage_spellbook: 6 shots sent in 8 s, none accepted by the server, guardian 450 -> 450; off = 0 shots. Needs the kit. Tome reading unproven (no tomes without the kit) |
 | Kaida | BwKitKaida | built (claw attack at range, auto summon, all 11 options). RAW with /i summoner_claw_1: 8 claw requests in 6 s from 40 studs (beyond the game's 32) = no damage, so the claw is NOT proven either way; summon started once but never entered casting = summon needs the kit; off = 0 requests. Retest the claw within 32 studs |
+
+### bw-93
+| Kit | Feature key | Status |
+|---|---|---|
+| Kaida (retest) | BwKitKaida | claw PROVEN with /i summoner_claw_1, no kit: 6 s on at 10-15 studs = 8 claw requests, Diamond Guardian 450 -> 268; off = 0 requests, health unchanged. Summon still needs the kit |
+| Trap | BwKitTrap | built with all 13 options. Bed ring with inventory traps PROVEN without the kit: 8 s on = 8 traps placed in the ring round my bed (4 tesla + 4 spike used up), sword stayed in hand; off = 0. Trapper throws (snap / venom / explosive), Enemies mode and Auto detonate need the kit's trap stock: not proven |
+| Abaddon | BwKitAbaddon | built (Hives, Range, Delay). RAW with /i scarab_spawner: ability reports usable, 3 uses in 4 s, no hive appeared. Needs the kit |

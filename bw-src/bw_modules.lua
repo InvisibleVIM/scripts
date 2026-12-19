@@ -12704,6 +12704,296 @@
 			setthreadidentity(8)
 		end)
 	end)
+	-- Abaddon: keeps a set number of your scarab hives standing around you.
+	feature("BwKitAbaddon", "Abaddon", function(undo, entry)
+		local nextAt = 0
+		kitLoop(entry, function(root)
+			local abilities = Game.abilities()
+			local usable = false
+			pcall(function()
+				usable = os.clock() >= nextAt and abilities:canUseAbility("place_scarab_hive", { disableBlockedAbilityAlert = true }) == true
+			end)
+			setthreadidentity(8)
+			if not usable then
+				return
+			end
+			local range, wanted, standing = tonumber(Config.BwKitAbaddonRange) or 40, tonumber(Config.BwKitAbaddonHives) or 3, 0
+			for _, hive in ipairs(kitTags:GetTagged("scarab_spawner")) do
+				local part = kitPart(hive)
+				if part and (hive:GetAttribute("PlacedByUserId") == me.UserId or part:GetAttribute("PlacedByUserId") == me.UserId) and (part.Position - root.Position).Magnitude <= range then
+					standing += 1
+				end
+			end
+			if standing < wanted then
+				nextAt = os.clock() + (tonumber(Config.BwKitAbaddonDelay) or 1.5)
+				pcall(function()
+					abilities:useAbility("place_scarab_hive")
+				end)
+				setthreadidentity(8)
+				BW.state.abaddonHives = (BW.state.abaddonHives or 0) + 1
+			end
+		end)
+	end)
+	-- Trap: rings a bed with traps or throws them ahead of enemies; sets off armed explosives.
+	feature("BwKitTrap", "Trap", function(undo, entry)
+		local TYPES = { Snap = "snap_trap", Venom = "venom_trap", Explosive = "explosive_trap" }
+		local recent = {}
+		local throwAt, switchAt, detonateAt, ringCount = 0, 0, 0, 0
+		local sight = RaycastParams.new()
+		sight.FilterType = Enum.RaycastFilterType.Exclude
+		local function modules()
+			local util, constants, armed
+			pcall(function()
+				local folder = replicatedStorage.TS.games.bedwars.kit.kits.trapper
+				util = gameRequire(folder["trapper-util"])
+				constants = gameRequire(folder["trapper-constants"])
+				armed = gameRequire(folder["snap-trap-state"]).SnapTrapState.ACTIVE
+			end)
+			setthreadidentity(8)
+			return util, constants, armed
+		end
+		local function ray(origin, direction)
+			return workspace:Raycast(origin, direction, sight)
+		end
+		local function blockAtPoint(point)
+			local engine = Game.blockEngine()
+			return engine:getStore():getBlockAt(engine:getBlockPosition(point))
+		end
+		kitLoop(entry, function(root, character)
+			local util, constants, armedState = modules()
+			if not (util and constants) then
+				return
+			end
+			local controller = Game.controller("TrapperController")
+			local abilities = Game.abilities()
+			local quiet = { disableBlockedAbilityAlert = true }
+			local balance = constants.TrapperBalance
+			local now = os.clock()
+			local function call(work, fallback)
+				local ok, value = pcall(work)
+				setthreadidentity(8)
+				if ok then
+					return value
+				end
+				return fallback
+			end
+			local function stocked(trap)
+				return call(function()
+					local meta = constants.TrapperTrapMeta[trap]
+					return meta ~= nil and controller ~= nil and controller:canUseAbilities() and util.getTrapCount(me, trap) > 0 and util.getPlacedTrapCount(me, trap) < meta.maxPlaced
+				end, false) == true
+			end
+			local function chooseTrap(forEnemies)
+				local fixed = TYPES[Config.BwKitTrapType]
+				if fixed then
+					return stocked(fixed) and fixed or nil
+				end
+				if forEnemies then
+					local selected = call(function()
+						return util.getSelectedTrap(me)
+					end)
+					if selected and stocked(selected) then
+						return selected
+					end
+					for _, trap in ipairs(constants.TrapperTraps) do
+						if stocked(trap) then
+							return trap
+						end
+					end
+					return nil
+				end
+				for name in tostring(Config.BwKitTrapList or ""):gmatch("[^,%s]+") do
+					local kitTrap = util.isTrapperTrap(name)
+					if (kitTrap and stocked(name)) or (not kitTrap and carried(name)) then
+						return name
+					end
+				end
+				return nil
+			end
+			local function ground(point)
+				local hit = ray(point + Vector3.new(0, 3, 0), Vector3.new(0, -24, 0))
+				if hit and hit.Normal.Y > 0.99 then
+					local spot = hit.Position + Vector3.new(0, 0.15, 0)
+					return Vector3.new(math.round(spot.X / 3) * 3, math.round(spot.Y / 3) * 3, math.round(spot.Z / 3) * 3)
+				end
+				return nil
+			end
+			local function place(spot, trap)
+				local key = tostring(spot)
+				if now < (recent[key] or 0) or blockAtPoint(spot) then
+					return false
+				end
+				local eye = root.Position + Vector3.new(0, 1, 0)
+				local reach = math.min(tonumber(Config.BwKitTrapPlaceRange) or 30, balance.ThrowRange)
+				if (spot - eye).Magnitude > reach then
+					return false
+				end
+				if util.isTrapperTrap(trap) then
+					if not call(function()
+						return util.canThrowTrap(eye, spot, ray, Vector3.yAxis)
+					end, false) or not stocked(trap) or controller.currentAim then
+						return false
+					end
+					if call(function()
+						return util.getSelectedTrap(me)
+					end) ~= trap then
+						if now >= switchAt and call(function()
+							return abilities:canUseAbility("trapper_switch", quiet)
+						end, false) then
+							switchAt = now + math.max(balance.SwitchCooldown, 0.25)
+							call(function()
+								abilities:useAbility("trapper_switch", nil, { trapType = trap })
+							end)
+						end
+						return false
+					end
+					local aim = { character = character, trapType = trap, source = "binding", released = true, payload = { trapType = trap, target = spot, normal = Vector3.yAxis } }
+					controller.currentAim = aim
+					local thrown = call(function()
+						if not abilities:canUseAbility("trapper_throw", quiet) then
+							return false
+						end
+						abilities:useAbility("trapper_throw", nil, aim.payload)
+						return true
+					end, false)
+					if controller.currentAim == aim then
+						call(function()
+							controller:cancelAim()
+						end)
+						controller.currentAim = nil
+					end
+					if not thrown then
+						return false
+					end
+				else
+					local casting = me:GetAttribute("IsCasting")
+					if not blockAtPoint(spot - Vector3.new(0, 3, 0)) or (casting and casting ~= 0 and casting ~= "") then
+						return false
+					end
+					local held = hand()
+					BW.placeAt(spot, trap)
+					if Config.BwKitTrapBack ~= false and held and BW.selectOnHotbar then
+						task.delay(0.15, BW.selectOnHotbar, held)
+					end
+				end
+				recent[key] = now + 2
+				BW.state.trapPlaced = (BW.state.trapPlaced or 0) + 1
+				if Config.BwKitTrapNotify == true then
+					toast("Trap", "Placed " .. trap, 3)
+				end
+				return true
+			end
+			local explosivesArmed = Config.BwKitTrapDetonate ~= false and call(function()
+				return util.getArmedTrapCount(me, "explosive_trap") > 0
+			end, false) == true
+			local enemiesMode = Config.BwKitTrapMode == "Enemies"
+			local list = {}
+			if (explosivesArmed and now >= detonateAt) or (enemiesMode and now >= throwAt) then
+				list = targets(explosivesArmed and 1000 or (tonumber(Config.BwKitTrapPlaceRange) or 30) + 15, Config.BwKitTrapNpcs == true or BW.testNpcs == true)
+				table.sort(list, function(a, b)
+					return a.distance < b.distance
+				end)
+			end
+			local filter = { workspace.CurrentCamera, character }
+			for _, target in ipairs(list) do
+				filter[#filter + 1] = target.model
+			end
+			for _, thing in ipairs(kitTags:GetTagged("DontBlockAbilityRaycast")) do
+				filter[#filter + 1] = thing
+			end
+			sight.FilterDescendantsInstances = filter
+			if explosivesArmed and now >= detonateAt and call(function()
+				return controller:canUseAbilities() and abilities:canUseAbility("trapper_detonate", quiet)
+			end, false) then
+				local radius = balance.ExplosionRadius or 10
+				for _, trap in ipairs(kitTags:GetTagged("trapper_trap")) do
+					if trap.Name == "explosive_trap" and trap:GetAttribute("PlacedByUserId") == me.UserId and trap:GetAttribute("SnapTrapState") == armedState then
+						local centre = call(function()
+							return util.trapSurfacePosition(trap.Position, trap:GetAttribute("TrapperSurfaceNormal") or Vector3.yAxis)
+						end, trap.Position)
+						for _, target in ipairs(list) do
+							local at = target.part.Position
+							if (at - centre).Magnitude <= radius and (at + target.part.AssemblyLinearVelocity * balance.ExplosionDelay - centre).Magnitude <= radius then
+								detonateAt = now + math.max(balance.DetonateCooldown, balance.ExplosionDelay)
+								call(function()
+									abilities:useAbility("trapper_detonate")
+								end)
+								BW.state.trapDetonations = (BW.state.trapDetonations or 0) + 1
+								break
+							end
+						end
+					end
+					if detonateAt > now then
+						break
+					end
+				end
+			end
+			if now >= throwAt then
+				local trap = chooseTrap(enemiesMode)
+				local done = false
+				if trap and enemiesMode then
+					local eye = root.Position + Vector3.new(0, 1, 0)
+					local setup = balance.SettleTime + (constants.TrapperTrapMeta[trap] and constants.TrapperTrapMeta[trap].setupTime or 0) + me:GetNetworkPing()
+					for _, target in ipairs(list) do
+						if done or (Config.BwKitTrapWalls == true and ray(eye, target.part.Position - eye) ~= nil) then
+							continue
+						end
+						local at = target.part.Position
+						local lead = target.part.AssemblyLinearVelocity * Vector3.new(1, 0, 1) * (call(function()
+							return util.trapThrowDuration(eye, at)
+						end, 0.5) + setup)
+						if lead.Magnitude > 18 then
+							lead = lead.Unit * 18
+						end
+						local feet = Vector3.new(at.X, at.Y - (target.life.HipHeight - 1.5), at.Z)
+						for _, share in ipairs({ 1, 0.5, 0 }) do
+							local spot = ground(feet + lead * share)
+							if spot and place(spot, trap) then
+								done = true
+								break
+							end
+						end
+					end
+				elseif trap then
+					local wantMine = Config.BwKitTrapBed ~= "Enemy bed"
+					local noBreak = "Team" .. tostring(me:GetAttribute("Team") or -1) .. "NoBreak"
+					local bed, nearest = nil, tonumber(Config.BwKitTrapBedRange) or 20
+					for _, candidate in ipairs(kitTags:GetTagged("bed")) do
+						local distance = (candidate.Position - root.Position).Magnitude
+						if (candidate:GetAttribute(noBreak) and true or false) == wantMine and distance < nearest then
+							bed, nearest = candidate, distance
+						end
+					end
+					if bed then
+						local edge = (tonumber(Config.BwKitTrapRadius) or 2) * 3
+						for x = -edge, edge, 3 do
+							for z = -edge, edge, 3 do
+								if not done and (math.abs(x) == edge or math.abs(z) == edge) then
+									local spot = ground(bed.Position + Vector3.new(x, 0, z))
+									if spot and place(spot, trap) then
+										done = true
+									end
+								end
+							end
+						end
+					end
+				end
+				if done then
+					ringCount = enemiesMode and 0 or ringCount + 1
+					local rest = enemiesMode or ringCount >= (tonumber(Config.BwKitTrapAmount) or 3)
+					throwAt = os.clock() + math.max(balance.ThrowCooldown or 0.35, rest and (tonumber(Config.BwKitTrapDelay) or 0.5) or 0)
+					if rest then
+						ringCount = 0
+					end
+				end
+			end
+			for key, expires in pairs(recent) do
+				if now >= expires then
+					recent[key] = nil
+				end
+			end
+		end)
+	end)
 
 	-- ── Kits: KitExtender ──
 	-- Pushes kit movement abilities further: each ability's own controller method is wrapped and an extra

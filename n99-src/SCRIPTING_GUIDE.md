@@ -2806,3 +2806,9 @@ LESSON: read where the reward is actually paid before copying a farm loop: the u
 - `TS.games.bedwars.kit.kits.mage["mage-kit-util"].MageKitUtil` (MageElementMeta, getUnlockedMageElements); `...kits.summoner["summoner-kit-util"]` exports its functions directly (summoner_isItemClaw, ...), balance in `["summoner-kit-balance"].SummonerKitBalance` (CLAW_COOLDOWN 0.45, SPELL_CAST_RANGE 45). Claw items: summoner_claw_1..4. `TS.games.bedwars.items["ability-indicator"]["ability-indicator-util"].AbilityIndicatorUtil`.
 - Whim's spellbook shots are refused without the kit. Kaida's summon never starts casting without the kit.
 - MISTAKE: the travel loop's "6 InfiniteJump hops when stuck" lifted me 40 studs above the guardian, and after a reset the character sat stuck at (46,46,348) for two whole 60 s probes. When a travel probe makes no progress in its first 10 s, stop it and look (screenshot / blocks around me) instead of running it out.
+
+### BedWars bw-93 (2026-12-19): Trap, Abaddon; Kaida claw proven
+- Trapper: `TS.games.bedwars.kit.kits.trapper["trapper-util"]` (functions exported directly), `["trapper-constants"]` (TrapperTraps, TrapperTrapMeta, TrapperBalance: ThrowRange 45, SwitchCooldown 0.1), `["snap-trap-state"].SnapTrapState`. Abilities trapper_throw / trapper_switch / trapper_detonate, place_scarab_hive.
+- Inventory traps (tesla_trap, spike_trap, ...) place as blocks without any kit. Abaddon's hive ability claims usable without the kit but does nothing.
+- The "stuck" character was simply inside the base building (walls at +X and +Z, roof): steer -X 1 s, then +Z 2.5 s, then toward the guardian with Scaffold + Speed (14 s). Travel loops now stop after 10 s without progress.
+- "canUseAbility == true" without the kit proves nothing: only a visible effect counts.
