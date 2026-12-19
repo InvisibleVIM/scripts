@@ -3650,6 +3650,18 @@
 						local wanted = (kind == 2 and Config.BwAutoConsumeMushroomSpeed) or (kind == 0 and Config.BwAutoConsumeMushroomHeal and hurt) or (kind == 1 and Config.BwAutoConsumeMushroomShield) or (kind == 3 and Config.BwAutoConsumeMushroomDizzy)
 						if part and id and wanted and (picked[plant] or 0) < os.clock() and (part.Position - root.Position).Magnitude <= range then
 							picked[plant] = os.clock() + 1
+							if Config.BwAutoConsumeAnimation ~= false then
+								-- the pickup animation: a punch, and the first-person use-item swing
+								pcall(function()
+									local types = gameRequire(replicatedStorage.TS.animation["animation-type"]).AnimationType
+									gameRequire(replicatedStorage.TS.animation["animation-util"]).GameAnimationUtil:playAnimation(me.Character, types.PUNCH)
+									local viewmodel = Game.controller("ViewmodelController")
+									if viewmodel then
+										viewmodel:playAnimation(types.FP_USE_ITEM)
+									end
+								end)
+								setthreadidentity(8)
+							end
 							pcall(function()
 								Game.remotes():Get("CollectCollectableEntity"):SendToServer({ id = id, collectableName = plant.Name })
 							end)
@@ -6660,6 +6672,22 @@
 				table.insert(lines, player.DisplayName .. "  " .. info.role .. (info.spectator and "  (spectating)" or ""))
 			end
 			label.Visible = Config.BwStaffViewer == true
+			if Config.BwStaffDetectorCompact ~= false then
+				-- Compact: only how many of each role
+				local counts, order = {}, {}
+				for _, info in pairs(tracked) do
+					if not counts[info.role] then
+						counts[info.role] = 0
+						table.insert(order, info.role)
+					end
+					counts[info.role] += 1
+				end
+				table.sort(order)
+				lines = {}
+				for _, name in ipairs(order) do
+					table.insert(lines, name .. ": " .. counts[name])
+				end
+			end
 			label.Text = (#lines == 0 and "NOBODY WATCHING" or table.concat(lines, "\n")) .. "\nSPECTATORS: " .. watchers
 		end
 		local function check(player)
@@ -6680,10 +6708,15 @@
 				BW.state.staffLast = player.Name .. " (" .. found .. ")"
 				toast("StaffDetector", ("A potential staff member %s (@%s) %s (%s)"):format(player.DisplayName, player.Name, spectator and "started spectating you" or "is in your game", found), 20)
 				if Config.BwStaffMode == "Uninject" then
-					toast("StaffDetector", "Unloading the script in 9 seconds", 9)
-					task.delay(9, function()
-						pcall(B.detach)
+					task.delay(1, function()
+						toast("StaffDetector", "Unloading the script in 9 seconds", 9)
+						task.delay(9, function()
+							pcall(B.detach)
+						end)
 					end)
+				elseif Config.BwStaffMode == "Profile" and BW.loadProfile then
+					-- Profile: switch to the chosen profile (ported from CatVape 19f6dfc67b on 2026-12-19, untested with real staff)
+					task.spawn(pcall, BW.loadProfile, tostring(Config.BwStaffDetectorProfile or "default"))
 				end
 			end
 		end
@@ -9494,6 +9527,55 @@
 	-- picked, body part, hit chance, headshot chance, how much of the target's movement is led, a blacklist.
 	feature("BwSilentAim", "SilentAim", function(undo, entry)
 		local controller = assert(Game.controller("ProjectileController"), "no ProjectileController")
+		-- Server side only: one __namecall hook for the session (it cannot be taken off again cleanly), with a
+		-- handler slot this module fills while it is on. The handler rewrites the launch velocity (6th value)
+		-- of the ProjectileFire call whose start point (4th value) matches a shot recorded below.
+		local pending, serverSide = {}, false
+		if Config.BwSilentAimServerSideOnly then
+			local slot = getgenv().PotentSilentAimHook
+			if not slot and type(hookmetamethod) == "function" and type(getnamecallmethod) == "function" then
+				slot = {}
+				local original
+				local function raw(self, ...)
+					if slot.handler and getnamecallmethod() == "InvokeServer" then
+						return slot.handler(original, self, ...)
+					end
+					return original(self, ...)
+				end
+				local ok, old = pcall(hookmetamethod, game, "__namecall", type(newcclosure) == "function" and newcclosure(raw) or raw)
+				if ok and type(old) == "function" then
+					original = old
+					getgenv().PotentSilentAimHook = slot
+				else
+					slot = nil
+				end
+			end
+			if slot then
+				serverSide = true
+				local function handler(original, remote, ...)
+					if entry.on and Config.BwSilentAimServerSideOnly and next(pending) ~= nil and typeof(remote) == "Instance" and remote.Name == "ProjectileFire" then
+						local args = table.pack(...)
+						local shot = typeof(args[4]) == "Vector3" and pending[args[4]] or nil
+						if shot then
+							pending[args[4]] = nil
+							if os.clock() <= shot.expires then
+								args[6] = shot.velocity
+								return original(remote, table.unpack(args, 1, args.n))
+							end
+						end
+					end
+					return original(remote, ...)
+				end
+				slot.handler = handler
+				undo(function()
+					if slot.handler == handler then
+						slot.handler = nil
+					end
+				end)
+			else
+				toast("SilentAim", "Namecall hook failed, falling back to normal aiming", 8)
+			end
+		end
 		local function adjust(values, info)
 				if not entry.on or type(values) ~= "table" or typeof(values.initialVelocity) ~= "Vector3" or typeof(values.positionFrom) ~= "Vector3" then
 					return values
@@ -9552,9 +9634,35 @@
 		end
 		swap(undo, controller, "calculateImportantLaunchValues", function(original)
 			return function(self, info, ...)
+				if Config.BwSilentAimServerSideOnly and serverSide then
+					-- server side only: what you see keeps flying where you aimed
+					return original(self, info, ...)
+				end
 				return adjust(original(self, info, ...), info)
 			end
 		end)
+		-- Show FOV: a ring around the mouse the size of the FOV setting
+		if Drawing and Drawing.new then
+			local ring = Drawing.new("Circle")
+			ring.NumSides = 64
+			undo(function()
+				pcall(function()
+					ring:Remove()
+				end)
+			end)
+			undo(runService.RenderStepped:Connect(function()
+				local show = Config.BwSilentAimShowFOV and true or false
+				ring.Visible = show
+				if show then
+					ring.Position = inputService:GetMouseLocation()
+					ring.Radius = tonumber(Config.BwSilentAimFov) or 100
+					ring.Color = Color3.fromHSV(tonumber(Config.BwSilentAimFOVColorHue) or 0, tonumber(Config.BwSilentAimFOVColorSat) or 0, tonumber(Config.BwSilentAimFOVColorVal) or 1)
+					ring.Thickness = tonumber(Config.BwSilentAimFOVThickness) or 1
+					ring.Filled = Config.BwSilentAimFOVFilled and true or false
+					ring.Transparency = math.clamp(tonumber(Config.BwSilentAimFOVColorAlpha) or 1, 0.05, 1) * (Config.BwSilentAimFOVFilled and 0.35 or 1)
+				end
+			end))
+		end
 		-- the shot itself leaves through launchProjectileWithValues(values, tool, source, ammo): the values are turned there
 		-- too, because the aim line's numbers are not always the ones the shot uses
 		if type(controller.launchProjectileWithValues) == "function" then
@@ -9562,6 +9670,19 @@
 				return function(self, values, ...)
 					if entry.on and type(values) == "table" then
 						local before = values.initialVelocity
+						if Config.BwSilentAimServerSideOnly and serverSide then
+							-- the shot on your screen is left alone; the turned velocity is kept for the call to the
+							-- server, matched there by the shot's start point (valid for one second)
+							local copy = table.clone(values)
+							adjust(copy, { projectile = select(3, ...) })
+							if typeof(before) == "Vector3" and copy.initialVelocity ~= before and typeof(values.positionFrom) == "Vector3" then
+								table.clear(pending)
+								pending[values.positionFrom] = { velocity = copy.initialVelocity, expires = os.clock() + 1 }
+								BW.state.silentShots = (BW.state.silentShots or 0) + 1
+								BW.state.silentServerShots = (BW.state.silentServerShots or 0) + 1
+							end
+							return original(self, values, ...)
+						end
 						adjust(values, { projectile = select(3, ...) })
 						if typeof(before) == "Vector3" and (values.initialVelocity - before).Magnitude > 0.01 then
 							BW.state.silentShots = (BW.state.silentShots or 0) + 1

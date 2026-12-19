@@ -3,7 +3,6 @@
 Made by `bw-src/add_missing_rows.py` from the live option list of the reference menu. Each has the reference's name, type, range and default, is saved and loaded with profiles, and shows a note in the menu. Remove a line here when the module uses the setting.
 
 - **AutoClicker**: Touch place (toggle)
-- **SilentAim**: Show FOV (toggle); FOV color (color); FOV thickness (slider); FOV filled (toggle); Server side only (toggle)
 - **AntiFall**: Work on flag (toggle)
 - **Shaders**: Mode (dropdown); Moon cycle (dropdown)
 - **BedESP**: Box style (dropdown); Color (color); Name color (color)
@@ -13,13 +12,11 @@ Made by `bw-src/add_missing_rows.py` from the live option list of the reference 
 - **ESP**: Priority (dropdown, part of Targets); Team check (toggle); Name color (color); Name scale (slider); Distance scale (slider); Distance color (color); Armor (toggle); Box name (toggle); Show background (toggle); Font Asset (textbox); Drawing (toggle)
 - **HeadBlockESP**: Outline color (color)
 - **ItemESP**: Name scale (slider); Icon scale (slider); Amount scale (slider); Amount color (color)
-- **StaffDetector**: Profile (dropdown); Compact (toggle)
 - **Scaffold**: Fill Color (color)
 - **SetEmote**: Emote (dropdown)
 - **BedProtector**: Limit to blocks (toggle); No Animation (toggle)
 - **CrosshairPlace**: Hold to place (toggle); Place CPS (range)
 - **Nuker**: Show block breaking (toggle)
-- **AutoConsume**: Animation (toggle)
 
 ## Could not be added by the script
 
@@ -227,3 +224,7 @@ Same game calls, arguments, conditions and timings as the reference handler; cou
 | Module / setting | Reference commit | Ported |
 |---|---|---|
 | CheatDetector: Killaura, Reach, FastBreak, Scaffold, ChestSteal checks | 19f6dfc67b | 2026-12-19 |
+| StaffDetector: Mode "Profile" (switches profile on detection) | 19f6dfc67b | 2026-12-19 |
+| SilentAim: Server side only (namecall hook on ProjectileFire, 6th value) | 19f6dfc67b | 2026-12-19 |
+| AutoConsume: Animation (PUNCH + FP_USE_ITEM on mushroom pickup) | 19f6dfc67b | 2026-12-19 |
+| NickHider: Hide kit (PlayerKitFrame in the tab list) | 19f6dfc67b | 2026-12-19 |
