@@ -32,9 +32,11 @@ for m in ['AntiFall','AntiVoidFlag','FastBreak','InfiniteJump','KeepSprint','NoF
 print('blatant misses',miss)
 out={'Legit':clean(legit),'SS':clean(ss),'Blatant':bl}
 p='/home/claude/scripts/bw-src/bw_pages.lua'; s=open(p).read()
-a='		--@PROFILES_BEGIN@\n'; b='		--@PROFILES_END@\n'
+a='			--@PROFILES_BEGIN@\n'; b='			--@PROFILES_END@\n'
 i=s.index(a)+len(a); j=s.index(b)
-body='		local BUILTIN = {\n'+''.join('			[%s] = [==[%s]==],\n'%(json.dumps(k),json.dumps(v,separators=(',',':'),sort_keys=True)) for k,v in out.items())+'		}\n'
+import hashlib
+stamp=hashlib.md5(json.dumps(out,sort_keys=True).encode()).hexdigest()[:8]
+body='			local BUILTIN_STAMP = "'+stamp+'"\n			local BUILTIN = {\n'+''.join('				[%s] = [==[%s]==],\n'%(json.dumps(k),json.dumps(v,separators=(',',':'),sort_keys=True)) for k,v in out.items())+'			}\n'
 open(p,'w').write(s[:i]+body+s[j:])
 print({k:len(v) for k,v in out.items()}, 'unmatched legit',sum(map(len,un1.values())),'ss',sum(map(len,un2.values())))
 json.dump({'legit':un1,'SS':un2},open('/tmp/profile_unmatched.json','w'),indent=0)
