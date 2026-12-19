@@ -562,6 +562,22 @@
 		return kept
 	end
 	BW.kitTargets = kitTargets
+	--- The two "ignore" checks of the Targets block for one model, for the drawing modules (ESP, Chams).
+	function BW.targetHidden(model, part, skipInvisible, skipWalled)
+		if skipInvisible and (model:GetAttribute("StatusEffect_invisibility") ~= nil or model:GetAttribute("StatusEffect_smoke_invisibility") ~= nil or model:GetAttribute("StatusEffect_ninja_invisible") ~= nil) then
+			return true
+		end
+		local _, root = body()
+		local map = workspace:FindFirstChild("Map")
+		if skipWalled and root and map and part then
+			local sight = RaycastParams.new()
+			sight.FilterType = Enum.RaycastFilterType.Include
+			sight.FilterDescendantsInstances = { map }
+			local from, to = root.Position, part.Position
+			return workspace:Raycast(from, to - from, sight) ~= nil and workspace:Raycast(from + Vector3.new(0, 2.5, 0), to - from, sight) ~= nil
+		end
+		return false
+	end
 	local KIT_TARGETED = { BwKitArachne = true, BwKitCard = true, BwKitCogsworth = true, BwKitConqueror = true, BwKitDrill = true, BwKitEldric = true, BwKitElektra = true, BwKitEmber = true, BwKitFalconer = true, BwKitHannah = true, BwKitKaida = true, BwKitLasso = true, BwKitLumen = true, BwKitMarrow = true, BwKitMartin = true, BwKitMimic = true, BwKitNyx = true, BwKitRamil = true, BwKitShielder = true, BwKitSigrid = true, BwKitSkoll = true, BwKitSmoke = true, BwKitTerra = true, BwKitTrap = true, BwKitTrixie = true, BwKitVoidKnight = true, BwKitVulcan = true, BwKitWhim = true, BwKitZeno = true }
 	--- CatVape's body-part choice. choice: Root, Head, Torso, Left arm, Right arm, Left leg, Right leg,
 	--- Closest (part nearest the mouse), Random (a part per target, changed every second), Dynamic (head with
@@ -6258,13 +6274,13 @@
 			for _, player in ipairs(players:GetPlayers()) do
 				local character = player.Character
 				local theirRoot = character and character.PrimaryPart
-				if theirRoot and character:FindFirstChild("Head") and (player ~= me or Config.BwEspSelf) and (Config.BwEspTeam or player == me or team(player) ~= team(me)) then
+				if theirRoot and character:FindFirstChild("Head") and (player ~= me or Config.BwEspSelf) and (Config.BwEspTeam or player == me or team(player) ~= team(me)) and (player == me or (Config.BwEspPlayers ~= false and not BW.targetHidden(character, theirRoot, Config.BwEspInvisible == true, Config.BwEspWalls == true))) then
 					table.insert(list, { key = player, player = player, character = character, root = theirRoot })
 				end
 			end
-			if BW.testNpcs then
+			if BW.testNpcs or Config.BwEspNpcs == true then
 				for _, model in ipairs(game:GetService("CollectionService"):GetTagged("entity")) do
-					if model:IsA("Model") and model.PrimaryPart and not players:GetPlayerFromCharacter(model) then
+					if model:IsA("Model") and model.PrimaryPart and not players:GetPlayerFromCharacter(model) and not BW.targetHidden(model, model.PrimaryPart, Config.BwEspInvisible == true, Config.BwEspWalls == true) then
 						table.insert(list, { key = model, character = model, root = model.PrimaryPart })
 					end
 				end
@@ -6751,7 +6767,7 @@
 				local list = {}
 				for _, player in ipairs(players:GetPlayers()) do
 					local character = player.Character
-					if character and character.PrimaryPart and (player ~= me or BW.chamsTestSelf) and (Config.BwChamsTeam or team(player) ~= team(me) or player == me) then
+					if character and character.PrimaryPart and (player ~= me or BW.chamsTestSelf) and (Config.BwChamsTeam or team(player) ~= team(me) or player == me) and (player == me or (Config.BwChamsPlayers ~= false and not BW.targetHidden(character, character.PrimaryPart, Config.BwChamsInvisible == true, Config.BwChamsHideWalled == true))) then
 						table.insert(list, { player = player, character = character, distance = root and (character.PrimaryPart.Position - root.Position).Magnitude or 0 })
 					else
 						clear(player)
@@ -7901,8 +7917,21 @@
 			Cloudy = { direct = 0.72, sky = 0.94, rays = 0.58, tint = rgb(221, 229, 238), fog = 0.75 },
 			Overcast = { direct = 0.37, sky = 0.88, rays = 0.07, tint = rgb(183, 195, 211), fog = 0.43 },
 			Fog = { direct = 0.55, sky = 0.92, rays = 0.24, tint = rgb(204, 215, 222), fog = 0.075 },
-			Storm = { direct = 0.13, sky = 0.56, rays = 0, tint = rgb(133, 142, 155), fog = 0.18 },
+			Rain = { direct = 0.3, sky = 0.76, rays = 0.04, tint = rgb(183, 192, 202), fog = 0.3, rain = 0.7, wind = 4.5 },
+			Thunderstorm = { direct = 0.13, sky = 0.56, rays = 0, tint = rgb(133, 142, 155), fog = 0.18, rain = 1, wind = 13, bolts = { 6, 16 } },
+			Superstorm = { direct = 0.065, sky = 0.46, rays = 0, tint = rgb(105, 116, 130), fog = 0.115, rain = 1.35, wind = 24, bolts = { 3, 8 } },
+			Snow = { direct = 0.42, sky = 0.96, rays = 0.08, tint = rgb(226, 232, 239), fog = 0.3, rain = 0.65, wind = 2.4, snow = true },
 		}
+		WEATHER.Storm = WEATHER.Thunderstorm
+		-- rain / snow: one emitter on a plate that rides above the camera; lightning: a short brightness flash.
+		-- (CatVape simulates every drop and splash; this is the simple version of the same weather settings.)
+		local plate = Instance.new("Part")
+		plate.Name, plate.Anchored, plate.CanCollide, plate.CanQuery, plate.CanTouch, plate.Transparency, plate.Size = "BwShaderSky", true, false, false, false, 1, Vector3.new(90, 1, 90)
+		local fall = Instance.new("ParticleEmitter")
+		fall.EmissionDirection, fall.Enabled, fall.LockedToPart, fall.LightInfluence = Enum.NormalId.Bottom, false, false, 1
+		fall.Parent = plate
+		plate.Parent = workspace.CurrentCamera
+		local fallLook, flashUntil, nextBolt = nil, 0, 0
 		local FIELDS = { "ClockTime", "Brightness", "ExposureCompensation", "Ambient", "OutdoorAmbient", "ColorShift_Top", "ShadowSoftness", "FogEnd", "FogStart", "FogColor" }
 		local before, hidden = {}, {}
 		for _, field in ipairs(FIELDS) do
@@ -7931,10 +7960,46 @@
 		local function apply()
 			local look = TIMES[Config.BwShadersTime] or TIMES.Day
 			local sky = WEATHER[Config.BwShadersWeather] or WEATHER.Clear
+			local nowClock = os.clock()
+			local camera = workspace.CurrentCamera
+			if camera then
+				if plate.Parent ~= camera then
+					plate.Parent = camera
+				end
+				plate.CFrame = CFrame.new(camera.CFrame.Position + Vector3.new(0, 45, 0))
+			end
+			local quality = Config.BwShadersQuality or "High"
+			local amount = (sky.rain or 0) * (quality == "Low" and 0.35 or (quality == "Balanced" and 0.7 or (quality == "Ultra" and 1.4 or 1)))
+			local lookKey = tostring(Config.BwShadersWeather) .. quality
+			if fallLook ~= lookKey then
+				fallLook = lookKey
+				fall.Enabled = amount > 0
+				if sky.snow then
+					fall.Texture = "rbxassetid://8163218169"
+					fall.Size, fall.Squash = NumberSequence.new(0.28), NumberSequence.new(0)
+					fall.Speed, fall.Lifetime, fall.Rate = NumberRange.new(9, 14), NumberRange.new(5, 7), 380 * amount
+					fall.Rotation, fall.RotSpeed = NumberRange.new(0, 360), NumberRange.new(-40, 40)
+					fall.Orientation, fall.Transparency, fall.Color = Enum.ParticleOrientation.FacingCamera, NumberSequence.new(0.15), ColorSequence.new(Color3.new(1, 1, 1))
+				else
+					fall.Texture = "rbxasset://textures/particles/sparkles_main.dds"
+					fall.Size, fall.Squash = NumberSequence.new(0.16), NumberSequence.new(2.6)
+					fall.Speed, fall.Lifetime, fall.Rate = NumberRange.new(95, 120), NumberRange.new(0.6, 0.8), 900 * amount
+					fall.Rotation, fall.RotSpeed = NumberRange.new(0), NumberRange.new(0)
+					fall.Orientation, fall.Transparency, fall.Color = Enum.ParticleOrientation.VelocityParallel, NumberSequence.new(0.45), ColorSequence.new(rgb(196, 210, 224))
+				end
+				fall.Acceleration = Vector3.new((sky.wind or 0) * (sky.snow and 1 or 2.5), 0, 0)
+				nextBolt = nowClock + (sky.bolts and math.random(sky.bolts[1], sky.bolts[2]) or math.huge)
+			end
+			if sky.bolts and nowClock >= nextBolt then
+				flashUntil = nowClock + 0.14
+				nextBolt = nowClock + math.random(sky.bolts[1], sky.bolts[2])
+				BW.state.shaderBolts = (BW.state.shaderBolts or 0) + 1
+			end
+			BW.state.shaderRain = fall.Enabled and fall.Rate or 0
 			local wanted = {
 				ClockTime = look.clock,
 				Brightness = look.brightness * sky.direct,
-				ExposureCompensation = look.exposure,
+				ExposureCompensation = look.exposure + (nowClock < flashUntil and 1.6 or 0),
 				Ambient = look.ambient:Lerp(Color3.new(0, 0, 0), 1 - sky.sky),
 				OutdoorAmbient = look.outdoor:Lerp(Color3.new(0, 0, 0), 1 - sky.sky),
 				ColorShift_Top = look.shift,
@@ -7953,7 +8018,6 @@
 			bloom.Intensity, bloom.Size, bloom.Threshold = look.bloom, look.bloomSize, 0.93
 			rays.Intensity, rays.Spread = look.rays * sky.rays, look.spread
 			-- Quality: Low = colour only, Balanced = + bloom, High = + sun rays, Ultra = stronger bloom and rays
-			local quality = Config.BwShadersQuality or "High"
 			bloom.Enabled = quality ~= "Low"
 			rays.Enabled = quality == "High" or quality == "Ultra"
 			if quality == "Ultra" then
@@ -7971,6 +8035,7 @@
 			color:Destroy()
 			bloom:Destroy()
 			rays:Destroy()
+			plate:Destroy()
 			for child, value in pairs(hidden) do
 				if child.Parent then
 					if child:IsA("Atmosphere") then

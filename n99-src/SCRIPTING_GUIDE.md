@@ -2877,3 +2877,8 @@ LESSON: read where the reward is actually paid before copying a farm loop: the u
 - Pages: `choice(page, label, key, list, note)` = dropdown for long lists.
 - `/lobby` from the custom match disconnected the roblox-mcp client and it did not come back within a few minutes: bw-105 is built, on the PC as deploy.lua and pushed, but NOT loaded or tested. list-clients first next run; if still none, say so to the user (the connector has to be run again) and keep doing code-only work.
 - Still open in item (2): Shaders weather list (Rain / Thunderstorm / Superstorm / Snow), ESP + Chams Targets block.
+
+### BedWars bw-106 (2026-12-19): weather list, ESP / Chams target toggles (code only, untested)
+- Shaders Weather = Clear / Cloudy / Overcast / Fog / Rain / Thunderstorm / Superstorm / Snow with CatVape's sky values (Direct / Sky / Rays / Tint / Fog / Rain amount; wind 4.5 / 13 / 24 / 2.4). My precipitation is ONE particle emitter above the camera plus a brightness flash for lightning; CatVape simulates drops, splashes, bolts and thunder sounds (about 70 KB) - not copied. Old saved "Storm" still works (= Thunderstorm).
+- ESP: Target players / Target NPCs / Ignore invisible / Ignore behind walls (BwEspPlayers / BwEspNpcs / BwEspInvisible / BwEspWalls). Chams: target players / ignore invisible / ignore behind walls (BwChamsPlayers / BwChamsInvisible / BwChamsHideWalled); Chams for NPCs is NOT built (its shells are keyed by Player). `BW.targetHidden(model, part, skipInvisible, skipWalled)`.
+- After /lobby the client was in the lobby (screenshot fine once the window had drawn) but roblox-mcp had no client: the connector does not come back by itself after that teleport. Nothing from bw-105 / bw-106 has run in the game yet.
