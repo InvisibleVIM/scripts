@@ -1838,8 +1838,32 @@
 	-- target's movement allowed for.
 	feature("BwProjAim", "ProjectileAimbot", function(undo, entry)
 		local controller = assert(Game.controller("ProjectileController"), "no ProjectileController")
+		local lastProjectile = ""
+		--- May this shot be aimed? Blacklist first, then by kind: kit items, splash potions, arrows, the rest.
+		local function allowed(projectile)
+			local name = (projectile == "glue_trap" or projectile == "glue_projectile") and "gloop" or projectile
+			if name ~= "" then
+				for word in tostring(Config.BwProjAimBlacklist or ""):gmatch("[^,%s]+") do
+					if word == name then
+						return false
+					end
+				end
+			end
+			local held = hand()
+			local toolName = held and held.Name or ""
+			local plain = toolName:find("bow", 1, true) or toolName:find("snowball", 1, true) or toolName:find("fireball", 1, true) or toolName:find("potion", 1, true) or toolName == ""
+			if not plain or projectile == "harpoon_projectile" or projectile == "spear" then
+				return Config.BwProjAimKit
+			elseif projectile:find("splash_potion", 1, true) then
+				return Config.BwProjAimPots
+			end
+			return Config.BwProjAimOther or projectile:find("arrow", 1, true) ~= nil or projectile == ""
+		end
 		local function adjust(values, count)
 				if not entry.on or type(values) ~= "table" then
+					return values
+				end
+				if not allowed(lastProjectile) then
 					return values
 				end
 				if not BW.state.launchKeys then
@@ -1859,7 +1883,15 @@
 					mouse = camera.ViewportSize / 2
 				end
 				local best, bestGap
+				local disguises = Config.BwProjAimMilo and Game.controller("BlockDisguiseController")
 				for _, target in ipairs((targets(tonumber(Config.BwProjAimRange) or 1000, false))) do
+					if disguises and target.player and type(disguises.getPlayerBlockModel) == "function" then
+						-- Milo hiding as a block: leave him alone
+						local ok, model = pcall(disguises.getPlayerBlockModel, disguises, target.player)
+						if ok and model ~= nil then
+							continue
+						end
+					end
 					local point, visible = camera:WorldToViewportPoint(target.part.Position)
 					local gap = (Vector2.new(point.X, point.Y) - mouse).Magnitude
 					if not visible then
@@ -1878,9 +1910,21 @@
 					local head = best.model:FindFirstChild("Head")
 					aimAt = head and head.Position or aimAt
 				end
-				local direction = ballistic(from, aimAt, best.part.AssemblyLinearVelocity, velocity.Magnitude, values.gravitationalAcceleration or 196.2)
+				local speed = velocity.Magnitude
+				local meta = Game.projectileMeta()[lastProjectile]
+				local charge = Config.BwProjAimCharge and meta and type(meta.launchVelocity) == "number"
+				if charge then
+					-- Auto charge: every shot leaves at the projectile's full speed
+					speed = meta.launchVelocity
+				end
+				local moving = best.part.AssemblyLinearVelocity
+				local lead = Vector3.new(moving.X, 0, moving.Z) * (tonumber(Config.BwProjAimLeadH) or 1) + Vector3.new(0, moving.Y, 0) * (tonumber(Config.BwProjAimLeadV) or 1)
+				local direction = ballistic(from, aimAt, lead, speed, values.gravitationalAcceleration or 196.2)
 				if direction then
-					values.initialVelocity = direction * velocity.Magnitude
+					if charge then
+						values.drawDurationSeconds = 5
+					end
+					values.initialVelocity = direction * speed
 					if count then
 						-- counted once per real shot (the aim line asks for these numbers every frame)
 						BW.state.aimedShots = (BW.state.aimedShots or 0) + 1
@@ -1896,9 +1940,34 @@
 		end
 		swap(undo, controller, "calculateImportantLaunchValues", function(original)
 			return function(self, info, ...)
+				if type(info) == "table" and type(info.projectile) == "string" then
+					lastProjectile = info.projectile
+				end
 				return adjust(original(self, info, ...), false)
 			end
 		end)
+		-- Show FOV: a ring around the mouse the size of the FOV setting
+		if Drawing and Drawing.new then
+			local ring = Drawing.new("Circle")
+			ring.NumSides = 64
+			undo(function()
+				pcall(function()
+					ring:Remove()
+				end)
+			end)
+			undo(runService.RenderStepped:Connect(function()
+				local show = Config.BwProjAimShowFov and (tonumber(Config.BwProjAimFov) or 1000) < 1000
+				ring.Visible = show and true or false
+				if show then
+					ring.Position = inputService:GetMouseLocation()
+					ring.Radius = tonumber(Config.BwProjAimFov) or 100
+					ring.Color = Color3.fromHSV(tonumber(Config.BwProjAimFovHue) or 0, tonumber(Config.BwProjAimFovSat) or 0, 1)
+					ring.Thickness = tonumber(Config.BwProjAimFovThickness) or 1
+					ring.Filled = Config.BwProjAimFovFilled and true or false
+					ring.Transparency = Config.BwProjAimFovFilled and 0.25 or 1
+				end
+			end))
+		end
 		-- the shot itself leaves through launchProjectileWithValues(values, tool, source, ammo): turned there too
 		if type(controller.launchProjectileWithValues) == "function" then
 			swap(undo, controller, "launchProjectileWithValues", function(original)

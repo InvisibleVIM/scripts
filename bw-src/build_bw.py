@@ -23,7 +23,7 @@ DEFAULTS={'BwFishPlay':True,'BwFishCatch':True,'BwFishAim':40,'BwLaserJump':True
  'BwScaffold':False,'BwScaffoldExpand':1,'BwScaffoldTower':True,'BwScaffoldDown':True,'BwScaffoldDiagonal':True,'BwScaffoldItems':False,'BwScaffoldMouse':False,
  'BwAntiFall':False,'BwAntiFallMode':'Teleport',
  'BwProjAura':False,'BwProjAuraRange':50,'BwProjAuraPart':'Root','BwProjAuraWalls':True,'BwProjAuraAfk':False,'BwProjAuraDelayMin':0.1,'BwProjAuraDelayMax':0.2,
- 'BwProjAim':False,'BwProjAimFov':1000,'BwProjAimRange':1000,'BwProjAimPart':'Root',
+ 'BwProjAim':False,'BwProjAimFov':1000,'BwProjAimRange':1000,'BwProjAimPart':'Root','BwProjAimShowFov':False,'BwProjAimFovHue':0,'BwProjAimFovSat':0,'BwProjAimFovThickness':1,'BwProjAimFovFilled':False,'BwProjAimLeadH':1,'BwProjAimLeadV':1,'BwProjAimCharge':True,'BwProjAimKit':True,'BwProjAimOther':True,'BwProjAimPots':True,'BwProjAimBlacklist':'telepearl','BwProjAimMilo':True,
  'BwKillaura':False,'BwKillauraNpcs':True,'BwKillauraSwing':40,'BwKillauraAttack':19,'BwKillauraAngle':360,'BwKillauraAirMin':100,'BwKillauraAirMax':100,'BwKillauraSwingMin':0.11,'BwKillauraSwingMax':0.11,'BwKillauraSpeed':0,'BwKillauraTarget':'Distance','BwKillauraMouse':False,'BwKillauraAfk':False,'BwKillauraNoSwing':False,'BwKillauraFace':False,'BwKillauraItems':False,'BwKillauraSwingOnly':False,'BwKillauraShow':True,
  'BwAntiSuffocate':False,'BwVoidDrop':False,'BwVoidDropOwl':True,'BwVoidDropReset':False,'BwVoidDropPearl':False,'BwPickUp':False,'BwPickUpRange':10,'BwPickUpFeet':False,'BwAntiAfk':False,'BwKrystal':False,'BwKrystalKit':True,
  'BwCustomNext':'','BwCustomMap':'',

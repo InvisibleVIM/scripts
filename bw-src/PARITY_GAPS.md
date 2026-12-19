@@ -1,8 +1,8 @@
 # Parity gaps: CatVape options not found on our pages
 
-Automatic, name-based (a renamed row can show up here wrongly). 244 of 629 options not found, in 58 features.
+Automatic, name-based (a renamed row can show up here wrongly). 232 of 629 options not found, in 57 features.
 
-Most missing first: Killaura (27), ESP (25), ItemESP (15), ProjectileAimbot (12), Nuker (10), Clutch (9), BedESP (9), SilentAura (7), NoFall (7), FPSBooster (6), BedProtector (6), AutoFish (6), AimAssist (6), Chams (5), AntiFall (5), ViewModel (4), TriggerBot (4), SilentAim (4), Scaffold (4), CrossHair (4), ChestSteal (4), StaffDetector (3), Shaders (3), FakeLag (3), FFlagEditor (3), Clock (3), BlockOverlay (3), AutoShoot (3), AutoPearlAggro (3), Speed (2), ProjectileAura (2), PotionStatus (2), KitExtender (2), InfiniteJump (2), HeadBlockESP (2), CrosshairPlace (2), Coords (2), Compass (2), Block-In (2), BedAssist (2), AutoPearl (2), StorageESP (1), NickHider (1), MotionBlur (1), LongJump (1), KitESP (1), HitColor (1), Fly (1), FastConsume (1), FPS (1), DamageIndicator (1), CannonSpeed (1), BedPlates (1), BedAlarm (1), AutoQueue (1), AutoConsume (1), AutoClicker (1), AutoBuy (1)
+Most missing first: Killaura (27), ESP (25), ItemESP (15), Nuker (10), Clutch (9), BedESP (9), SilentAura (7), NoFall (7), FPSBooster (6), BedProtector (6), AutoFish (6), AimAssist (6), Chams (5), AntiFall (5), ViewModel (4), TriggerBot (4), SilentAim (4), Scaffold (4), CrossHair (4), ChestSteal (4), StaffDetector (3), Shaders (3), FakeLag (3), FFlagEditor (3), Clock (3), BlockOverlay (3), AutoShoot (3), AutoPearlAggro (3), Speed (2), ProjectileAura (2), PotionStatus (2), KitExtender (2), InfiniteJump (2), HeadBlockESP (2), CrosshairPlace (2), Coords (2), Compass (2), Block-In (2), BedAssist (2), AutoPearl (2), StorageESP (1), NickHider (1), MotionBlur (1), LongJump (1), KitESP (1), HitColor (1), Fly (1), FastConsume (1), FPS (1), DamageIndicator (1), CannonSpeed (1), BedPlates (1), BedAlarm (1), AutoQueue (1), AutoConsume (1), AutoClicker (1), AutoBuy (1)
 
 ## Clock (`BwClock`): 3 of 4 options not found
 - [Dropdown] **Clock Type** List={'Analog',
@@ -104,21 +104,6 @@ Most missing first: Killaura (27), ESP (25), ItemESP (15), ProjectileAimbot (12)
 - [Toggle] **Legit switch** Default=true — Shows the switch to the item on your own screen too
 - [Toggle] **Switch back** Default=true — Goes back to what you were holding after the throw
 - [TwoSlider] **Switch back delay** Min=0, Max=2, DefaultMin=0.1, DefaultMax=0.2 — Random wait in seconds between both ends before switching back
-
-## ProjectileAimbot (`BwProjAim`): 12 of 15 options not found
-- [Toggle] **Show FOV**  — Draws a circle around your mouse showing the FOV range
-- [ColorSlider] **FOV color** 
-- [Slider] **FOV thickness** Min=1, Max=10, Default=1
-- [Toggle] **FOV filled** 
-- [Slider] **Horizontal prediction** Min=0, Max=2, Default=1 — Scales how far ahead of the target you aim sideways
-- [Slider] **Vertical prediction** Min=0, Max=2, Default=1 — Scales how far ahead of the target you aim while it rises or falls
-- [Toggle] **Auto Charge** Default=true — Fires every shot at full charge, so it flies at full speed and deals full damage
-- [Toggle] **Use Kit Items** Default=true — Also aims shots from kit items like frost staffs, the spellbook, chakrams, the lasso, Triton's harpoon and Are
-- [Toggle] **Other Projectiles** Default=true — Aims everything that is not an arrow or a splash potion
-- [Toggle] **Shoot pots** Default=true — Aims heal, poison and sleep splash potions, separate from Other Projectiles
-- [TextList] **Blacklist** Default={'telepearl'} — Projectiles that are never aimed, glue counts as gloop
-- [Toggle] **Milo check** Default=true — Skips Milo players while they are disguised as a block
-- (has a Targets picker: Players=true, Walls=true)
 
 ## ProjectileAura (`BwProjAura`): 2 of 6 options not found
 - [TextList] **Projectiles** Default={'arrow','snowball'}
