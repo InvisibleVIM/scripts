@@ -11125,6 +11125,88 @@
 		end))
 	end)
 
+	--- CatVape's per-module target options (Players, NPCs, Ignore invisible, Ignore behind walls, Priority),
+	--- read from Config[prefix .. "Players" / "Npcs" / "Invisible" / "Walls" / "TargetPriority"].
+	local function kitTargets(prefix, range)
+		local _, root = body()
+		if not root then
+			return {}
+		end
+		local wantPlayers = Config[prefix .. "Players"] ~= false
+		local wantNpcs = Config[prefix .. "Npcs"] == true or BW.testNpcs == true
+		local skipInvisible = Config[prefix .. "Invisible"] == true
+		local skipWalled = Config[prefix .. "Walls"] ~= false
+		local map = workspace:FindFirstChild("Map")
+		local sight
+		if skipWalled and map then
+			sight = RaycastParams.new()
+			sight.FilterType = Enum.RaycastFilterType.Include
+			sight.FilterDescendantsInstances = { map }
+		end
+		local kept = {}
+		for _, target in ipairs(targets(range, wantNpcs)) do
+			local model = target.model
+			local ok = (target.player ~= nil and wantPlayers) or (target.player == nil and wantNpcs)
+			if ok and skipInvisible and (model:GetAttribute("StatusEffect_invisibility") ~= nil or model:GetAttribute("StatusEffect_smoke_invisibility") ~= nil or model:GetAttribute("StatusEffect_ninja_invisible") ~= nil) then
+				ok = false
+			end
+			if ok and sight then
+				-- hidden only when both the body line and the head line are blocked
+				local from, to = root.Position, target.part.Position
+				local up = Vector3.new(0, 2.5, 0)
+				if workspace:Raycast(from, to - from, sight) and workspace:Raycast(from + up, to - from, sight) then
+					ok = false
+				end
+			end
+			if ok then
+				kept[#kept + 1] = target
+			end
+		end
+		local priority = Config[prefix .. "TargetPriority"]
+		if priority and priority ~= "None" and #kept > 1 then
+			local camera = workspace.CurrentCamera
+			local centre = camera and camera.ViewportSize / 2
+			local function rank(target)
+				if priority == "Players" then
+					return target.player and 0 or 1
+				elseif priority == "NPCs" then
+					return target.player and 1 or 0
+				elseif priority == "Closest" then
+					return target.distance
+				elseif priority == "Farthest" then
+					return -target.distance
+				elseif priority == "Lowest health" then
+					return target.life.Health
+				elseif priority == "Highest health" then
+					return -target.life.Health
+				elseif priority == "Crosshair" and camera then
+					local point, visible = camera:WorldToViewportPoint(target.part.Position)
+					return visible and (Vector2.new(point.X, point.Y) - centre).Magnitude or math.huge
+				end
+				return 0
+			end
+			local ranks, order = {}, {}
+			for index, target in ipairs(kept) do
+				ranks[target], order[target] = rank(target), index
+			end
+			table.sort(kept, function(a, b)
+				if ranks[a] ~= ranks[b] then
+					return ranks[a] < ranks[b]
+				end
+				return order[a] < order[b]
+			end)
+		end
+		return kept
+	end
+	BW.kitTargets = kitTargets
+	local KIT_TARGETED = { BwKitArachne = true, BwKitCard = true, BwKitCogsworth = true, BwKitConqueror = true, BwKitDrill = true, BwKitEldric = true, BwKitElektra = true, BwKitEmber = true, BwKitFalconer = true, BwKitHannah = true, BwKitKaida = true, BwKitLasso = true, BwKitLumen = true, BwKitMarrow = true, BwKitMartin = true, BwKitMimic = true, BwKitNyx = true, BwKitRamil = true, BwKitShielder = true, BwKitSigrid = true, BwKitSkoll = true, BwKitSmoke = true, BwKitTerra = true, BwKitTrap = true, BwKitTrixie = true, BwKitVoidKnight = true, BwKitVulcan = true, BwKitWhim = true, BwKitZeno = true }
+	--- `who` is either a module's option prefix (uses its target options) or a plain "also NPCs" flag.
+	local function kitList(range, who)
+		if type(who) == "string" then
+			return kitTargets(who, range)
+		end
+		return targets(range, who == true or BW.testNpcs == true)
+	end
 	-- ── Kits: handlers (one feature per kit; each needs that kit's item, most also need the kit itself) ──
 	local function kitSwitch(tool, legit)
 		local before = hand()
@@ -11289,7 +11371,7 @@
 					continue
 				end
 				local health, most = character:GetAttribute("Health") or 100, character:GetAttribute("MaxHealth") or 100
-				if health > most * (tonumber(Config.BwKitSmokeHealth) or 50) / 100 or #targets(tonumber(Config.BwKitSmokeRange) or 25, Config.BwKitSmokeNpcs == true) == 0 then
+				if health > most * (tonumber(Config.BwKitSmokeHealth) or 50) / 100 or #kitTargets("BwKitSmoke", tonumber(Config.BwKitSmokeRange) or 25) == 0 then
 					continue
 				end
 				readyAt = os.clock() + (tonumber(Config.BwKitSmokeDelay) or 5)
@@ -11316,7 +11398,7 @@
 				if not (root and saber) or now - last < (tonumber(Config.BwKitEmberDelay) or 0.1) or (Config.BwKitEmberHeld and hand() ~= saber.tool) then
 					continue
 				end
-				if #targets(tonumber(Config.BwKitEmberRange) or 22, Config.BwKitEmberNpcs == true) == 0 then
+				if #kitTargets("BwKitEmber", tonumber(Config.BwKitEmberRange) or 22) == 0 then
 					continue
 				end
 				last = now
@@ -11429,7 +11511,7 @@
 			return nil
 		end
 		local look = Vector3.new(root.CFrame.LookVector.X, 0, root.CFrame.LookVector.Z)
-		for _, target in ipairs(targets(range, npcs)) do
+		for _, target in ipairs(kitList(range, npcs)) do
 			local flat = Vector3.new(target.part.Position.X - root.Position.X, 0, target.part.Position.Z - root.Position.Z)
 			if look.Magnitude < 0.01 or flat.Magnitude < 0.01 or look.Unit:Dot(flat.Unit) >= 0.5 then
 				return target
@@ -11460,7 +11542,7 @@
 				if not (root and lasso) or os.clock() < readyAt or not (kind == "sword" or (held and held.Name == "lasso")) or not (swungJustNow(0.3) or BW.kitTestSwing) then
 					continue
 				end
-				local target = kitFacing(tonumber(Config.BwKitLassoRange) or 22, Config.BwKitLassoNpcs == true or BW.testNpcs == true)
+				local target = kitFacing(tonumber(Config.BwKitLassoRange) or 22, "BwKitLasso")
 				local meta = Game.projectileMeta().lasso
 				local source = Game.items().lasso and Game.items().lasso.projectileSource
 				if not (target and meta and source) then
@@ -11648,7 +11730,7 @@
 		end)
 		task.spawn(function()
 			while entry.on and B.alive do
-				if Config.BwKitConquerorWhen == "On near" and #targets(tonumber(Config.BwKitConquerorRange) or 30, BW.testNpcs == true) > 0 then
+				if Config.BwKitConquerorWhen == "On near" and #kitTargets("BwKitConqueror", tonumber(Config.BwKitConquerorRange) or 30) > 0 then
 					place()
 				end
 				task.wait(0.1)
@@ -11690,7 +11772,7 @@
 					target = hurtAlly()
 				end
 				if not target then
-					local enemy = targets(range, Config.BwKitEldricNpcs == true or BW.testNpcs == true)[1]
+					local enemy = kitTargets("BwKitEldric", range)[1]
 					target = enemy and enemy.model
 				end
 				if not target and Config.BwKitEldricHeal ~= false and not alliesFirst then
@@ -11819,7 +11901,7 @@
 				task.wait(0.1)
 				local _, root = body()
 				local held = hand()
-				if not (root and held and held.Name == SWORD) or os.clock() < readyAt or #targets(tonumber(Config.BwKitLumenRange) or 60, Config.BwKitLumenNpcs == true or BW.testNpcs == true) == 0 then
+				if not (root and held and held.Name == SWORD) or os.clock() < readyAt or #kitTargets("BwKitLumen", tonumber(Config.BwKitLumenRange) or 60) == 0 then
 					continue
 				end
 				local ok, problem = pcall(function()
@@ -12351,7 +12433,7 @@
 				threshold = balance.HANNAH_BASE_EXECUTE_THRESHOLD + balance.HANNAH_MAX_COMBO * balance.HANNAH_COMBO_EXECUTE_BOOST
 			end)
 			setthreadidentity(8)
-			local list = targets(tonumber(Config.BwKitHannahRange) or 30, Config.BwKitHannahNpcs == true)
+			local list = kitTargets("BwKitHannah", tonumber(Config.BwKitHannahRange) or 30)
 			table.sort(list, function(a, b)
 				if Config.BwKitHannahSort == "Distance" then
 					return a.distance < b.distance
@@ -12474,7 +12556,7 @@
 				source = util.MageElementMeta[element] and util.MageElementMeta[element].projectileSource
 			end)
 			setthreadidentity(8)
-			local target = source and kitFacing(tonumber(Config.BwKitWhimRange) or 22, Config.BwKitWhimNpcs == true or BW.testNpcs == true)
+			local target = source and kitFacing(tonumber(Config.BwKitWhimRange) or 22, "BwKitWhim")
 			if not target then
 				return
 			end
@@ -12610,7 +12692,7 @@
 			return nil
 		end
 		local function sorted(range)
-			local list, root = targets(range, Config.BwKitKaidaNpcs == true or BW.testNpcs == true)
+			local list, root = kitTargets("BwKitKaida", range)
 			table.sort(list, function(a, b)
 				if Config.BwKitKaidaSort == "Health" then
 					return a.life.Health < b.life.Health
@@ -12925,7 +13007,7 @@
 			local enemiesMode = Config.BwKitTrapMode == "Enemies"
 			local list = {}
 			if (explosivesArmed and now >= detonateAt) or (enemiesMode and now >= throwAt) then
-				list = targets(explosivesArmed and 1000 or (tonumber(Config.BwKitTrapPlaceRange) or 30) + 15, Config.BwKitTrapNpcs == true or BW.testNpcs == true)
+				list = kitTargets("BwKitTrap", explosivesArmed and 1000 or (tonumber(Config.BwKitTrapPlaceRange) or 30) + 15)
 				table.sort(list, function(a, b)
 					return a.distance < b.distance
 				end)
@@ -12971,7 +13053,7 @@
 					local eye = root.Position + Vector3.new(0, 1, 0)
 					local setup = balance.SettleTime + (constants.TrapperTrapMeta[trap] and constants.TrapperTrapMeta[trap].setupTime or 0) + me:GetNetworkPing()
 					for _, target in ipairs(list) do
-						if done or (Config.BwKitTrapWalls == true and ray(eye, target.part.Position - eye) ~= nil) then
+						if done then
 							continue
 						end
 						local at = target.part.Position
@@ -13560,7 +13642,8 @@
 	end
 	local function enemiesWithin(rangeKey, fallback, countKey, npcsKey)
 		return function()
-			local list = targets(tonumber(Config[rangeKey]) or fallback, Config[npcsKey] == true or BW.testNpcs == true)
+			local prefix = npcsKey and npcsKey:gsub("Npcs$", "")
+			local list = kitList(tonumber(Config[rangeKey]) or fallback, prefix and KIT_TARGETED[prefix] and prefix or (npcsKey and Config[npcsKey] == true))
 			return #list >= (countKey and tonumber(Config[countKey]) or 1)
 		end
 	end
@@ -13603,7 +13686,7 @@
 			if not entry.on or damageType ~= 0 or fromEntity ~= me.Character or not kitAbilityReady("midnight") then
 				return
 			end
-			if #targets(14.4, Config.BwKitNyxNpcs == true or BW.testNpcs == true) > 0 then
+			if #kitTargets("BwKitNyx", 14.4) > 0 then
 				kitUse("midnight")
 			end
 		end)
@@ -13768,7 +13851,7 @@
 			if os.clock() < nextAt or not kitAbilityReady("ELECTRIC_DASH") then
 				return
 			end
-			local list = targets(tonumber(Config.BwKitElektraRange) or 25, Config.BwKitElektraNpcs == true or BW.testNpcs == true)
+			local list = kitTargets("BwKitElektra", tonumber(Config.BwKitElektraRange) or 25)
 			table.sort(list, function(a, b)
 				return a.distance < b.distance
 			end)
@@ -13826,7 +13909,7 @@
 			end
 			local best, nearest
 			local range = tonumber(Config.BwKitVulcanRange) or 500
-			for _, target in ipairs(targets(1000, Config.BwKitVulcanNpcs == true or BW.testNpcs == true)) do
+			for _, target in ipairs(kitTargets("BwKitVulcan", 1000)) do
 				local score = Config.BwKitVulcanSort == "Health" and target.life.Health or (target.part.Position - pivot.Position).Magnitude
 				if (target.part.Position - pivot.Position).Magnitude <= range and (not nearest or score < nearest) then
 					best, nearest = target, score
@@ -13977,7 +14060,7 @@
 				return
 			end
 			local near, far = tonumber(Config.BwKitRamilRange) or 25, tonumber(Config.BwKitRamilTornado) or 25
-			local list = targets(math.max(still and near or 0, moving and far or 0), Config.BwKitRamilNpcs == true or BW.testNpcs == true)
+			local list = kitTargets("BwKitRamil", math.max(still and near or 0, moving and far or 0))
 			table.sort(list, function(a, b)
 				if Config.BwKitRamilSort == "Health" then
 					return a.life.Health < b.life.Health
@@ -14002,7 +14085,7 @@
 		return Config.BwKitAgniEscape ~= false and kitLow(character, "BwKitAgniHealth", 35) and enemiesWithin("BwKitAgniRange", 20, nil, "BwKitAgniNpcs")()
 	end, "BwKitAgniDelay")
 	local function kitNearest(range, npcs)
-		local list = targets(range, npcs == true or BW.testNpcs == true)
+		local list = kitList(range, npcs)
 		table.sort(list, function(a, b)
 			return a.distance < b.distance
 		end)
@@ -14100,12 +14183,12 @@
 		local summonAt, chargeAt = 0, 0
 		kitLoop(entry, function(root, character)
 			local now = os.clock()
-			if now >= summonAt and kitAbilityReady("elk_summon") and (Config.BwKitSigridCombat ~= true or kitNearest(tonumber(Config.BwKitSigridRange) or 40, Config.BwKitSigridNpcs)) then
+			if now >= summonAt and kitAbilityReady("elk_summon") and (Config.BwKitSigridCombat ~= true or kitNearest(tonumber(Config.BwKitSigridRange) or 40, "BwKitSigrid")) then
 				summonAt = now + 1
 				kitUse("elk_summon")
 			end
 			if Config.BwKitSigridCharge == true and now >= chargeAt and character:FindFirstChild("elk") and kitAbilityReady("elk_antler_uppercut") then
-				local target = kitNearest(tonumber(Config.BwKitSigridChargeRange) or 20, Config.BwKitSigridNpcs)
+				local target = kitNearest(tonumber(Config.BwKitSigridChargeRange) or 20, "BwKitSigrid")
 				if target then
 					local flat = (target.part.Position - root.Position) * Vector3.new(1, 0, 1)
 					if flat.Magnitude > 0.001 then
@@ -14214,7 +14297,7 @@
 					end
 				end
 			end
-			if Config.BwKitCogsworthClock ~= false and now >= clockAt and kitAbilityReady("STEAM_ENGINEER_OVERCLOCK") and kitNearest(tonumber(Config.BwKitCogsworthClockRange) or 25, Config.BwKitCogsworthNpcs) then
+			if Config.BwKitCogsworthClock ~= false and now >= clockAt and kitAbilityReady("STEAM_ENGINEER_OVERCLOCK") and kitNearest(tonumber(Config.BwKitCogsworthClockRange) or 25, "BwKitCogsworth") then
 				clockAt = now + 1
 				kitUse("STEAM_ENGINEER_OVERCLOCK")
 			end
@@ -14236,7 +14319,7 @@
 					local camera = workspace.CurrentCamera
 					local centre = camera.ViewportSize / 2
 					local best, nearest
-					for _, target in ipairs(targets(300, Config.BwKitTerraNpcs == true or BW.testNpcs == true)) do
+					for _, target in ipairs(kitTargets("BwKitTerra", 300)) do
 						local point, visible = camera:WorldToViewportPoint(target.part.Position)
 						local gap = (Vector2.new(point.X, point.Y) - centre).Magnitude
 						if visible and gap <= (tonumber(Config.BwKitTerraDistance) or 1000) and (not nearest or gap < nearest) then
@@ -14356,7 +14439,7 @@
 			if not (ready or Config.BwKitMimicHide == true) then
 				return
 			end
-			local _, list = kitNearest(tonumber(Config.BwKitMimicRange) or 25, false)
+			local _, list = kitNearest(tonumber(Config.BwKitMimicRange) or 25, "BwKitMimic")
 			if ready then
 				for _, target in ipairs(list) do
 					if target.player and target.model:HasTag("MimicBLockPickPocketPlayer") and os.clock() - (tried[target.model] or 0) >= 0.5 then
@@ -14592,7 +14675,7 @@
 				nextAt = os.clock() + 1
 				kitUse("void_walker_rewind")
 			elseif Config.BwKitTrixieWarp ~= false and kitAbilityReady("void_walker_warp") then
-				local target = kitNearest(tonumber(Config.BwKitTrixieRange) or 40, Config.BwKitTrixieNpcs)
+				local target = kitNearest(tonumber(Config.BwKitTrixieRange) or 40, "BwKitTrixie")
 				if target then
 					local flat = (target.part.Position - root.Position) * Vector3.new(1, 0, 1)
 					if flat.Magnitude > 0.001 then
@@ -14649,7 +14732,7 @@
 				end
 				if Config.BwKitDrillAttack ~= false and now > (attackAt[drill] or 0) then
 					local best, score
-					for _, target in ipairs(targets(1000, Config.BwKitDrillNpcs == true or BW.testNpcs == true)) do
+					for _, target in ipairs(kitTargets("BwKitDrill", 1000)) do
 						local gap = (target.part.Position - part.Position).Magnitude
 						local value = Config.BwKitDrillSort == "Health" and target.life.Health or gap
 						if gap <= reach and (not score or value < score) then
@@ -14737,7 +14820,7 @@
 			local wave = Config.BwKitZenoWave == true and call(function()
 				return util:hasAbility(itemType, "SHOCKWAVE")
 			end, false)
-			local list = targets(math.max(range, wave and waveRange or 0), Config.BwKitZenoNpcs == true or BW.testNpcs == true)
+			local list = kitTargets("BwKitZeno", math.max(range, wave and waveRange or 0))
 			table.sort(list, function(a, b)
 				if Config.BwKitZenoSort == "Health" then
 					return a.life.Health < b.life.Health
@@ -14793,7 +14876,7 @@
 	feature("BwKitSkoll", "Skoll", function(undo, entry)
 		local marks = {}
 		local function pickTarget()
-			local list = targets(tonumber(Config.BwKitSkollRange) or 50, Config.BwKitSkollNpcs == true or BW.testNpcs == true)
+			local list = kitTargets("BwKitSkoll", tonumber(Config.BwKitSkollRange) or 50)
 			table.sort(list, function(a, b)
 				if Config.BwKitSkollSort == "Health" then
 					return a.life.Health < b.life.Health
