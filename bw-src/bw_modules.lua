@@ -827,6 +827,7 @@
 	feature("BwAim", "AimAssist", function(undo, entry)
 		local sword = Game.controller("SwordController")
 		local speed, speedAt, locked, lockedAt = 6, 0, nil, 0
+		local turned = false
 		-- Show aim direction: a small arrow beside the cursor pointing at the spot being aimed for
 		local pointerGui = Instance.new("ScreenGui")
 		pointerGui.Name, pointerGui.IgnoreGuiInset, pointerGui.ResetOnSpawn, pointerGui.DisplayOrder = "PotentAimArrow", true, false, 45
@@ -850,7 +851,15 @@
 					end
 				end
 			end
-			if (kind ~= "sword" and not launcher) or (Config.BwAimMouse and not mouseDown) then
+			-- Limit to items: only with a sword in hand (or a launcher while Projectiles is on). Off: any item.
+			if (Config.BwAimAssistLimitToItems == true and kind ~= "sword" and not launcher) or (Config.BwAimMouse and not mouseDown) then
+				if turned then
+					turned = false
+					local humanoid = me.Character and me.Character:FindFirstChildOfClass("Humanoid")
+					if humanoid then
+						humanoid.AutoRotate = true
+					end
+				end
 				return
 			end
 			if not launcher and Config.BwAimClick and not (sword and type(sword.lastSwing) == "number" and tick() - sword.lastSwing <= 0.5) then
@@ -877,6 +886,13 @@
 			local target = pick(list, Config.BwAimTarget == "Distance" and "Distance" or (Config.BwAimTarget == "Health" and "Health" or "Angle"))
 			if not target then
 				locked = nil
+				if turned then
+					turned = false
+					local humanoid = me.Character and me.Character:FindFirstChildOfClass("Humanoid")
+					if humanoid then
+						humanoid.AutoRotate = true
+					end
+				end
 				return
 			end
 			local now = os.clock()
@@ -926,11 +942,40 @@
 				rate = speed + (strafing and 10 or 0)
 			end
 			local step = math.clamp(rate / math.max(tonumber(Config.BwAimSmooth) or 1, 1) * dt, 0, 1)
-			camera.CFrame = camera.CFrame:Lerp(wanted, step)
-			BW.state.aimFrames = (BW.state.aimFrames or 0) + 1
+			-- Aim perspective: First person turns the camera and only while zoomed all the way in; Third person
+			-- turns the character instead (a launcher still uses the camera); Dynamic does whichever fits.
+			local character = me.Character
+			local head = character and character:FindFirstChild("Head")
+			local firstPerson = head ~= nil and head.LocalTransparencyModifier == 1
+			local perspective = Config.BwAimAssistAimPerspective or "Dynamic"
+			if perspective == "First person" or (perspective == "Dynamic" and firstPerson) then
+				if firstPerson then
+					camera.CFrame = camera.CFrame:Lerp(wanted, step)
+					BW.state.aimFrames = (BW.state.aimFrames or 0) + 1
+				end
+			elseif not firstPerson then
+				if launcher then
+					camera.CFrame = camera.CFrame:Lerp(wanted, step)
+					BW.state.aimFrames = (BW.state.aimFrames or 0) + 1
+				else
+					local root = character and character:FindFirstChild("HumanoidRootPart")
+					local humanoid = character and character:FindFirstChildOfClass("Humanoid")
+					local flat = root and Vector3.new(aimAt.X - root.Position.X, 0, aimAt.Z - root.Position.Z)
+					if root and humanoid and flat.Magnitude > 0.1 then
+						humanoid.AutoRotate = false
+						turned = true
+						root.CFrame = root.CFrame:Lerp(CFrame.lookAt(root.Position, root.Position + flat), step)
+						BW.state.aimTurns = (BW.state.aimTurns or 0) + 1
+					end
+				end
+			end
 		end)
 		undo(function()
 			connection:Disconnect()
+			local humanoid = me.Character and me.Character:FindFirstChildOfClass("Humanoid")
+			if humanoid and turned then
+				humanoid.AutoRotate = true
+			end
 		end)
 	end)
 

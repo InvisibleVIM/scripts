@@ -2,7 +2,6 @@
 
 Made by `bw-src/add_missing_rows.py` from the live option list of the reference menu. Each has the reference's name, type, range and default, is saved and loaded with profiles, and shows a note in the menu. Remove a line here when the module uses the setting.
 
-- **AimAssist**: Aim perspective (dropdown); Limit to items (toggle)
 - **AutoClicker**: Touch place (toggle)
 - **SilentAim**: Show FOV (toggle); FOV color (color); FOV thickness (slider); FOV filled (toggle); Server side only (toggle)
 - **SilentAura**: Target area (dropdown); Perfect Swing (toggle); Aim direction color (color)
