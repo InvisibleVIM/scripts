@@ -244,7 +244,7 @@
 						return original(root, direction, strength, options, ...)
 					end
 				end
-				if Config.BwVelocityTargeting and not enemyNear(50) then
+				if Config.BwVelocityTargeting and not (BW.kitTargets and #BW.kitTargets("BwVelocity", 50, false) > 0) then
 					return original(root, direction, strength, options, ...)
 				end
 				local horizontal, vertical = tonumber(Config.BwVelocityHorizontal) or 0, tonumber(Config.BwVelocityVertical) or 0
@@ -484,6 +484,85 @@
 		return list, root
 	end
 	BW.targets = targets
+	--- CatVape's per-module target options (Players, NPCs, Ignore invisible, Ignore behind walls, Priority),
+	--- read from Config[prefix .. "Players" / "Npcs" / "Invisible" / "Walls" / "TargetPriority"]. Used by the
+	--- combat modules and by the kit handlers.
+	local function kitTargets(prefix, range, wallsDefault)
+		local _, root = body()
+		if not root then
+			return {}
+		end
+		local wantPlayers = Config[prefix .. "Players"] ~= false
+		local wantNpcs = Config[prefix .. "Npcs"] == true or BW.testNpcs == true
+		local skipInvisible = Config[prefix .. "Invisible"] == true
+		local skipWalled = Config[prefix .. "Walls"]
+		if skipWalled == nil then
+			skipWalled = wallsDefault ~= false
+		end
+		local map = workspace:FindFirstChild("Map")
+		local sight
+		if skipWalled and map then
+			sight = RaycastParams.new()
+			sight.FilterType = Enum.RaycastFilterType.Include
+			sight.FilterDescendantsInstances = { map }
+		end
+		local kept = {}
+		for _, target in ipairs(targets(range, wantNpcs)) do
+			local model = target.model
+			local ok = (target.player ~= nil and wantPlayers) or (target.player == nil and wantNpcs)
+			if ok and skipInvisible and (model:GetAttribute("StatusEffect_invisibility") ~= nil or model:GetAttribute("StatusEffect_smoke_invisibility") ~= nil or model:GetAttribute("StatusEffect_ninja_invisible") ~= nil) then
+				ok = false
+			end
+			if ok and sight then
+				-- hidden only when both the body line and the head line are blocked
+				local from, to = root.Position, target.part.Position
+				local up = Vector3.new(0, 2.5, 0)
+				if workspace:Raycast(from, to - from, sight) and workspace:Raycast(from + up, to - from, sight) then
+					ok = false
+				end
+			end
+			if ok then
+				kept[#kept + 1] = target
+			end
+		end
+		local priority = Config[prefix .. "TargetPriority"]
+		if priority and priority ~= "None" and #kept > 1 then
+			local camera = workspace.CurrentCamera
+			local centre = camera and camera.ViewportSize / 2
+			local function rank(target)
+				if priority == "Players" then
+					return target.player and 0 or 1
+				elseif priority == "NPCs" then
+					return target.player and 1 or 0
+				elseif priority == "Closest" then
+					return target.distance
+				elseif priority == "Farthest" then
+					return -target.distance
+				elseif priority == "Lowest health" then
+					return target.life.Health
+				elseif priority == "Highest health" then
+					return -target.life.Health
+				elseif priority == "Crosshair" and camera then
+					local point, visible = camera:WorldToViewportPoint(target.part.Position)
+					return visible and (Vector2.new(point.X, point.Y) - centre).Magnitude or math.huge
+				end
+				return 0
+			end
+			local ranks, order = {}, {}
+			for index, target in ipairs(kept) do
+				ranks[target], order[target] = rank(target), index
+			end
+			table.sort(kept, function(a, b)
+				if ranks[a] ~= ranks[b] then
+					return ranks[a] < ranks[b]
+				end
+				return order[a] < order[b]
+			end)
+		end
+		return kept
+	end
+	BW.kitTargets = kitTargets
+	local KIT_TARGETED = { BwKitArachne = true, BwKitCard = true, BwKitCogsworth = true, BwKitConqueror = true, BwKitDrill = true, BwKitEldric = true, BwKitElektra = true, BwKitEmber = true, BwKitFalconer = true, BwKitHannah = true, BwKitKaida = true, BwKitLasso = true, BwKitLumen = true, BwKitMarrow = true, BwKitMartin = true, BwKitMimic = true, BwKitNyx = true, BwKitRamil = true, BwKitShielder = true, BwKitSigrid = true, BwKitSkoll = true, BwKitSmoke = true, BwKitTerra = true, BwKitTrap = true, BwKitTrixie = true, BwKitVoidKnight = true, BwKitVulcan = true, BwKitWhim = true, BwKitZeno = true }
 	local function pick(list, mode)
 		local best, bestScore
 		for _, target in ipairs(list) do
@@ -598,7 +677,7 @@
 				local found
 				if (kind == "sword" or not Config.BwTriggerItems) and (not Config.BwTriggerMouse or mouseDown) and not (Config.BwTriggerAfk and now - lastInput > 30) then
 					local range = math.min(tonumber(Config.BwTriggerRange) or 18, swordRange(meta))
-					local list = targets(range, Config.BwTriggerNpcs)
+					local list = kitTargets("BwTrigger", range)
 					local cone = tonumber(Config.BwTriggerAngle) or 0
 					local camera = workspace.CurrentCamera
 					local at = inputService:GetMouseLocation()
@@ -704,7 +783,7 @@
 					return
 				end
 			end
-			local list = targets(launcher and (tonumber(Config.BwAimProjectileRange) or 200) or (tonumber(Config.BwAimDistance) or 30), BW.testNpcs == true)
+			local list = kitTargets("BwAim", launcher and (tonumber(Config.BwAimProjectileRange) or 200) or (tonumber(Config.BwAimDistance) or 30))
 			local limit = (tonumber(Config.BwAimAngle) or 70) / 2
 			for index = #list, 1, -1 do
 				if list[index].angle > limit or (Config.BwAimMilo and BW.disguised and BW.disguised(list[index].player)) then
@@ -875,7 +954,7 @@
 				end
 				local reach = swordRange(meta)
 				local extra = tonumber(Config.BwAuraExtra) or 3
-				local list = targets(reach + extra, Config.BwAuraNpcs)
+				local list = kitTargets("BwAura", reach + extra, false)
 				local limit = (tonumber(Config.BwAuraAngle) or 180) / 2
 				for index = #list, 1, -1 do
 					if list[index].angle > limit then
@@ -2156,7 +2235,7 @@
 				if not root or not metas or (Config.BwProjAuraAfk and os.clock() - lastInput > 30) then
 					continue
 				end
-				local list = targets(tonumber(Config.BwProjAuraRange) or 50, false)
+				local list = kitTargets("BwProjAura", tonumber(Config.BwProjAuraRange) or 50)
 				local target = pick(list, "Distance")
 				if not target then
 					continue
@@ -2343,7 +2422,7 @@
 				end
 				local best, bestGap
 				local disguises = Config.BwProjAimMilo and Game.controller("BlockDisguiseController")
-				for _, target in ipairs((targets(tonumber(Config.BwProjAimRange) or 1000, false))) do
+				for _, target in ipairs(kitTargets("BwProjAim", tonumber(Config.BwProjAimRange) or 1000)) do
 					if disguises and target.player and type(disguises.getPlayerBlockModel) == "function" then
 						-- Milo hiding as a block: leave him alone
 						local ok, model = pcall(disguises.getPlayerBlockModel, disguises, target.player)
@@ -3539,7 +3618,7 @@
 			while entry.on and B.alive do
 				task.wait(0.1)
 				if body() then
-					local list = targets(tonumber(Config.BwArmorSwitchRange) or 30, Config.BwArmorSwitchNpcs)
+					local list = kitTargets("BwArmorSwitch", tonumber(Config.BwArmorSwitchRange) or 30, false)
 					set(#list > 0)
 				end
 			end
@@ -5527,7 +5606,7 @@
 				local camera = workspace.CurrentCamera
 				local fov = tonumber(Config.BwAutoShootFov) or 360
 				local target
-				for _, candidate in ipairs((targets(60, false))) do
+				for _, candidate in ipairs(BW.kitTargets("BwAutoShoot", 60)) do
 					local offset = candidate.part.Position - camera.CFrame.Position
 					if fov >= 360 or offset.Unit:Dot(camera.CFrame.LookVector) >= math.cos(math.rad(fov / 2)) then
 						target = candidate
@@ -8681,7 +8760,7 @@
 				end
 				local fov = tonumber(Config.BwSilentAimFov) or 1000
 				local best, bestScore
-				for _, target in ipairs((targets(tonumber(Config.BwSilentAimRange) or 1000, false))) do
+				for _, target in ipairs(BW.kitTargets("BwSilentAim", tonumber(Config.BwSilentAimRange) or 1000)) do
 					if Config.BwSilentAimMilo and disguised(target.player) then
 						continue
 					end
@@ -9222,7 +9301,7 @@
 					continue
 				end
 				local attackRange = tonumber(Config.BwKillauraAttack) or 19
-				local list = targets(math.max(tonumber(Config.BwKillauraSwing) or 40, attackRange), Config.BwKillauraNpcs)
+				local list = BW.kitTargets("BwKillaura", math.max(tonumber(Config.BwKillauraSwing) or 40, attackRange), false)
 				local limit = (tonumber(Config.BwKillauraAngle) or 360) / 2
 				for index = #list, 1, -1 do
 					if list[index].angle > limit then
@@ -11125,81 +11204,6 @@
 		end))
 	end)
 
-	--- CatVape's per-module target options (Players, NPCs, Ignore invisible, Ignore behind walls, Priority),
-	--- read from Config[prefix .. "Players" / "Npcs" / "Invisible" / "Walls" / "TargetPriority"].
-	local function kitTargets(prefix, range)
-		local _, root = body()
-		if not root then
-			return {}
-		end
-		local wantPlayers = Config[prefix .. "Players"] ~= false
-		local wantNpcs = Config[prefix .. "Npcs"] == true or BW.testNpcs == true
-		local skipInvisible = Config[prefix .. "Invisible"] == true
-		local skipWalled = Config[prefix .. "Walls"] ~= false
-		local map = workspace:FindFirstChild("Map")
-		local sight
-		if skipWalled and map then
-			sight = RaycastParams.new()
-			sight.FilterType = Enum.RaycastFilterType.Include
-			sight.FilterDescendantsInstances = { map }
-		end
-		local kept = {}
-		for _, target in ipairs(targets(range, wantNpcs)) do
-			local model = target.model
-			local ok = (target.player ~= nil and wantPlayers) or (target.player == nil and wantNpcs)
-			if ok and skipInvisible and (model:GetAttribute("StatusEffect_invisibility") ~= nil or model:GetAttribute("StatusEffect_smoke_invisibility") ~= nil or model:GetAttribute("StatusEffect_ninja_invisible") ~= nil) then
-				ok = false
-			end
-			if ok and sight then
-				-- hidden only when both the body line and the head line are blocked
-				local from, to = root.Position, target.part.Position
-				local up = Vector3.new(0, 2.5, 0)
-				if workspace:Raycast(from, to - from, sight) and workspace:Raycast(from + up, to - from, sight) then
-					ok = false
-				end
-			end
-			if ok then
-				kept[#kept + 1] = target
-			end
-		end
-		local priority = Config[prefix .. "TargetPriority"]
-		if priority and priority ~= "None" and #kept > 1 then
-			local camera = workspace.CurrentCamera
-			local centre = camera and camera.ViewportSize / 2
-			local function rank(target)
-				if priority == "Players" then
-					return target.player and 0 or 1
-				elseif priority == "NPCs" then
-					return target.player and 1 or 0
-				elseif priority == "Closest" then
-					return target.distance
-				elseif priority == "Farthest" then
-					return -target.distance
-				elseif priority == "Lowest health" then
-					return target.life.Health
-				elseif priority == "Highest health" then
-					return -target.life.Health
-				elseif priority == "Crosshair" and camera then
-					local point, visible = camera:WorldToViewportPoint(target.part.Position)
-					return visible and (Vector2.new(point.X, point.Y) - centre).Magnitude or math.huge
-				end
-				return 0
-			end
-			local ranks, order = {}, {}
-			for index, target in ipairs(kept) do
-				ranks[target], order[target] = rank(target), index
-			end
-			table.sort(kept, function(a, b)
-				if ranks[a] ~= ranks[b] then
-					return ranks[a] < ranks[b]
-				end
-				return order[a] < order[b]
-			end)
-		end
-		return kept
-	end
-	BW.kitTargets = kitTargets
-	local KIT_TARGETED = { BwKitArachne = true, BwKitCard = true, BwKitCogsworth = true, BwKitConqueror = true, BwKitDrill = true, BwKitEldric = true, BwKitElektra = true, BwKitEmber = true, BwKitFalconer = true, BwKitHannah = true, BwKitKaida = true, BwKitLasso = true, BwKitLumen = true, BwKitMarrow = true, BwKitMartin = true, BwKitMimic = true, BwKitNyx = true, BwKitRamil = true, BwKitShielder = true, BwKitSigrid = true, BwKitSkoll = true, BwKitSmoke = true, BwKitTerra = true, BwKitTrap = true, BwKitTrixie = true, BwKitVoidKnight = true, BwKitVulcan = true, BwKitWhim = true, BwKitZeno = true }
 	--- `who` is either a module's option prefix (uses its target options) or a plain "also NPCs" flag.
 	local function kitList(range, who)
 		if type(who) == "string" then

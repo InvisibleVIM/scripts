@@ -49,12 +49,15 @@
 		end)
 	end
 	--- CatVape's "Targets" block for one module: who it may pick and in what order.
-	local function targetRows(page, prefix, name)
+	local function targetRows(page, prefix, name, noPriority)
 		local lead = name and (name .. ": ") or ""
 		toggle(page, lead .. "target players", prefix .. "Players")
 		toggle(page, lead .. "target NPCs", prefix .. "Npcs")
 		toggle(page, lead .. "ignore invisible", prefix .. "Invisible")
 		toggle(page, lead .. "ignore behind walls", prefix .. "Walls")
+		if noPriority then
+			return
+		end
 		UI.cycler(page, lead .. "priority", function()
 			local options = {}
 			for _, choice in ipairs({ "Players", "NPCs", "None", "Closest", "Farthest", "Lowest health", "Highest health", "Crosshair" }) do
@@ -117,6 +120,7 @@
 		toggle(page, "Sprint", "BwSprint", "Keeps you sprinting all the time, also after you respawn.")
 		heading(page, "Velocity", "left", "Reduces the knockback you take.")
 		toggle(page, "Velocity", "BwVelocity")
+		targetRows(page, "BwVelocity", nil)
 		UI.slider(page, "Horizontal", "BwVelocityHorizontal", 0, 100, 1, percent)
 		UI.slider(page, "Vertical", "BwVelocityVertical", 0, 100, 1, percent)
 		UI.slider(page, "Chance from", "BwVelocityChanceMin", 0, 100, 1, percent, "Chance of the reduction taking effect: a value between the two is picked for every knockback.")
@@ -155,6 +159,7 @@
 	do
 		local page = makePage("SilentAim", "Turns your fired projectiles onto the target.", "Match")
 		toggle(page, "SilentAim", "BwSilentAim", "Your arrows and other projectiles fly at the enemy without you aiming exactly.")
+		targetRows(page, "BwSilentAim", nil)
 		UI.segmented(page, "Target Mode", "BwSilentAimMode", { "Distance", "Mouse" })
 		UI.segmented(page, "Target Part", "BwSilentAimPart", { "Root", "Head", "Torso" })
 		UI.slider(page, "FOV", "BwSilentAimFov", 1, 1000, 1, function(v)
@@ -210,7 +215,7 @@
 		textField(page, "Blacklist", "BwClickerBlacklist", "Items the AutoClicker never clicks with, with commas.")
 		heading(page, "TriggerBot", "right", "Swings when an enemy is under your cursor.")
 		toggle(page, "TriggerBot", "BwTrigger")
-		toggle(page, "Also NPCs", "BwTriggerNpcs")
+		targetRows(page, "BwTrigger", nil)
 		UI.slider(page, "Range", "BwTriggerRange", 1, 18, 1, studs, "Clamped by the reach of what you hold.")
 		UI.slider(page, "Angle", "BwTriggerAngle", 0, 360, 5, function(v)
 			return v .. " degrees"
@@ -235,6 +240,7 @@
 		local page = makePage("Aiming", "AimAssist and SilentAura.", "Match")
 		heading(page, "AimAssist", "left", "Turns your view toward the closest valid target while you hold a sword.")
 		toggle(page, "AimAssist", "BwAim")
+		targetRows(page, "BwAim", nil)
 		toggle(page, "Milo check", "BwAimMilo", "Skips Milo players while they are disguised as a block.")
 		toggle(page, "Check block break", "BwAimBlockBreak", "Leaves the camera alone while you are breaking a block.")
 		toggle(page, "Projectiles", "BwAimProjectiles", "With a bow or another launcher in hand, aims where the shot will meet a moving target.")
@@ -255,7 +261,7 @@
 		UI.segmented(page, "Target area", "BwAimArea", { "Center", "Head" })
 		heading(page, "SilentAura", "right", "Attacks the nearest target in reach without turning you.")
 		toggle(page, "SilentAura", "BwAura")
-		toggle(page, "Also NPCs", "BwAuraNpcs")
+		targetRows(page, "BwAura", nil)
 		UI.slider(page, "Swing time", "BwAuraSwing", 0, 0.5, 0.01, function(v)
 			return v .. " s"
 		end)
@@ -374,7 +380,7 @@
 		toggle(page, "ProjectileAura", "BwProjAura")
 		UI.slider(page, "Range", "BwProjAuraRange", 1, 50, 1, studs)
 		UI.segmented(page, "Target part", "BwProjAuraPart", { "Root", "Head" })
-		toggle(page, "Wall check", "BwProjAuraWalls")
+		targetRows(page, "BwProjAura", nil)
 		toggle(page, "AFK check", "BwProjAuraAfk")
 		textField(page, "Projectiles", "BwProjAuraProjectiles", "What it may shoot, with commas.")
 		toggle(page, "Use Kit Items", "BwProjAuraKit", "Also shoots kit items like frost staffs, the spellbook, chakrams and life bows.")
@@ -389,6 +395,7 @@
 			shots.Text = ("%d / %d / %d"):format(BW.state.shots or 0, BW.state.shotsAccepted or 0, BW.state.shotsLanded or 0)
 		end)
 		toggle(page, "ProjectileAimbot", "BwProjAim", "Aims your own projectiles at the target for you.")
+		targetRows(page, "BwProjAim", nil)
 		UI.slider(page, "Aimbot FOV", "BwProjAimFov", 1, 1000, 1, function(v)
 			return v .. " px"
 		end, "How far from your crosshair a target can be on screen.")
@@ -418,7 +425,7 @@
 		local page = makePage("Killaura", "Attacks players around you.", "Match")
 		heading(page, "Killaura", "left")
 		toggle(page, "Killaura", "BwKillaura")
-		toggle(page, "Also NPCs", "BwKillauraNpcs")
+		targetRows(page, "BwKillaura", nil)
 		UI.slider(page, "Swing range", "BwKillauraSwing", 1, 40, 1, studs)
 		UI.slider(page, "Attack range", "BwKillauraAttack", 1, 19, 0.5, studs, "Maximum distance to attack a target.")
 		UI.slider(page, "Max angle", "BwKillauraAngle", 1, 360, 1, function(v)
@@ -949,7 +956,7 @@
 		toggle(page, "ArmorSwitch", "BwArmorSwitch", "Puts armour on / takes it off, for baiting.")
 		UI.segmented(page, "Armor mode", "BwArmorSwitchMode", { "Toggle", "On Key" })
 		UI.slider(page, "Armor range", "BwArmorSwitchRange", 1, 30, 1, studs)
-		toggle(page, "Also NPCs", "BwArmorSwitchNpcs")
+		targetRows(page, "BwArmorSwitch", nil)
 		toggle(page, "AutoSteal", "BwAutoSteal", "Takes the loot out of enemy team crates and puts it in your personal chest.")
 		UI.slider(page, "Steal range", "BwAutoStealRange", 1, 18, 1, studs)
 		toggle(page, "Steal GUI check", "BwAutoStealGui", "Only steals while a chest menu is open.")
@@ -1101,6 +1108,7 @@
 		toggle(page, "Hide level", "BwNickHiderLevel")
 		textField(page, "Name", "BwNickHiderName", "What your name is replaced with.")
 		toggle(page, "AutoShoot", "BwAutoShoot", "Fires your bow or snowballs at the enemy in front of you while you swing your sword.")
+		targetRows(page, "BwAutoShoot", nil)
 		UI.slider(page, "AutoShoot FOV", "BwAutoShootFov", 1, 360, 1, function(v)
 			return v .. " deg"
 		end)
