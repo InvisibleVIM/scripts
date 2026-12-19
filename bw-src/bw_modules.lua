@@ -2857,6 +2857,15 @@
 			return ok and controller or nil
 		end)
 	end
+	function Game.apps()
+		return cached("AppController", function()
+			local flamework = gameRequire(replicatedStorage.rbxts_include.node_modules["@flamework"].core.out).Flamework
+			setthreadidentity(2)
+			local ok, controller = pcall(flamework.resolveDependency, "@easy-games/game-core:client/controllers/app-controller@AppController")
+			setthreadidentity(8)
+			return ok and controller or nil
+		end)
+	end
 	local function inventoryState()
 		local state = Game.store() and Game.store():getState()
 		local observed = state and state.Inventory and state.Inventory.observedInventory
@@ -5369,7 +5378,10 @@
 			local ok, problem = pcall(function()
 				local app = gameRequire(me.PlayerScripts.TS.controllers.global["match-history"].ui["match-history-moderation-app"]).MatchHistoryModerationApp
 				local offline = gameRequire(replicatedStorage.TS.player["offline-player-util"]).OfflinePlayerUtil
-				local apps = gameRequire(replicatedStorage.rbxts_include.node_modules["@easy-games"]["game-core"].out.client.controllers["app-controller"]).AppController
+				local apps = Game.apps()
+				if not apps then
+					return false
+				end
 				setthreadidentity(2)
 				local player = offline.getOfflinePlayersByUserIds({ me.UserId }):expect()[1]
 				apps:openApp({ app = app, appId = "MatchHistoryApp" }, { player = player, matchHistory = {} })
@@ -7557,8 +7569,200 @@
 		undo(function()
 			mark(nil)
 		end)
+		local tweens = game:GetService("TweenService")
+		local sightParams = RaycastParams.new()
+		sightParams.FilterType = Enum.RaycastFilterType.Exclude
+		local function colour(prefix, hue)
+			return Color3.fromHSV(tonumber(Config[prefix .. "Hue"]) or hue, tonumber(Config[prefix .. "Sat"]) or 1, 1)
+		end
+		--- GUI check: true while one of the game's main windows (shop, inventory ...) is open.
+		local function guiOpen()
+			local ok, open = pcall(function()
+				local apps = gameRequire(replicatedStorage.rbxts_include.node_modules["@easy-games"]["game-core"].out.client.controllers["app-controller"]).AppController
+				local layers = gameRequire(replicatedStorage.rbxts_include.node_modules["@easy-games"]["game-core"].out).UILayers
+				setthreadidentity(2)
+				return apps:isLayerOpen(layers.MAIN) == true
+			end)
+			setthreadidentity(8)
+			return ok and open
+		end
+		-- the arrow at my feet (Show aim direction) and the particles on the target
+		local arrow = Instance.new("Part")
+		arrow.Name, arrow.Anchored, arrow.CanCollide, arrow.CanQuery, arrow.CanTouch = "PotentAim", true, false, false, false
+		arrow.Size, arrow.Material = Vector3.new(0.35, 0.1, 4), Enum.Material.Neon
+		undo(arrow)
+		local holder, emitter
+		local function buildParticles()
+			holder = Instance.new("Attachment")
+			holder.Name = "PotentParticles"
+			emitter = Instance.new("ParticleEmitter")
+			emitter.Rate, emitter.Lifetime, emitter.Speed, emitter.SpreadAngle = 14, NumberRange.new(0.6, 1), NumberRange.new(2, 4), Vector2.new(180, 180)
+			emitter.Size, emitter.LightEmission = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0.7), NumberSequenceKeypoint.new(1, 0) }), 0.6
+			emitter.Parent = holder
+		end
+		buildParticles()
+		undo(function()
+			pcall(function()
+				holder:Destroy()
+			end)
+		end)
+		local function particles(part)
+			if part and Config.BwKillauraParticles then
+				-- the holder dies with a target that is removed while it sits on it: a new one is made then
+				local ok = pcall(function()
+					emitter.Texture = tostring(Config.BwKillauraTexture or "rbxassetid://14736249347")
+					emitter.Color = ColorSequence.new(colour("BwKillauraBegin", 0), colour("BwKillauraEnd", 0.6))
+					if holder.Parent ~= part then
+						holder.Parent = part
+					end
+				end)
+				if not ok then
+					buildParticles()
+				end
+			elseif holder.Parent then
+				pcall(function()
+					holder.Parent = nil
+				end)
+			end
+		end
+		--- Box animation: the marker flashes solid on a hit (Start speed) and fades back (End speed).
+		local function flash()
+			if not (marker and marker.Parent and Config.BwKillauraShow) then
+				return
+			end
+			local style = Enum.EasingStyle.Quad
+			pcall(function()
+				style = Enum.EasingStyle[Config.BwKillauraBoxStyle or "Bounce"]
+			end)
+			local up = tweens:Create(marker, TweenInfo.new(math.max(tonumber(Config.BwKillauraBoxStart) or 0.9, 0) * 0.1, style), { FillTransparency = 0.1 })
+			up:Play()
+			up.Completed:Once(function()
+				if marker and marker.Parent then
+					tweens:Create(marker, TweenInfo.new(math.max(tonumber(Config.BwKillauraBoxEnd) or 1.4, 0) * 0.1, style), { FillTransparency = 0.5 }):Play()
+				end
+			end)
+		end
+		--- Is this launcher allowed for Fast Hits? Kit items each have their own switch.
+		local function fastAllowed(itemType, ammo)
+			if itemType:find("frost_staff", 1, true) then
+				return Config.BwKillauraSophia
+			elseif itemType == "mage_spellbook" or itemType == "wizard_stick" then
+				return Config.BwKillauraWhim
+			elseif itemType:find("ninja_chakram", 1, true) then
+				local chakram = Game.controller("ChakramController")
+				return Config.BwKillauraUmeko and not (chakram and chakram.chakramIsLaunched)
+			elseif itemType == "lasso" then
+				return Config.BwKillauraLasso
+			elseif itemType:find("light_", 1, true) or itemType:find("headhunter", 1, true) or itemType:find("crossbow", 1, true) then
+				return Config.BwKillauraNazar
+			end
+			for word in tostring(Config.BwKillauraProjectiles or "arrow,snowball"):gmatch("[^,%s]+") do
+				if word == ammo then
+					return true
+				end
+			end
+			return false
+		end
+		local shotReady, firing = {}, false
+		--- Fast Hits: one projectile at the target between sword hits, then the sword goes back in hand.
+		local function fastShot(target, swordTool)
+			if firing then
+				return
+			end
+			firing = true
+			local character, root = body()
+			local metas = Game.projectileMeta() or {}
+			local now = os.clock()
+			for _, launcher in ipairs(launchers()) do
+				local meta = metas[launcher.projectile]
+				local itemType = launcher.item.itemType
+				if root and meta and type(meta.launchVelocity) == "number" and now >= (shotReady[itemType] or 0) and fastAllowed(itemType, launcher.ammo) then
+					local origin = root.Position + Vector3.new(0, 1.5, 0)
+					local direction, time = ballistic(origin, target.part.Position, target.part.AssemblyLinearVelocity, meta.launchVelocity, meta.gravitationalAcceleration or 196.2)
+					if direction and time <= (meta.lifetimeSec or 3) then
+						shotReady[itemType] = now + (launcher.source.fireDelaySec or 0.1)
+						pcall(function()
+							client:Get("SetInvItem"):CallServerAsync({ hand = launcher.item.tool }):await()
+						end)
+						setthreadidentity(8)
+						if Config.BwKillauraLegitSwitch then
+							selectOnHotbar(launcher.item.tool)
+						end
+						local ok, result = pcall(function()
+							return client:Get("ProjectileFire"):CallServer(launcher.item.tool, launcher.ammo, launcher.projectile, origin, root.Position, direction * meta.launchVelocity, Game.idUtil().generateId(8), { shotId = Game.idUtil().generateId(8), drawDurationSec = math.max(1, launcher.source.maxStrengthChargeSec or 0) }, workspace:GetServerTimeNow() - me:GetNetworkPing() * 0.1)
+						end)
+						setthreadidentity(8)
+						BW.state.killShots = (BW.state.killShots or 0) + 1
+						if ok and type(result) == "table" and result.accepted == true then
+							BW.state.killShotsAccepted = (BW.state.killShotsAccepted or 0) + 1
+						end
+						if swordTool and swordTool.Parent then
+							pcall(function()
+								client:Get("SetInvItem"):CallServerAsync({ hand = swordTool }):await()
+							end)
+							setthreadidentity(8)
+							if Config.BwKillauraLegitSwitch then
+								selectOnHotbar(swordTool)
+							end
+						end
+						break
+					end
+				end
+			end
+			firing = false
+		end
+		-- Custom Animation: the first-person sword hand runs through a pose set while hits are going out.
+		local POSES = {
+			Slide = { CFrame.new(0, 0, -0.6) * CFrame.Angles(math.rad(-30), 0, 0), CFrame.new(0, -0.3, 0.2) * CFrame.Angles(math.rad(-80), 0, 0) },
+			Stab = { CFrame.new(0, 0.1, 0.4) * CFrame.Angles(math.rad(-90), 0, 0), CFrame.new(0, 0.1, -1) * CFrame.Angles(math.rad(-90), 0, 0) },
+			Spin = { CFrame.Angles(0, 0, math.rad(120)), CFrame.Angles(0, 0, math.rad(240)), CFrame.Angles(0, 0, math.rad(360)) },
+			Block = { CFrame.new(-0.4, 0, 0) * CFrame.Angles(math.rad(-40), math.rad(60), 0), CFrame.new(-0.4, -0.15, 0) * CFrame.Angles(math.rad(-55), math.rad(60), 0) },
+			Chop = { CFrame.Angles(math.rad(40), 0, 0), CFrame.new(0, -0.4, -0.3) * CFrame.Angles(math.rad(-100), 0, 0) },
+		}
+		local lastHitAt, posedWrist, posedBase = 0, nil, nil
+		local function unpose()
+			if posedWrist and posedWrist.Parent and posedBase then
+				posedWrist.C0 = posedBase
+			end
+			posedWrist, posedBase = nil, nil
+		end
+		undo(unpose)
+		task.spawn(function()
+			while entry.on and B.alive do
+				local frames = Config.BwKillauraAnim and POSES[Config.BwKillauraAnimMode or "Normal"]
+				local camera = workspace.CurrentCamera
+				local model = camera and camera:FindFirstChild("Viewmodel")
+				local handPart = model and model:FindFirstChild("RightHand")
+				local wrist = handPart and handPart:FindFirstChild("RightWrist")
+				if frames and wrist and os.clock() - lastHitAt < 0.45 then
+					if posedWrist ~= wrist then
+						unpose()
+						posedWrist, posedBase = wrist, wrist.C0
+					end
+					local each = 0.12 / math.max(tonumber(Config.BwKillauraAnimSpeed) or 1, 0.1)
+					for _, pose in ipairs(frames) do
+						if not (entry.on and wrist.Parent) then
+							break
+						end
+						if Config.BwKillauraNoTween then
+							wrist.C0 = posedBase * pose
+							task.wait(each)
+						else
+							local tween = tweens:Create(wrist, TweenInfo.new(each, Enum.EasingStyle.Sine), { C0 = posedBase * pose })
+							tween:Play()
+							tween.Completed:Wait()
+						end
+						BW.state.killPoses = (BW.state.killPoses or 0) + 1
+					end
+				else
+					unpose()
+					task.wait(0.05)
+				end
+			end
+		end)
 		task.spawn(function()
 			local nextHit, nextSwing = 0, 0
+			local nextShot, lastTargetAt, keepSwing = 0, 0, 0
 			local serverHand
 			while entry.on and B.alive do
 				runService.Heartbeat:Wait()
@@ -7584,6 +7788,23 @@
 					mark(nil)
 					continue
 				end
+				if Config.BwKillauraAttackable then
+					-- stunned, carried by an elk or frozen: I could not attack by hand either
+					local character = me.Character
+					if character and ((character:GetAttribute("StunnedUntilTime") or 0) > workspace:GetServerTimeNow() or character:FindFirstChild("elk") or character:GetAttribute("StatusEffect_frozen")) then
+						mark(nil)
+						particles(nil)
+						arrow.Parent = nil
+						continue
+					end
+				end
+				if Config.BwKillauraGui and guiOpen() then
+					mark(nil)
+					particles(nil)
+					arrow.Parent = nil
+					BW.state.killGuiHeld = (BW.state.killGuiHeld or 0) + 1
+					continue
+				end
 				local attackRange = tonumber(Config.BwKillauraAttack) or 19
 				local list = targets(math.max(tonumber(Config.BwKillauraSwing) or 40, attackRange), Config.BwKillauraNpcs)
 				local limit = (tonumber(Config.BwKillauraAngle) or 360) / 2
@@ -7594,9 +7815,31 @@
 				end
 				local target = pick(list, Config.BwKillauraTarget or "Distance")
 				local inReach = target and target.distance <= attackRange
-				mark(Config.BwKillauraShow and target and target.model or nil, inReach and Color3.fromHSV(0, 0, 1) or Color3.fromHSV(0.6, 1, 1))
+				mark(Config.BwKillauraShow and target and target.model or nil, inReach and colour("BwKillauraAttackColor", 0) or colour("BwKillauraTargetColor", 0.6))
+				particles(target and target.part or nil)
+				if not (target and inReach and Config.BwKillauraFace and Config.BwKillauraShowAim) then
+					arrow.Parent = nil
+				end
 				if not target then
+					-- Continue swing: the swing keeps playing for a moment after the target is gone
+					if not Config.BwKillauraNoSwing and now < lastTargetAt + keepSwing and now >= nextSwing then
+						nextSwing = now + between("BwKillauraSwingMin", "BwKillauraSwingMax")
+						if type(sword.playSwordEffect) == "function" then
+							pcall(sword.playSwordEffect, sword, swordMeta, false)
+						end
+						BW.state.killExtraSwings = (BW.state.killExtraSwings or 0) + 1
+					end
 					continue
+				end
+				lastTargetAt, keepSwing = now, between("BwKillauraContinueLow", "BwKillauraContinueHigh") / 1000
+				if inReach and Config.BwKillauraFace and Config.BwKillauraShowAim then
+					local flat = Vector3.new(target.part.Position.X - root.Position.X, 0, target.part.Position.Z - root.Position.Z)
+					if flat.Magnitude > 0.5 then
+						local feet = root.Position - Vector3.new(0, life.HipHeight + root.Size.Y * 0.5 - 0.1, 0)
+						arrow.CFrame = CFrame.lookAt(feet + flat.Unit * 3, feet + flat.Unit * 6)
+						arrow.Color = colour("BwKillauraAimColor", 0.44)
+						arrow.Parent = workspace
+					end
 				end
 				if Config.BwKillauraFace and inReach and owned(root) then
 					local flat = Vector3.new(target.part.Position.X, root.Position.Y, target.part.Position.Z)
@@ -7650,6 +7893,14 @@
 					})
 				end)
 				BW.state.killHits = (BW.state.killHits or 0) + 1
+				lastHitAt = now
+				setthreadidentity(8)
+				flash()
+				if Config.BwKillauraFast and now >= nextShot then
+					nextShot = now + math.max(tonumber(Config.BwKillauraFireRate) or 0.05, 0.05)
+					serverHand = nil
+					task.spawn(fastShot, target, swordTool)
+				end
 				if not ok then
 					B.errors.Killaura = tostring(problem)
 				end

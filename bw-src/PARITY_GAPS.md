@@ -1,8 +1,8 @@
 # Parity gaps: CatVape options not found on our pages
 
-Automatic, name-based (a renamed row can show up here wrongly). 184 of 629 options not found, in 49 features.
+Automatic, name-based (a renamed row can show up here wrongly). 157 of 629 options not found, in 48 features.
 
-Most missing first: Killaura (27), ESP (25), ItemESP (15), BedESP (9), SilentAura (7), FPSBooster (6), BedProtector (6), AutoFish (6), Chams (5), AimAssist (5), ViewModel (4), TriggerBot (4), CrossHair (4), ChestSteal (4), StaffDetector (3), Shaders (3), FakeLag (3), FFlagEditor (3), Clock (3), BlockOverlay (3), Speed (2), PotionStatus (2), KitExtender (2), InfiniteJump (2), HeadBlockESP (2), CrosshairPlace (2), Coords (2), Compass (2), Block-In (2), BedAssist (2), StorageESP (1), SilentAim (1), Nuker (1), NickHider (1), MotionBlur (1), LongJump (1), KitESP (1), HitColor (1), Fly (1), FPS (1), DamageIndicator (1), BedPlates (1), BedAlarm (1), AutoShoot (1), AutoQueue (1), AutoConsume (1), AutoClicker (1), AutoBuy (1), AntiFall (1)
+Most missing first: ESP (25), ItemESP (15), BedESP (9), SilentAura (7), FPSBooster (6), BedProtector (6), AutoFish (6), Chams (5), AimAssist (5), ViewModel (4), TriggerBot (4), CrossHair (4), ChestSteal (4), StaffDetector (3), Shaders (3), FakeLag (3), FFlagEditor (3), Clock (3), BlockOverlay (3), Speed (2), PotionStatus (2), KitExtender (2), InfiniteJump (2), HeadBlockESP (2), CrosshairPlace (2), Coords (2), Compass (2), Block-In (2), BedAssist (2), StorageESP (1), SilentAim (1), Nuker (1), NickHider (1), MotionBlur (1), LongJump (1), KitESP (1), HitColor (1), Fly (1), FPS (1), DamageIndicator (1), BedPlates (1), BedAlarm (1), AutoShoot (1), AutoQueue (1), AutoConsume (1), AutoClicker (1), AutoBuy (1), AntiFall (1)
 
 ## Clock (`BwClock`): 3 of 4 options not found
 - [Dropdown] **Clock Type** List={'Analog',
@@ -55,36 +55,6 @@ Most missing first: Killaura (27), ESP (25), ItemESP (15), BedESP (9), SilentAur
 ## InfiniteJump (`BwInfJump`): 2 of 2 options not found
 - [Dropdown] **Mode** Default=Jump, List={'Velocity','Jump'} — Jump - Every jump press jumps again Velocity - Every second press gives you a normal jump's worth of upward sp
 - [Toggle] **TP down**  — After 1.7 seconds in the air, touches the ground for a moment and returns, so you don't get flagged for floati
-
-## Killaura (`BwKillaura`): 27 of 40 options not found
-- [Toggle] **Fast Hits**  — Deals more damage quicker using projectiles
-- [TextList] **Projectiles** Default={'arrow','snowball'} — Projectiles to use for fasthits
-- [Toggle] **Use sophia**  — Also shoots sophia's frost staff, swapping it out of mist mode on its own
-- [Toggle] **Use whim**  — Also casts whim's magic book, follows whatever element you have cycled
-- [Toggle] **Use nazar**  — Also shoots nazar's life bow, crossbow and headhunter
-- [Toggle] **Use umeko**  — Also throws umeko's chakram, waiting for it to come back between throws
-- [Toggle] **Use Lasso**  — Also throws lassy's lasso, waiting out its cooldown between throws
-- [Toggle] **Legit Switch** 
-- [Slider] **Fire rate** Min=0, Max=2, Default=0.05
-- [TwoSlider] **Continue swing** Min=0, Max=1000, DefaultMin=0, DefaultMax=0 — Keeps playing the swing animation for a random amount of ms after you stop targeting
-- [Toggle] **Attackable check** 
-- [Toggle] **GUI check** 
-- [Dropdown] **Box Animation** List=c9
-- [Slider] **Start Animation Speed** Min=0, Max=10, Default=0.9
-- [Slider] **End Animation Speed** Min=0, Max=10, Default=1.4
-- [ColorSlider] **Target Color** 
-- [ColorSlider] **Attack Color** 
-- [Toggle] **Target particles** 
-- [TextBox] **Texture** Default=rbxassetid://14736249347
-- [ColorSlider] **Color Begin** 
-- [ColorSlider] **Color End** 
-- [Toggle] **Show aim direction**  — Draws an arrow at your feet pointing where Face target is actually aiming you
-- [ColorSlider] **Aim direction color** 
-- [Toggle] **Custom Animation** 
-- [Dropdown] **Animation Mode** List=db
-- [Slider] **Animation Speed** Min=0, Max=2, Default=1
-- [Toggle] **No Tween** 
-- (has a Targets picker: Players=true, NPCs=true)
 
 ## LongJump (`BwLongJump`): 1 of 3 options not found
 - [Toggle] **Show Progressbar** Default=true
