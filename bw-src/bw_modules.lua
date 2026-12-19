@@ -7317,5 +7317,170 @@
 		end)
 	end)
 
+	-- ── Kits: Fisherman (AutoFish) ──
+	-- With a fishing rod in hand: casts at water (or open air) within 17 studs through the rod's own controller,
+	-- wins the bar game the moment it opens (FishingMinigameController.startMinigame's callback is answered
+	-- with {win = true} after a short wait), says what the next fish gives, and jumps to drop a catch whose
+	-- loot is all on your blacklist.
+	feature("BwAutoFish", "AutoFish", function(undo, entry)
+		local RODS = { fishing_rod = true, fishing_rod_1 = true, fishing_rod_2 = true, fishing_rod_3 = true }
+		local rod = assert(Game.controller("FishingRodController"), "no FishingRodController")
+		local minigame = Game.controller("FishingMinigameController")
+		local bobber
+		local function mine(child)
+			return child.Name == "fisherman_bobber" and child:GetAttribute("ProjectileShooter") == me.UserId
+		end
+		for _, child in ipairs(workspace:GetChildren()) do
+			if mine(child) then
+				bobber = child
+			end
+		end
+		undo(workspace.ChildAdded:Connect(function(child)
+			-- the shooter attribute can arrive a moment after the bobber
+			task.wait()
+			if mine(child) then
+				bobber = child
+			end
+		end))
+		undo(workspace.ChildRemoved:Connect(function(child)
+			if child == bobber then
+				bobber = nil
+			end
+		end))
+		if minigame and type(minigame.startMinigame) == "function" then
+			swap(undo, minigame, "startMinigame", function(original)
+				return function(self, ...)
+					local callback = select(2, ...)
+					if not entry.on or not Config.BwAutoFishMinigame or type(callback) ~= "function" then
+						return original(self, ...)
+					end
+					task.wait(between("BwAutoFishDelayLow", "BwAutoFishDelayHigh"))
+					if not entry.on then
+						return original(self, ...)
+					end
+					BW.state.fishWon = (BW.state.fishWon or 0) + 1
+					return callback({ win = true })
+				end
+			end)
+		end
+		local okFound, found = pcall(function()
+			return Game.remotes():Get("FishFound")
+		end)
+		setthreadidentity(8)
+		if okFound and found then
+			local connection = found:Connect(function(data)
+				local drops = type(data) == "table" and type(data.dropData) == "table" and data.dropData.drops
+				if type(drops) ~= "table" then
+					return
+				end
+				local unwanted, parts = true, {}
+				for _, drop in pairs(drops) do
+					local meta = Game.items()[drop.itemType]
+					table.insert(parts, tostring(drop.amount or 1) .. " " .. tostring(meta and meta.displayName or drop.itemType))
+					if not listed(Config.BwAutoFishBlacklist, drop.itemType) then
+						unwanted = false
+					end
+				end
+				BW.state.fishFound = (BW.state.fishFound or 0) + 1
+				BW.state.fishLoot = table.concat(parts, ", ")
+				if Config.BwAutoFishShow then
+					toast("AutoFish", "Next fish: " .. BW.state.fishLoot, 8)
+				end
+				local character = me.Character
+				local humanoid = character and character:FindFirstChildOfClass("Humanoid")
+				if unwanted and #parts > 0 and humanoid then
+					humanoid.Jump = true
+					BW.state.fishDropped = (BW.state.fishDropped or 0) + 1
+				end
+			end)
+			undo(function()
+				pcall(function()
+					connection:Disconnect()
+				end)
+			end)
+		end
+		local failed = {}
+		local function castSpot(root)
+			local params = RaycastParams.new()
+			params.FilterType = Enum.RaycastFilterType.Exclude
+			params.FilterDescendantsInstances = { me.Character }
+			local open
+			for radius = 5, 17, 3 do
+				for step = 0, 11 do
+					local angle = math.rad(step * 30)
+					local point = root.Position + Vector3.new(-math.sin(angle), 0, -math.cos(angle)) * radius
+					local hit = workspace:Raycast(point + Vector3.new(0, 8, 0), Vector3.new(0, -26, 0), params)
+					local spot = hit and hit.Position or point
+					local bad = false
+					for _, old in ipairs(failed) do
+						if (old - spot).Magnitude < 4 then
+							bad = true
+							break
+						end
+					end
+					if not bad then
+						if hit and hit.Material == Enum.Material.Water then
+							return spot
+						elseif not hit and not open then
+							open = point
+						end
+					end
+				end
+			end
+			return open
+		end
+		task.spawn(function()
+			while entry.on and B.alive do
+				task.wait(0.1)
+				local character, root = body()
+				local held = hand()
+				if not (Config.BwAutoFishCast and root and held and RODS[held.Name]) or (bobber and bobber.Parent == workspace) then
+					continue
+				end
+				local spot = castSpot(root)
+				if not spot and #failed > 0 then
+					table.clear(failed)
+					spot = castSpot(root)
+				end
+				if not spot then
+					continue
+				end
+				task.wait(between("BwAutoFishCastLow", "BwAutoFishCastHigh"))
+				held = hand()
+				if not (entry.on and held and RODS[held.Name]) or (bobber and bobber.Parent == workspace) then
+					continue
+				end
+				local ok, problem = pcall(function()
+					local item = rod:getHandItem()
+					if not item or rod.projectileHandler or not rod:canLaunch() then
+						return
+					end
+					rod:beginHolding(item, nil, rod.aimingMaid, false)
+					task.wait()
+					local handler = rod.projectileHandler
+					if handler then
+						local meta = Game.projectileMeta().fisherman_bobber
+						local projectiles = Game.controller("ProjectileController")
+						local from = (projectiles and projectiles:getLaunchPosition(item.tool) or root.Position) + (handler.fromPositionOffset or Vector3.zero)
+						local direction = ballistic(from, spot + Vector3.new(0, 0.5, 0), Vector3.zero, meta.launchVelocity, meta.gravitationalAcceleration or 0.001)
+						handler.targetPoint = direction and from + direction * meta.launchVelocity or spot
+					end
+					rod:releaseChargeInput(rod.aimingMaid, function()
+						return true
+					end, nil)
+					BW.state.fishCasts = (BW.state.fishCasts or 0) + 1
+				end)
+				setthreadidentity(8)
+				if not ok then
+					BW.state.fishProblem = tostring(problem)
+				end
+				task.wait(2.5)
+				if entry.on and not (bobber and bobber.Parent == workspace and bobber:GetAttribute("WaitingForFish")) then
+					table.insert(failed, spot)
+				end
+			end
+		end)
+	end)
+
 	log("Match features ready: " .. #Features.order)
 end)()

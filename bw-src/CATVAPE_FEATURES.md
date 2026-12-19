@@ -1262,12 +1262,12 @@ Also inside `bedwars.luau` and NOT features: their menu library ("dropdown" UI, 
   - Delay: slider 0.05–1 s, default 0.1
   - Animation: toggle, default on — Plays the pickup animation
 
-### [-] AutoFish
+### [x] AutoFish
 - What: Automatically fishes with fishing rod
 - Uses: `Controllers.AppController`, `Controllers.ClientScript`, `Controllers.FishingMinigameController`, `Controllers.FishingMinigameController.startMinigame`, `Controllers.FishingRodController`, `Controllers.GameQueryUtil`, `Controllers.ProjectileController`, `Storage.Hand.Tool`, `Storage.Map`, `FishFound`, `FishZone`, `PlayerGui`, `ProjectileShooter`, `WaitingForFish`
 - Method: Plays the fisherman kit's fishing: watches for my `fisherman_bobber`, wraps FishingMinigameController.startMinigame (Instant) or plays the Marker / FishZone bar (Legit, with Reaction / Clicks / Complete delay), cancels blacklisted loot by jumping, Auto Cast finds water within 17 studs.
-- Ours: not built here. The bar-playing half already exists for the winter event (bw-9 Fishing page)
-- Test: kit not owned: needs the fisherman kit's rod
+- Ours: bw-70 `BwAutoFish` + `BwAutoFishCast`, `BwAutoFishMinigame`, `BwAutoFishDelayLow/High` (default 3-3.5 s), `BwAutoFishCastLow/High`, `BwAutoFishShow`, `BwAutoFishBlacklist` (Kits page). Cast through FishingRodController (getHandItem, canLaunch, beginHolding, projectileHandler.targetPoint, releaseChargeInput) at water or open air within 17 studs; FishingMinigameController.startMinigame(dropData, callback, extra) is answered with callback({win = true}) after the wait; FishFound gives the loot (toast) and a jump drops an all-blacklisted catch. NOT built: Legit bar playing in a match (the winter Fishing page has a bar player), GUI check.
+- Test: PROVEN 18 Dec in a private match with `/i fishing_rod` (no kit needed): standing at the island edge it cast into the void by itself, fish found after about 9 s, bar game won; with the wait at 3-3.5 s 4 of 4 catches were paid (diamond +14, tnt +2, fish coins), with 0.1-2 s waits most wins were NOT paid (server wants the bar game to last about 3 s). Blacklist: an all-blacklisted catch was dropped by the jump, nothing gained. Off: 0 casts in 6 s with the rod in hand. Needs open air or water within 17 studs: in the middle of an island it does nothing.
 - Options:
   - Blacklisted loot: text list, default {'iron'} — Jumps to cancel the catch when every item the fish drops is blacklisted
   - Show loot drops: toggle, default off — Notifies ur next lootdrops
@@ -1715,15 +1715,16 @@ Also inside `bedwars.luau` and NOT features: their menu library ("dropdown" UI, 
   - Steal split: toggle, default on — Steals the generator split of other teams
   - Limit to item: toggle, default off — Only runs when you are holding the drone
 
-### [ ] DaveyAim
+### [x] DaveyAim
 - What: Aims a nearby cannon at your cursor and launches you onto a safe spot
-- Method: _to be written when rebuilt_
-- Ours: not built · Test: —
+- Method: finds a cannon in Search Range or places one, solves the launch arc to the block under the cursor, sends AimCannon{cannonBlockPos, lookVector} until the block's LookVector attribute matches, launches with CannonHandController:launchSelf, and steers the flight onto the spot.
+- Ours: bw-69 `BwDaveyAim` (one press, switches itself off), `BwDaveyAimFrom` (Mouse / Camera), `BwDaveyAimRange`, `BwDaveyAimPlace`, `BwDaveyAimLaunch`, `BwDaveyAimAssist` (Kits page). Low arc first, high arc when the low one is blocked; assist steers sideways only. Only the SERVER's cannon block is used (right after placing there is a client-side copy without `ServerPlaced` that ignores the aim). NOT built: Legit aim mode (camera turn / prompts), Safe Landing search, Show Target, Kit check.
+- Test: PROVEN 18 Dec in a private match with `/i cannon` (no kit): placed its own cannon, aimed, launched and landed 3 to 10 studs from a spot 70 studs away, three times; a spot 13 studs higher and 64 away: landed 3 studs off. Each jump cost 20-60 health without the kit (400 max set for the test). The test picked the spot itself (`BW.daveyTarget`); pointing with the real mouse was not exercised.
 
-### [ ] Davey
+### [x] Davey
 - Uses: `Controllers.AnimationUtil`, `Controllers.BlockBreakController`, `Controllers.BlockController`, `Controllers.CannonController`, `Controllers.CannonController.startAiming`, `Controllers.CannonHandController`, `Controllers.CannonHandController.launchSelf`, `Controllers.ClientDamageBlock`, `Controllers.ClientScript`, `Controllers.GameQueryUtil`, `Controllers.SwordController`, `Controllers.ViewmodelController`, `Events.InventoryChanged`, `Storage.AntiHit`, `AimCannon`, `AimPrompt`, `AutoDavey`, `BasePart`, `BedPlating`, `BedPlatingAmount`, `BedPlatingExpireTime`, `BedPlatingTotal`, `BillboardGui`, `DamageBlock`, `DaveyAim`, `DenyBlockBreak`
-- Method: _to be written when rebuilt_
-- Ours: not built · Test: —
+- Method: wraps CannonHandController.launchSelf: the cannon is hit down to its last hit before the launch and finished off as you leave (Break on impact), optional jump on launch.
+- Ours: bw-69 `BwAutoDavey`, `BwAutoDaveyBreak`, `BwAutoDaveyJump`, `BwAutoDaveyItems` (Kits page). The cannon\'s Health attribute lags, so the health is counted locally with the game\'s calculateBlockDamage (2 with the cannon in hand, 5 with the wood pickaxe). NOT built: Legit switch, the pre-break on startAiming. · Test: PROVEN 18 Dec with `/i cannon`: every DaveyAim launch with it on = 1 launch counted, cannon broken, 0 cannons left in the world, and the flight still happened; with it off the cannon stayed (1 left). Without the kit a broken cannon does not come back to the inventory. Jump on launch not exercised.
 - Options:
   - Jump on impact: toggle, default off — Jumps right after the cannon launches you
   - Break on impact: toggle, default on — Breaks the cannon when it launches you

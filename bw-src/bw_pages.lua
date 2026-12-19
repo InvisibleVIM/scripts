@@ -643,7 +643,18 @@
 		toggle(page, "Place a cannon", "BwDaveyAimPlace", "Puts a cannon down next to you when none is in range.")
 		toggle(page, "Launch", "BwDaveyAimLaunch", "Launches you by itself. Off: it only aims.")
 		toggle(page, "Flight assist", "BwDaveyAimAssist", "Keeps you on the arc to the spot. Off: plain cannon flight, which falls short.")
-		failures(page, { "BwAutoDavey", "BwDaveyAim" })
+		heading(page, "Fisherman (fishing rod)", "left")
+		toggle(page, "AutoFish", "BwAutoFish", "With a fishing rod in hand: casts, wins the bar game and tells you the loot.")
+		toggle(page, "Auto cast", "BwAutoFishCast", "Finds water (or open air) within 17 studs and casts there, wherever you look.")
+		toggle(page, "Win the bar game", "BwAutoFishMinigame", "Wins the bar game by itself after the wait below. Keep the wait at 3 s or more: faster wins are usually not paid out.")
+		UI.slider(page, "Win after at least", "BwAutoFishDelayLow", 0, 25, 0.1, function(v)
+			return v .. " s"
+		end)
+		UI.slider(page, "Win after at most", "BwAutoFishDelayHigh", 0, 25, 0.1, function(v)
+			return v .. " s"
+		end)
+		toggle(page, "Show the loot", "BwAutoFishShow", "Says what the next fish gives.")
+		failures(page, { "BwAutoDavey", "BwDaveyAim", "BwAutoFish" })
 
 		local page = makePage("Fishing", "Plays the fishing bar for you.", "Play")
 		heading(page, "Fishing bar", "left", "The same bar is used by the Fisherman kit and by ice fishing in the winter event.")
