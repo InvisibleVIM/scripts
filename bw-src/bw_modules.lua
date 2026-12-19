@@ -7665,6 +7665,482 @@
 		end)
 	end)
 
+	-- ── Render: KitDisplay ──
+	-- In the match draft (ranked) every player card gets that player's kit picture, the kits of their last 8
+	-- games (newest first) and a party badge (P1, P2 ...) for players who are together: the match's party
+	-- list, my own party, the same team in their recent games, or Roblox friends. The draft window is the
+	-- PlayerGui's MatchDraftApp: Team1Column / Team2Column hold full cards, TeamsColumn holds compact rows.
+	feature("BwKitDisplay", "KitDisplay", function(undo, entry)
+		local kitMeta = gameRequire(replicatedStorage.TS.games.bedwars.kit["bedwars-kit-meta"]).BedwarsKitMeta
+		local PARTY_COLOURS = { Color3.fromRGB(70, 196, 126), Color3.fromRGB(242, 179, 61), Color3.fromRGB(96, 165, 250), Color3.fromRGB(229, 72, 77), Color3.fromRGB(192, 132, 252), Color3.fromRGB(45, 212, 191) }
+		local made, cards, histories, fetching, friends, seen, images = {}, {}, {}, {}, {}, {}, {}
+		local function keep(instance)
+			table.insert(made, instance)
+			return instance
+		end
+		undo(function()
+			for _, item in ipairs(made) do
+				if typeof(item) == "RBXScriptConnection" then
+					item:Disconnect()
+				elseif typeof(item) == "Instance" then
+					item:Destroy()
+				end
+			end
+		end)
+		local function kitOf(player)
+			local playing = player:GetAttribute("PlayingAsKits")
+			if type(playing) == "string" and playing ~= "" then
+				local first = playing:match("^[^,]+")
+				if first and first ~= "none" then
+					return first
+				end
+			end
+			local draft = Game.store():getState().Draft
+			local id = tostring(player.UserId)
+			local pick = draft and draft.teamData and draft.teamData.kitSelection and draft.teamData.kitSelection[id]
+			if not pick and draft and type(draft.enemyTeamData) == "table" then
+				for _, team in pairs(draft.enemyTeamData) do
+					pick = type(team) == "table" and team.kitSelection and team.kitSelection[id]
+					if pick then
+						break
+					end
+				end
+			end
+			if type(pick) == "table" and type(pick.kit) == "string" and pick.kit ~= "" then
+				return pick.kit
+			end
+			return "none"
+		end
+		local function setKit(image, player)
+			local meta = kitMeta[kitOf(player)] or kitMeta.none
+			local picture = meta and meta.renderImage or ""
+			if image.Image ~= picture then
+				image.Image = picture
+			end
+		end
+		--- The kits of a player's last 8 games (newest first) and who shared their team in the last 5.
+		local function history(player)
+			local id = player.UserId
+			if histories[id] then
+				return histories[id]
+			end
+			local limit = os.clock() + 15
+			while fetching[id] and os.clock() < limit and entry.on do
+				task.wait(0.05)
+			end
+			if histories[id] then
+				return histories[id]
+			end
+			fetching[id] = true
+			local result = { kits = {}, mates = {} }
+			pcall(function()
+				local answer = Game.remotes():Get("RequestMatchHistory"):CallServer(player.Name)
+				local list = type(answer) == "table" and answer.matchHistory
+				if type(list) ~= "table" then
+					return
+				end
+				table.sort(list, function(a, b)
+					return (tonumber(a.matchStartTime) or 0) > (tonumber(b.matchStartTime) or 0)
+				end)
+				for index, match in ipairs(list) do
+					if index > 8 then
+						break
+					end
+					local kit, team = "none", nil
+					for _, row in pairs(match.players or {}) do
+						if row.playerInfo and row.playerInfo.userId == id then
+							kit = row.bedwars and row.bedwars.kit or "none"
+							team = row.teamId
+							break
+						end
+					end
+					if index <= 5 and team ~= nil and match.queueType ~= "bedwars_to1" then
+						for _, row in pairs(match.players or {}) do
+							local other = row.playerInfo and row.playerInfo.userId
+							if other and other ~= id and row.teamId == team then
+								result.mates[other] = true
+							end
+						end
+					end
+					table.insert(result.kits, kit)
+				end
+				histories[id] = result
+			end)
+			setthreadidentity(8)
+			fetching[id] = nil
+			return histories[id] or result
+		end
+		local function areFriends(a, b)
+			local key = a.UserId < b.UserId and (a.UserId .. ":" .. b.UserId) or (b.UserId .. ":" .. a.UserId)
+			if friends[key] == nil then
+				local ok, yes = pcall(a.IsFriendsWith, a, b.UserId)
+				friends[key] = ok and yes == true
+			end
+			return friends[key]
+		end
+		local function refreshParties(team)
+			local members = {}
+			for holder, card in pairs(cards) do
+				if not holder.Parent or not card.frame.Parent then
+					cards[holder] = nil
+				elseif card.team == team then
+					table.insert(members, card)
+				end
+			end
+			if not Config.BwKitDisplayParties then
+				for _, card in ipairs(members) do
+					local badge = card.frame:FindFirstChild("PartyBadge")
+					if badge then
+						badge:Destroy()
+					end
+				end
+				return
+			end
+			local parent, known = {}, {}
+			for _, card in ipairs(members) do
+				parent[card.player.UserId] = card.player.UserId
+				known[card.player.UserId] = true
+			end
+			local function find(id)
+				while parent[id] ~= id do
+					id = parent[id]
+				end
+				return id
+			end
+			local function union(a, b)
+				if known[a] and known[b] then
+					local x, y = find(a), find(b)
+					if x ~= y then
+						parent[math.max(x, y)] = math.min(x, y)
+					end
+				end
+			end
+			local matches = Game.controller("MatchController")
+			if matches and type(matches.parties) == "table" then
+				for _, party in pairs(matches.parties) do
+					if type(party) == "table" and type(party.members) == "table" and #party.members >= 2 then
+						for index = 2, #party.members do
+							if type(party.members[1]) == "number" and type(party.members[index]) == "number" then
+								union(party.members[1], party.members[index])
+							end
+						end
+					end
+				end
+			end
+			local mine = Game.store():getState().Party
+			if type(mine) == "table" and type(mine.leader) == "table" and type(mine.members) == "table" then
+				for _, member in pairs(mine.members) do
+					if type(member) == "table" and type(member.userId) == "number" and type(mine.leader.userId) == "number" then
+						union(mine.leader.userId, member.userId)
+					end
+				end
+			end
+			for first = 1, #members do
+				for second = first + 1, #members do
+					local a, b = members[first].player, members[second].player
+					local ha, hb = histories[a.UserId], histories[b.UserId]
+					if (ha and ha.mates[b.UserId]) or (hb and hb.mates[a.UserId]) or areFriends(a, b) then
+						union(a.UserId, b.UserId)
+					end
+				end
+			end
+			local sizes, order = {}, {}
+			for _, card in ipairs(members) do
+				local root = find(card.player.UserId)
+				sizes[root] = (sizes[root] or 0) + 1
+			end
+			for root, size in pairs(sizes) do
+				if size >= 2 then
+					table.insert(order, root)
+				end
+			end
+			table.sort(order)
+			local number = {}
+			for index, root in ipairs(order) do
+				number[root] = index
+			end
+			for _, card in ipairs(members) do
+				local index = number[find(card.player.UserId)]
+				local badge = card.frame:FindFirstChild("PartyBadge")
+				if not index then
+					if badge then
+						badge:Destroy()
+					end
+				else
+					if not badge then
+						badge = keep(Instance.new("TextLabel"))
+						badge.Name = "PartyBadge"
+						badge.BackgroundTransparency = 0.15
+						badge.BorderSizePixel = 0
+						badge.Font = Enum.Font.GothamBold
+						badge.TextColor3 = Color3.fromRGB(15, 17, 23)
+						if card.compact then
+							badge.LayoutOrder = 2
+							badge.Size = UDim2.fromOffset(22, 15)
+							badge.TextSize = 9
+							badge.ZIndex = 7
+						else
+							badge.AnchorPoint = Vector2.new(0, 1)
+							badge.Position = UDim2.new(0, 6, 1, -6)
+							badge.Size = UDim2.fromOffset(26, 16)
+							badge.TextSize = 10
+							badge.ZIndex = 6
+						end
+						local corner = Instance.new("UICorner")
+						corner.CornerRadius = UDim.new(0, 4)
+						corner.Parent = badge
+						badge.Parent = card.frame
+					end
+					badge.BackgroundColor3 = PARTY_COLOURS[(index - 1) % #PARTY_COLOURS + 1]
+					badge.Text = "P" .. index
+				end
+			end
+			BW.state.kitDisplayParties = #order
+		end
+		local function previousKits(frame, player, team, compact)
+			local old = frame:FindFirstChild("PreviousKits")
+			if old then
+				old:Destroy()
+			end
+			if not Config.BwKitDisplayPrevious and not Config.BwKitDisplayParties then
+				return
+			end
+			local data = history(player)
+			if not entry.on or not frame.Parent then
+				return
+			end
+			if Config.BwKitDisplayParties then
+				refreshParties(team)
+			end
+			if not Config.BwKitDisplayPrevious or #data.kits == 0 then
+				return
+			end
+			local row = keep(Instance.new("Frame"))
+			row.Name = "PreviousKits"
+			row.BackgroundTransparency = 1
+			row.BorderSizePixel = 0
+			row.ClipsDescendants = true
+			if compact then
+				row.LayoutOrder = 3
+				row.Size = UDim2.fromScale(2.8, 0.84)
+				row.SizeConstraint = Enum.SizeConstraint.RelativeYY
+				row.ZIndex = 6
+			else
+				row.AnchorPoint = Vector2.new(0.5, 0)
+				row.Position = UDim2.fromScale(0.5, 0.03)
+				row.Size = UDim2.fromScale(0.86, 0.24)
+				row.ZIndex = 3
+			end
+			local layout = Instance.new("UIListLayout")
+			layout.FillDirection = Enum.FillDirection.Horizontal
+			layout.HorizontalAlignment = compact and Enum.HorizontalAlignment.Left or Enum.HorizontalAlignment.Center
+			layout.VerticalAlignment = Enum.VerticalAlignment.Center
+			layout.Padding = UDim.new(0, compact and 1 or 2)
+			layout.SortOrder = Enum.SortOrder.LayoutOrder
+			layout.Parent = row
+			for index, kit in ipairs(data.kits) do
+				local meta = kitMeta[kit:match("^[^,]+") or kit] or kitMeta.none
+				local picture = Instance.new("ImageLabel")
+				picture.Name = "Kit" .. index
+				picture.LayoutOrder = index
+				picture.Size = UDim2.fromScale(1, 1)
+				picture.SizeConstraint = Enum.SizeConstraint.RelativeYY
+				picture.BackgroundTransparency = 1
+				picture.Image = meta and meta.renderImage or ""
+				picture.ScaleType = Enum.ScaleType.Fit
+				picture.ZIndex = compact and 6 or 4
+				picture.Parent = row
+				local order = Instance.new("TextLabel")
+				order.Name = "Order"
+				order.BackgroundTransparency = 1
+				order.Position = UDim2.fromOffset(1, 1)
+				order.Size = compact and UDim2.fromOffset(9, 9) or UDim2.fromOffset(13, 13)
+				order.Font = Enum.Font.GothamBold
+				order.Text = tostring(index)
+				order.TextColor3 = Color3.new(1, 1, 1)
+				order.TextSize = compact and 7 or 9
+				order.ZIndex = compact and 7 or 5
+				order.Parent = picture
+			end
+			row.Parent = frame
+		end
+		local function playerNamed(name, holder)
+			for _, player in ipairs(players:GetPlayers()) do
+				if player.Name == name or player.DisplayName == name or player:GetAttribute("DisguiseDisplayName") == name then
+					return player
+				end
+			end
+			local render = holder:FindFirstChild("PlayerRender", true)
+			local id = render and render:IsA("ImageLabel") and tonumber(render.Image:match("id=(%d+)"))
+			return id and players:GetPlayerByUserId(id) or nil
+		end
+		--- A full card in Team1Column / Team2Column.
+		local function fullCard(holder, team)
+			task.wait(0.3)
+			local label = holder:FindFirstChild("PlayerName", true)
+			if not entry.on or not holder.Parent or not (label and label:IsA("TextLabel")) then
+				return
+			end
+			local name = label:GetAttribute("NickHiderOriginalText") or label.Text
+			local player = playerNamed(name, holder)
+			local first = holder:FindFirstChild("1")
+			local frame = first and first:FindFirstChild("MatchDraftPlayerCard")
+			if not player or not frame then
+				return
+			end
+			local image = frame:FindFirstChild("KitImage")
+			if not image then
+				image = keep(Instance.new("ImageLabel"))
+				image.Name = "KitImage"
+				image.BackgroundTransparency = 1
+				image.AnchorPoint = Vector2.new(1, 0.5)
+				image.Position = UDim2.fromScale(1.05, 0.5)
+				image.Size = UDim2.fromScale(1.5, 1.5)
+				image.ImageTransparency = 0.4
+				image.ScaleType = Enum.ScaleType.Crop
+				local ratio = Instance.new("UIAspectRatioConstraint")
+				ratio.AspectRatio = 1
+				ratio.Parent = image
+				image.Parent = frame
+			end
+			cards[holder] = { frame = frame, player = player, team = team, compact = false }
+			images[image] = player
+			setKit(image, player)
+			BW.state.kitDisplayCards = (BW.state.kitDisplayCards or 0) + 1
+			keep(player:GetAttributeChangedSignal("PlayingAsKits"):Connect(function()
+				if entry.on and image.Parent then
+					setKit(image, player)
+				end
+			end))
+			keep(label:GetPropertyChangedSignal("Text"):Once(function()
+				task.spawn(fullCard, holder, team)
+			end))
+			task.spawn(previousKits, frame, player, team, false)
+		end
+		--- A compact row entry (a PlayerRender picture) in the many-teams layout.
+		local function compactCard(render, team)
+			task.wait(0.2)
+			if not entry.on or not render.Parent or seen[render] then
+				return
+			end
+			local id = tonumber(render.Image:match("id=(%d+)"))
+			local player = id and players:GetPlayerByUserId(id)
+			if not player then
+				keep(render:GetPropertyChangedSignal("Image"):Once(function()
+					task.spawn(compactCard, render, team)
+				end))
+				return
+			end
+			seen[render] = true
+			local row = render:FindFirstChild("KitDisplayRow")
+			if not row then
+				row = keep(Instance.new("Frame"))
+				row.Name = "KitDisplayRow"
+				row.AnchorPoint = Vector2.new(0, 0.5)
+				row.Position = UDim2.new(1, 4, 0.5, 0)
+				row.Size = UDim2.fromScale(4.8, 1)
+				row.SizeConstraint = Enum.SizeConstraint.RelativeYY
+				row.BackgroundTransparency = 1
+				row.ZIndex = 6
+				local layout = Instance.new("UIListLayout")
+				layout.FillDirection = Enum.FillDirection.Horizontal
+				layout.VerticalAlignment = Enum.VerticalAlignment.Center
+				layout.Padding = UDim.new(0, 3)
+				layout.SortOrder = Enum.SortOrder.LayoutOrder
+				layout.Parent = row
+				row.Parent = render
+			end
+			local image = row:FindFirstChild("KitImage")
+			if not image then
+				image = Instance.new("ImageLabel")
+				image.Name = "KitImage"
+				image.LayoutOrder = 1
+				image.Size = UDim2.fromScale(1, 1)
+				image.SizeConstraint = Enum.SizeConstraint.RelativeYY
+				image.BackgroundColor3 = Color3.fromRGB(15, 17, 23)
+				image.BackgroundTransparency = 0.35
+				image.BorderSizePixel = 0
+				image.ScaleType = Enum.ScaleType.Fit
+				image.ZIndex = 6
+				image.Parent = row
+			end
+			cards[render] = { frame = row, player = player, team = team, compact = true }
+			images[image] = player
+			setKit(image, player)
+			BW.state.kitDisplayCards = (BW.state.kitDisplayCards or 0) + 1
+			task.spawn(previousKits, row, player, team, true)
+		end
+		local function watchApp(app)
+			if app.Name ~= "MatchDraftApp" or seen[app] then
+				return
+			end
+			seen[app] = true
+			BW.state.kitDisplayApp = true
+			local function column(object)
+				if seen[object] then
+					return
+				end
+				if object.Name == "Team1Column" or object.Name == "Team2Column" then
+					seen[object] = true
+					keep(object.ChildAdded:Connect(function(child)
+						task.spawn(fullCard, child, object.Name)
+					end))
+					for _, child in ipairs(object:GetChildren()) do
+						task.spawn(fullCard, child, object.Name)
+					end
+				end
+			end
+			local function look(object)
+				if object.Name == "Team1Column" or object.Name == "Team2Column" then
+					column(object)
+				elseif object.Name == "PlayerRender" and object:IsA("ImageLabel") and not object:FindFirstAncestor("MatchDraftPlayerCard") then
+					-- the row it sits in tells the team
+					local rowName = "Multi"
+					local step = object.Parent
+					while step and step ~= app do
+						local teamLabel = step:FindFirstChild("TeamName", true)
+						if teamLabel and teamLabel:IsA("TextLabel") then
+							rowName = "Multi_" .. teamLabel.Text
+							break
+						end
+						step = step.Parent
+					end
+					task.spawn(compactCard, object, rowName)
+				end
+			end
+			keep(app.DescendantAdded:Connect(look))
+			for _, object in ipairs(app:GetDescendants()) do
+				look(object)
+			end
+		end
+		-- picks change during the draft: every shown picture follows the store's Draft state
+		local changed = Game.store().changed:connect(function(now, before)
+			if not entry.on or now.Draft == before.Draft then
+				return
+			end
+			for image, player in pairs(images) do
+				if image.Parent then
+					setKit(image, player)
+				else
+					images[image] = nil
+				end
+			end
+		end)
+		undo(function()
+			pcall(function()
+				changed:disconnect()
+			end)
+		end)
+		local gui = me:FindFirstChildOfClass("PlayerGui")
+		if gui then
+			local app = gui:FindFirstChild("MatchDraftApp")
+			if app then
+				watchApp(app)
+			end
+			keep(gui.ChildAdded:Connect(watchApp))
+		end
+	end)
+
 	-- ── Kits: KitESP ──
 	-- Icons on the things your kit cares about (bees, tree orbs, stars, hidden metal ...), for every kit you have
 	-- (both in Kit Fusion: the PlayingAsKits attribute). Each kit names a CollectionService tag (or a folder in

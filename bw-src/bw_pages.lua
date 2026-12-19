@@ -437,6 +437,9 @@
 	end
 	do
 		local page = makePage("Render", "Seeing players, beds, items and chests.", "Match")
+		toggle(page, "KitDisplay", "BwKitDisplay", "Lets you see everyone's kit in the match draft (ranked).")
+		toggle(page, "Show previous kits", "BwKitDisplayPrevious", "Shows the kits each player used in their last 8 games, newest first.")
+		toggle(page, "Parties", "BwKitDisplayParties", "Tags players who are partied together (P1, P2...) using match party data, recent shared-team history, and Roblox friends.")
 		heading(page, "Players", "left")
 		toggle(page, "ESP", "BwEsp", "Name, health and distance over every other player, through walls.")
 		toggle(page, "Show self", "BwEspSelf")

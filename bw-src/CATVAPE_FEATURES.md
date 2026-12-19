@@ -689,12 +689,12 @@ Also inside `bedwars.luau` and NOT features: their menu library ("dropdown" UI, 
   - Box thickness: slider 1–4 px, default 1
   - Allowed items: text list — Only shows the items in this list, by name or item id. Leave it empty to show every item
 
-### [-] KitDisplay
+### [~] KitDisplay
 - What: Lets you see everyone's kit in the match draft
 - Uses: `Controllers.ClientScript`, `Controllers.MatchController`, `Controllers.Store`, `Controllers.Store.changed`, `Controllers.StreamerModeController`, `BodyContainer`, `DisguiseDisplayName`, `GuiObject`, `ImageLabel`, `KitDisplayOriginalName`, `KitDisplayRow`, `KitDisplayUserId`, `KitImage`, `MatchDraftApp`, `MatchDraftPlayerCard`, `NickHiderOriginalText`, `PartyBadge`
 - Method: _to be written when rebuilt_
-- Ours: not built
-- Test: only does anything in a ranked match draft, which I do not queue: left for the user to decide with the kit list
+- Ours: bw-74 `BwKitDisplay`, `BwKitDisplayPrevious`, `BwKitDisplayParties` (Render page): kit picture on every draft card (full cards in Team1Column / Team2Column and compact rows), last 8 kits from RequestMatchHistory, party badges from MatchController.parties, my Party state, shared teams in the last 5 games and Roblox friends; pictures follow the store's Draft state. NOT built: the slide-in animation of the kit picture, streamer-mode name lookup.
+- Test: 18 Dec on a STAND-IN draft window I built on my own screen (same instance names): kit picture added and set, 8 previous-kit pictures from my real match history on the full card and on the compact row, all removed when off. NEVER run in a real ranked draft (I do not queue ranked), so the real window's layout is unverified.
 - Options:
   - Show previous kits: toggle, default on — Shows the kits each player used in their last 8 games, newest first
   - Parties: toggle, default on — Tags players who are partied together (P1, P2...) using match party data, recent shared-team history, and Roblox friends
