@@ -440,7 +440,23 @@
 		toggle(page, "Killaura", "BwKillaura")
 		targetRows(page, "BwKillaura", nil)
 		UI.slider(page, "Swing range", "BwKillauraSwing", 1, 40, 1, studs)
-		UI.slider(page, "Attack range", "BwKillauraAttack", 1, 19, 0.5, studs, "Maximum distance to attack a target.")
+		UI.slider(page, "Attack range", "BwKillauraAttack", 1, 19, 0.1, studs, "Maximum distance to attack a target.")
+		UI.button(page, "Sync to legit ranges", function()
+			-- both ranges drop to what the best sword you carry reaches by hand (14.4 without one)
+			local reach = 14.4
+			pcall(function()
+				local metas, best = BW.game.items() or {}, -1
+				for _, item in ipairs(BW.inventoryItems()) do
+					local sword = metas[item.itemType] and metas[item.itemType].sword
+					if sword and (sword.damage or 0) > best then
+						best, reach = sword.damage or 0, sword.attackRange or 14.4
+					end
+				end
+			end)
+			Config.BwKillauraSwing, Config.BwKillauraAttack = reach, reach
+			pcall(UI.refreshAll)
+			return "Set to " .. reach
+		end)
 		UI.slider(page, "Max angle", "BwKillauraAngle", 1, 360, 1, function(v)
 			return v .. " degrees"
 		end)
@@ -1390,7 +1406,7 @@
 		toggle(page, "AutoHotbar", "BwAutoHotbar", "Arranges your hotbar from the layout in the settings file.")
 		UI.segmented(page, "Activation", "BwAutoHotbarMode", { "Toggle", "On Key" })
 		toggle(page, "Clear Hotbar", "BwAutoHotbarClear", "Moves everything that is not in your layout off the hotbar.")
-		textField(page, "Layout", "BwAutoHotbarLayout", "Slot order: item names with commas, first = slot 1.")
+		textField(page, "Hotbars", "BwAutoHotbarLayout", "Your hotbar, slot by slot: item names with commas, first = slot 1.")
 		heading(page, "AutoSteal", "right")
 		toggle(page, "AutoSteal", "BwAutoSteal", "Takes the loot out of enemy team crates and puts it in your personal chest.")
 		UI.slider(page, "Range", "BwAutoStealRange", 1, 18, 1, studs)
