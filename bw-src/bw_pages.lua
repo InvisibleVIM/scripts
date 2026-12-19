@@ -2501,7 +2501,7 @@
 		end
 		--- Small signs, one per window: the owner's pictures where there is one, plain shapes otherwise.
 		-- Returns a function that colors it.
-		local OWN_ICONS = { Combat = true, Blatant = true, Render = true, Utility = true, World = true, Inventory = true, Kits = true, Profiles = true, Star = true, Bind = true }
+		local OWN_ICONS = { Combat = true, Blatant = true, Render = true, Utility = true, World = true, Inventory = true, Kits = true, Profiles = true, StarB = true, Bind = true }
 		local function glyph(parent, kind, x, y)
 			local box = make("Frame", { Name = "Glyph", AnchorPoint = Vector2.new(0, 0.5), Position = UDim2.new(0, x, y and 0 or 0.5, y or 0), Size = UDim2.fromOffset(s(OWN_ICONS[kind] and 16 or 14), s(OWN_ICONS[kind] and 16 or 14)), BackgroundTransparency = 1 }, parent)
 			local parts = {}
@@ -3199,6 +3199,7 @@
 			favorites = httpService:JSONDecode(Config.V4Favorites ~= "" and Config.V4Favorites or "{}")
 			binds = httpService:JSONDecode(Config.V4Binds ~= "" and Config.V4Binds or "{}")
 		end)
+		local bindNotice
 		local function paintRow(entry)
 			if not entry.row then
 				return
@@ -3221,29 +3222,51 @@
 				dot.BackgroundColor3 = on and P.OnAccent or P.Icon
 			end
 			local open = entry.hover or (entry.holder ~= nil and entry.holder.Visible)
-			local bindShown = (open or binds[entry.name] ~= nil) and Config.V4BindIcons ~= false and binding ~= entry
+			local capturing = binding == entry
+			local bindShown = (open or binds[entry.name] ~= nil or capturing or entry.notice ~= nil) and Config.V4BindIcons ~= false
 			entry.bind.Visible = bindShown
-			entry.bindPrompt.Visible = binding == entry
+			entry.bindPrompt.Visible = capturing or entry.notice ~= nil
+			entry.bindPrompt.Text = capturing and "PRESS A KEY TO BIND" or (entry.notice or "")
 			entry.bind.BackgroundColor3 = Color3.new(1, 1, 1)
 			entry.bind.BackgroundTransparency = on and 0.85 or 0.92
+			-- one face at a time: the cross while a key is awaited, the pencil under the pointer, the key, or the chip
+			local ink = on and P.OnAccent or P.Dim
+			local face = capturing and "cross" or (entry.bindHover and "pencil" or (binds[entry.name] and "key" or "chip"))
+			entry.bindCross.Visible, entry.bindCross.TextColor3 = face == "cross", ink
+			entry.bindPencil.Visible, entry.bindPencil.ImageColor3 = face == "pencil", ink
+			entry.bindText.Visible = face == "key"
 			entry.bindText.Text = binds[entry.name] and tostring(binds[entry.name]):upper():sub(1, 4) or ""
-			entry.bindText.TextColor3 = on and P.OnAccent or P.Muted
-			entry.bindMark.Visible = binds[entry.name] == nil
+			entry.bindText.TextColor3 = ink
+			entry.bindMark.Visible = face == "chip"
 			if entry.bindMark:IsA("ImageLabel") then
-				entry.bindMark.ImageColor3 = on and P.OnAccent or P.Dim
+				entry.bindMark.ImageColor3 = ink
 			else
-				entry.bindMark.BackgroundColor3 = on and P.OnAccent or P.Muted
+				entry.bindMark.BackgroundColor3 = ink
 			end
 			entry.extras.Position = UDim2.new(0, bindShown and s(158) or s(187), 0.5, 0)
 			entry.star.Visible = open or favorites[entry.name] == true
-			local starColor = favorites[entry.name] and Color3.fromRGB(255, 196, 60) or (on and P.OnAccent or P.Star)
-			local starFade = (on and not favorites[entry.name]) and 0.45 or 0
+			-- yellow once picked; otherwise grey, and brighter under the pointer
+			local starColor = favorites[entry.name] and Color3.fromRGB(255, 200, 40) or (entry.starHover and (on and P.OnAccent or P.ArrowHover) or (on and P.OnAccent or P.Star))
+			local starFade = (on and not favorites[entry.name] and not entry.starHover) and 0.45 or 0
 			entry.star.TextColor3, entry.star.TextTransparency = starColor, starFade
 			entry.starIcon.ImageColor3, entry.starIcon.ImageTransparency = starColor, starFade
 			if entry.pill then
 				entry.pill.BackgroundColor3 = on and Color3.new(1, 1, 1) or accent()
 				entry.pill.BackgroundTransparency = on and 0.85 or 0
 			end
+		end
+		--- A short line over the left of a row ("BOUND TO S", "BIND REMOVED"), gone after a second.
+		function bindNotice(entry, text)
+			entry.notice = text
+			paintRow(entry)
+			local stamp = os.clock()
+			entry.noticeAt = stamp
+			task.delay(1.2, function()
+				if entry.noticeAt == stamp then
+					entry.notice = nil
+					paintRow(entry)
+				end
+			end)
 		end
 		local function openOptions(entry)
 			if not entry.holder then
@@ -3393,7 +3416,7 @@
 					-- right side, from the dots leftward: bind button, then the pill and the star
 					entry.bind = label({ Name = "Bind", Position = UDim2.fromOffset(s(164), s(10)), Size = UDim2.fromOffset(s(20), s(20)), Text = "", BackgroundTransparency = 0.92, BackgroundColor3 = Color3.new(1, 1, 1), Visible = false }, row, "TextButton")
 					make("UICorner", { CornerRadius = UDim.new(0, s(4)) }, entry.bind)
-					entry.bindText = label({ Size = UDim2.fromScale(1, 1), Text = "", TextSize = s(9), TextXAlignment = Enum.TextXAlignment.Center }, entry.bind)
+					entry.bindText = label({ Size = UDim2.fromScale(1, 1), Text = "", TextSize = s(12), TextXAlignment = Enum.TextXAlignment.Center }, entry.bind)
 					do
 						local image = UI.logo("icon_Bind")
 						if image then
@@ -3403,12 +3426,25 @@
 							make("UICorner", { CornerRadius = UDim.new(0, s(2)) }, entry.bindMark)
 						end
 					end
-					entry.bindPrompt = label({ Name = "BindPrompt", Size = UDim2.fromOffset(s(154), ROW), Text = "PRESS A KEY TO BIND", TextSize = s(11), TextXAlignment = Enum.TextXAlignment.Center, BackgroundTransparency = 0, BackgroundColor3 = P.Panel, Visible = false, ZIndex = 3 }, row)
+					do
+						local image = UI.logo("icon_Pencil")
+						entry.bindPencil = make("ImageLabel", { AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5), Size = UDim2.fromOffset(s(12), s(12)), BackgroundTransparency = 1, Image = image or "", ScaleType = Enum.ScaleType.Fit, Visible = false }, entry.bind)
+						entry.bindCross = label({ Size = UDim2.fromScale(1, 1), Text = "\u{00D7}", TextSize = s(17), TextXAlignment = Enum.TextXAlignment.Center, Visible = false }, entry.bind)
+					end
+					entry.bind.MouseEnter:Connect(function()
+						entry.bindHover = true
+						paintRow(entry)
+					end)
+					entry.bind.MouseLeave:Connect(function()
+						entry.bindHover = false
+						paintRow(entry)
+					end)
+					entry.bindPrompt = label({ Name = "BindPrompt", Size = UDim2.fromOffset(s(127), ROW), Text = "PRESS A KEY TO BIND", TextSize = s(11), TextXAlignment = Enum.TextXAlignment.Center, BackgroundTransparency = 0, BackgroundColor3 = P.Panel, Visible = false, ZIndex = 3 }, row)
 					entry.extras = make("Frame", { Name = "Indicators", AnchorPoint = Vector2.new(1, 0.5), Position = UDim2.new(0, s(187), 0.5, 0), Size = UDim2.fromOffset(0, s(21)), AutomaticSize = Enum.AutomaticSize.X, BackgroundTransparency = 1 }, row)
 					make("UIListLayout", { FillDirection = Enum.FillDirection.Horizontal, HorizontalAlignment = Enum.HorizontalAlignment.Right, VerticalAlignment = Enum.VerticalAlignment.Center, SortOrder = Enum.SortOrder.LayoutOrder, Padding = UDim.new(0, s(5)) }, entry.extras)
 					entry.star = label({ Name = "Favorite", Size = UDim2.fromOffset(s(21), s(21)), Text = "", LayoutOrder = 1, Visible = false }, entry.extras, "TextButton")
 					do
-						local image = UI.logo("icon_Star")
+						local image = UI.logo("icon_StarB")
 						entry.starIcon = make("ImageLabel", { AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5), Size = UDim2.fromOffset(s(20), s(20)), BackgroundTransparency = 1, Image = image or "", ScaleType = Enum.ScaleType.Fit }, entry.star)
 						if not image then
 							entry.star.Text, entry.star.TextSize, entry.star.TextXAlignment, entry.star.FontFace = "\u{2605}", s(20), Enum.TextXAlignment.Center, Font.fromEnum(Enum.Font.SourceSans)
@@ -3442,12 +3478,29 @@
 						paintRow(entry)
 					end)
 					entry.bind.MouseButton1Click:Connect(function()
+						if binding == entry then
+							-- the cross: take the key away
+							binding = nil
+							binds[entry.name] = nil
+							Config.V4Binds = httpService:JSONEncode(binds)
+							bindNotice(entry, "BIND REMOVED")
+							return
+						end
 						if binding then
 							local last = binding
 							binding = nil
 							paintRow(last)
 						end
 						binding = entry
+						entry.notice = nil
+						paintRow(entry)
+					end)
+					entry.star.MouseEnter:Connect(function()
+						entry.starHover = true
+						paintRow(entry)
+					end)
+					entry.star.MouseLeave:Connect(function()
+						entry.starHover = false
 						paintRow(entry)
 					end)
 					row.MouseEnter:Connect(function()
@@ -3519,7 +3572,7 @@
 		local overlayButton = label({ Name = "OverlaysButton", Position = UDim2.fromOffset(s(186), s(7)), Size = UDim2.fromOffset(s(24), s(24)), Text = "" }, strip, "TextButton")
 		local paintOverlay = glyph(overlayButton, "Overlays", s(5))
 		local starButton = label({ Name = "Favorites", Position = UDim2.fromOffset(s(162), s(7)), Size = UDim2.fromOffset(s(24), s(24)), Text = "" }, strip, "TextButton")
-		local paintStar = glyph(starButton, "Star", s(4))
+		local paintStar = glyph(starButton, "StarB", s(4))
 		overlayButton.MouseButton1Click:Connect(function()
 			if columns.Legit then
 				showColumn("Legit", not columns.Legit.frame.Visible)
@@ -4203,9 +4256,13 @@
 			if binding then
 				local entry = binding
 				binding = nil
-				binds[entry.name] = (key ~= "Escape" and key ~= "Backspace") and key or nil
-				Config.V4Binds = httpService:JSONEncode(binds)
-				paintRow(entry)
+				if key ~= "Escape" then
+					binds[entry.name] = key
+					Config.V4Binds = httpService:JSONEncode(binds)
+					bindNotice(entry, "BOUND TO " .. key:upper())
+				else
+					paintRow(entry)
+				end
 				return
 			end
 			if UI.capturing or inputService:GetFocusedTextBox() then
