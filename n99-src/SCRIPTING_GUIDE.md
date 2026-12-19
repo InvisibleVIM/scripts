@@ -2818,3 +2818,8 @@ LESSON: read where the reward is actually paid before copying a farm loop: the u
 - The silent `kitSwitch(tool, false)` never changes what `hand()` returns: do not wait for the hand after it (cost two test rounds).
 - `FireGuidedProjectile:CallServer("drone")` launches a drone without the Cyber kit.
 - Jump test for "slam before landing" needs no ledge: a plain jump lands at about -46 studs/s.
+
+### BedWars bw-95 (2026-12-19): 16 ability kits, Cyber drone proven
+- `abilityKit(key, name, ability, check, delayKey)`, `enemiesWithin(rangeKey, fallback, countKey, npcsKey)`, `kitUse(ability, payload)` (counts in `BW.state.abilityUses[ability]`), `kitEnemyBedNear(root, range)`. Ability ids: spirit_gardener_water, berserker_rage, alchemist_add_mushrooms / _flower / _thorns, warrior_strike, skating_freeze, spider_queen_summon_spiders, yeti_glacial_roar, beast_form, cactus_fire, dragon_sword_ult, ice_queen, midnight, tinker_self_repair, tinker_summon.
+- A drone lives about 100 s and each launch uses one drone item: `/i drone` again before every Cyber test. The drone picks drops up and throws them, but moving the thrown drop to me client-side does not get it picked up (server keeps its own position).
+- MISTAKE: a counter that says "collected" when the drop merely left the folder. Count results by what changed in the inventory.

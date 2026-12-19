@@ -158,3 +158,11 @@ Items that `/i` gives (checked against the item table): bee, bee_net, beehive, c
 | VoidRegent | BwKitRegent | slam fires with /i void_axe, no kit (1 slam in two jumps, I ended 15 studs further along, jump height unchanged); off = 0. Counted as working, the dash distance was not measured separately. Auto clutch (void) not tested |
 | Noelle | BwKitNoelle | built (targets are typed names instead of dropdowns). Loads and idles; slimes only exist with the kit: not proven |
 | Cyber | BwKitCyber | built with all 6 options. A drone DOES launch without the kit (tagged Drone 0 -> 1, server answered true). The fetch loop is NOT proven: in a 100 s run the drone was gone, no second launch was made, 0 grabs. To investigate: console errors of the loop, drone lifetime, whether /i drone is used up |
+
+### bw-95
+| Kit | Feature key | Status |
+|---|---|---|
+| Cyber (retest) | BwKitCyber | drone part PROVEN with /i drone, no kit: launches, climbs, flew 524 studs, 7 grabs and 14 drop calls in 105 s, diamonds lying on the map went 4 -> 2. Delivery NOT working: nothing reached my pockets (emerald 23 -> 23, diamond 0 -> 0); the "collected" counter was wrong and now only counts what arrives. Last run's "no launch" was simply no drone item left (a drone lives about 100 s and uses the item) |
+| Grove, Ragnar, Mushroom, Warrior, Krystal, Arachne, Yeti, Crocowolf, Martin, DragonSword, Freiya | BwKitGrove ... BwKitFreiya | built with one shared builder (`abilityKit`) and CatVape's options (plus an "also NPCs" toggle). All load without error and idle; Grove and Mushroom press their ability on their delay even without the kit (no effect). Need the kit: not proven. Ragnar (berserker) is owned: prove in a real match |
+| Nyx, Hephaestus, Styx | BwKitNyx, BwKitHephaestus, BwKitStyx | built from CatVape's logic; load without error. Need the kit: not proven |
+| Yuzi, Vanessa | BwKitYuzi, BwKitVanessa | built (dash always fully charged; triple shot without charge time); hooks go on and come off cleanly. Need the kit: not proven |

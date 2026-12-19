@@ -13324,6 +13324,7 @@
 				end
 				skip[drop] = os.clock() + 5
 				local amount, parent = drop:GetAttribute("Amount") or 1, drop.Parent
+				local _, hadBefore = carried(drop.Name)
 				if Config.BwKitCyberMode ~= "Generator" then
 					repeat
 						local _, root = body()
@@ -13340,7 +13341,9 @@
 						end)
 						task.wait(0.02)
 					until not entry.on or drop.Parent ~= parent
-					if drop.Parent ~= parent then
+					task.wait(0.3)
+					-- only what really reached the pockets counts: a drop can also just vanish
+					if drop.Parent ~= parent and (select(2, carried(drop.Name)) or 0) > (hadBefore or 0) then
 						BW.state.cyberCollected = (BW.state.cyberCollected or 0) + amount
 						toast("Cyber", "Collected " .. amount .. " " .. drop.Name, 4)
 					end
@@ -13460,6 +13463,174 @@
 					end
 				end
 			end
+		end)
+	end)
+	-- Ability kits: each one presses a kit ability when its condition holds.
+	local function kitUse(ability, payload)
+		local ok = pcall(function()
+			if payload ~= nil then
+				Game.abilities():useAbility(ability, nil, payload)
+			else
+				Game.abilities():useAbility(ability)
+			end
+		end)
+		setthreadidentity(8)
+		BW.state.abilityUses = BW.state.abilityUses or {}
+		BW.state.abilityUses[ability] = (BW.state.abilityUses[ability] or 0) + 1
+		return ok
+	end
+	local function kitEnemyBedNear(root, range)
+		local noBreak = "Team" .. tostring(me:GetAttribute("Team") or -1) .. "NoBreak"
+		for _, bed in ipairs(kitTags:GetTagged("bed")) do
+			if not bed:GetAttribute(noBreak) and (bed.Position - root.Position).Magnitude <= range then
+				return bed
+			end
+		end
+		return nil
+	end
+	--- key, name, ability, check(root, character) -> true to press, delayKey (seconds between presses)
+	local function abilityKit(key, name, ability, check, delayKey)
+		feature(key, name, function(undo, entry)
+			local nextAt = 0
+			kitLoop(entry, function(root, character)
+				local id = type(ability) == "function" and ability() or ability
+				if os.clock() < nextAt or not id or not kitAbilityReady(id) then
+					return
+				end
+				local wanted = check == nil or check(root, character)
+				setthreadidentity(8)
+				if wanted then
+					nextAt = os.clock() + (delayKey and tonumber(Config[delayKey]) or 0)
+					kitUse(id)
+				end
+			end)
+		end)
+	end
+	local function enemiesWithin(rangeKey, fallback, countKey, npcsKey)
+		return function()
+			local list = targets(tonumber(Config[rangeKey]) or fallback, Config[npcsKey] == true or BW.testNpcs == true)
+			return #list >= (countKey and tonumber(Config[countKey]) or 1)
+		end
+	end
+	abilityKit("BwKitGrove", "Grove", "spirit_gardener_water", nil, "BwKitGroveDelay")
+	abilityKit("BwKitRagnar", "Ragnar", "berserker_rage", function(root)
+		return kitEnemyBedNear(root, 22) ~= nil
+	end)
+	abilityKit("BwKitMushroom", "Mushroom", function()
+		return ({ Mushrooms = "alchemist_add_mushrooms", Flowers = "alchemist_add_flower", Thorns = "alchemist_add_thorns" })[Config.BwKitMushroomIngredient]
+	end, nil, "BwKitMushroomDelay")
+	abilityKit("BwKitWarrior", "Warrior", "warrior_strike", enemiesWithin("BwKitWarriorRange", 14, "BwKitWarriorCount", "BwKitWarriorNpcs"))
+	abilityKit("BwKitKrystal", "Krystal", "skating_freeze", function(root)
+		local bed = kitEnemyBedNear(root, 22)
+		if not bed then
+			return false
+		end
+		for _, block in ipairs(kitTags:GetTagged("block")) do
+			if block:GetAttribute("PlacedByUserId") and (block.Position - bed.Position).Magnitude <= 20 then
+				return true
+			end
+		end
+		return false
+	end)
+	abilityKit("BwKitArachne", "Arachne", "spider_queen_summon_spiders", enemiesWithin("BwKitArachneRange", 30, "BwKitArachneCount", "BwKitArachneNpcs"))
+	abilityKit("BwKitYeti", "Yeti", "yeti_glacial_roar", enemiesWithin("BwKitYetiRange", 30, "BwKitYetiCount", "BwKitYetiNpcs"))
+	abilityKit("BwKitCrocowolf", "Crocowolf", "beast_form", enemiesWithin("BwKitCrocowolfRange", 30, "BwKitCrocowolfCount", "BwKitCrocowolfNpcs"))
+	abilityKit("BwKitMartin", "Martin", "cactus_fire", enemiesWithin("BwKitMartinRange", 22, nil, "BwKitMartinNpcs"), "BwKitMartinDelay")
+	abilityKit("BwKitDragonSword", "DragonSword", "dragon_sword_ult", enemiesWithin("BwKitDragonSwordRange", 25, "BwKitDragonSwordCount", "BwKitDragonSwordNpcs"))
+	abilityKit("BwKitFreiya", "Freiya", "ice_queen", function()
+		for _, target in ipairs(targets(tonumber(Config.BwKitFreiyaRange) or 40, true)) do
+			if (target.model:GetAttribute("IceQueenStacks") or 0) >= (tonumber(Config.BwKitFreiyaStacks) or 3) then
+				return true
+			end
+		end
+		return false
+	end, "BwKitFreiyaDelay")
+	-- Nyx: Midnight the moment one of your sword hits lands with an enemy in reach.
+	feature("BwKitNyx", "Nyx", function(undo, entry)
+		onDamage(undo, function(entity, damage, damageType, fromPosition, fromEntity)
+			if not entry.on or damageType ~= 0 or fromEntity ~= me.Character or not kitAbilityReady("midnight") then
+				return
+			end
+			if #targets(14.4, Config.BwKitNyxNpcs == true or BW.testNpcs == true) > 0 then
+				kitUse("midnight")
+			end
+		end)
+	end)
+	-- Hephaestus: repairs the machine while you ride it and are not fighting; can call it back.
+	feature("BwKitHephaestus", "Hephaestus", function(undo, entry)
+		local repairAt, summonAt = 0, 0
+		kitLoop(entry, function()
+			local now = os.clock()
+			local controller = Game.controller("TinkerKitController")
+			if controller and controller.mounted then
+				if now >= repairAt and kitAbilityReady("tinker_self_repair") then
+					local sword = Game.controller("SwordController")
+					local last = sword and type(sword.lastAttack) == "number" and sword.lastAttack or 0
+					if workspace:GetServerTimeNow() - last > 1 then
+						repairAt = now + 0.5
+						kitUse("tinker_self_repair")
+					end
+				end
+			elseif Config.BwKitHephaestusSummon == true and now >= summonAt and kitAbilityReady("tinker_summon") then
+				summonAt = now + 1
+				kitUse("tinker_summon")
+			end
+		end)
+	end)
+	-- Styx: connects your exit portals when you stand next to them.
+	feature("BwKitStyx", "Styx", function(undo, entry)
+		local tried = {}
+		kitLoop(entry, function(root)
+			local controller = Game.controller("StyxKitController")
+			if not (controller and controller.exitPortals) then
+				return
+			end
+			pcall(function()
+				for _, portal in pairs(controller.exitPortals) do
+					local prompt = portal.proximityPrompt
+					if prompt and prompt.ActionText == "Connect" and os.clock() - (tried[portal] or 0) >= 1 and (portal.worldPosition - root.Position).Magnitude <= 10 then
+						tried[portal] = os.clock()
+						controller:tryOpenExitPortal(portal)
+						BW.state.styxPortals = (BW.state.styxPortals or 0) + 1
+					end
+				end
+			end)
+			setthreadidentity(8)
+		end)
+	end)
+	-- Yuzi: the dash is always fully charged. Vanessa: the triple shot needs no charge time.
+	feature("BwKitYuzi", "Yuzi", function(undo, entry)
+		local controller = Game.controller("DaoController")
+		if not (controller and type(controller.enterChargingState) == "function") then
+			error("the dash controller was not found")
+		end
+		swap(undo, controller, "enterChargingState", function(original)
+			return function(self, ...)
+				local result = original(self, ...)
+				if entry.on and self.chargingMaid then
+					self.beginChargeTime = time() - 60
+				end
+				return result
+			end
+		end)
+	end)
+	feature("BwKitVanessa", "Vanessa", function(undo, entry)
+		local controller = Game.controller("TripleShotProjectileController")
+		if not (controller and type(controller.getChargeTime) == "function") then
+			error("the triple shot controller was not found")
+		end
+		local before = controller.overchargeStartTime
+		swap(undo, controller, "getChargeTime", function(original)
+			return function(self, ...)
+				if not entry.on then
+					return original(self, ...)
+				end
+				return 0
+			end
+		end)
+		controller.overchargeStartTime = os.clock()
+		undo(function()
+			controller.overchargeStartTime = before
 		end)
 	end)
 
