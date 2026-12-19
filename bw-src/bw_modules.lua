@@ -941,7 +941,7 @@
 			breaker = controller.blockBreaker
 			while entry.on and B.alive do
 				local wanted = tonumber(Config.BwFastBreakSpeed) or 0.25
-				if Config.BwFastBreakBed or Config.BwFastBreakHive then
+				if Config.BwFastBreakBed or Config.BwFastBreakHive or Config.BwFastBreakUseList then
 					local ok, info = pcall(function()
 						return breaker.clientManager:getBlockSelector():getMouseInfo(1)
 					end)
@@ -949,6 +949,15 @@
 					local name = block and block.Name
 					if (Config.BwFastBreakBed and name == "bed") or (Config.BwFastBreakHive and name == "beehive") then
 						wanted = 0.3
+					end
+					if name and Config.BwFastBreakUseList then
+						for word in tostring(Config.BwFastBreakList or ""):gmatch("[^,%s]+") do
+							local match = word:find("iron", 1, true) and "iron_ore_mesh_block" or word
+							if name == match or name:find(match, 1, true) then
+								wanted = 0.3
+								break
+							end
+						end
 					end
 				end
 				if wanted ~= last then
@@ -2013,6 +2022,20 @@
 				end
 			end
 		end)
+		if Config.BwFastPromptMode == "Property" then
+			-- prompts already on screen never fire PromptShown again: shorten the ones in reach right away
+			local _, root = body()
+			for _, prompt in ipairs(workspace:GetDescendants()) do
+				if root and prompt:IsA("ProximityPrompt") and prompt.HoldDuration > 0 then
+					local holder = prompt.Parent
+					local part = holder and (holder:IsA("BasePart") and holder or holder:IsA("Model") and (holder.PrimaryPart or holder:FindFirstChildWhichIsA("BasePart", true)) or holder:IsA("Attachment") and holder.Parent)
+					if part and part:IsA("BasePart") and (part.Position - root.Position).Magnitude <= prompt.MaxActivationDistance + 4 then
+						original[prompt] = prompt.HoldDuration
+						prompt.HoldDuration = original[prompt] * (tonumber(Config.BwFastPromptModifier) or 50) / 100
+					end
+				end
+			end
+		end
 		local connections = {
 			prompts.PromptButtonHoldBegan:Connect(function(prompt, player)
 				if player ~= me or Config.BwFastPromptMode == "Property" then
@@ -7061,6 +7084,17 @@
 		end
 		-- with the wrong thing in hand the figure is too small; the tool's own figure can only be larger
 		local tool = breakTool(cannon.Name)
+		if Config.BwAutoDaveyLegit and tool then
+			-- Legit switch: the pickaxe is picked on the hotbar the way a player would, so it shows in hand
+			local slot = slotOf(tool)
+			if slot then
+				pcall(function()
+					Game.store():dispatch({ type = "InventorySelectHotbarSlot", slot = slot })
+				end)
+				setthreadidentity(8)
+				task.wait(0.05)
+			end
+		end
 		local toolMeta = tool and Game.items()[tool.Name]
 		local damage = perHit()
 		local best = toolMeta and toolMeta.breakBlock and toolMeta.breakBlock.stone
@@ -7142,6 +7176,13 @@
 		if not root then
 			error("not alive")
 		end
+		if Config.BwDaveyAimKit then
+			local state = Game.store():getState()
+			local kit = state.Bedwars and state.Bedwars.kit
+			if kit ~= "davey" then
+				error("Kit check is on and your kit is not Davey")
+			end
+		end
 		local controller = assert(Game.controller("CannonHandController"), "no CannonHandController")
 		local engine = assert(Game.blockEngine(), "no block engine")
 		local collection = game:GetService("CollectionService")
@@ -7161,6 +7202,36 @@
 		local target = BW.daveyTarget or (hit and hit.Position)
 		if not target then
 			error("point at a block to land on")
+		end
+		if Config.BwDaveyAimSafe then
+			-- Safe landing: the nearest spot around the cursor that has a floor and room to stand; pointing at
+			-- the side or underside of a block means "on top of it".
+			local best, bestGap
+			for dx = -6, 6, 3 do
+				for dz = -6, 6, 3 do
+					local top = workspace:Raycast(target + Vector3.new(dx, 40, dz), Vector3.new(0, -80, 0), params)
+					if top and top.Normal.Y > 0.9 and not workspace:Raycast(top.Position + Vector3.new(0, 0.5, 0), Vector3.new(0, 7, 0), params) then
+						local gap = (top.Position - target).Magnitude
+						if not bestGap or gap < bestGap then
+							best, bestGap = top.Position, gap
+						end
+					end
+				end
+			end
+			target = best or target
+		end
+		local marker
+		if Config.BwDaveyAimShow then
+			marker = Instance.new("Part")
+			marker.Name = "BwDaveyTarget"
+			marker.Anchored, marker.CanCollide, marker.CanQuery, marker.CanTouch = true, false, false, false
+			marker.Size = Vector3.new(3, 0.3, 3)
+			marker.Material = Enum.Material.Neon
+			marker.Color = Color3.fromRGB(70, 196, 126)
+			marker.Transparency = 0.35
+			marker.Position = target + Vector3.new(0, 0.2, 0)
+			marker.Parent = workspace
+			undo(marker)
 		end
 		target += Vector3.new(0, 3, 0)
 		-- the cannon
@@ -7192,6 +7263,12 @@
 				local item = carried("cannon")
 				if not (item and item.tool) then
 					return finish("no cannon in range and none carried")
+				end
+				if not Config.BwDaveyAimSwitch then
+					local held = hand()
+					if held ~= item.tool then
+						return finish("Auto switch is off: hold the cannon yourself to place it")
+					end
 				end
 				pcall(function()
 					Game.remotes():Get("SetInvItem"):CallServerAsync({ hand = item.tool }):await()
@@ -7261,6 +7338,19 @@
 			end
 			if not chosen then
 				return finish("something is in the way of both arcs")
+			end
+			if Config.BwDaveyAimMode == "Legit" then
+				-- Legit: the camera turns to the launch direction first, the way aiming by hand would look
+				local from = camera.CFrame
+				local goal = CFrame.lookAt(from.Position, from.Position + chosen)
+				for step = 1, 12 do
+					if stopped then
+						break
+					end
+					camera.CFrame = from:Lerp(goal, step / 12)
+					runService.RenderStepped:Wait()
+				end
+				task.wait(0.15)
 			end
 			local cell = engine:getBlockPosition(cannon.Position)
 			local aim = Game.remotes():Get("AimCannon")

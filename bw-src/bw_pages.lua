@@ -17,6 +17,33 @@
 	local function percent(v)
 		return v .. "%"
 	end
+	--- A one-line text setting (lists are written with commas: iron, emerald).
+	local function textField(page, label, key, note)
+		heading(page, label, "left", note)
+		local row = UI.rowBase(page, 30, false)
+		local box = Instance.new("TextBox")
+		box.Size = UDim2.new(1, 0, 1, 0)
+		box.BackgroundColor3 = UI.roles.Control
+		box.BorderSizePixel = 0
+		box.ClearTextOnFocus = false
+		box.Font = Enum.Font.Gotham
+		box.TextSize = 14
+		box.TextColor3 = UI.roles.Font
+		box.PlaceholderText = "empty"
+		box.TextXAlignment = Enum.TextXAlignment.Left
+		box.Text = tostring(Config[key] or "")
+		local pad = Instance.new("UIPadding")
+		pad.PaddingLeft = UDim.new(0, 8)
+		pad.Parent = box
+		local corner = Instance.new("UICorner")
+		corner.CornerRadius = UDim.new(0, 7)
+		corner.Parent = box
+		box.Parent = row
+		box.FocusLost:Connect(function()
+			Config[key] = box.Text
+		end)
+		return box
+	end
 	local function failures(page, keys)
 		local line = UI.infoLine(page, 36)
 		live(function()
@@ -194,6 +221,12 @@
 		end)
 		toggle(page, "Bed check", "BwFastBreakBed", "No faster while breaking a bed.")
 		toggle(page, "Blacklist beehive", "BwFastBreakHive")
+		toggle(page, "Use blacklist", "BwFastBreakUseList", "No faster on the blocks named below.")
+		textField(page, "Blocks", "BwFastBreakList", "Block names, with commas.")
+		UI.button(page, "Sync to legit speed", function()
+			Config.BwFastBreakSpeed = 0.3
+		end)
+		UI.hint(page, "The server takes one hit about every 0.25 s. 0.25 is the fastest that helps; lower values get hits cancelled and break slower.")
 		toggle(page, "CannonSpeed", "BwCannon", "Makes you go faster with a cannon.")
 		UI.slider(page, "Cannon speed", "BwCannonSpeed", 1, 400, 5, studs)
 		toggle(page, "AntiVoidFlag", "BwAntiVoidFlag", "Takes your character back when the server pulls you back over the void, and puts you on the nearest edge.")
@@ -632,17 +665,23 @@
 		local page = makePage("Kits", "Kit helpers. Each one needs that kit's item.", "Match")
 		heading(page, "Davey (cannons)", "left")
 		toggle(page, "AutoDavey", "BwAutoDavey", "When a cannon launches you it is broken as you leave, so you can pick the next jump.")
-		toggle(page, "Break on launch", "BwAutoDaveyBreak", "Breaks the cannon when it launches you.")
-		toggle(page, "Jump on launch", "BwAutoDaveyJump", "Jumps right after the cannon launches you.")
-		toggle(page, "Only with a tool in hand", "BwAutoDaveyItems", "Only breaks while you hold something.")
+		toggle(page, "Break on impact", "BwAutoDaveyBreak", "Breaks the cannon when it launches you.")
+		toggle(page, "Jump on impact", "BwAutoDaveyJump", "Jumps right after the cannon launches you.")
+		toggle(page, "Legit switch", "BwAutoDaveyLegit", "Switches to the pickaxe on your hotbar like a player would, instead of silently.")
+		toggle(page, "Limit to items", "BwAutoDaveyItems", "Only breaks while you hold a tool.")
 		toggle(page, "DaveyAim", "BwDaveyAim", "One press: turns a nearby cannon to land you where you point, and launches you. Switches itself off after.")
-		UI.segmented(page, "Aim from", "BwDaveyAimFrom", { "Mouse", "Camera" })
+		UI.segmented(page, "Aim mode", "BwDaveyAimMode", { "Blatant", "Legit" })
+		UI.segmented(page, "Position mode", "BwDaveyAimFrom", { "Mouse", "Camera" })
 		UI.slider(page, "Cannon search range", "BwDaveyAimRange", 1, 18, 1, function(v)
 			return v .. " studs"
 		end)
 		toggle(page, "Place a cannon", "BwDaveyAimPlace", "Puts a cannon down next to you when none is in range.")
-		toggle(page, "Launch", "BwDaveyAimLaunch", "Launches you by itself. Off: it only aims.")
-		toggle(page, "Flight assist", "BwDaveyAimAssist", "Keeps you on the arc to the spot. Off: plain cannon flight, which falls short.")
+		toggle(page, "Auto switch", "BwDaveyAimSwitch", "Holds the cannon before placing it.")
+		toggle(page, "Launch cannon", "BwDaveyAimLaunch", "Launches you by itself. Off: it only aims.")
+		toggle(page, "Safe landing", "BwDaveyAimSafe", "Lands on the nearest clear block top near your cursor; point under a block to land on top of it.")
+		toggle(page, "Flight assist", "BwDaveyAimAssist", "Keeps you heading for the spot and stops the slide on landing. Off: plain cannon flight.")
+		toggle(page, "Show target", "BwDaveyAimShow", "Marks the block you are landing on until you land.")
+		toggle(page, "Kit check", "BwDaveyAimKit", "Only works while your kit is Davey.")
 		heading(page, "Fisherman (fishing rod)", "left")
 		toggle(page, "AutoFish", "BwAutoFish", "With a fishing rod in hand: casts, wins the bar game and tells you the loot.")
 		toggle(page, "Auto cast", "BwAutoFishCast", "Finds water (or open air) within 17 studs and casts there, wherever you look.")
@@ -654,6 +693,7 @@
 			return v .. " s"
 		end)
 		toggle(page, "Show the loot", "BwAutoFishShow", "Says what the next fish gives.")
+		textField(page, "Blacklisted loot", "BwAutoFishBlacklist", "A catch whose loot is all on this list is dropped by jumping. Names with commas.")
 		failures(page, { "BwAutoDavey", "BwDaveyAim", "BwAutoFish" })
 
 		local page = makePage("Fishing", "Plays the fishing bar for you.", "Play")

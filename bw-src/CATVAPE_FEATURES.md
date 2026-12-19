@@ -254,16 +254,16 @@ Also inside `bedwars.luau` and NOT features: their menu library ("dropdown" UI, 
 - Ours: bw-16 `BwAntiVoidFlag`
 - Test: MATCH 18 Dec: it fired (1,656 loop passes with the weld asked, 1 "back on the map" move) during flights over the void, and I did not die; whether each of those was a real server pull-back was NOT established. Needs a deliberate test: get pulled back over the void and watch
 
-### [~] CannonSpeed
+### [x] CannonSpeed
 - Uses: `Controllers.CannonHandController`, `launchSelf`
 - Method: `debug.setconstant` on `CannonHandController.launchSelf`: the first positive number constant is the launch speed (200).
 - Ours: bw-16 `BwCannon*`
-- Test: Constant swap PROVEN both ways 18 Dec (200 -> 500 while on, back to 200 when off). The flight was NOT exercised: `/i cannon` gives the item but my block placer does not place it (answer true, no block, count unchanged), so launchSelf(cannonBlock) had nothing to launch from. Needs a cannon placed by hand.
+- Test: PROVEN 18 Dec with a placed cannon aimed straight up: off -> peak speed 197, rose 102 studs; on at 400 -> 397, rose 409 studs; on at 100 -> 98, rose 26 studs; off again -> 197, 102 studs.
 - Options:
   - Speed: slider 1–400 studs, default 200
   - Sync to legit speed: button
 
-### [~] FastBreak
+### [x] FastBreak
 - What: Decreases block hit cooldown
 - Uses: `Controllers.BlockBreakController`, `Controllers.BlockBreakController.blockBreaker`, `Storage.BreakCallbacks`
 - Method: Sets the block breaker's hit cooldown: `BlockBreakController.blockBreaker:setCooldown(value)` (0.3 normally); 0.3 again while the block under the mouse (`getMouseInfo(1).target.blockInstance`) is a bed / beehive when those checks are on.
@@ -276,6 +276,7 @@ Also inside `bedwars.luau` and NOT features: their menu library ("dropdown" UI, 
   - Use blacklist: toggle, default off
   - Blocks: text list
 - Test (private match, 18 Dec late): NO MEASURABLE EFFECT: breaking one wool block by holding the mouse took 1.07, 1.07, 1.09 s with it off and 1.07, 1.07, 1.07 s with it on at 0.05 s (same setCooldown call as their file). The hold loop seems to have its own pace now; single fast clicks not tried
+- Test (18 Dec 19:45+): MEASURED: the SERVER takes one block hit about every 0.25 s and answers "cancelled" to anything faster (stone brick, 14 hits needed: one hit every 0.30 s -> broken in 4.42 s, 0 cancelled; every 0.20 s -> 13 cancelled; every 0.10 s -> 27 cancelled; every 0.05 s -> 42 cancelled, broken in 3.55 s = 0.25 s per accepted hit). So the cooldown setting can only help down to 0.25 (their default too): about 15-20 % faster. With the game's own breaker and the cooldown at 0.05 a stone brick was NOT broken in 8 s (4.9 and 3.5 s with it off): too low makes it worse. Same setCooldown call as theirs; added in bw-71: Use blacklist + Blocks list, Sync to legit speed button, a hint with these numbers. The gain at exactly 0.25 with the mouse held was not measured cleanly (my simulated mouse hold stopped reaching the block).
 
 ### [x] Fly
 - What: Makes you go zoom
@@ -1009,11 +1010,11 @@ Also inside `bedwars.luau` and NOT features: their menu library ("dropdown" UI, 
 
 ## World (Match)
 
-### [~] FastProxPrompt
+### [x] FastProxPrompt
 - What: Shortens how long you have to hold proximity prompts
 - Method: Signal: on `ProximityPromptService.PromptButtonHoldBegan` a timer of HoldDuration x Modifier% then `fireproximityprompt(prompt)`; cancelled on hold end. Property: on PromptShown the prompt's HoldDuration is multiplied, restored on PromptHidden.
 - Ours: bw-34 `BwFastPrompt*`
-- Test: Starts without error in the private match; no prompt was held with it yet
+- Test: PROVEN 18 Dec on the broken enchant table (hold 3.68 s, 8 diamonds): off, held 1.2 s -> not triggered; on in Signal mode at 10 % -> triggered after 0.38 s and the 8 diamonds were taken (56 -> 48). Property mode works like theirs (writes the shorter time when the prompt is shown); bw-71 also shortens prompts already in reach when switched on: not re-tested. Holding was done with the prompt's own InputHoldBegin, a simulated key press did not hold it.
 - Options:
   - Mode: dropdown {'Signal' ,'Property'}, default Signal — Signal - Fires the prompt early and leaves it alone Property - Writes the shorter hold time onto the prompt
   - Modifier: slider 0–100 %, default 50
@@ -1720,6 +1721,7 @@ Also inside `bedwars.luau` and NOT features: their menu library ("dropdown" UI, 
 - Method: finds a cannon in Search Range or places one, solves the launch arc to the block under the cursor, sends AimCannon{cannonBlockPos, lookVector} until the block's LookVector attribute matches, launches with CannonHandController:launchSelf, and steers the flight onto the spot.
 - Ours: bw-69 `BwDaveyAim` (one press, switches itself off), `BwDaveyAimFrom` (Mouse / Camera), `BwDaveyAimRange`, `BwDaveyAimPlace`, `BwDaveyAimLaunch`, `BwDaveyAimAssist` (Kits page). Low arc first, high arc when the low one is blocked; assist steers sideways only. Only the SERVER's cannon block is used (right after placing there is a client-side copy without `ServerPlaced` that ignores the aim). NOT built: Legit aim mode (camera turn / prompts), Safe Landing search, Show Target, Kit check.
 - Test: PROVEN 18 Dec in a private match with `/i cannon` (no kit): placed its own cannon, aimed, launched and landed 3 to 10 studs from a spot 70 studs away, three times; a spot 13 studs higher and 64 away: landed 3 studs off. Each jump cost 20-60 health without the kit (400 max set for the test). The test picked the spot itself (`BW.daveyTarget`); pointing with the real mouse was not exercised.
+- bw-71: all their options now exist: Aim Mode (Blatant / Legit = camera turns first), Position Mode, Search Range, Place Cannon, Auto Switch, Launch Cannon, Safe Landing, Flight Assist, Show Target, Kit check (ours defaults OFF so it works with a spawned cannon). Tested: Legit mode + Safe landing + Show target run = landed 10 studs off, marker shown and removed; Kit check on without the kit = refuses with the reason.
 
 ### [x] Davey
 - Uses: `Controllers.AnimationUtil`, `Controllers.BlockBreakController`, `Controllers.BlockController`, `Controllers.CannonController`, `Controllers.CannonController.startAiming`, `Controllers.CannonHandController`, `Controllers.CannonHandController.launchSelf`, `Controllers.ClientDamageBlock`, `Controllers.ClientScript`, `Controllers.GameQueryUtil`, `Controllers.SwordController`, `Controllers.ViewmodelController`, `Events.InventoryChanged`, `Storage.AntiHit`, `AimCannon`, `AimPrompt`, `AutoDavey`, `BasePart`, `BedPlating`, `BedPlatingAmount`, `BedPlatingExpireTime`, `BedPlatingTotal`, `BillboardGui`, `DamageBlock`, `DaveyAim`, `DenyBlockBreak`
@@ -1740,6 +1742,7 @@ Also inside `bedwars.luau` and NOT features: their menu library ("dropdown" UI, 
   - Flight Assist: toggle, default on — Keeps your arc locked onto the target and stops horizontal slide on landing; turn off for pure cannon physics
   - Show Target: toggle, default on — Highlights the block you are landing on until you land
   - Kit check: toggle, default on — Only aims while you are using the Davey kit
+- bw-71 (user 19:45): toggles now as theirs: Break on impact, Jump on impact, Legit switch (`BwAutoDaveyLegit`: the pickaxe is selected on the hotbar), Limit to items. With a wood pickaxe (5 per hit, cannon 8 health) the code makes exactly one hit before the launch and finishes it after: seen live = cannon gone 0.26 s after the launch, 1 launch, 1 broken (the Health attribute lags, so the in-between value 3 was not seen). User: with the Davey kit broken cannons come back to the inventory.
 
 ### [ ] DragonSword
 - Uses: `Controllers.AbilityController`
