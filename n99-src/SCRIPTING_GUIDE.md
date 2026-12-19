@@ -2827,3 +2827,8 @@ LESSON: read where the reward is actually paid before copying a farm loop: the u
 ### BedWars bw-96 (2026-12-19): 14 more kits
 - New helpers: `kitLow(character, percentKey, fallback)`, `kitNoFloor(root, depth)`. `InfernalShieldController:useUlt()`, `TurretCameraController.angleX/angleY` + store `Game.selectedTurret` (turret shot: speed 320, gravity 10), `Game.remotes():GetNamespace("SheepHerder"):Get("TameSheep")`, remotes VoidDragonAction / VoidDragonDeactive / DragonBreath, UpgradeFrostyHammer with `TS.games.bedwars.items["frosty-hammer"]` (FrostyHammerUpgradeMeta: speed, strength, shield; FrostyHammerUtil.getUpgradesFromHammer).
 - Ability ids: CARD_THROW, oasis_heal_veil, ELECTRIC_DASH, skeleton_ability, SEND_FALCON, RECALL_FALCON, QUEEN_BEE_GLIDE, void_knight_consume_iron / _emerald / void_knight_ascend, airbender_tornado / airbender_moving_tornado, rocket_detonate.
+
+### BedWars bw-97 (2026-12-19): 13 more kits
+- Helpers `kitNearest(range, npcs)` -> nearest, list; `kitPress(ability)`. Remotes: UpdateRebellionAura (WaitFor), AttemptSoulLink / SoulLinkFormed / SoulLinkRemoved, MimicBlockPickPocketReady / MimicBlockPickPocketPlayer, FortifyBlock (block position), PaladinAbilityRequest {target}, CropHarvest {position}, GatherBotCollectItems {gatherBot}. `Game.abilities().enabledAbilities` tells which toggle ability is live (Nazar, Bounty Hunter).
+- Paths: `kits.taliyah["taliyah-util"].TaliyahUtil:getPrice()`, `kits["soul-broker"]["soul-broker-constants"].SoulBrokerConstants`, `kits.bountyhunter["bounty-hunter-util"].BountyHunterUtil`.
+- The Builder hammer without the kit: fortify calls are ignored.

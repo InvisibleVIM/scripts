@@ -13949,6 +13949,556 @@
 		end
 		return Config.BwKitAgniEscape ~= false and kitLow(character, "BwKitAgniHealth", 35) and enemiesWithin("BwKitAgniRange", 20, nil, "BwKitAgniNpcs")()
 	end, "BwKitAgniDelay")
+	local function kitNearest(range, npcs)
+		local list = targets(range, npcs == true or BW.testNpcs == true)
+		table.sort(list, function(a, b)
+			return a.distance < b.distance
+		end)
+		return list[1], list
+	end
+	local function kitPress(ability)
+		if kitAbilityReady(ability) then
+			kitUse(ability)
+			return true
+		end
+		return false
+	end
+	-- Silas: shield when an enemy is close; damage aura near enemies, healing aura near hurt allies.
+	feature("BwKitSilas", "Silas", function(undo, entry)
+		local aura = ""
+		task.spawn(function()
+			pcall(function()
+				local remote = Game.remotes():WaitFor("UpdateRebellionAura"):expect()
+				if entry.on then
+					undo(remote:Connect(function(event)
+						if event.player == me then
+							aura = event.newAura
+						end
+					end))
+				end
+			end)
+			setthreadidentity(8)
+		end)
+		kitLoop(entry, function(root)
+			if Config.BwKitSilasShield == false and Config.BwKitSilasSwap == false then
+				return
+			end
+			local range = tonumber(Config.BwKitSilasRange) or 30
+			local enemy = kitNearest(range, Config.BwKitSilasNpcs)
+			if Config.BwKitSilasShield ~= false and enemy then
+				kitPress("rebellion_shield")
+			end
+			if Config.BwKitSilasSwap ~= false then
+				local wanted = enemy and "damage" or nil
+				if not wanted then
+					for _, player in ipairs(players:GetPlayers()) do
+						local theirs = player ~= me and team(player) == team(me) and player.Character
+						local part = theirs and theirs.PrimaryPart
+						if part and (theirs:GetAttribute("Health") or 100) < (theirs:GetAttribute("MaxHealth") or 100) and (part.Position - root.Position).Magnitude <= range then
+							wanted = "healing"
+							break
+						end
+					end
+				end
+				if wanted and aura ~= wanted then
+					kitPress("rebellion_aura_swap")
+				end
+			end
+		end)
+	end)
+	-- Taliyah: sells the chicken at a shop when the price suits you.
+	feature("BwKitTaliyah", "Taliyah", function(undo, entry)
+		local nextAt = 0
+		kitLoop(entry, function(root)
+			if os.clock() < nextAt then
+				return
+			end
+			local item, price
+			pcall(function()
+				item = Game.shop().getShopItem("chicken_shop_item", me)
+				price = gameRequire(replicatedStorage.TS.games.bedwars.kit.kits.taliyah["taliyah-util"]).TaliyahUtil:getPrice()
+			end)
+			setthreadidentity(8)
+			local currency = price and price.currency
+			local allowed = (currency == "emerald" and Config.BwKitTaliyahEmerald ~= false) or (currency == "iron" and Config.BwKitTaliyahIron ~= false) or (currency == "diamond" and Config.BwKitTaliyahDiamond ~= false)
+			if not (item and price and allowed and price.price >= (tonumber(Config.BwKitTaliyahAmount) or 2)) then
+				return
+			end
+			for _, shop in ipairs(kitTags:GetTagged("BedwarsItemShop")) do
+				if (shop.Position - root.Position).Magnitude <= 20 then
+					nextAt = os.clock() + 0.5
+					local ok, bought = pcall(function()
+						return Game.remotes():Get("BedwarsPurchaseItem"):CallServerAsync({ itemType = item.itemType, shopId = shop.Name }):expect()
+					end)
+					setthreadidentity(8)
+					BW.state.taliyahSales = (BW.state.taliyahSales or 0) + 1
+					if ok and bought then
+						pcall(function()
+							Game.store():dispatch({ type = "BedwarsAddItemPurchased", itemType = item.itemType })
+						end)
+						setthreadidentity(8)
+					end
+					break
+				end
+			end
+		end)
+	end)
+	-- Sigrid: summons the elk and charges whoever is in range while riding it.
+	feature("BwKitSigrid", "Sigrid", function(undo, entry)
+		local summonAt, chargeAt = 0, 0
+		kitLoop(entry, function(root, character)
+			local now = os.clock()
+			if now >= summonAt and kitAbilityReady("elk_summon") and (Config.BwKitSigridCombat ~= true or kitNearest(tonumber(Config.BwKitSigridRange) or 40, Config.BwKitSigridNpcs)) then
+				summonAt = now + 1
+				kitUse("elk_summon")
+			end
+			if Config.BwKitSigridCharge == true and now >= chargeAt and character:FindFirstChild("elk") and kitAbilityReady("elk_antler_uppercut") then
+				local target = kitNearest(tonumber(Config.BwKitSigridChargeRange) or 20, Config.BwKitSigridNpcs)
+				if target then
+					local flat = (target.part.Position - root.Position) * Vector3.new(1, 0, 1)
+					if flat.Magnitude > 0.001 then
+						root.CFrame = CFrame.lookAlong(root.Position, flat)
+					end
+					chargeAt = now + 1
+					kitUse("elk_antler_uppercut")
+				end
+			end
+		end)
+	end)
+	-- Bounty Hunter: keeps the tracker running and rerolls a bounty that is gone or too far away.
+	feature("BwKitBounty", "BountyHunter", function(undo, entry)
+		local trackAt, rerollAt = 0, 0
+		local function trackAbility()
+			local enabled = Game.abilities().enabledAbilities
+			if type(enabled) == "table" then
+				for _, name in ipairs({ "bounty_hunter_4", "bounty_hunter_3", "bounty_hunter_2", "bounty_hunter_1" }) do
+					if enabled[name] then
+						return name
+					end
+				end
+			end
+			local level = 0
+			pcall(function()
+				level = gameRequire(replicatedStorage.TS.games.bedwars.kit.kits.bountyhunter["bounty-hunter-util"]).BountyHunterUtil.getBountyHunterLevel(me) or 0
+			end)
+			setthreadidentity(8)
+			return "bounty_hunter_" .. math.clamp(level + 1, 1, 4)
+		end
+		kitLoop(entry, function(root)
+			local now = os.clock()
+			local bounty
+			pcall(function()
+				local kit = Game.store():getState().Kit
+				bounty = kit and kit.bountyHunterTarget
+			end)
+			setthreadidentity(8)
+			if Config.BwKitBountyTrack ~= false and bounty and now >= trackAt and kitPress(trackAbility()) then
+				trackAt = now + (tonumber(Config.BwKitBountyDelay) or 0.5)
+			end
+			if Config.BwKitBountyReroll == true and now >= rerollAt then
+				local part = typeof(bounty) == "Instance" and bounty:IsA("Model") and bounty.PrimaryPart
+				local gap = part and (part.Position - root.Position).Magnitude or math.huge
+				if gap > (tonumber(Config.BwKitBountyRange) or 250) and kitPress("bounty_hunter_reroll") then
+					rerollAt = now + 1
+				end
+			end
+		end)
+	end)
+	-- Nazar: turns stored life force into health when hurt; empowered attacks on while an enemy is close.
+	feature("BwKitNazar", "Nazar", function(undo, entry)
+		local empowered, nextAt, lastAbility, retryAt = false, 0, nil, 0
+		kitLoop(entry, function(root, character)
+			local force = me:GetAttribute("LifeForce") or 0
+			if force <= 0 then
+				empowered = false
+			end
+			if Config.BwKitNazarConsume ~= false and force >= (tonumber(Config.BwKitNazarForce) or 35) and kitLow(character, "BwKitNazarHealth", 70) then
+				kitPress("consume_life_foce")
+			end
+			local now = os.clock()
+			if now < nextAt then
+				return
+			end
+			local wanted = Config.BwKitNazarEmpower ~= false and force > 0 and kitNearest(tonumber(Config.BwKitNazarRange) or 25, Config.BwKitNazarNpcs) ~= nil
+			local enabled = Game.abilities().enabledAbilities
+			local canOn = type(enabled) == "table" and enabled.enable_life_force_attack ~= nil
+			local canOff = type(enabled) == "table" and enabled.disable_life_force_attack ~= nil
+			local isOn = empowered
+			if canOff then
+				isOn = true
+			elseif canOn then
+				isOn = false
+			end
+			if isOn == wanted then
+				empowered, lastAbility, retryAt = wanted, nil, 0
+				return
+			end
+			local ability = wanted and "enable_life_force_attack" or "disable_life_force_attack"
+			local known = not (canOn or canOff) or enabled[ability] ~= nil
+			if known and (ability ~= lastAbility or now >= retryAt) and kitPress(ability) then
+				empowered, nextAt, lastAbility, retryAt = wanted, now + 0.35, ability, now + 2.5
+			end
+		end)
+	end)
+	-- Cogsworth: empties gather bots from far away and overclocks when an enemy is close.
+	feature("BwKitCogsworth", "Cogsworth", function(undo, entry)
+		local collectAt, clockAt = 0, 0
+		kitLoop(entry, function(root)
+			local now = os.clock()
+			if Config.BwKitCogsworthCollect ~= false and now >= collectAt then
+				local controller = Game.controller("GatherBotBasicController")
+				local bots = controller and controller.gatherBotMap
+				if type(bots) == "table" then
+					for bot in pairs(bots) do
+						if typeof(bot) == "Instance" and bot.Parent and (Config.BwKitCogsworthSteal == true or bot:GetAttribute("PlacedByUserId") == me.UserId) and (bot:GetAttribute("HeldItemAmount") or 0) > 0 and (bot:GetPivot().Position - root.Position).Magnitude <= (tonumber(Config.BwKitCogsworthRange) or 250) then
+							pcall(function()
+								Game.remotes():Get("GatherBotCollectItems"):SendToServer({ gatherBot = bot })
+							end)
+							setthreadidentity(8)
+							BW.state.cogsworthCollects = (BW.state.cogsworthCollects or 0) + 1
+							collectAt = now + (tonumber(Config.BwKitCogsworthDelay) or 0.3)
+							break
+						end
+					end
+				end
+			end
+			if Config.BwKitCogsworthClock ~= false and now >= clockAt and kitAbilityReady("STEAM_ENGINEER_OVERCLOCK") and kitNearest(tonumber(Config.BwKitCogsworthClockRange) or 25, Config.BwKitCogsworthNpcs) then
+				clockAt = now + 1
+				kitUse("STEAM_ENGINEER_OVERCLOCK")
+			end
+		end)
+	end)
+	-- Terra: the kicked block flies at the enemy nearest your crosshair instead of straight ahead.
+	feature("BwKitTerra", "Terra", function(undo, entry)
+		if type(debug.getstack) ~= "function" or type(debug.setstack) ~= "function" then
+			error("this executor cannot rewrite the kick direction")
+		end
+		local controller = Game.controller("BlockKickerKitController")
+		if not (controller and type(controller.getKickBlockProjectileOriginPosition) == "function") then
+			error("the block kicker controller was not found")
+		end
+		swap(undo, controller, "getKickBlockProjectileOriginPosition", function(original)
+			local hook
+			hook = function(self, origin, direction, ...)
+				if entry.on and typeof(origin) == "Vector3" and typeof(direction) == "Vector3" then
+					local camera = workspace.CurrentCamera
+					local centre = camera.ViewportSize / 2
+					local best, nearest
+					for _, target in ipairs(targets(300, Config.BwKitTerraNpcs == true or BW.testNpcs == true)) do
+						local point, visible = camera:WorldToViewportPoint(target.part.Position)
+						local gap = (Vector2.new(point.X, point.Y) - centre).Magnitude
+						if visible and gap <= (tonumber(Config.BwKitTerraDistance) or 1000) and (not nearest or gap < nearest) then
+							best, nearest = target, gap
+						end
+					end
+					local aimed = best and ballistic(origin, best.part.Position, best.part.AssemblyLinearVelocity, 100, 20)
+					if aimed then
+						-- the caller keeps the direction in a local: that local is what gets rewritten
+						pcall(function()
+							for level = 2, 4 do
+								if debug.info(level, "s") ~= "[C]" then
+									for index, value in pairs(debug.getstack(level)) do
+										if typeof(value) == "Vector3" and value == direction then
+											debug.setstack(level, index, aimed)
+										end
+									end
+									break
+								end
+							end
+						end)
+						BW.state.terraAims = (BW.state.terraAims or 0) + 1
+					end
+				end
+				return original(self, origin, direction, ...)
+			end
+			return hook
+		end)
+	end)
+	-- Zola: soul-links enemies when you see them or when you hit them.
+	feature("BwKitZola", "Zola", function(undo, entry)
+		local linked, nextAt = {}, 0
+		local function constants()
+			local ok, value = pcall(function()
+				return gameRequire(replicatedStorage.TS.games.bedwars.kit.kits["soul-broker"]["soul-broker-constants"]).SoulBrokerConstants
+			end)
+			setthreadidentity(8)
+			return ok and value or {}
+		end
+		local function link(model)
+			local now = os.clock()
+			if not model or now < nextAt or (linked[model] or 0) > now then
+				return
+			end
+			local live = 0
+			for other, expires in pairs(linked) do
+				if expires > now then
+					live += 1
+				else
+					linked[other] = nil
+				end
+			end
+			if live < (constants().MAX_SOUL_LINKS or 1) then
+				linked[model], nextAt = now + 1, now + 1
+				task.spawn(function()
+					pcall(function()
+						Game.remotes():Get("AttemptSoulLink"):CallServer(model)
+					end)
+					setthreadidentity(8)
+				end)
+				BW.state.zolaLinks = (BW.state.zolaLinks or 0) + 1
+			end
+		end
+		pcall(function()
+			undo(Game.remotes():Get("SoulLinkFormed"):Connect(function(event)
+				if event.broker == me and not event.guard then
+					linked[event.target] = os.clock() + (constants().SOUL_LINK_DURATION or 10)
+				end
+			end))
+			undo(Game.remotes():Get("SoulLinkRemoved"):Connect(function(event)
+				if event.broker == me and not event.guard then
+					linked[event.target] = nil
+				end
+			end))
+		end)
+		setthreadidentity(8)
+		onDamage(undo, function(entity, damage, damageType, fromPosition, fromEntity)
+			local _, root = body()
+			if not entry.on or Config.BwKitZolaMode ~= "On Hit" or fromEntity ~= me.Character or not root then
+				return
+			end
+			for _, target in ipairs(targets(tonumber(Config.BwKitZolaRange) or 30, Config.BwKitZolaNpcs == true)) do
+				if target.model == entity then
+					link(entity)
+					break
+				end
+			end
+		end)
+		kitLoop(entry, function(root)
+			if Config.BwKitZolaMode == "On Hit" or os.clock() < nextAt then
+				return
+			end
+			local sight = RaycastParams.new()
+			sight.FilterType = Enum.RaycastFilterType.Exclude
+			local _, list = kitNearest(tonumber(Config.BwKitZolaRange) or 30, Config.BwKitZolaNpcs)
+			for _, target in ipairs(list) do
+				sight.FilterDescendantsInstances = { me.Character, target.model, workspace.CurrentCamera }
+				if (linked[target.model] or 0) <= os.clock() and not workspace:Raycast(root.Position, target.part.Position - root.Position, sight) then
+					link(target.model)
+					break
+				end
+			end
+		end)
+	end)
+	-- Mimic: picks pockets when the game says it is ready; can hide again once nobody is near.
+	feature("BwKitMimic", "Mimic", function(undo, entry)
+		local ready, tried = false, {}
+		pcall(function()
+			undo(Game.remotes():Get("MimicBlockPickPocketReady"):Connect(function(event)
+				if event.player == me then
+					ready = event.ready and true or false
+				end
+			end))
+		end)
+		setthreadidentity(8)
+		kitLoop(entry, function()
+			if not (ready or Config.BwKitMimicHide == true) then
+				return
+			end
+			local _, list = kitNearest(tonumber(Config.BwKitMimicRange) or 25, false)
+			if ready then
+				for _, target in ipairs(list) do
+					if target.player and target.model:HasTag("MimicBLockPickPocketPlayer") and os.clock() - (tried[target.model] or 0) >= 0.5 then
+						tried[target.model] = os.clock()
+						ready = false
+						pcall(function()
+							Game.remotes():Get("MimicBlockPickPocketPlayer"):CallServer(target.player)
+						end)
+						setthreadidentity(8)
+						BW.state.mimicPicks = (BW.state.mimicPicks or 0) + 1
+						break
+					end
+				end
+			end
+			if #list == 0 and Config.BwKitMimicHide == true then
+				kitPress("MIMIC_BLOCK_HIDDEN")
+			end
+		end)
+	end)
+	-- Builder: fortifies placed blocks with the hammer.
+	feature("BwKitBuilder", "Builder", function(undo, entry)
+		kitLoop(entry, function(root)
+			local held = hand()
+			local hasHammer
+			if Config.BwKitBuilderHeld ~= false then
+				hasHammer = held ~= nil and held.Name == "hammer"
+			else
+				hasHammer = carried("hammer") ~= nil
+			end
+			if not hasHammer then
+				return
+			end
+			local bed
+			if Config.BwKitBuilderBed == true then
+				local noBreak = "Team" .. tostring(me:GetAttribute("Team") or -1) .. "NoBreak"
+				local nearest
+				for _, candidate in ipairs(kitTags:GetTagged("bed")) do
+					local gap = (candidate.Position - root.Position).Magnitude
+					if candidate:GetAttribute(noBreak) and (not nearest or gap < nearest) then
+						bed, nearest = candidate.Position, gap
+					end
+				end
+				if not bed then
+					return
+				end
+			end
+			local engine = Game.blockEngine()
+			local shown = false
+			for _, block in ipairs(kitTags:GetTagged("block")) do
+				local name = block.Name:find("wool_", 1, true) and "wool" or block.Name
+				if block:GetAttribute("PlacedByUserId") and not block:GetAttribute("NoBreak") and not listed(Config.BwKitBuilderBlacklist, name) and (not bed or (bed - block.Position).Magnitude <= 30) and not block:FindFirstChild("BuilderFortify") then
+					pcall(function()
+						Game.remotes():Get("FortifyBlock"):SendToServer(engine:getBlockPosition(block.Position))
+					end)
+					BW.state.builderFortified = (BW.state.builderFortified or 0) + 1
+					if Config.BwKitBuilderAnimation ~= false and not shown then
+						shown = true
+						kitCollectShow("BUILDER_HAMMER_HIT", "FORTIFY_BLOCK")
+					end
+				end
+			end
+			setthreadidentity(8)
+		end)
+	end)
+	-- Lani: uses the paladin ability on the chosen player a moment after it becomes available.
+	feature("BwKitLani", "Lani", function(undo, entry)
+		local seen = me:GetAttribute("PaladinStartTime")
+		local pending
+		undo(function()
+			if pending then
+				pcall(task.cancel, pending)
+			end
+		end)
+		undo(me:GetAttributeChangedSignal("PaladinStartTime"):Connect(function()
+			local started = me:GetAttribute("PaladinStartTime")
+			if started and started ~= seen then
+				local wanted = tostring(Config.BwKitLaniEnemyUse == true and Config.BwKitLaniEnemy or Config.BwKitLaniPlayer or ""):lower():gsub("%s", "")
+				local chosen
+				for _, player in ipairs(players:GetPlayers()) do
+					if wanted ~= "" and player ~= me and (player.Name:lower() == wanted or player.DisplayName:lower():gsub("%s", "") == wanted) then
+						chosen = player
+					end
+				end
+				if chosen then
+					if pending then
+						pcall(task.cancel, pending)
+					end
+					pending = task.delay(tonumber(Config.BwKitLaniDelay) or 5, function()
+						pending = nil
+						if entry.on and chosen.Parent then
+							pcall(function()
+								Game.remotes():Get("PaladinAbilityRequest"):SendToServer({ target = chosen })
+							end)
+							setthreadidentity(8)
+							BW.state.laniUses = (BW.state.laniUses or 0) + 1
+						end
+					end)
+				end
+			end
+			seen = started
+		end))
+	end)
+	-- Farmer: reaps ripe crops and picks up what they drop.
+	feature("BwKitFarmer", "Farmer", function(undo, entry)
+		local CROPS = { carrot = true, carrot_seeds = true, melon = true, melon_seeds = true, watermelon = true, pumpkin = true, pumpkin_block = true, pumpkin_seeds = true }
+		local nextAt = 0
+		kitLoop(entry, function(root)
+			if os.clock() < nextAt then
+				return
+			end
+			local range = tonumber(Config.BwKitFarmerRange) or 25
+			local done = false
+			if Config.BwKitFarmerHarvest ~= false then
+				for _, crop in ipairs(kitTags:GetTagged("HarvestableCrop")) do
+					if crop:IsA("BasePart") and (crop.Position - root.Position).Magnitude <= range then
+						local owner = crop:GetAttribute("PlacedByUserId") or 0
+						local planter = owner ~= 0 and players:GetPlayerByUserId(owner) or nil
+						if not planter or team(planter) == team(me) then
+							pcall(function()
+								Game.remotes():Get("CropHarvest"):CallServer({ position = Game.blockEngine():getBlockPosition(crop.Position) })
+							end)
+							setthreadidentity(8)
+							BW.state.farmerHarvests = (BW.state.farmerHarvests or 0) + 1
+							done = true
+							break
+						end
+					end
+				end
+			end
+			if not done and Config.BwKitFarmerCollect ~= false then
+				local now = workspace:GetServerTimeNow()
+				for _, drop in ipairs(kitTags:GetTagged("ItemDrop")) do
+					if CROPS[drop.Name] and (drop.Position - root.Position).Magnitude <= range and (drop:GetAttribute("PickupReadyTime") or math.huge) < now then
+						task.spawn(function()
+							pcall(function()
+								Game.remotes():Get("PickupItemDrop"):CallServer({ itemDrop = drop })
+							end)
+							setthreadidentity(8)
+						end)
+						BW.state.farmerPickups = (BW.state.farmerPickups or 0) + 1
+						done = true
+						break
+					end
+				end
+			end
+			if done then
+				nextAt = os.clock() + (tonumber(Config.BwKitFarmerDelay) or 0.15)
+			end
+		end)
+	end)
+	-- Kaliyah: punches an emblem-marked enemy in range; "No slow" keeps you moving through the punch.
+	feature("BwKitKaliyah", "Kaliyah", function(undo, entry)
+		local freeUntil = 0
+		local hooked = false
+		local function punch()
+			if Config.BwKitKaliyahNoSlow ~= false then
+				if not hooked then
+					pcall(function()
+						local modifier = Game.controller("SprintController"):getMovementStatusModifier()
+						if modifier and type(modifier.addModifier) == "function" then
+							hooked = true
+							swap(undo, modifier, "addModifier", function(original)
+								return function(self, change, ...)
+									if entry.on and Config.BwKitKaliyahNoSlow ~= false and os.clock() < freeUntil and type(change) == "table" and change.moveSpeedMultiplier == 0 then
+										change.moveSpeedMultiplier = 1
+									end
+									return original(self, change, ...)
+								end
+							end)
+						end
+					end)
+					setthreadidentity(8)
+				end
+				freeUntil = math.max(freeUntil, os.clock() + (tonumber(Config.BwKitKaliyahDelay) or 0.1) + 0.1)
+			end
+			task.wait(tonumber(Config.BwKitKaliyahDelay) or 0.1)
+			if entry.on then
+				kitUse("dragon_slayer_punch")
+			end
+		end
+		kitLoop(entry, function(root)
+			local controller = Game.controller("DragonSlayerController")
+			if not (controller and type(controller.dragonEmblems) == "table" and kitAbilityReady("dragon_slayer_punch")) then
+				return
+			end
+			for model, emblem in pairs(controller.dragonEmblems) do
+				local part = typeof(model) == "Instance" and model:IsA("Model") and model.PrimaryPart
+				if part and type(emblem) == "table" and (emblem.stackCount or 0) >= (tonumber(Config.BwKitKaliyahStacks) or 1) and (part.Position - root.Position).Magnitude <= (tonumber(Config.BwKitKaliyahRange) or 18) then
+					punch()
+					break
+				end
+			end
+		end)
+	end)
 
 	-- ── Kits: KitExtender ──
 	-- Pushes kit movement abilities further: each ability's own controller method is wrapped and an extra

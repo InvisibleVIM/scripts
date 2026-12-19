@@ -171,3 +171,9 @@ Items that `/i` gives (checked against the item table): bee, bee_net, beehive, c
 | Kit | Feature key | Status |
 |---|---|---|
 | ShielderUlt, Card, Nahila, SheepHerder, Elektra, Marrow, Falconer, Vulcan, Flora, VoidKnight, Xurot, Adetunde, Ramil, Agni | BwKitShielder, BwKitCard, BwKitNahila, BwKitSheep, BwKitElektra, BwKitMarrow, BwKitFalconer, BwKitVulcan, BwKitFlora, BwKitVoidKnight, BwKitXurot, BwKitAdetunde, BwKitRamil, BwKitAgni | built from CatVape's logic with its options (plus "also NPCs" toggles). All 14 on for 4 s: no errors; VoidKnight pressed consume-iron 20 times and Falconer recall twice without the kit (no effect: iron 200 -> 200). Need the kit: not proven. Adetunde's upgrade names are fixed (shield, speed, strength - read from the game); it spends frost crystals only |
+
+### bw-97
+| Kit | Feature key | Status |
+|---|---|---|
+| Silas, Taliyah, Sigrid, BountyHunter, Nazar, Cogsworth, Terra, Zola, Mimic, Lani, Farmer, Kaliyah | BwKitSilas, BwKitTaliyah, BwKitSigrid, BwKitBounty, BwKitNazar, BwKitCogsworth, BwKitTerra, BwKitZola, BwKitMimic, BwKitLani, BwKitFarmer, BwKitKaliyah | built from CatVape's logic with its options. All on for 4 s: no errors, only elk_summon pressed once (no effect). Need the kit: not proven. Lani's player pickers are typed names; Terra rewrites the kick direction on the caller's stack (debug.setstack exists here) but has never run; not built: Mimic and Kaliyah "Sync to legit range" buttons |
+| Builder | BwKitBuilder | built. RAW with /i hammer: 83 fortify calls in 3 s, 0 blocks fortified. Needs the kit |

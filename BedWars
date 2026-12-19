@@ -83,7 +83,7 @@ if not shared then
 end
 loadstring("getfenv().LPH_NO_VIRTUALIZE = function(...) return ... end")()
 
-local BeyRivals = { connections = {}, toggleRefreshers = {}, segmentRefreshers = {}, VERSION = "bw-96", alive = true }
+local BeyRivals = { connections = {}, toggleRefreshers = {}, segmentRefreshers = {}, VERSION = "bw-97", alive = true }
 if shared.BedWars then
 	pcall(shared.BedWars.detach)
 end
@@ -2479,7 +2479,7 @@ for key, value in pairs(PotentUniversal.DEFAULTS) do
 	Config[key] = value
 end
 -- BedWars settings.
-for key, value in pairs({ BwFishPlay = true, BwFishCatch = true, BwFishAim = 40, BwLaserJump = true, BwLaserEarly = 0, BwColorEsp = true, BwJumpMiddle = 0, BwRescueColor = true, BwRescueFading = true, BwSnowFinish = true, BwSnowDelay = 0, BwKeySnowFinish = "None", BwLaserFloat = true, BwFloatHeight = 4, BwFloatBefore = 0.6, BwThirdPerson = true, BwZoom = 40, BwSprint = false, BwVelocity = false, BwVelocityHorizontal = 0, BwVelocityVertical = 0, BwVelocityChanceMin = 100, BwVelocityChanceMax = 100, BwVelocityTargeting = false, BwVelocityAfk = false, BwVelocityAfkTime = 10, BwReach = false, BwReachSword = true, BwReachAttack = 18, BwReachAirMin = 100, BwReachAirMax = 100, BwReachBreak = true, BwReachBreakRange = 18, BwReachPlace = true, BwReachPlaceRange = 24, BwNoSlow = false, BwKeepSprint = false, BwClicker = false, BwClickerSword = true, BwClickerSwingMin = 20, BwClickerSwingMax = 20, BwClickerShop = false, BwClickerBlacklist = "", BwClickerShopDelay = 0.05, BwClickerBuyMin = 20, BwClickerBuyMax = 40, BwClickerPlace = true, BwClickerWool = false, BwClickerPlaceMin = 20, BwClickerPlaceMax = 20, BwTrigger = false, BwTriggerNpcs = true, BwTriggerRange = 18, BwTriggerAngle = 0, BwTriggerCpsMin = 7, BwTriggerCpsMax = 7, BwTriggerItems = true, BwTriggerContinue = false, BwTriggerContinueTime = 0.4, BwTriggerMouse = false, BwTriggerFirstHit = false, BwTriggerAfk = false, BwTriggerShow = false, BwAim = false, BwAimClick = true, BwAimMouse = false, BwAimStrafe = false, BwAimSpeedMin = 6, BwAimSpeedMax = 6, BwAimSmooth = 1, BwAimDistance = 30, BwAimShake = 0, BwAimAngle = 70, BwAimTarget = "Angle", BwAimArea = "Center", BwAura = false, BwAuraNpcs = true, BwAuraSwing = 0.42, BwAuraExtra = 3, BwAuraAngle = 180, BwAuraAirMin = 100, BwAuraAirMax = 100, BwAuraTarget = "Health", BwAuraMouse = false, BwAuraSwingOnly = false, BwAuraShow = true, BwAuraItems = false, BwSpeed = false, BwSpeedMode = "Blatant", BwSpeedValue = 23, BwSpeedWall = true, BwSpeedJump = false, BwSpeedAlwaysJump = false, BwFly = false, BwFlySpeed = 23, BwFlyVertical = 50, BwFlyWall = true, BwFlyTpDown = true, BwFastBreak = false, BwFastBreakSpeed = 0.25, BwFastBreakBed = false, BwFastBreakHive = false, BwCannon = false, BwCannonSpeed = 200, BwAntiVoidFlag = false, BwHighJump = false, BwHighJumpMode = "Impulse", BwHighJumpVelocity = 50, BwHighJumpOnce = true, BwInfJump = false, BwInfJumpMode = "Jump", BwInfJumpTpDown = false, BwHitBoxes = false, BwHitBoxesMode = "Sword", BwHitBoxesExpand = 14.4, BwHitBoxesShow = false, BwSpider = false, BwSpiderMode = "Velocity", BwSpiderSpeed = 30, BwSpiderClimb = false, BwNoFall = false, BwScaffold = false, BwScaffoldExpand = 1, BwScaffoldTower = true, BwScaffoldDown = true, BwScaffoldDiagonal = true, BwScaffoldItems = false, BwScaffoldMouse = false, BwAntiFall = false, BwAntiFallMode = "Teleport", BwProjAura = false, BwProjAuraRange = 50, BwProjAuraPart = "Root", BwProjAuraWalls = true, BwProjAuraAfk = false, BwProjAuraDelayMin = 0.1, BwProjAuraDelayMax = 0.2, BwProjAim = false, BwProjAimFov = 1000, BwProjAimRange = 1000, BwProjAimPart = "Root", BwProjAimShowFov = false, BwProjAimFovHue = 0, BwProjAimFovSat = 0, BwProjAimFovThickness = 1, BwProjAimFovFilled = false, BwProjAimLeadH = 1, BwProjAimLeadV = 1, BwProjAimCharge = true, BwProjAimKit = true, BwProjAimOther = true, BwProjAimPots = true, BwProjAimBlacklist = "telepearl", BwProjAimMilo = true, BwKillaura = false, BwKillauraNpcs = true, BwKillauraSwing = 40, BwKillauraAttack = 19, BwKillauraAngle = 360, BwKillauraAirMin = 100, BwKillauraAirMax = 100, BwKillauraSwingMin = 0.11, BwKillauraSwingMax = 0.11, BwKillauraSpeed = 0, BwKillauraTarget = "Distance", BwKillauraMouse = false, BwKillauraAfk = false, BwKillauraNoSwing = false, BwKillauraFace = false, BwKillauraItems = false, BwKillauraSwingOnly = false, BwKillauraShow = true, BwAntiSuffocate = false, BwVoidDrop = false, BwVoidDropOwl = true, BwVoidDropReset = false, BwVoidDropPearl = false, BwPickUp = false, BwPickUpRange = 10, BwPickUpFeet = false, BwAntiAfk = false, BwKrystal = false, BwKrystalKit = true, BwCustomNext = "", BwCustomMap = "", BwFastPrompt = false, BwFastPromptMode = "Signal", BwFastPromptModifier = 50, BwPromptReach = false, BwPromptReachExtra = 5, BwPhasePlace = false, BwPhaseMine = false, BwFastConsume = false, BwFastConsumeTicks = 20, BwChestSteal = false, BwChestStealRange = 18, BwChestStealTeam = true, BwChestStealSkywars = true, BwChestSplit = false, BwChestSplitItems = "diamond,emerald", BwChestSplitRange = 18, BwChestSplitMinimum = 1, BwChestSplitEnemy = true, BwChestSplitDelay = 0.5, BwAutoSteal = false, BwAutoStealRange = 18, BwAutoStealDelay = 0, BwAutoStealGui = false, BwAutoConsume = false, BwAutoConsumeHealth = 70, BwAutoConsumeSpeed = true, BwAutoConsumeApple = true, BwAutoConsumeShield = true, BwAutoConsumeMushrooms = false, BwAutoConsumeMushroomSpeed = true, BwAutoConsumeMushroomHeal = true, BwAutoConsumeMushroomShield = true, BwAutoConsumeMushroomDizzy = false, BwAutoConsumeMushroomRange = 10, BwAutoConsumeMushroomDelay = 0.1, BwAutoBuy = false, BwAutoBuySword = false, BwAutoBuyArmor = true, BwAutoBuyAxe = false, BwAutoBuyPickaxe = false, BwAutoBuyUpgrades = true, BwAutoBuyUpgradeList = "ARMOR,DAMAGE", BwAutoBuyOnlyBedwars = true, BwAutoBuyGui = false, BwAutoBuySmart = true, BwAutoBuyItems = "", BwArmorSwitch = false, BwArmorSwitchMode = "Toggle", BwArmorSwitchRange = 30, BwArmorSwitchNpcs = true, BwAutoTool = false, BwAutoToolMode = "Break", BwAutoToolBack = false, BwAutoBank = false, BwAutoBankItems = "emerald,diamond,iron", BwAutoBankRange = 19, BwAutoBankDisplay = true, BwAutoBankWithdraw = false, BwAutoHotbar = false, BwAutoHotbarMode = "Toggle", BwAutoHotbarClear = false, BwAutoHotbarLayout = "", BwNuker = false, BwNukerBeds = true, BwNukerTesla = true, BwNukerBeehive = true, BwNukerOre = true, BwNukerBlocks = "", BwNukerRange = 30, BwNukerDelay = 0.25, BwNukerCrosshair = false, BwNukerOwn = false, BwNukerLegit = true, BwNukerAngle = 60, BwNukerTools = false, BwBedProtector = false, BwBedProtectorTrigger = "Toggle", BwBedProtectorRange = 15, BwBedProtectorWool = false, BwBedProtectorStrongest = false, BwBedProtectorBlacklist = "siege_tnt,tnt", BwBedProtectorLayers = 2, BwBlockIn = false, BwBlockInMode = "On bind", BwBlockInBedCheck = false, BwBlockInPatch = false, BwBlockInPlacement = "Legit", BwBlockInCenter = true, BwBlockInPriority = "Lowest cost", BwBlockInWool = false, BwBlockInBlacklist = "cannon,siege_tnt,tnt", BwCrosshairPlace = false, BwCrosshairPlacePreview = true, BwCrosshairPlaceFallback = false, BwBedAssist = false, BwBedAssistMode = "Camera", BwBedAssistSpeed = 7, BwBedAssistRange = 18, BwBedAssistAngle = 60, BwBedAssistMine = true, BwBedAssistBed = true, BwBedAssistTools = true, BwBedAssistPath = true, BwDeviceSpoofer = false, BwDeviceSpooferDevice = "Mobile", BwFreecam = false, BwFreecamSpeed = 50, BwKitSpy = false, BwKitSpyDetector = true, BwKitSpyBees = true, BwKitSpyFisher = true, BwAutoPearl = false, BwAutoPearlCheck = true, BwAutoPearlHeld = false, BwAutoPearlDelayLow = 0, BwAutoPearlDelayHigh = 0, BwAutoPearlBack = true, BwAutoPearlBackLow = 0.1, BwAutoPearlBackHigh = 0.2, BwClutch = false, BwClutchLethal = true, BwClutchFar = false, BwClutchBlocks = 5, BwClutchLimit = false, BwClutchMax = 4, BwClutchHeld = false, BwClutchFail = 100, BwStunDisabler = false, BwStunLasso = true, BwStunLassoChance = 100, BwStunLassoTargeting = false, BwStunEffects = true, BwStunDizzy = true, BwStunFear = true, BwStunVignettes = true, BwStunTraps = true, BwStunLandmines = true, BwStunTeleport = false, BwStunPortals = false, BwFakeLag = false, BwFakeLagLow = 250, BwFakeLagHigh = 400, BwFakeLagGhost = true, BwNickHider = false, BwNickHiderName = "hidden", BwNickHiderOthers = false, BwNickHiderTags = false, BwNickHiderLevel = false, BwAutoShoot = false, BwAutoShootProjectiles = "arrow,snowball", BwAutoShootRateLow = 0, BwAutoShootRateHigh = 0, BwAutoShootChargeLow = 0.25, BwAutoShootChargeHigh = 0.75, BwAutoShootSwitchLow = 0, BwAutoShootSwitchHigh = 0, BwAutoShootFov = 360, BwCheatDetector = false, BwCheatStrictness = "Lenient", BwCheatSpeed = true, BwCheatFly = true, BwCheatAntiFall = true, BwCheatDevice = true, BwMatchHistory = false, BwSetEmote = false, BwSetEmoteName = "nightmare", BwStaffDetector = false, BwStaffMode = "Notify", BwStaffViewer = false, BwStaffUsers = true, BwStaffGroup = true, BwStaffClan = true, BwStaffChat = true, BwEsp = false, BwEspSelf = false, BwEspTeam = true, BwEspDistanceCheck = false, BwEspMaxDistance = 250, BwEspName = true, BwEspDisplayName = true, BwEspHealth = true, BwEspDistance = true, BwEspHeld = false, BwEspScale = 1, BwChams = false, BwChamsFill = true, BwChamsFillAlpha = 50, BwChamsOutline = true, BwChamsOutlineAlpha = 0, BwChamsWalls = true, BwChamsTeam = true, BwBedEsp = false, BwBedEspBox = true, BwBedEspThickness = 1, BwBedEspTeamColor = true, BwBedEspName = true, BwBedEspHealth = true, BwBedEspDistance = true, BwBedEspHideOwn = true, BwBedEspDistanceCheck = false, BwBedEspMaxDistance = 250, BwItemEsp = false, BwItemEspName = true, BwItemEspAmount = true, BwItemEspDistance = false, BwItemEspScale = 1, BwItemEspAllowed = "", BwStorageEsp = false, BwStorageEspItems = "", BwStorageEspBackground = true, BwBedPlates = false, BwBedPlatesBackground = true, BwBedPlatesLayers = true, BwBedPlatesScale = 1, BwBedPlatesHideOwn = false, BwCropEsp = false, BwCropEspAlpha = 0.5, BwCropEspScale = 1, BwHeadBlock = false, BwHeadBlockRange = 5, BwHeadBlockHeight = 4, BwHeadBlockMargin = true, BwHeadBlockCeiling = true, BwFpsBooster = false, BwFpsAccessories = false, BwFpsClouds = true, BwFpsQuality = true, BwFpsShadows = true, BwFpsLights = true, BwFpsPost = true, BwFpsWater = true, BwFpsGrass = true, BwFpsReflections = true, BwFpsParticles = true, BwFpsExplosions = true, BwClock = false, BwClockDate = true, BwCompass = false, BwCoords = false, BwCoordsType = "Horizontal", BwFps = false, BwPing = false, BwMemory = false, BwSpeedmeter = false, BwKeystrokes = false, BwKeystrokesStyle = "Keyboard", BwKeystrokesSpace = true, BwKeystrokesCpsOnly = false, BwFpsUnlocker = false, BwFov = false, BwFovValue = 90, BwShaders = false, BwShadersTime = "Day", BwShadersWeather = "Clear", BwTimeChanger = false, BwTimeChangerTime = 12, BwCrossHair = false, BwCrossHairMouse = false, BwCrossHairLength = 8, BwCrossHairGap = 4, BwCrossHairRotation = 0, BwCrossHairDot = 0, BwCrossHairT = false, BwCrossHairOutline = true, BwNoClickDelay = false, BwNoClickDelayCps = 20, BwNoClickDelayLock = false, BwNoClickDelayDrill = true, BwHitColor = false, BwHitColorHue = 0, BwHitColorOpacity = 0.6, BwReachDisplay = false, BwDamageIndicator = false, BwDamageIndicatorSize = 28, BwDamageIndicatorHue = 0.01, BwDamageIndicatorHold = 0.4, BwDamageIndicatorOutline = true, BwHitFix = false, BwBlockOverlay = false, BwBlockOverlayThickness = 0.04, BwBedAlarm = false, BwBedAlarmHighlight = true, BwBedAlarmRange = 70, BwBedAlarmVolume = 1.4, BwPotionStatus = false, BwPotionStatusPositive = true, BwViewModel = false, BwViewModelDepth = 0.8, BwViewModelHorizontal = 0.8, BwViewModelVertical = -0.2, BwViewModelSize = 1, BwViewModelRotX = 0, BwViewModelRotY = 0, BwViewModelRotZ = 0, BwViewModelNoBob = true, BwMotionBlur = false, BwMotionBlurStrength = 3, BwMotionBlurMove = 0, BwMotionBlurMax = 14, BwMotionBlurSmooth = 100, BwBedBreakEffect = false, BwBedBreakEffectName = "", BwWinEffect = false, BwWinEffectName = "", BwFFlagEditor = false, BwFFlags = "", BwSilentAim = false, BwSilentAimMode = "Distance", BwSilentAimPart = "Root", BwSilentAimFov = 1000, BwSilentAimRange = 1000, BwSilentAimHitLow = 100, BwSilentAimHitHigh = 100, BwSilentAimHeadLow = 0, BwSilentAimHeadHigh = 0, BwSilentAimLeadH = 1, BwSilentAimLeadV = 1, BwSilentAimBlacklist = "telepearl", BwPearlAggro = false, BwPearlAggroBack = true, BwPearlAggroBackLow = 0.1, BwPearlAggroBackHigh = 0.2, BwPearlAggroLimit = 150, BwPearlAggroHealth = 0, BwPearlAggroCooldown = 1, BwPearlAggroFast = true, BwPearlAggroHeld = false, BwLongJump = false, BwLongJumpSpeed = 37, BwLongJumpCamera = false, BwAutoDavey = false, BwAutoDaveyBreak = true, BwAutoDaveyJump = false, BwAutoDaveyItems = false, BwAutoDaveyLegit = false, BwDaveyAimMode = "Blatant", BwDaveyAimSwitch = true, BwDaveyAimSafe = true, BwDaveyAimShow = true, BwDaveyAimKit = false, BwFastBreakUseList = false, BwFastBreakList = "", BwDaveyAim = false, BwDaveyAimFrom = "Mouse", BwDaveyAimRange = 10, BwDaveyAimPlace = true, BwDaveyAimLaunch = true, BwDaveyAimAssist = true, BwAutoFish = false, BwAutoFishCast = true, BwAutoFishMinigame = true, BwAutoFishDelayLow = 3, BwAutoFishDelayHigh = 3.5, BwAutoFishCastLow = 0.3, BwAutoFishCastHigh = 1.2, BwAutoFishShow = true, BwAutoFishBlacklist = "iron", BwHitreg = false, BwHitregRate = 35, BwKitExtender = false, BwKitExtenderJade = false, BwKitExtenderJadeX = 2, BwKitExtenderRegent = false, BwKitExtenderRegentX = 2, BwKitExtenderPounce = false, BwKitExtenderPounceX = 2, BwKitExtenderWallKick = false, BwKitExtenderWallKickX = 2, BwKitExtenderYuzi = false, BwKitExtenderYuziX = 2, BwKitExtenderXurot = false, BwKitExtenderXurotX = 2, BwKitExtenderSummon = false, BwKitExtenderSummonRange = 75, BwKitExtenderCheck = true, BwKitEsp = false, BwKitEspDistance = false, BwKitEspDistanceScale = 1, BwKitEspDistanceHue = 0, BwKitEspDistanceSat = 0, BwKitEspShadow = true, BwKitEspScale = 1, BwKitEspIconScale = 1, BwKitEspBoxes = false, BwKitEspBoxStyle = "Corners", BwKitEspBoxHue = 0, BwKitEspBoxSat = 0, BwKitEspBoxThickness = 1, BwKitEspGargoyle = false, BwKitEspTaliyah = false, BwKitEspGrove = false, BwKitDisplay = false, BwKitDisplayPrevious = true, BwKitDisplayParties = true, BwMatchDodge = false, BwMatchDodgeMode = "Auto", BwMatchDodgeTimeout = 45, BwMatchDodgeSkill = true, BwMatchDodgeRank = true, BwMatchDodgePlayers = false, BwMatchDodgeList = "", BwInfFly = false, BwInfFlySpeed = 50, BwInfFlyDistance = true, BwProjAuraProjectiles = "arrow,snowball", BwProjAuraKit = false, BwAutoShootKit = false, BwAutoPearlLegit = true, BwAutoPearlWait = false, BwPearlAggroLegit = true, BwPearlAggroWait = false, BwPearlAggroCheck = true, BwSilentAimKit = true, BwSilentAimOther = true, BwSilentAimPots = true, BwSilentAimMilo = true, BwAimMilo = true, BwNoFallMode = "Blatant", BwNoFallDamage = 0, BwNoFallTrigger = 10, BwNoFallFireball = true, BwNoFallPearl = true, BwNoFallLegitSwitch = true, BwNoFallBack = true, BwNoFallBackLow = 0.1, BwNoFallBackHigh = 0.2, BwAntiFallMaterial = "Hidden", BwAntiFallHue = 0.55, BwAntiFallSat = 0.8, BwAntiFallShow = true, BwAntiFallShowHue = 0, BwAntiFallShowSat = 0.8, BwNukerRate = 60, BwNukerSort = "Health", BwNukerPlayerCheck = false, BwNukerLegitSwitch = false, BwNukerSwitchLow = 0.15, BwNukerSwitchHigh = 0.3, BwNukerEffects = true, BwNukerCustomBar = true, BwNukerBox = true, BwNukerAnimation = "No Animation", BwScaffoldVisual = false, BwScaffoldHue = 0.55, BwScaffoldSat = 0.8, BwScaffoldCount = false, BwScaffoldHud = "0,60", BwClutchSilent = true, BwClutchSpeed = 15, BwClutchReset = true, BwClutchResetDelay = 3, BwClutchReturn = true, BwClutchReturnDelay = 3, BwClutchMove = 0, BwClutchStairs = true, BwClutchCount = false, BwKillauraBoxStyle = "Bounce", BwKillauraBoxStart = 0.9, BwKillauraBoxEnd = 1.4, BwKillauraTargetColorHue = 0.6, BwKillauraAttackColorHue = 0, BwKillauraAttackColorSat = 0, BwKillauraParticles = false, BwKillauraTexture = "rbxassetid://14736249347", BwKillauraBeginHue = 0, BwKillauraEndHue = 0.6, BwKillauraShowAim = false, BwKillauraAimColorHue = 0.44, BwKillauraFast = false, BwKillauraProjectiles = "arrow,snowball", BwKillauraSophia = false, BwKillauraWhim = false, BwKillauraNazar = false, BwKillauraUmeko = false, BwKillauraLasso = false, BwKillauraLegitSwitch = false, BwKillauraFireRate = 0.05, BwKillauraContinueLow = 0, BwKillauraContinueHigh = 0, BwKillauraAttackable = false, BwKillauraGui = false, BwKillauraAnim = false, BwKillauraAnimMode = "Normal", BwKillauraAnimSpeed = 1, BwKillauraNoTween = false, BwEspStyle = "Modern", BwEspBox = true, BwEspMode = "2D", BwEspBoxStyle = "Corners", BwEspBoxHue = 0, BwEspBoxSat = 0, BwEspBoxThickness = 1, BwEspFilled = false, BwEspTransparency = 0.5, BwEspInline = true, BwEspDevice = false, BwEspHealthBar = true, BwEspHealthBarWidth = 2, BwEspHealthScale = 1, BwEspBackground = false, BwEspBackAlpha = 0.6, BwEspFont = "GothamBold", BwEspEquipment = false, BwEspEnchant = false, BwEspRank = false, BwEspIconScale = 1, BwEspInventory = false, BwEspInventoryItems = "fireball,glue_projectile,telepearl,tnt", BwEspHighlighted = "", BwEspHighlightHue = 0.83, BwEspHighlightSat = 1, BwChamsStyle = "Highlight", BwChamsModelDistance = 250, BwChamsModelPlayers = 6, BwChamsModelAlpha = 0, BwChamsVisible = false, BwChamsVisibleHue = 0.33, BwBedEspScale = 1, BwBedEspNameScale = 1, BwBedEspBar = true, BwBedEspBarWidth = 2, BwBedEspHealthScale = 1, BwBedEspDistanceScale = 1, BwBedEspDistanceHue = 0, BwBedEspDistanceSat = 0, BwBedEspBackground = true, BwItemEspIcons = false, BwItemEspTextHue = 0, BwItemEspTextSat = 0, BwItemEspDistanceHue = 0, BwItemEspDistanceSat = 0, BwItemEspBackground = false, BwItemEspBackAlpha = 0.6, BwItemEspShadow = true, BwItemEspTraps = false, BwItemEspOwnTraps = true, BwItemEspTrapList = "Gloop,Grave,Landmine,Lucky Trap,Snap Trap,Spikes,Tesla", BwItemEspPots = false, BwItemEspHives = false, BwItemEspBoxes = false, BwItemEspBoxStyle = "Corners", BwItemEspBoxHue = 0, BwItemEspBoxSat = 0, BwItemEspBoxThickness = 1, BwStorageEspHue = 0.57, BwStorageEspSat = 0.48, BwStorageEspValue = 0.16, BwHeadBlockWalls = true, BwHeadBlockHue = 0.99, BwHeadBlockSat = 0.69, BwTriggerRegion = true, BwTriggerBoxStyle = "Bounce", BwTriggerBoxSpeed = 0.9, BwTriggerColorHue = 0.6, BwTriggerColorSat = 1, BwAuraDynamic = true, BwAuraSilent = true, BwAuraAimSpeed = 6, BwAuraPerspective = "Dynamic", BwAuraShowAim = false, BwAuraAimHue = 0.44, BwAuraTargetHue = 1, BwAuraTargetSat = 1, BwAuraAttackHue = 0, BwAuraAttackSat = 0, BwAimBlockBreak = false, BwAimProjectiles = false, BwAimProjectileRange = 200, BwAimShowAim = false, BwAimShowHue = 0.44, BwFpsCosmetics = true, BwFpsFreeze = false, BwFpsCompat = true, BwFpsKillEffects = false, BwFpsVisualizer = false, BwFpsNametags = false, BwChestStealShow = false, BwChestStealFillHue = 0, BwChestStealFillSat = 0, BwChestStealOutlineHue = 0, BwChestStealOutlineSat = 0, BwChestStealAnimate = true, BwChestStealAnimTime = 0.08, BwChestStealGui = false, BwChestStealLegit = false, BwCrossHairOutlineHue = 0, BwCrossHairOutlineSat = 0, BwCrossHairOutlineValue = 0, BwCrossHairMode = "Custom", BwCrossHairImage = "PC", BwCrossHairImageId = "", BwViewModelVisuals = false, BwViewModelFillHue = 0, BwViewModelFillSat = 0, BwViewModelFillAlpha = 0.5, BwViewModelOutlineHue = 0, BwViewModelOutlineSat = 0, BwBedProtectorMode = "Build", BwBedProtectorSwitch = false, BwBedProtectorAutoLayer = false, BwBedProtectorWhitelist = "wool,obsidian", BwBedProtectorRadius = 15, BwAutoFishMode = "Instant", BwAutoFishReactLow = 0.06, BwAutoFishReactHigh = 0.19, BwAutoFishClicksLow = 8, BwAutoFishClicksHigh = 13, BwAutoFishGui = false, BwClockType = "Digital", BwClockBack = true, BwClockBackHue = 0.57, BwCompassBack = true, BwCompassBackHue = 0.57, BwCoordsBack = true, BwCoordsBackHue = 0.57, BwPotionStatusBack = true, BwPotionStatusBackHue = 0.57, BwFpsBack = false, BwFpsFont = "GothamMedium", BwShadersQuality = "High", BwFakeLagMode = "Dynamic", BwFakeLagBar = true, BwFakeLagHue = 0, BwFakeLagSat = 0.8, BwFlyBar = true, BwSpeedBoost = false, BwSpeedAuto = true, BwSpeedExtra = 10, BwBedAlarmPearl = true, BwBlockOverlayFillHue = 0, BwBlockOverlayFillSat = 0, BwBlockOverlayFillAlpha = 0.25, BwBlockOverlayOutlineHue = 0, BwBlockOverlayOutlineSat = 0, BwBlockOverlayAnimate = true, BwDamageIndicatorFont = "Default", BwBedPlatesCountHue = 0.12, BwBedPlatesCountSat = 0, BwAutoQueueRandom = false, BwBedAssistShowAim = false, BwBedAssistAimHue = 0.44, BwBlockInSwitch = true, BwBlockInReturn = true, BwAutoShootFrosty = false, BwKitTriton = false, BwKitTritonSpeed = 60, BwKitTritonSearch = 40, BwKitTritonLegit = true, BwKitTritonBack = true, BwKitTritonBackLow = 0.1, BwKitTritonBackHigh = 0.2, BwKitTritonHeld = false, BwKitMelody = false, BwKitMelodySelf = true, BwKitMelodyTeam = true, BwKitMelodyRange = 51, BwKitMelodyHotbar = false, BwKitMelodyBack = true, BwKitSmoke = false, BwKitSmokeRange = 25, BwKitSmokeHealth = 50, BwKitSmokeDelay = 5, BwKitSmokeNpcs = false, BwKitEmber = false, BwKitEmberDelay = 0.1, BwKitEmberRange = 22, BwKitEmberHeld = false, BwKitEmberNpcs = false, BwKitBeekeeper = false, BwKitBeeCollect = true, BwKitBeeRange = 20, BwKitBeeDelay = 0.1, BwKitBeeSwitch = true, BwKitBeeHeld = false, BwKitBeeDeposit = false, BwKitBeeDepositRange = 14, BwKitBeeDepositDelay = 0.1, BwKitPyro = false, BwKitPyroDelay = 0.1, BwKitPyroheat = true, BwKitPyrorange = true, BwKitPyropower = true, BwKitLasso = false, BwKitLassoRange = 22, BwKitLassoRateLow = 0.05, BwKitLassoRateHigh = 0.12, BwKitLassoSwitch = 0.02, BwKitLassoNpcs = false, BwKitSophia = false, BwKitSophiaRange = 22, BwKitSophiaRateLow = 0.05, BwKitSophiaRateHigh = 0.12, BwKitSophiaSwitch = 0.02, BwKitSophiaNpcs = false, BwKitConqueror = false, BwKitConquerorBanner = "Fire", BwKitConquerorWhen = "On attack", BwKitConquerorRange = 30, BwKitConquerorCooldown = 30, BwKitConquerorLegit = false, BwKitConquerorSwitch = 0.08, BwKitEldric = false, BwKitEldricRange = 24, BwKitEldricPriority = "Enemies", BwKitEldricHeal = true, BwKitEldricAlly = 70, BwKitEldricNpcs = false, BwKitRaven = false, BwKitMarina = false, BwKitMarinaRange = 50, BwKitLumen = false, BwKitLumenRange = 60, BwKitLumenFull = true, BwKitLumenDelay = 0.1, BwKitLumenNpcs = false, BwKitGingerbread = false, BwKitGingerPlace = true, BwKitGingerPlaceDelay = 0, BwKitGingerBreak = true, BwKitGingerJump = false, BwKitGingerLegit = false, BwKitGingerOwn = true, BwKitGingerSuccess = true, BwKitGingerRange = 30, BwKitGingerBreakDelay = 0.05, BwKitUma = false, BwKitUmaRange = 50, BwKitUmaHeld = true, BwKitUmaSummon = false, BwKitUmaHeal = true, BwKitUmaAttack = true, BwKitUmaDrops = true, BwKitUmaEmerald = true, BwKitUmaDiamond = true, BwKitLucia = false, BwKitLuciaLegit = true, BwKitMetal = false, BwKitMetalHeld = false, BwKitMetalStreamer = false, BwKitMetalAnimation = true, BwKitMetalRange = 8, BwKitMetalDelay = 0.2, BwKitCobalt = false, BwKitGrim = false, BwKitGrimRange = 12, BwKitGrimHealth = 25, BwKitGrimDelay = 0.1, BwKitNecromancer = false, BwKitNecroRange = 12, BwKitNecroDelay = 0.3, BwKitMiner = false, BwKitMinerLegit = true, BwKitWarden = false, BwKitWardenRange = 25, BwKitStar = false, BwKitStarStreamer = false, BwKitStarAnimation = true, BwKitStarRange = 12, BwKitStarDelay = 0.2, BwKitZephyr = false, BwKitZephyrLead = 0.15, BwKitHannah = false, BwKitHannahSort = "Health", BwKitHannahRange = 30, BwKitHannahAura = false, BwKitHannahNpcs = false, BwKitEvelynn = false, BwKitEvelynnRange = 60, BwKitEvelynnDelay = 0.1, BwKitEvelynnEnemy = false, BwKitElder = false, BwKitElderStreamer = false, BwKitElderAnimation = true, BwKitElderRange = 12, BwKitElderDelay = 0.2, BwKitWhim = false, BwKitWhimCast = true, BwKitWhimRange = 22, BwKitWhimRateLow = 0.05, BwKitWhimRateHigh = 0.12, BwKitWhimSwitch = 0.02, BwKitWhimTomes = true, BwKitWhimTomeRange = 10, BwKitWhimTomeDelay = 0.5, BwKitWhimNotify = true, BwKitWhimNpcs = false, BwKitKaida = false, BwKitKaidaSort = "Distance", BwKitKaidaSwing = 32, BwKitKaidaAttack = 32, BwKitKaidaSummon = false, BwKitKaidaAt = "Target", BwKitKaidaCharge = 100, BwKitKaidaSummonRange = 45, BwKitKaidaDuring = true, BwKitKaidaHeld = false, BwKitKaidaMouse = false, BwKitKaidaGui = false, BwKitKaidaNpcs = false, BwKitTrap = false, BwKitTrapMode = "Bed ring", BwKitTrapType = "Auto", BwKitTrapBed = "Your bed", BwKitTrapRadius = 2, BwKitTrapBedRange = 20, BwKitTrapAmount = 3, BwKitTrapPlaceRange = 30, BwKitTrapDelay = 0.5, BwKitTrapWalls = false, BwKitTrapDetonate = true, BwKitTrapBack = true, BwKitTrapNotify = false, BwKitTrapList = "snap_trap,venom_trap,explosive_trap,invisible_landmine,spike_trap,tesla_trap,grave_trap,lucky_block_trap", BwKitTrapNpcs = false, BwKitAbaddon = false, BwKitAbaddonHives = 3, BwKitAbaddonRange = 40, BwKitAbaddonDelay = 1.5, BwKitJade = false, BwKitJadeHeight = 15, BwKitJadeFall = 10, BwKitJadeLegit = false, BwKitJadeSwitch = 0.05, BwKitJadeHeld = false, BwKitRegent = false, BwKitRegentHeight = 15, BwKitRegentFall = 10, BwKitRegentLegit = false, BwKitRegentSwitch = 0.05, BwKitRegentHeld = false, BwKitRegentClutch = false, BwKitRegentClutchRange = 45, BwKitRegentClutchDepth = 60, BwKitRegentClutchFall = 10, BwKitRegentFace = true, BwKitNoelle = false, BwKitNoelleNotify = false, BwKitNoelleHeld = false, BwKitNoelleFrosty = "", BwKitNoelleHeal = "", BwKitNoelleSticky = "", BwKitNoelleVoid = "", BwKitCyber = false, BwKitCyberMode = "Player", BwKitCyberList = "emerald,diamond", BwKitCyberShow = true, BwKitCyberSplit = true, BwKitCyberTargets = false, BwKitCyberHeld = false, BwKitGroveDelay = 3, BwKitMushroomIngredient = "Mushrooms", BwKitMushroomDelay = 0.5, BwKitWarriorRange = 14, BwKitWarriorCount = 1, BwKitArachneRange = 30, BwKitArachneCount = 1, BwKitYetiRange = 30, BwKitYetiCount = 1, BwKitCrocowolfRange = 30, BwKitCrocowolfCount = 1, BwKitMartinRange = 22, BwKitMartinDelay = 0, BwKitDragonSwordRange = 25, BwKitDragonSwordCount = 1, BwKitFreiyaRange = 40, BwKitFreiyaDelay = 0, BwKitFreiyaStacks = 3, BwKitHephaestusSummon = false, BwKitGrove = false, BwKitRagnar = false, BwKitMushroom = false, BwKitWarrior = false, BwKitKrystal = false, BwKitArachne = false, BwKitYeti = false, BwKitCrocowolf = false, BwKitMartin = false, BwKitDragonSword = false, BwKitFreiya = false, BwKitNyx = false, BwKitHephaestus = false, BwKitStyx = false, BwKitYuzi = false, BwKitVanessa = false, BwKitWarriorNpcs = false, BwKitArachneNpcs = false, BwKitYetiNpcs = false, BwKitCrocowolfNpcs = false, BwKitMartinNpcs = false, BwKitDragonSwordNpcs = false, BwKitNyxNpcs = false, BwKitShielderRange = 25, BwKitShielderCount = 1, BwKitShielderDelay = 2, BwKitCardRange = 60, BwKitCardDelay = 0.4, BwKitNahilaHealth = 60, BwKitNahilaTeam = true, BwKitNahilaRange = 25, BwKitSheepRange = 20, BwKitSheepInfinite = false, BwKitSheepDelay = 0.1, BwKitElektraRange = 25, BwKitElektraFace = true, BwKitMarrowMode = "Both", BwKitMarrowRange = 12, BwKitMarrowHealth = 45, BwKitFalconerRange = 80, BwKitFalconerDelay = 1, BwKitFalconerRecall = true, BwKitVulcanSort = "Distance", BwKitVulcanRange = 500, BwKitFloraMode = "Void", BwKitFloraGround = 40, BwKitFloraFall = 20, BwKitFloraDelay = 1, BwKitVoidKnightKeep = 0, BwKitVoidKnightRange = 30, BwKitVoidKnightIron = true, BwKitVoidKnightEmerald = true, BwKitVoidKnightAscend = true, BwKitXurotRange = 120, BwKitXurotDelay = 0.5, BwKitAdetundeShield = true, BwKitAdetundeSpeed = true, BwKitAdetundeStrength = true, BwKitAdetundeLast = "None", BwKitAdetundeGui = false, BwKitRamilSort = "Distance", BwKitRamilRange = 25, BwKitRamilMoving = false, BwKitRamilTornado = 25, BwKitAgniVoid = true, BwKitAgniEscape = true, BwKitAgniHealth = 35, BwKitAgniRange = 20, BwKitAgniDelay = 1, BwKitShielder = false, BwKitCard = false, BwKitNahila = false, BwKitSheep = false, BwKitElektra = false, BwKitMarrow = false, BwKitFalconer = false, BwKitVulcan = false, BwKitFlora = false, BwKitVoidKnight = false, BwKitXurot = false, BwKitAdetunde = false, BwKitRamil = false, BwKitAgni = false, BwKitShielderNpcs = false, BwKitCardNpcs = false, BwKitElektraNpcs = false, BwKitMarrowNpcs = false, BwKitFalconerNpcs = false, BwKitVulcanNpcs = false, BwKitVoidKnightNpcs = false, BwKitXurotNpcs = false, BwKitRamilNpcs = false, BwKitAgniNpcs = false, BwAutoGamble = false, BwAutoQueue = false, BwAutoQueueMode = "bedwars_to1", BwAutoQueueDelay = 3 }) do
+for key, value in pairs({ BwFishPlay = true, BwFishCatch = true, BwFishAim = 40, BwLaserJump = true, BwLaserEarly = 0, BwColorEsp = true, BwJumpMiddle = 0, BwRescueColor = true, BwRescueFading = true, BwSnowFinish = true, BwSnowDelay = 0, BwKeySnowFinish = "None", BwLaserFloat = true, BwFloatHeight = 4, BwFloatBefore = 0.6, BwThirdPerson = true, BwZoom = 40, BwSprint = false, BwVelocity = false, BwVelocityHorizontal = 0, BwVelocityVertical = 0, BwVelocityChanceMin = 100, BwVelocityChanceMax = 100, BwVelocityTargeting = false, BwVelocityAfk = false, BwVelocityAfkTime = 10, BwReach = false, BwReachSword = true, BwReachAttack = 18, BwReachAirMin = 100, BwReachAirMax = 100, BwReachBreak = true, BwReachBreakRange = 18, BwReachPlace = true, BwReachPlaceRange = 24, BwNoSlow = false, BwKeepSprint = false, BwClicker = false, BwClickerSword = true, BwClickerSwingMin = 20, BwClickerSwingMax = 20, BwClickerShop = false, BwClickerBlacklist = "", BwClickerShopDelay = 0.05, BwClickerBuyMin = 20, BwClickerBuyMax = 40, BwClickerPlace = true, BwClickerWool = false, BwClickerPlaceMin = 20, BwClickerPlaceMax = 20, BwTrigger = false, BwTriggerNpcs = true, BwTriggerRange = 18, BwTriggerAngle = 0, BwTriggerCpsMin = 7, BwTriggerCpsMax = 7, BwTriggerItems = true, BwTriggerContinue = false, BwTriggerContinueTime = 0.4, BwTriggerMouse = false, BwTriggerFirstHit = false, BwTriggerAfk = false, BwTriggerShow = false, BwAim = false, BwAimClick = true, BwAimMouse = false, BwAimStrafe = false, BwAimSpeedMin = 6, BwAimSpeedMax = 6, BwAimSmooth = 1, BwAimDistance = 30, BwAimShake = 0, BwAimAngle = 70, BwAimTarget = "Angle", BwAimArea = "Center", BwAura = false, BwAuraNpcs = true, BwAuraSwing = 0.42, BwAuraExtra = 3, BwAuraAngle = 180, BwAuraAirMin = 100, BwAuraAirMax = 100, BwAuraTarget = "Health", BwAuraMouse = false, BwAuraSwingOnly = false, BwAuraShow = true, BwAuraItems = false, BwSpeed = false, BwSpeedMode = "Blatant", BwSpeedValue = 23, BwSpeedWall = true, BwSpeedJump = false, BwSpeedAlwaysJump = false, BwFly = false, BwFlySpeed = 23, BwFlyVertical = 50, BwFlyWall = true, BwFlyTpDown = true, BwFastBreak = false, BwFastBreakSpeed = 0.25, BwFastBreakBed = false, BwFastBreakHive = false, BwCannon = false, BwCannonSpeed = 200, BwAntiVoidFlag = false, BwHighJump = false, BwHighJumpMode = "Impulse", BwHighJumpVelocity = 50, BwHighJumpOnce = true, BwInfJump = false, BwInfJumpMode = "Jump", BwInfJumpTpDown = false, BwHitBoxes = false, BwHitBoxesMode = "Sword", BwHitBoxesExpand = 14.4, BwHitBoxesShow = false, BwSpider = false, BwSpiderMode = "Velocity", BwSpiderSpeed = 30, BwSpiderClimb = false, BwNoFall = false, BwScaffold = false, BwScaffoldExpand = 1, BwScaffoldTower = true, BwScaffoldDown = true, BwScaffoldDiagonal = true, BwScaffoldItems = false, BwScaffoldMouse = false, BwAntiFall = false, BwAntiFallMode = "Teleport", BwProjAura = false, BwProjAuraRange = 50, BwProjAuraPart = "Root", BwProjAuraWalls = true, BwProjAuraAfk = false, BwProjAuraDelayMin = 0.1, BwProjAuraDelayMax = 0.2, BwProjAim = false, BwProjAimFov = 1000, BwProjAimRange = 1000, BwProjAimPart = "Root", BwProjAimShowFov = false, BwProjAimFovHue = 0, BwProjAimFovSat = 0, BwProjAimFovThickness = 1, BwProjAimFovFilled = false, BwProjAimLeadH = 1, BwProjAimLeadV = 1, BwProjAimCharge = true, BwProjAimKit = true, BwProjAimOther = true, BwProjAimPots = true, BwProjAimBlacklist = "telepearl", BwProjAimMilo = true, BwKillaura = false, BwKillauraNpcs = true, BwKillauraSwing = 40, BwKillauraAttack = 19, BwKillauraAngle = 360, BwKillauraAirMin = 100, BwKillauraAirMax = 100, BwKillauraSwingMin = 0.11, BwKillauraSwingMax = 0.11, BwKillauraSpeed = 0, BwKillauraTarget = "Distance", BwKillauraMouse = false, BwKillauraAfk = false, BwKillauraNoSwing = false, BwKillauraFace = false, BwKillauraItems = false, BwKillauraSwingOnly = false, BwKillauraShow = true, BwAntiSuffocate = false, BwVoidDrop = false, BwVoidDropOwl = true, BwVoidDropReset = false, BwVoidDropPearl = false, BwPickUp = false, BwPickUpRange = 10, BwPickUpFeet = false, BwAntiAfk = false, BwKrystal = false, BwKrystalKit = true, BwCustomNext = "", BwCustomMap = "", BwFastPrompt = false, BwFastPromptMode = "Signal", BwFastPromptModifier = 50, BwPromptReach = false, BwPromptReachExtra = 5, BwPhasePlace = false, BwPhaseMine = false, BwFastConsume = false, BwFastConsumeTicks = 20, BwChestSteal = false, BwChestStealRange = 18, BwChestStealTeam = true, BwChestStealSkywars = true, BwChestSplit = false, BwChestSplitItems = "diamond,emerald", BwChestSplitRange = 18, BwChestSplitMinimum = 1, BwChestSplitEnemy = true, BwChestSplitDelay = 0.5, BwAutoSteal = false, BwAutoStealRange = 18, BwAutoStealDelay = 0, BwAutoStealGui = false, BwAutoConsume = false, BwAutoConsumeHealth = 70, BwAutoConsumeSpeed = true, BwAutoConsumeApple = true, BwAutoConsumeShield = true, BwAutoConsumeMushrooms = false, BwAutoConsumeMushroomSpeed = true, BwAutoConsumeMushroomHeal = true, BwAutoConsumeMushroomShield = true, BwAutoConsumeMushroomDizzy = false, BwAutoConsumeMushroomRange = 10, BwAutoConsumeMushroomDelay = 0.1, BwAutoBuy = false, BwAutoBuySword = false, BwAutoBuyArmor = true, BwAutoBuyAxe = false, BwAutoBuyPickaxe = false, BwAutoBuyUpgrades = true, BwAutoBuyUpgradeList = "ARMOR,DAMAGE", BwAutoBuyOnlyBedwars = true, BwAutoBuyGui = false, BwAutoBuySmart = true, BwAutoBuyItems = "", BwArmorSwitch = false, BwArmorSwitchMode = "Toggle", BwArmorSwitchRange = 30, BwArmorSwitchNpcs = true, BwAutoTool = false, BwAutoToolMode = "Break", BwAutoToolBack = false, BwAutoBank = false, BwAutoBankItems = "emerald,diamond,iron", BwAutoBankRange = 19, BwAutoBankDisplay = true, BwAutoBankWithdraw = false, BwAutoHotbar = false, BwAutoHotbarMode = "Toggle", BwAutoHotbarClear = false, BwAutoHotbarLayout = "", BwNuker = false, BwNukerBeds = true, BwNukerTesla = true, BwNukerBeehive = true, BwNukerOre = true, BwNukerBlocks = "", BwNukerRange = 30, BwNukerDelay = 0.25, BwNukerCrosshair = false, BwNukerOwn = false, BwNukerLegit = true, BwNukerAngle = 60, BwNukerTools = false, BwBedProtector = false, BwBedProtectorTrigger = "Toggle", BwBedProtectorRange = 15, BwBedProtectorWool = false, BwBedProtectorStrongest = false, BwBedProtectorBlacklist = "siege_tnt,tnt", BwBedProtectorLayers = 2, BwBlockIn = false, BwBlockInMode = "On bind", BwBlockInBedCheck = false, BwBlockInPatch = false, BwBlockInPlacement = "Legit", BwBlockInCenter = true, BwBlockInPriority = "Lowest cost", BwBlockInWool = false, BwBlockInBlacklist = "cannon,siege_tnt,tnt", BwCrosshairPlace = false, BwCrosshairPlacePreview = true, BwCrosshairPlaceFallback = false, BwBedAssist = false, BwBedAssistMode = "Camera", BwBedAssistSpeed = 7, BwBedAssistRange = 18, BwBedAssistAngle = 60, BwBedAssistMine = true, BwBedAssistBed = true, BwBedAssistTools = true, BwBedAssistPath = true, BwDeviceSpoofer = false, BwDeviceSpooferDevice = "Mobile", BwFreecam = false, BwFreecamSpeed = 50, BwKitSpy = false, BwKitSpyDetector = true, BwKitSpyBees = true, BwKitSpyFisher = true, BwAutoPearl = false, BwAutoPearlCheck = true, BwAutoPearlHeld = false, BwAutoPearlDelayLow = 0, BwAutoPearlDelayHigh = 0, BwAutoPearlBack = true, BwAutoPearlBackLow = 0.1, BwAutoPearlBackHigh = 0.2, BwClutch = false, BwClutchLethal = true, BwClutchFar = false, BwClutchBlocks = 5, BwClutchLimit = false, BwClutchMax = 4, BwClutchHeld = false, BwClutchFail = 100, BwStunDisabler = false, BwStunLasso = true, BwStunLassoChance = 100, BwStunLassoTargeting = false, BwStunEffects = true, BwStunDizzy = true, BwStunFear = true, BwStunVignettes = true, BwStunTraps = true, BwStunLandmines = true, BwStunTeleport = false, BwStunPortals = false, BwFakeLag = false, BwFakeLagLow = 250, BwFakeLagHigh = 400, BwFakeLagGhost = true, BwNickHider = false, BwNickHiderName = "hidden", BwNickHiderOthers = false, BwNickHiderTags = false, BwNickHiderLevel = false, BwAutoShoot = false, BwAutoShootProjectiles = "arrow,snowball", BwAutoShootRateLow = 0, BwAutoShootRateHigh = 0, BwAutoShootChargeLow = 0.25, BwAutoShootChargeHigh = 0.75, BwAutoShootSwitchLow = 0, BwAutoShootSwitchHigh = 0, BwAutoShootFov = 360, BwCheatDetector = false, BwCheatStrictness = "Lenient", BwCheatSpeed = true, BwCheatFly = true, BwCheatAntiFall = true, BwCheatDevice = true, BwMatchHistory = false, BwSetEmote = false, BwSetEmoteName = "nightmare", BwStaffDetector = false, BwStaffMode = "Notify", BwStaffViewer = false, BwStaffUsers = true, BwStaffGroup = true, BwStaffClan = true, BwStaffChat = true, BwEsp = false, BwEspSelf = false, BwEspTeam = true, BwEspDistanceCheck = false, BwEspMaxDistance = 250, BwEspName = true, BwEspDisplayName = true, BwEspHealth = true, BwEspDistance = true, BwEspHeld = false, BwEspScale = 1, BwChams = false, BwChamsFill = true, BwChamsFillAlpha = 50, BwChamsOutline = true, BwChamsOutlineAlpha = 0, BwChamsWalls = true, BwChamsTeam = true, BwBedEsp = false, BwBedEspBox = true, BwBedEspThickness = 1, BwBedEspTeamColor = true, BwBedEspName = true, BwBedEspHealth = true, BwBedEspDistance = true, BwBedEspHideOwn = true, BwBedEspDistanceCheck = false, BwBedEspMaxDistance = 250, BwItemEsp = false, BwItemEspName = true, BwItemEspAmount = true, BwItemEspDistance = false, BwItemEspScale = 1, BwItemEspAllowed = "", BwStorageEsp = false, BwStorageEspItems = "", BwStorageEspBackground = true, BwBedPlates = false, BwBedPlatesBackground = true, BwBedPlatesLayers = true, BwBedPlatesScale = 1, BwBedPlatesHideOwn = false, BwCropEsp = false, BwCropEspAlpha = 0.5, BwCropEspScale = 1, BwHeadBlock = false, BwHeadBlockRange = 5, BwHeadBlockHeight = 4, BwHeadBlockMargin = true, BwHeadBlockCeiling = true, BwFpsBooster = false, BwFpsAccessories = false, BwFpsClouds = true, BwFpsQuality = true, BwFpsShadows = true, BwFpsLights = true, BwFpsPost = true, BwFpsWater = true, BwFpsGrass = true, BwFpsReflections = true, BwFpsParticles = true, BwFpsExplosions = true, BwClock = false, BwClockDate = true, BwCompass = false, BwCoords = false, BwCoordsType = "Horizontal", BwFps = false, BwPing = false, BwMemory = false, BwSpeedmeter = false, BwKeystrokes = false, BwKeystrokesStyle = "Keyboard", BwKeystrokesSpace = true, BwKeystrokesCpsOnly = false, BwFpsUnlocker = false, BwFov = false, BwFovValue = 90, BwShaders = false, BwShadersTime = "Day", BwShadersWeather = "Clear", BwTimeChanger = false, BwTimeChangerTime = 12, BwCrossHair = false, BwCrossHairMouse = false, BwCrossHairLength = 8, BwCrossHairGap = 4, BwCrossHairRotation = 0, BwCrossHairDot = 0, BwCrossHairT = false, BwCrossHairOutline = true, BwNoClickDelay = false, BwNoClickDelayCps = 20, BwNoClickDelayLock = false, BwNoClickDelayDrill = true, BwHitColor = false, BwHitColorHue = 0, BwHitColorOpacity = 0.6, BwReachDisplay = false, BwDamageIndicator = false, BwDamageIndicatorSize = 28, BwDamageIndicatorHue = 0.01, BwDamageIndicatorHold = 0.4, BwDamageIndicatorOutline = true, BwHitFix = false, BwBlockOverlay = false, BwBlockOverlayThickness = 0.04, BwBedAlarm = false, BwBedAlarmHighlight = true, BwBedAlarmRange = 70, BwBedAlarmVolume = 1.4, BwPotionStatus = false, BwPotionStatusPositive = true, BwViewModel = false, BwViewModelDepth = 0.8, BwViewModelHorizontal = 0.8, BwViewModelVertical = -0.2, BwViewModelSize = 1, BwViewModelRotX = 0, BwViewModelRotY = 0, BwViewModelRotZ = 0, BwViewModelNoBob = true, BwMotionBlur = false, BwMotionBlurStrength = 3, BwMotionBlurMove = 0, BwMotionBlurMax = 14, BwMotionBlurSmooth = 100, BwBedBreakEffect = false, BwBedBreakEffectName = "", BwWinEffect = false, BwWinEffectName = "", BwFFlagEditor = false, BwFFlags = "", BwSilentAim = false, BwSilentAimMode = "Distance", BwSilentAimPart = "Root", BwSilentAimFov = 1000, BwSilentAimRange = 1000, BwSilentAimHitLow = 100, BwSilentAimHitHigh = 100, BwSilentAimHeadLow = 0, BwSilentAimHeadHigh = 0, BwSilentAimLeadH = 1, BwSilentAimLeadV = 1, BwSilentAimBlacklist = "telepearl", BwPearlAggro = false, BwPearlAggroBack = true, BwPearlAggroBackLow = 0.1, BwPearlAggroBackHigh = 0.2, BwPearlAggroLimit = 150, BwPearlAggroHealth = 0, BwPearlAggroCooldown = 1, BwPearlAggroFast = true, BwPearlAggroHeld = false, BwLongJump = false, BwLongJumpSpeed = 37, BwLongJumpCamera = false, BwAutoDavey = false, BwAutoDaveyBreak = true, BwAutoDaveyJump = false, BwAutoDaveyItems = false, BwAutoDaveyLegit = false, BwDaveyAimMode = "Blatant", BwDaveyAimSwitch = true, BwDaveyAimSafe = true, BwDaveyAimShow = true, BwDaveyAimKit = false, BwFastBreakUseList = false, BwFastBreakList = "", BwDaveyAim = false, BwDaveyAimFrom = "Mouse", BwDaveyAimRange = 10, BwDaveyAimPlace = true, BwDaveyAimLaunch = true, BwDaveyAimAssist = true, BwAutoFish = false, BwAutoFishCast = true, BwAutoFishMinigame = true, BwAutoFishDelayLow = 3, BwAutoFishDelayHigh = 3.5, BwAutoFishCastLow = 0.3, BwAutoFishCastHigh = 1.2, BwAutoFishShow = true, BwAutoFishBlacklist = "iron", BwHitreg = false, BwHitregRate = 35, BwKitExtender = false, BwKitExtenderJade = false, BwKitExtenderJadeX = 2, BwKitExtenderRegent = false, BwKitExtenderRegentX = 2, BwKitExtenderPounce = false, BwKitExtenderPounceX = 2, BwKitExtenderWallKick = false, BwKitExtenderWallKickX = 2, BwKitExtenderYuzi = false, BwKitExtenderYuziX = 2, BwKitExtenderXurot = false, BwKitExtenderXurotX = 2, BwKitExtenderSummon = false, BwKitExtenderSummonRange = 75, BwKitExtenderCheck = true, BwKitEsp = false, BwKitEspDistance = false, BwKitEspDistanceScale = 1, BwKitEspDistanceHue = 0, BwKitEspDistanceSat = 0, BwKitEspShadow = true, BwKitEspScale = 1, BwKitEspIconScale = 1, BwKitEspBoxes = false, BwKitEspBoxStyle = "Corners", BwKitEspBoxHue = 0, BwKitEspBoxSat = 0, BwKitEspBoxThickness = 1, BwKitEspGargoyle = false, BwKitEspTaliyah = false, BwKitEspGrove = false, BwKitDisplay = false, BwKitDisplayPrevious = true, BwKitDisplayParties = true, BwMatchDodge = false, BwMatchDodgeMode = "Auto", BwMatchDodgeTimeout = 45, BwMatchDodgeSkill = true, BwMatchDodgeRank = true, BwMatchDodgePlayers = false, BwMatchDodgeList = "", BwInfFly = false, BwInfFlySpeed = 50, BwInfFlyDistance = true, BwProjAuraProjectiles = "arrow,snowball", BwProjAuraKit = false, BwAutoShootKit = false, BwAutoPearlLegit = true, BwAutoPearlWait = false, BwPearlAggroLegit = true, BwPearlAggroWait = false, BwPearlAggroCheck = true, BwSilentAimKit = true, BwSilentAimOther = true, BwSilentAimPots = true, BwSilentAimMilo = true, BwAimMilo = true, BwNoFallMode = "Blatant", BwNoFallDamage = 0, BwNoFallTrigger = 10, BwNoFallFireball = true, BwNoFallPearl = true, BwNoFallLegitSwitch = true, BwNoFallBack = true, BwNoFallBackLow = 0.1, BwNoFallBackHigh = 0.2, BwAntiFallMaterial = "Hidden", BwAntiFallHue = 0.55, BwAntiFallSat = 0.8, BwAntiFallShow = true, BwAntiFallShowHue = 0, BwAntiFallShowSat = 0.8, BwNukerRate = 60, BwNukerSort = "Health", BwNukerPlayerCheck = false, BwNukerLegitSwitch = false, BwNukerSwitchLow = 0.15, BwNukerSwitchHigh = 0.3, BwNukerEffects = true, BwNukerCustomBar = true, BwNukerBox = true, BwNukerAnimation = "No Animation", BwScaffoldVisual = false, BwScaffoldHue = 0.55, BwScaffoldSat = 0.8, BwScaffoldCount = false, BwScaffoldHud = "0,60", BwClutchSilent = true, BwClutchSpeed = 15, BwClutchReset = true, BwClutchResetDelay = 3, BwClutchReturn = true, BwClutchReturnDelay = 3, BwClutchMove = 0, BwClutchStairs = true, BwClutchCount = false, BwKillauraBoxStyle = "Bounce", BwKillauraBoxStart = 0.9, BwKillauraBoxEnd = 1.4, BwKillauraTargetColorHue = 0.6, BwKillauraAttackColorHue = 0, BwKillauraAttackColorSat = 0, BwKillauraParticles = false, BwKillauraTexture = "rbxassetid://14736249347", BwKillauraBeginHue = 0, BwKillauraEndHue = 0.6, BwKillauraShowAim = false, BwKillauraAimColorHue = 0.44, BwKillauraFast = false, BwKillauraProjectiles = "arrow,snowball", BwKillauraSophia = false, BwKillauraWhim = false, BwKillauraNazar = false, BwKillauraUmeko = false, BwKillauraLasso = false, BwKillauraLegitSwitch = false, BwKillauraFireRate = 0.05, BwKillauraContinueLow = 0, BwKillauraContinueHigh = 0, BwKillauraAttackable = false, BwKillauraGui = false, BwKillauraAnim = false, BwKillauraAnimMode = "Normal", BwKillauraAnimSpeed = 1, BwKillauraNoTween = false, BwEspStyle = "Modern", BwEspBox = true, BwEspMode = "2D", BwEspBoxStyle = "Corners", BwEspBoxHue = 0, BwEspBoxSat = 0, BwEspBoxThickness = 1, BwEspFilled = false, BwEspTransparency = 0.5, BwEspInline = true, BwEspDevice = false, BwEspHealthBar = true, BwEspHealthBarWidth = 2, BwEspHealthScale = 1, BwEspBackground = false, BwEspBackAlpha = 0.6, BwEspFont = "GothamBold", BwEspEquipment = false, BwEspEnchant = false, BwEspRank = false, BwEspIconScale = 1, BwEspInventory = false, BwEspInventoryItems = "fireball,glue_projectile,telepearl,tnt", BwEspHighlighted = "", BwEspHighlightHue = 0.83, BwEspHighlightSat = 1, BwChamsStyle = "Highlight", BwChamsModelDistance = 250, BwChamsModelPlayers = 6, BwChamsModelAlpha = 0, BwChamsVisible = false, BwChamsVisibleHue = 0.33, BwBedEspScale = 1, BwBedEspNameScale = 1, BwBedEspBar = true, BwBedEspBarWidth = 2, BwBedEspHealthScale = 1, BwBedEspDistanceScale = 1, BwBedEspDistanceHue = 0, BwBedEspDistanceSat = 0, BwBedEspBackground = true, BwItemEspIcons = false, BwItemEspTextHue = 0, BwItemEspTextSat = 0, BwItemEspDistanceHue = 0, BwItemEspDistanceSat = 0, BwItemEspBackground = false, BwItemEspBackAlpha = 0.6, BwItemEspShadow = true, BwItemEspTraps = false, BwItemEspOwnTraps = true, BwItemEspTrapList = "Gloop,Grave,Landmine,Lucky Trap,Snap Trap,Spikes,Tesla", BwItemEspPots = false, BwItemEspHives = false, BwItemEspBoxes = false, BwItemEspBoxStyle = "Corners", BwItemEspBoxHue = 0, BwItemEspBoxSat = 0, BwItemEspBoxThickness = 1, BwStorageEspHue = 0.57, BwStorageEspSat = 0.48, BwStorageEspValue = 0.16, BwHeadBlockWalls = true, BwHeadBlockHue = 0.99, BwHeadBlockSat = 0.69, BwTriggerRegion = true, BwTriggerBoxStyle = "Bounce", BwTriggerBoxSpeed = 0.9, BwTriggerColorHue = 0.6, BwTriggerColorSat = 1, BwAuraDynamic = true, BwAuraSilent = true, BwAuraAimSpeed = 6, BwAuraPerspective = "Dynamic", BwAuraShowAim = false, BwAuraAimHue = 0.44, BwAuraTargetHue = 1, BwAuraTargetSat = 1, BwAuraAttackHue = 0, BwAuraAttackSat = 0, BwAimBlockBreak = false, BwAimProjectiles = false, BwAimProjectileRange = 200, BwAimShowAim = false, BwAimShowHue = 0.44, BwFpsCosmetics = true, BwFpsFreeze = false, BwFpsCompat = true, BwFpsKillEffects = false, BwFpsVisualizer = false, BwFpsNametags = false, BwChestStealShow = false, BwChestStealFillHue = 0, BwChestStealFillSat = 0, BwChestStealOutlineHue = 0, BwChestStealOutlineSat = 0, BwChestStealAnimate = true, BwChestStealAnimTime = 0.08, BwChestStealGui = false, BwChestStealLegit = false, BwCrossHairOutlineHue = 0, BwCrossHairOutlineSat = 0, BwCrossHairOutlineValue = 0, BwCrossHairMode = "Custom", BwCrossHairImage = "PC", BwCrossHairImageId = "", BwViewModelVisuals = false, BwViewModelFillHue = 0, BwViewModelFillSat = 0, BwViewModelFillAlpha = 0.5, BwViewModelOutlineHue = 0, BwViewModelOutlineSat = 0, BwBedProtectorMode = "Build", BwBedProtectorSwitch = false, BwBedProtectorAutoLayer = false, BwBedProtectorWhitelist = "wool,obsidian", BwBedProtectorRadius = 15, BwAutoFishMode = "Instant", BwAutoFishReactLow = 0.06, BwAutoFishReactHigh = 0.19, BwAutoFishClicksLow = 8, BwAutoFishClicksHigh = 13, BwAutoFishGui = false, BwClockType = "Digital", BwClockBack = true, BwClockBackHue = 0.57, BwCompassBack = true, BwCompassBackHue = 0.57, BwCoordsBack = true, BwCoordsBackHue = 0.57, BwPotionStatusBack = true, BwPotionStatusBackHue = 0.57, BwFpsBack = false, BwFpsFont = "GothamMedium", BwShadersQuality = "High", BwFakeLagMode = "Dynamic", BwFakeLagBar = true, BwFakeLagHue = 0, BwFakeLagSat = 0.8, BwFlyBar = true, BwSpeedBoost = false, BwSpeedAuto = true, BwSpeedExtra = 10, BwBedAlarmPearl = true, BwBlockOverlayFillHue = 0, BwBlockOverlayFillSat = 0, BwBlockOverlayFillAlpha = 0.25, BwBlockOverlayOutlineHue = 0, BwBlockOverlayOutlineSat = 0, BwBlockOverlayAnimate = true, BwDamageIndicatorFont = "Default", BwBedPlatesCountHue = 0.12, BwBedPlatesCountSat = 0, BwAutoQueueRandom = false, BwBedAssistShowAim = false, BwBedAssistAimHue = 0.44, BwBlockInSwitch = true, BwBlockInReturn = true, BwAutoShootFrosty = false, BwKitTriton = false, BwKitTritonSpeed = 60, BwKitTritonSearch = 40, BwKitTritonLegit = true, BwKitTritonBack = true, BwKitTritonBackLow = 0.1, BwKitTritonBackHigh = 0.2, BwKitTritonHeld = false, BwKitMelody = false, BwKitMelodySelf = true, BwKitMelodyTeam = true, BwKitMelodyRange = 51, BwKitMelodyHotbar = false, BwKitMelodyBack = true, BwKitSmoke = false, BwKitSmokeRange = 25, BwKitSmokeHealth = 50, BwKitSmokeDelay = 5, BwKitSmokeNpcs = false, BwKitEmber = false, BwKitEmberDelay = 0.1, BwKitEmberRange = 22, BwKitEmberHeld = false, BwKitEmberNpcs = false, BwKitBeekeeper = false, BwKitBeeCollect = true, BwKitBeeRange = 20, BwKitBeeDelay = 0.1, BwKitBeeSwitch = true, BwKitBeeHeld = false, BwKitBeeDeposit = false, BwKitBeeDepositRange = 14, BwKitBeeDepositDelay = 0.1, BwKitPyro = false, BwKitPyroDelay = 0.1, BwKitPyroheat = true, BwKitPyrorange = true, BwKitPyropower = true, BwKitLasso = false, BwKitLassoRange = 22, BwKitLassoRateLow = 0.05, BwKitLassoRateHigh = 0.12, BwKitLassoSwitch = 0.02, BwKitLassoNpcs = false, BwKitSophia = false, BwKitSophiaRange = 22, BwKitSophiaRateLow = 0.05, BwKitSophiaRateHigh = 0.12, BwKitSophiaSwitch = 0.02, BwKitSophiaNpcs = false, BwKitConqueror = false, BwKitConquerorBanner = "Fire", BwKitConquerorWhen = "On attack", BwKitConquerorRange = 30, BwKitConquerorCooldown = 30, BwKitConquerorLegit = false, BwKitConquerorSwitch = 0.08, BwKitEldric = false, BwKitEldricRange = 24, BwKitEldricPriority = "Enemies", BwKitEldricHeal = true, BwKitEldricAlly = 70, BwKitEldricNpcs = false, BwKitRaven = false, BwKitMarina = false, BwKitMarinaRange = 50, BwKitLumen = false, BwKitLumenRange = 60, BwKitLumenFull = true, BwKitLumenDelay = 0.1, BwKitLumenNpcs = false, BwKitGingerbread = false, BwKitGingerPlace = true, BwKitGingerPlaceDelay = 0, BwKitGingerBreak = true, BwKitGingerJump = false, BwKitGingerLegit = false, BwKitGingerOwn = true, BwKitGingerSuccess = true, BwKitGingerRange = 30, BwKitGingerBreakDelay = 0.05, BwKitUma = false, BwKitUmaRange = 50, BwKitUmaHeld = true, BwKitUmaSummon = false, BwKitUmaHeal = true, BwKitUmaAttack = true, BwKitUmaDrops = true, BwKitUmaEmerald = true, BwKitUmaDiamond = true, BwKitLucia = false, BwKitLuciaLegit = true, BwKitMetal = false, BwKitMetalHeld = false, BwKitMetalStreamer = false, BwKitMetalAnimation = true, BwKitMetalRange = 8, BwKitMetalDelay = 0.2, BwKitCobalt = false, BwKitGrim = false, BwKitGrimRange = 12, BwKitGrimHealth = 25, BwKitGrimDelay = 0.1, BwKitNecromancer = false, BwKitNecroRange = 12, BwKitNecroDelay = 0.3, BwKitMiner = false, BwKitMinerLegit = true, BwKitWarden = false, BwKitWardenRange = 25, BwKitStar = false, BwKitStarStreamer = false, BwKitStarAnimation = true, BwKitStarRange = 12, BwKitStarDelay = 0.2, BwKitZephyr = false, BwKitZephyrLead = 0.15, BwKitHannah = false, BwKitHannahSort = "Health", BwKitHannahRange = 30, BwKitHannahAura = false, BwKitHannahNpcs = false, BwKitEvelynn = false, BwKitEvelynnRange = 60, BwKitEvelynnDelay = 0.1, BwKitEvelynnEnemy = false, BwKitElder = false, BwKitElderStreamer = false, BwKitElderAnimation = true, BwKitElderRange = 12, BwKitElderDelay = 0.2, BwKitWhim = false, BwKitWhimCast = true, BwKitWhimRange = 22, BwKitWhimRateLow = 0.05, BwKitWhimRateHigh = 0.12, BwKitWhimSwitch = 0.02, BwKitWhimTomes = true, BwKitWhimTomeRange = 10, BwKitWhimTomeDelay = 0.5, BwKitWhimNotify = true, BwKitWhimNpcs = false, BwKitKaida = false, BwKitKaidaSort = "Distance", BwKitKaidaSwing = 32, BwKitKaidaAttack = 32, BwKitKaidaSummon = false, BwKitKaidaAt = "Target", BwKitKaidaCharge = 100, BwKitKaidaSummonRange = 45, BwKitKaidaDuring = true, BwKitKaidaHeld = false, BwKitKaidaMouse = false, BwKitKaidaGui = false, BwKitKaidaNpcs = false, BwKitTrap = false, BwKitTrapMode = "Bed ring", BwKitTrapType = "Auto", BwKitTrapBed = "Your bed", BwKitTrapRadius = 2, BwKitTrapBedRange = 20, BwKitTrapAmount = 3, BwKitTrapPlaceRange = 30, BwKitTrapDelay = 0.5, BwKitTrapWalls = false, BwKitTrapDetonate = true, BwKitTrapBack = true, BwKitTrapNotify = false, BwKitTrapList = "snap_trap,venom_trap,explosive_trap,invisible_landmine,spike_trap,tesla_trap,grave_trap,lucky_block_trap", BwKitTrapNpcs = false, BwKitAbaddon = false, BwKitAbaddonHives = 3, BwKitAbaddonRange = 40, BwKitAbaddonDelay = 1.5, BwKitJade = false, BwKitJadeHeight = 15, BwKitJadeFall = 10, BwKitJadeLegit = false, BwKitJadeSwitch = 0.05, BwKitJadeHeld = false, BwKitRegent = false, BwKitRegentHeight = 15, BwKitRegentFall = 10, BwKitRegentLegit = false, BwKitRegentSwitch = 0.05, BwKitRegentHeld = false, BwKitRegentClutch = false, BwKitRegentClutchRange = 45, BwKitRegentClutchDepth = 60, BwKitRegentClutchFall = 10, BwKitRegentFace = true, BwKitNoelle = false, BwKitNoelleNotify = false, BwKitNoelleHeld = false, BwKitNoelleFrosty = "", BwKitNoelleHeal = "", BwKitNoelleSticky = "", BwKitNoelleVoid = "", BwKitCyber = false, BwKitCyberMode = "Player", BwKitCyberList = "emerald,diamond", BwKitCyberShow = true, BwKitCyberSplit = true, BwKitCyberTargets = false, BwKitCyberHeld = false, BwKitGroveDelay = 3, BwKitMushroomIngredient = "Mushrooms", BwKitMushroomDelay = 0.5, BwKitWarriorRange = 14, BwKitWarriorCount = 1, BwKitArachneRange = 30, BwKitArachneCount = 1, BwKitYetiRange = 30, BwKitYetiCount = 1, BwKitCrocowolfRange = 30, BwKitCrocowolfCount = 1, BwKitMartinRange = 22, BwKitMartinDelay = 0, BwKitDragonSwordRange = 25, BwKitDragonSwordCount = 1, BwKitFreiyaRange = 40, BwKitFreiyaDelay = 0, BwKitFreiyaStacks = 3, BwKitHephaestusSummon = false, BwKitGrove = false, BwKitRagnar = false, BwKitMushroom = false, BwKitWarrior = false, BwKitKrystal = false, BwKitArachne = false, BwKitYeti = false, BwKitCrocowolf = false, BwKitMartin = false, BwKitDragonSword = false, BwKitFreiya = false, BwKitNyx = false, BwKitHephaestus = false, BwKitStyx = false, BwKitYuzi = false, BwKitVanessa = false, BwKitWarriorNpcs = false, BwKitArachneNpcs = false, BwKitYetiNpcs = false, BwKitCrocowolfNpcs = false, BwKitMartinNpcs = false, BwKitDragonSwordNpcs = false, BwKitNyxNpcs = false, BwKitShielderRange = 25, BwKitShielderCount = 1, BwKitShielderDelay = 2, BwKitCardRange = 60, BwKitCardDelay = 0.4, BwKitNahilaHealth = 60, BwKitNahilaTeam = true, BwKitNahilaRange = 25, BwKitSheepRange = 20, BwKitSheepInfinite = false, BwKitSheepDelay = 0.1, BwKitElektraRange = 25, BwKitElektraFace = true, BwKitMarrowMode = "Both", BwKitMarrowRange = 12, BwKitMarrowHealth = 45, BwKitFalconerRange = 80, BwKitFalconerDelay = 1, BwKitFalconerRecall = true, BwKitVulcanSort = "Distance", BwKitVulcanRange = 500, BwKitFloraMode = "Void", BwKitFloraGround = 40, BwKitFloraFall = 20, BwKitFloraDelay = 1, BwKitVoidKnightKeep = 0, BwKitVoidKnightRange = 30, BwKitVoidKnightIron = true, BwKitVoidKnightEmerald = true, BwKitVoidKnightAscend = true, BwKitXurotRange = 120, BwKitXurotDelay = 0.5, BwKitAdetundeShield = true, BwKitAdetundeSpeed = true, BwKitAdetundeStrength = true, BwKitAdetundeLast = "None", BwKitAdetundeGui = false, BwKitRamilSort = "Distance", BwKitRamilRange = 25, BwKitRamilMoving = false, BwKitRamilTornado = 25, BwKitAgniVoid = true, BwKitAgniEscape = true, BwKitAgniHealth = 35, BwKitAgniRange = 20, BwKitAgniDelay = 1, BwKitShielder = false, BwKitCard = false, BwKitNahila = false, BwKitSheep = false, BwKitElektra = false, BwKitMarrow = false, BwKitFalconer = false, BwKitVulcan = false, BwKitFlora = false, BwKitVoidKnight = false, BwKitXurot = false, BwKitAdetunde = false, BwKitRamil = false, BwKitAgni = false, BwKitShielderNpcs = false, BwKitCardNpcs = false, BwKitElektraNpcs = false, BwKitMarrowNpcs = false, BwKitFalconerNpcs = false, BwKitVulcanNpcs = false, BwKitVoidKnightNpcs = false, BwKitXurotNpcs = false, BwKitRamilNpcs = false, BwKitAgniNpcs = false, BwKitSilasRange = 30, BwKitSilasSwap = true, BwKitSilasShield = true, BwKitSilasNpcs = false, BwKitTaliyahIron = true, BwKitTaliyahEmerald = true, BwKitTaliyahDiamond = true, BwKitTaliyahAmount = 2, BwKitSigridCombat = false, BwKitSigridCharge = false, BwKitSigridRange = 40, BwKitSigridChargeRange = 20, BwKitSigridNpcs = false, BwKitBountyTrack = true, BwKitBountyDelay = 0.5, BwKitBountyReroll = false, BwKitBountyRange = 250, BwKitNazarHealth = 70, BwKitNazarForce = 35, BwKitNazarRange = 25, BwKitNazarConsume = true, BwKitNazarEmpower = true, BwKitNazarNpcs = false, BwKitCogsworthCollect = true, BwKitCogsworthSteal = false, BwKitCogsworthRange = 250, BwKitCogsworthDelay = 0.3, BwKitCogsworthClock = true, BwKitCogsworthClockRange = 25, BwKitCogsworthNpcs = false, BwKitTerraDistance = 1000, BwKitTerraNpcs = false, BwKitZolaMode = "On See", BwKitZolaRange = 30, BwKitZolaNpcs = false, BwKitMimicRange = 25, BwKitMimicHide = false, BwKitBuilderBed = false, BwKitBuilderAnimation = true, BwKitBuilderHeld = true, BwKitBuilderBlacklist = "cannon,wool", BwKitLaniPlayer = "", BwKitLaniEnemy = "", BwKitLaniEnemyUse = false, BwKitLaniDelay = 5, BwKitFarmerHarvest = true, BwKitFarmerCollect = true, BwKitFarmerRange = 25, BwKitFarmerDelay = 0.15, BwKitKaliyahNoSlow = true, BwKitKaliyahRange = 18, BwKitKaliyahStacks = 1, BwKitKaliyahDelay = 0.1, BwKitSilas = false, BwKitTaliyah = false, BwKitSigrid = false, BwKitBounty = false, BwKitNazar = false, BwKitCogsworth = false, BwKitTerra = false, BwKitZola = false, BwKitMimic = false, BwKitBuilder = false, BwKitLani = false, BwKitFarmer = false, BwKitKaliyah = false, BwAutoGamble = false, BwAutoQueue = false, BwAutoQueueMode = "bedwars_to1", BwAutoQueueDelay = 3 }) do
 	Config[key] = value
 end
 Config.AntiAfk = false
@@ -5488,7 +5488,7 @@ local create, statusLabel, panel, nextOrder, makePage, rowBase, rowLabel, headin
 -- Ice fishing spots carry a "Catch Fish" prompt (range 10): pressing it when you stand in range is optional.
 ;(function()
 	local B = BeyRivals
-	B.VERSION = "bw-96"
+	B.VERSION = "bw-97"
 	B.errors = B.errors or {}
 	local BW = { log = {}, state = { rounds = 0, won = 0, lost = 0, presses = 0, insideFrames = 0, frames = 0 } }
 	B.bw = BW
@@ -20294,6 +20294,556 @@ end)()
 		end
 		return Config.BwKitAgniEscape ~= false and kitLow(character, "BwKitAgniHealth", 35) and enemiesWithin("BwKitAgniRange", 20, nil, "BwKitAgniNpcs")()
 	end, "BwKitAgniDelay")
+	local function kitNearest(range, npcs)
+		local list = targets(range, npcs == true or BW.testNpcs == true)
+		table.sort(list, function(a, b)
+			return a.distance < b.distance
+		end)
+		return list[1], list
+	end
+	local function kitPress(ability)
+		if kitAbilityReady(ability) then
+			kitUse(ability)
+			return true
+		end
+		return false
+	end
+	-- Silas: shield when an enemy is close; damage aura near enemies, healing aura near hurt allies.
+	feature("BwKitSilas", "Silas", function(undo, entry)
+		local aura = ""
+		task.spawn(function()
+			pcall(function()
+				local remote = Game.remotes():WaitFor("UpdateRebellionAura"):expect()
+				if entry.on then
+					undo(remote:Connect(function(event)
+						if event.player == me then
+							aura = event.newAura
+						end
+					end))
+				end
+			end)
+			setthreadidentity(8)
+		end)
+		kitLoop(entry, function(root)
+			if Config.BwKitSilasShield == false and Config.BwKitSilasSwap == false then
+				return
+			end
+			local range = tonumber(Config.BwKitSilasRange) or 30
+			local enemy = kitNearest(range, Config.BwKitSilasNpcs)
+			if Config.BwKitSilasShield ~= false and enemy then
+				kitPress("rebellion_shield")
+			end
+			if Config.BwKitSilasSwap ~= false then
+				local wanted = enemy and "damage" or nil
+				if not wanted then
+					for _, player in ipairs(players:GetPlayers()) do
+						local theirs = player ~= me and team(player) == team(me) and player.Character
+						local part = theirs and theirs.PrimaryPart
+						if part and (theirs:GetAttribute("Health") or 100) < (theirs:GetAttribute("MaxHealth") or 100) and (part.Position - root.Position).Magnitude <= range then
+							wanted = "healing"
+							break
+						end
+					end
+				end
+				if wanted and aura ~= wanted then
+					kitPress("rebellion_aura_swap")
+				end
+			end
+		end)
+	end)
+	-- Taliyah: sells the chicken at a shop when the price suits you.
+	feature("BwKitTaliyah", "Taliyah", function(undo, entry)
+		local nextAt = 0
+		kitLoop(entry, function(root)
+			if os.clock() < nextAt then
+				return
+			end
+			local item, price
+			pcall(function()
+				item = Game.shop().getShopItem("chicken_shop_item", me)
+				price = gameRequire(replicatedStorage.TS.games.bedwars.kit.kits.taliyah["taliyah-util"]).TaliyahUtil:getPrice()
+			end)
+			setthreadidentity(8)
+			local currency = price and price.currency
+			local allowed = (currency == "emerald" and Config.BwKitTaliyahEmerald ~= false) or (currency == "iron" and Config.BwKitTaliyahIron ~= false) or (currency == "diamond" and Config.BwKitTaliyahDiamond ~= false)
+			if not (item and price and allowed and price.price >= (tonumber(Config.BwKitTaliyahAmount) or 2)) then
+				return
+			end
+			for _, shop in ipairs(kitTags:GetTagged("BedwarsItemShop")) do
+				if (shop.Position - root.Position).Magnitude <= 20 then
+					nextAt = os.clock() + 0.5
+					local ok, bought = pcall(function()
+						return Game.remotes():Get("BedwarsPurchaseItem"):CallServerAsync({ itemType = item.itemType, shopId = shop.Name }):expect()
+					end)
+					setthreadidentity(8)
+					BW.state.taliyahSales = (BW.state.taliyahSales or 0) + 1
+					if ok and bought then
+						pcall(function()
+							Game.store():dispatch({ type = "BedwarsAddItemPurchased", itemType = item.itemType })
+						end)
+						setthreadidentity(8)
+					end
+					break
+				end
+			end
+		end)
+	end)
+	-- Sigrid: summons the elk and charges whoever is in range while riding it.
+	feature("BwKitSigrid", "Sigrid", function(undo, entry)
+		local summonAt, chargeAt = 0, 0
+		kitLoop(entry, function(root, character)
+			local now = os.clock()
+			if now >= summonAt and kitAbilityReady("elk_summon") and (Config.BwKitSigridCombat ~= true or kitNearest(tonumber(Config.BwKitSigridRange) or 40, Config.BwKitSigridNpcs)) then
+				summonAt = now + 1
+				kitUse("elk_summon")
+			end
+			if Config.BwKitSigridCharge == true and now >= chargeAt and character:FindFirstChild("elk") and kitAbilityReady("elk_antler_uppercut") then
+				local target = kitNearest(tonumber(Config.BwKitSigridChargeRange) or 20, Config.BwKitSigridNpcs)
+				if target then
+					local flat = (target.part.Position - root.Position) * Vector3.new(1, 0, 1)
+					if flat.Magnitude > 0.001 then
+						root.CFrame = CFrame.lookAlong(root.Position, flat)
+					end
+					chargeAt = now + 1
+					kitUse("elk_antler_uppercut")
+				end
+			end
+		end)
+	end)
+	-- Bounty Hunter: keeps the tracker running and rerolls a bounty that is gone or too far away.
+	feature("BwKitBounty", "BountyHunter", function(undo, entry)
+		local trackAt, rerollAt = 0, 0
+		local function trackAbility()
+			local enabled = Game.abilities().enabledAbilities
+			if type(enabled) == "table" then
+				for _, name in ipairs({ "bounty_hunter_4", "bounty_hunter_3", "bounty_hunter_2", "bounty_hunter_1" }) do
+					if enabled[name] then
+						return name
+					end
+				end
+			end
+			local level = 0
+			pcall(function()
+				level = gameRequire(replicatedStorage.TS.games.bedwars.kit.kits.bountyhunter["bounty-hunter-util"]).BountyHunterUtil.getBountyHunterLevel(me) or 0
+			end)
+			setthreadidentity(8)
+			return "bounty_hunter_" .. math.clamp(level + 1, 1, 4)
+		end
+		kitLoop(entry, function(root)
+			local now = os.clock()
+			local bounty
+			pcall(function()
+				local kit = Game.store():getState().Kit
+				bounty = kit and kit.bountyHunterTarget
+			end)
+			setthreadidentity(8)
+			if Config.BwKitBountyTrack ~= false and bounty and now >= trackAt and kitPress(trackAbility()) then
+				trackAt = now + (tonumber(Config.BwKitBountyDelay) or 0.5)
+			end
+			if Config.BwKitBountyReroll == true and now >= rerollAt then
+				local part = typeof(bounty) == "Instance" and bounty:IsA("Model") and bounty.PrimaryPart
+				local gap = part and (part.Position - root.Position).Magnitude or math.huge
+				if gap > (tonumber(Config.BwKitBountyRange) or 250) and kitPress("bounty_hunter_reroll") then
+					rerollAt = now + 1
+				end
+			end
+		end)
+	end)
+	-- Nazar: turns stored life force into health when hurt; empowered attacks on while an enemy is close.
+	feature("BwKitNazar", "Nazar", function(undo, entry)
+		local empowered, nextAt, lastAbility, retryAt = false, 0, nil, 0
+		kitLoop(entry, function(root, character)
+			local force = me:GetAttribute("LifeForce") or 0
+			if force <= 0 then
+				empowered = false
+			end
+			if Config.BwKitNazarConsume ~= false and force >= (tonumber(Config.BwKitNazarForce) or 35) and kitLow(character, "BwKitNazarHealth", 70) then
+				kitPress("consume_life_foce")
+			end
+			local now = os.clock()
+			if now < nextAt then
+				return
+			end
+			local wanted = Config.BwKitNazarEmpower ~= false and force > 0 and kitNearest(tonumber(Config.BwKitNazarRange) or 25, Config.BwKitNazarNpcs) ~= nil
+			local enabled = Game.abilities().enabledAbilities
+			local canOn = type(enabled) == "table" and enabled.enable_life_force_attack ~= nil
+			local canOff = type(enabled) == "table" and enabled.disable_life_force_attack ~= nil
+			local isOn = empowered
+			if canOff then
+				isOn = true
+			elseif canOn then
+				isOn = false
+			end
+			if isOn == wanted then
+				empowered, lastAbility, retryAt = wanted, nil, 0
+				return
+			end
+			local ability = wanted and "enable_life_force_attack" or "disable_life_force_attack"
+			local known = not (canOn or canOff) or enabled[ability] ~= nil
+			if known and (ability ~= lastAbility or now >= retryAt) and kitPress(ability) then
+				empowered, nextAt, lastAbility, retryAt = wanted, now + 0.35, ability, now + 2.5
+			end
+		end)
+	end)
+	-- Cogsworth: empties gather bots from far away and overclocks when an enemy is close.
+	feature("BwKitCogsworth", "Cogsworth", function(undo, entry)
+		local collectAt, clockAt = 0, 0
+		kitLoop(entry, function(root)
+			local now = os.clock()
+			if Config.BwKitCogsworthCollect ~= false and now >= collectAt then
+				local controller = Game.controller("GatherBotBasicController")
+				local bots = controller and controller.gatherBotMap
+				if type(bots) == "table" then
+					for bot in pairs(bots) do
+						if typeof(bot) == "Instance" and bot.Parent and (Config.BwKitCogsworthSteal == true or bot:GetAttribute("PlacedByUserId") == me.UserId) and (bot:GetAttribute("HeldItemAmount") or 0) > 0 and (bot:GetPivot().Position - root.Position).Magnitude <= (tonumber(Config.BwKitCogsworthRange) or 250) then
+							pcall(function()
+								Game.remotes():Get("GatherBotCollectItems"):SendToServer({ gatherBot = bot })
+							end)
+							setthreadidentity(8)
+							BW.state.cogsworthCollects = (BW.state.cogsworthCollects or 0) + 1
+							collectAt = now + (tonumber(Config.BwKitCogsworthDelay) or 0.3)
+							break
+						end
+					end
+				end
+			end
+			if Config.BwKitCogsworthClock ~= false and now >= clockAt and kitAbilityReady("STEAM_ENGINEER_OVERCLOCK") and kitNearest(tonumber(Config.BwKitCogsworthClockRange) or 25, Config.BwKitCogsworthNpcs) then
+				clockAt = now + 1
+				kitUse("STEAM_ENGINEER_OVERCLOCK")
+			end
+		end)
+	end)
+	-- Terra: the kicked block flies at the enemy nearest your crosshair instead of straight ahead.
+	feature("BwKitTerra", "Terra", function(undo, entry)
+		if type(debug.getstack) ~= "function" or type(debug.setstack) ~= "function" then
+			error("this executor cannot rewrite the kick direction")
+		end
+		local controller = Game.controller("BlockKickerKitController")
+		if not (controller and type(controller.getKickBlockProjectileOriginPosition) == "function") then
+			error("the block kicker controller was not found")
+		end
+		swap(undo, controller, "getKickBlockProjectileOriginPosition", function(original)
+			local hook
+			hook = function(self, origin, direction, ...)
+				if entry.on and typeof(origin) == "Vector3" and typeof(direction) == "Vector3" then
+					local camera = workspace.CurrentCamera
+					local centre = camera.ViewportSize / 2
+					local best, nearest
+					for _, target in ipairs(targets(300, Config.BwKitTerraNpcs == true or BW.testNpcs == true)) do
+						local point, visible = camera:WorldToViewportPoint(target.part.Position)
+						local gap = (Vector2.new(point.X, point.Y) - centre).Magnitude
+						if visible and gap <= (tonumber(Config.BwKitTerraDistance) or 1000) and (not nearest or gap < nearest) then
+							best, nearest = target, gap
+						end
+					end
+					local aimed = best and ballistic(origin, best.part.Position, best.part.AssemblyLinearVelocity, 100, 20)
+					if aimed then
+						-- the caller keeps the direction in a local: that local is what gets rewritten
+						pcall(function()
+							for level = 2, 4 do
+								if debug.info(level, "s") ~= "[C]" then
+									for index, value in pairs(debug.getstack(level)) do
+										if typeof(value) == "Vector3" and value == direction then
+											debug.setstack(level, index, aimed)
+										end
+									end
+									break
+								end
+							end
+						end)
+						BW.state.terraAims = (BW.state.terraAims or 0) + 1
+					end
+				end
+				return original(self, origin, direction, ...)
+			end
+			return hook
+		end)
+	end)
+	-- Zola: soul-links enemies when you see them or when you hit them.
+	feature("BwKitZola", "Zola", function(undo, entry)
+		local linked, nextAt = {}, 0
+		local function constants()
+			local ok, value = pcall(function()
+				return gameRequire(replicatedStorage.TS.games.bedwars.kit.kits["soul-broker"]["soul-broker-constants"]).SoulBrokerConstants
+			end)
+			setthreadidentity(8)
+			return ok and value or {}
+		end
+		local function link(model)
+			local now = os.clock()
+			if not model or now < nextAt or (linked[model] or 0) > now then
+				return
+			end
+			local live = 0
+			for other, expires in pairs(linked) do
+				if expires > now then
+					live += 1
+				else
+					linked[other] = nil
+				end
+			end
+			if live < (constants().MAX_SOUL_LINKS or 1) then
+				linked[model], nextAt = now + 1, now + 1
+				task.spawn(function()
+					pcall(function()
+						Game.remotes():Get("AttemptSoulLink"):CallServer(model)
+					end)
+					setthreadidentity(8)
+				end)
+				BW.state.zolaLinks = (BW.state.zolaLinks or 0) + 1
+			end
+		end
+		pcall(function()
+			undo(Game.remotes():Get("SoulLinkFormed"):Connect(function(event)
+				if event.broker == me and not event.guard then
+					linked[event.target] = os.clock() + (constants().SOUL_LINK_DURATION or 10)
+				end
+			end))
+			undo(Game.remotes():Get("SoulLinkRemoved"):Connect(function(event)
+				if event.broker == me and not event.guard then
+					linked[event.target] = nil
+				end
+			end))
+		end)
+		setthreadidentity(8)
+		onDamage(undo, function(entity, damage, damageType, fromPosition, fromEntity)
+			local _, root = body()
+			if not entry.on or Config.BwKitZolaMode ~= "On Hit" or fromEntity ~= me.Character or not root then
+				return
+			end
+			for _, target in ipairs(targets(tonumber(Config.BwKitZolaRange) or 30, Config.BwKitZolaNpcs == true)) do
+				if target.model == entity then
+					link(entity)
+					break
+				end
+			end
+		end)
+		kitLoop(entry, function(root)
+			if Config.BwKitZolaMode == "On Hit" or os.clock() < nextAt then
+				return
+			end
+			local sight = RaycastParams.new()
+			sight.FilterType = Enum.RaycastFilterType.Exclude
+			local _, list = kitNearest(tonumber(Config.BwKitZolaRange) or 30, Config.BwKitZolaNpcs)
+			for _, target in ipairs(list) do
+				sight.FilterDescendantsInstances = { me.Character, target.model, workspace.CurrentCamera }
+				if (linked[target.model] or 0) <= os.clock() and not workspace:Raycast(root.Position, target.part.Position - root.Position, sight) then
+					link(target.model)
+					break
+				end
+			end
+		end)
+	end)
+	-- Mimic: picks pockets when the game says it is ready; can hide again once nobody is near.
+	feature("BwKitMimic", "Mimic", function(undo, entry)
+		local ready, tried = false, {}
+		pcall(function()
+			undo(Game.remotes():Get("MimicBlockPickPocketReady"):Connect(function(event)
+				if event.player == me then
+					ready = event.ready and true or false
+				end
+			end))
+		end)
+		setthreadidentity(8)
+		kitLoop(entry, function()
+			if not (ready or Config.BwKitMimicHide == true) then
+				return
+			end
+			local _, list = kitNearest(tonumber(Config.BwKitMimicRange) or 25, false)
+			if ready then
+				for _, target in ipairs(list) do
+					if target.player and target.model:HasTag("MimicBLockPickPocketPlayer") and os.clock() - (tried[target.model] or 0) >= 0.5 then
+						tried[target.model] = os.clock()
+						ready = false
+						pcall(function()
+							Game.remotes():Get("MimicBlockPickPocketPlayer"):CallServer(target.player)
+						end)
+						setthreadidentity(8)
+						BW.state.mimicPicks = (BW.state.mimicPicks or 0) + 1
+						break
+					end
+				end
+			end
+			if #list == 0 and Config.BwKitMimicHide == true then
+				kitPress("MIMIC_BLOCK_HIDDEN")
+			end
+		end)
+	end)
+	-- Builder: fortifies placed blocks with the hammer.
+	feature("BwKitBuilder", "Builder", function(undo, entry)
+		kitLoop(entry, function(root)
+			local held = hand()
+			local hasHammer
+			if Config.BwKitBuilderHeld ~= false then
+				hasHammer = held ~= nil and held.Name == "hammer"
+			else
+				hasHammer = carried("hammer") ~= nil
+			end
+			if not hasHammer then
+				return
+			end
+			local bed
+			if Config.BwKitBuilderBed == true then
+				local noBreak = "Team" .. tostring(me:GetAttribute("Team") or -1) .. "NoBreak"
+				local nearest
+				for _, candidate in ipairs(kitTags:GetTagged("bed")) do
+					local gap = (candidate.Position - root.Position).Magnitude
+					if candidate:GetAttribute(noBreak) and (not nearest or gap < nearest) then
+						bed, nearest = candidate.Position, gap
+					end
+				end
+				if not bed then
+					return
+				end
+			end
+			local engine = Game.blockEngine()
+			local shown = false
+			for _, block in ipairs(kitTags:GetTagged("block")) do
+				local name = block.Name:find("wool_", 1, true) and "wool" or block.Name
+				if block:GetAttribute("PlacedByUserId") and not block:GetAttribute("NoBreak") and not listed(Config.BwKitBuilderBlacklist, name) and (not bed or (bed - block.Position).Magnitude <= 30) and not block:FindFirstChild("BuilderFortify") then
+					pcall(function()
+						Game.remotes():Get("FortifyBlock"):SendToServer(engine:getBlockPosition(block.Position))
+					end)
+					BW.state.builderFortified = (BW.state.builderFortified or 0) + 1
+					if Config.BwKitBuilderAnimation ~= false and not shown then
+						shown = true
+						kitCollectShow("BUILDER_HAMMER_HIT", "FORTIFY_BLOCK")
+					end
+				end
+			end
+			setthreadidentity(8)
+		end)
+	end)
+	-- Lani: uses the paladin ability on the chosen player a moment after it becomes available.
+	feature("BwKitLani", "Lani", function(undo, entry)
+		local seen = me:GetAttribute("PaladinStartTime")
+		local pending
+		undo(function()
+			if pending then
+				pcall(task.cancel, pending)
+			end
+		end)
+		undo(me:GetAttributeChangedSignal("PaladinStartTime"):Connect(function()
+			local started = me:GetAttribute("PaladinStartTime")
+			if started and started ~= seen then
+				local wanted = tostring(Config.BwKitLaniEnemyUse == true and Config.BwKitLaniEnemy or Config.BwKitLaniPlayer or ""):lower():gsub("%s", "")
+				local chosen
+				for _, player in ipairs(players:GetPlayers()) do
+					if wanted ~= "" and player ~= me and (player.Name:lower() == wanted or player.DisplayName:lower():gsub("%s", "") == wanted) then
+						chosen = player
+					end
+				end
+				if chosen then
+					if pending then
+						pcall(task.cancel, pending)
+					end
+					pending = task.delay(tonumber(Config.BwKitLaniDelay) or 5, function()
+						pending = nil
+						if entry.on and chosen.Parent then
+							pcall(function()
+								Game.remotes():Get("PaladinAbilityRequest"):SendToServer({ target = chosen })
+							end)
+							setthreadidentity(8)
+							BW.state.laniUses = (BW.state.laniUses or 0) + 1
+						end
+					end)
+				end
+			end
+			seen = started
+		end))
+	end)
+	-- Farmer: reaps ripe crops and picks up what they drop.
+	feature("BwKitFarmer", "Farmer", function(undo, entry)
+		local CROPS = { carrot = true, carrot_seeds = true, melon = true, melon_seeds = true, watermelon = true, pumpkin = true, pumpkin_block = true, pumpkin_seeds = true }
+		local nextAt = 0
+		kitLoop(entry, function(root)
+			if os.clock() < nextAt then
+				return
+			end
+			local range = tonumber(Config.BwKitFarmerRange) or 25
+			local done = false
+			if Config.BwKitFarmerHarvest ~= false then
+				for _, crop in ipairs(kitTags:GetTagged("HarvestableCrop")) do
+					if crop:IsA("BasePart") and (crop.Position - root.Position).Magnitude <= range then
+						local owner = crop:GetAttribute("PlacedByUserId") or 0
+						local planter = owner ~= 0 and players:GetPlayerByUserId(owner) or nil
+						if not planter or team(planter) == team(me) then
+							pcall(function()
+								Game.remotes():Get("CropHarvest"):CallServer({ position = Game.blockEngine():getBlockPosition(crop.Position) })
+							end)
+							setthreadidentity(8)
+							BW.state.farmerHarvests = (BW.state.farmerHarvests or 0) + 1
+							done = true
+							break
+						end
+					end
+				end
+			end
+			if not done and Config.BwKitFarmerCollect ~= false then
+				local now = workspace:GetServerTimeNow()
+				for _, drop in ipairs(kitTags:GetTagged("ItemDrop")) do
+					if CROPS[drop.Name] and (drop.Position - root.Position).Magnitude <= range and (drop:GetAttribute("PickupReadyTime") or math.huge) < now then
+						task.spawn(function()
+							pcall(function()
+								Game.remotes():Get("PickupItemDrop"):CallServer({ itemDrop = drop })
+							end)
+							setthreadidentity(8)
+						end)
+						BW.state.farmerPickups = (BW.state.farmerPickups or 0) + 1
+						done = true
+						break
+					end
+				end
+			end
+			if done then
+				nextAt = os.clock() + (tonumber(Config.BwKitFarmerDelay) or 0.15)
+			end
+		end)
+	end)
+	-- Kaliyah: punches an emblem-marked enemy in range; "No slow" keeps you moving through the punch.
+	feature("BwKitKaliyah", "Kaliyah", function(undo, entry)
+		local freeUntil = 0
+		local hooked = false
+		local function punch()
+			if Config.BwKitKaliyahNoSlow ~= false then
+				if not hooked then
+					pcall(function()
+						local modifier = Game.controller("SprintController"):getMovementStatusModifier()
+						if modifier and type(modifier.addModifier) == "function" then
+							hooked = true
+							swap(undo, modifier, "addModifier", function(original)
+								return function(self, change, ...)
+									if entry.on and Config.BwKitKaliyahNoSlow ~= false and os.clock() < freeUntil and type(change) == "table" and change.moveSpeedMultiplier == 0 then
+										change.moveSpeedMultiplier = 1
+									end
+									return original(self, change, ...)
+								end
+							end)
+						end
+					end)
+					setthreadidentity(8)
+				end
+				freeUntil = math.max(freeUntil, os.clock() + (tonumber(Config.BwKitKaliyahDelay) or 0.1) + 0.1)
+			end
+			task.wait(tonumber(Config.BwKitKaliyahDelay) or 0.1)
+			if entry.on then
+				kitUse("dragon_slayer_punch")
+			end
+		end
+		kitLoop(entry, function(root)
+			local controller = Game.controller("DragonSlayerController")
+			if not (controller and type(controller.dragonEmblems) == "table" and kitAbilityReady("dragon_slayer_punch")) then
+				return
+			end
+			for model, emblem in pairs(controller.dragonEmblems) do
+				local part = typeof(model) == "Instance" and model:IsA("Model") and model.PrimaryPart
+				if part and type(emblem) == "table" and (emblem.stackCount or 0) >= (tonumber(Config.BwKitKaliyahStacks) or 1) and (part.Position - root.Position).Magnitude <= (tonumber(Config.BwKitKaliyahRange) or 18) then
+					punch()
+					break
+				end
+			end
+		end)
+	end)
 
 	-- ── Kits: KitExtender ──
 	-- Pushes kit movement abilities further: each ability's own controller method is wrapped and an extra
@@ -21939,6 +22489,72 @@ end)()
 		toggle(page, "Agni: escape", "BwKitAgniEscape")
 		UI.slider(page, "Agni: health", "BwKitAgniHealth", 1, 100, 1, percent)
 		UI.slider(page, "Agni: range", "BwKitAgniRange", 1, 60, 1, studs)
+		toggle(page, "Silas", "BwKitSilas", "Shield when an enemy is close; damage aura near enemies, healing aura near hurt allies.")
+		UI.slider(page, "Silas: range", "BwKitSilasRange", 1, 60, 1, studs)
+		toggle(page, "Silas: swap aura", "BwKitSilasSwap")
+		toggle(page, "Silas: press the attack", "BwKitSilasShield", "Uses the shield ability when an enemy gets close.")
+		toggle(page, "Silas: also NPCs", "BwKitSilasNpcs")
+		toggle(page, "Taliyah", "BwKitTaliyah", "Sells your chicken at a shop within 20 studs when the price suits.")
+		toggle(page, "Taliyah: iron", "BwKitTaliyahIron")
+		toggle(page, "Taliyah: emerald", "BwKitTaliyahEmerald")
+		toggle(page, "Taliyah: diamond", "BwKitTaliyahDiamond")
+		UI.slider(page, "Taliyah: amount", "BwKitTaliyahAmount", 1, 1000, 1, tostring, "Only sells when the chicken is worth at least this much.")
+		toggle(page, "Sigrid", "BwKitSigrid", "Summons the elk; can charge whoever is in range while riding.")
+		toggle(page, "Sigrid: only in combat", "BwKitSigridCombat", "Waits until somebody is nearby instead of resummoning on cooldown.")
+		toggle(page, "Sigrid: charge attack", "BwKitSigridCharge")
+		UI.slider(page, "Sigrid: range", "BwKitSigridRange", 1, 80, 1, studs)
+		UI.slider(page, "Sigrid: charge range", "BwKitSigridChargeRange", 1, 40, 1, studs)
+		toggle(page, "Sigrid: also NPCs", "BwKitSigridNpcs")
+		toggle(page, "Bounty Hunter", "BwKitBounty", "Keeps the tracker running; can reroll a far or dead bounty.")
+		toggle(page, "Bounty: auto track", "BwKitBountyTrack")
+		UI.slider(page, "Bounty: delay", "BwKitBountyDelay", 0, 5, 0.1, tostring)
+		toggle(page, "Bounty: auto reroll", "BwKitBountyReroll", "Rerolls when your target is dead, gone or further than the range below.")
+		UI.slider(page, "Bounty: reroll range", "BwKitBountyRange", 10, 500, 1, studs)
+		toggle(page, "Nazar", "BwKitNazar", "Consumes life force when hurt and empowers attacks near enemies.")
+		UI.slider(page, "Nazar: health", "BwKitNazarHealth", 1, 100, 1, percent)
+		UI.slider(page, "Nazar: life force", "BwKitNazarForce", 1, 150, 1, tostring)
+		UI.slider(page, "Nazar: range", "BwKitNazarRange", 1, 60, 1, studs)
+		toggle(page, "Nazar: consume life force", "BwKitNazarConsume")
+		toggle(page, "Nazar: empower attacks", "BwKitNazarEmpower")
+		toggle(page, "Nazar: also NPCs", "BwKitNazarNpcs")
+		toggle(page, "Cogsworth", "BwKitCogsworth", "Empties gather bots from far away and overclocks near enemies.")
+		toggle(page, "Cogsworth: collect bots", "BwKitCogsworthCollect")
+		toggle(page, "Cogsworth: steal enemy bots", "BwKitCogsworthSteal", "Also empties gather bots that somebody else placed.")
+		UI.slider(page, "Cogsworth: range", "BwKitCogsworthRange", 5, 500, 1, studs)
+		UI.slider(page, "Cogsworth: delay", "BwKitCogsworthDelay", 0.1, 3, 0.01, tostring)
+		toggle(page, "Cogsworth: overclock", "BwKitCogsworthClock")
+		UI.slider(page, "Cogsworth: overclock range", "BwKitCogsworthClockRange", 1, 60, 1, studs)
+		toggle(page, "Cogsworth: also NPCs", "BwKitCogsworthNpcs")
+		toggle(page, "Terra", "BwKitTerra", "Your kicked block flies at the enemy nearest your crosshair.")
+		UI.slider(page, "Terra: distance", "BwKitTerraDistance", 1, 1000, 1, tostring, "Pixels from the crosshair a target may be.")
+		toggle(page, "Terra: also NPCs", "BwKitTerraNpcs")
+		toggle(page, "Zola", "BwKitZola", "Soul-links enemies.")
+		UI.segmented(page, "Zola: mode", "BwKitZolaMode", { "On See", "On Hit" })
+		UI.slider(page, "Zola: range", "BwKitZolaRange", 1, 50, 1, studs)
+		toggle(page, "Zola: also NPCs", "BwKitZolaNpcs")
+		toggle(page, "Mimic", "BwKitMimic", "Picks pockets when ready.")
+		UI.slider(page, "Mimic: range", "BwKitMimicRange", 1, 30, 1, studs)
+		toggle(page, "Mimic: hide when clear", "BwKitMimicHide", "Goes back into the block once nobody is in range.")
+		toggle(page, "Builder", "BwKitBuilder", "Fortifies placed blocks with the hammer.")
+		toggle(page, "Builder: bed check", "BwKitBuilderBed", "Only blocks close to your bed.")
+		toggle(page, "Builder: animation", "BwKitBuilderAnimation")
+		toggle(page, "Builder: limit to items", "BwKitBuilderHeld", "Only while holding the hammer.")
+		textField(page, "Builder: blacklist", "BwKitBuilderBlacklist", "Blocks to leave alone, comma separated.")
+		toggle(page, "Lani", "BwKitLani", "Uses the paladin ability on the player you name.")
+		textField(page, "Lani: selected player", "BwKitLaniPlayer", "Teammate's username or display name.")
+		textField(page, "Lani: selected enemy", "BwKitLaniEnemy")
+		toggle(page, "Lani: use enemy", "BwKitLaniEnemyUse")
+		UI.slider(page, "Lani: delay", "BwKitLaniDelay", 1, 20, 0.1, tostring)
+		toggle(page, "Farmer", "BwKitFarmer", "Reaps ripe crops and picks up what they drop.")
+		toggle(page, "Farmer: harvest crops", "BwKitFarmerHarvest")
+		toggle(page, "Farmer: collect drops", "BwKitFarmerCollect")
+		UI.slider(page, "Farmer: range", "BwKitFarmerRange", 1, 60, 1, studs, "The game's own prompt stops at 6 studs.")
+		UI.slider(page, "Farmer: delay", "BwKitFarmerDelay", 0.05, 3, 0.01, tostring)
+		toggle(page, "Kaliyah", "BwKitKaliyah", "Punches an emblem-marked enemy in range.")
+		toggle(page, "Kaliyah: no slow", "BwKitKaliyahNoSlow", "Stops you being slowed after punching.")
+		UI.slider(page, "Kaliyah: range", "BwKitKaliyahRange", 1, 20, 1, studs)
+		UI.slider(page, "Kaliyah: stacks", "BwKitKaliyahStacks", 1, 3, 1, tostring)
+		UI.slider(page, "Kaliyah: delay", "BwKitKaliyahDelay", 0, 1, 0.01, tostring)
 		heading(page, "Collectors (need the kit)")
 		hint(page, "These pick up what a kit spawns. Nothing happens unless you play that kit.")
 		toggle(page, "Lucia", "BwKitLucia", "Puts your candy into your pinata.")
@@ -21982,7 +22598,7 @@ end)()
 		toggle(page, "Elder: animation", "BwKitElderAnimation")
 		UI.slider(page, "Elder: range", "BwKitElderRange", 1, 20, 1, studs)
 		UI.slider(page, "Elder: delay", "BwKitElderDelay", 0, 1, 0.05, tostring)
-		failures(page, { "BwKitTriton", "BwKitMelody", "BwKitSmoke", "BwKitEmber", "BwKitBeekeeper", "BwKitPyro", "BwKitLasso", "BwKitSophia", "BwKitConqueror", "BwKitEldric", "BwKitRaven", "BwKitMarina", "BwKitLumen", "BwKitGingerbread", "BwKitUma", "BwKitLucia", "BwKitMetal", "BwKitCobalt", "BwKitGrim", "BwKitNecromancer", "BwKitMiner", "BwKitWarden", "BwKitStar", "BwKitZephyr", "BwKitHannah", "BwKitEvelynn", "BwKitElder", "BwKitWhim", "BwKitKaida", "BwKitTrap", "BwKitAbaddon", "BwKitJade", "BwKitRegent", "BwKitNoelle", "BwKitCyber", "BwKitGrove", "BwKitRagnar", "BwKitMushroom", "BwKitWarrior", "BwKitKrystal", "BwKitArachne", "BwKitYeti", "BwKitCrocowolf", "BwKitMartin", "BwKitDragonSword", "BwKitFreiya", "BwKitNyx", "BwKitHephaestus", "BwKitStyx", "BwKitYuzi", "BwKitVanessa", "BwKitShielder", "BwKitCard", "BwKitNahila", "BwKitSheep", "BwKitElektra", "BwKitMarrow", "BwKitFalconer", "BwKitVulcan", "BwKitFlora", "BwKitVoidKnight", "BwKitXurot", "BwKitAdetunde", "BwKitRamil", "BwKitAgni" })
+		failures(page, { "BwKitTriton", "BwKitMelody", "BwKitSmoke", "BwKitEmber", "BwKitBeekeeper", "BwKitPyro", "BwKitLasso", "BwKitSophia", "BwKitConqueror", "BwKitEldric", "BwKitRaven", "BwKitMarina", "BwKitLumen", "BwKitGingerbread", "BwKitUma", "BwKitLucia", "BwKitMetal", "BwKitCobalt", "BwKitGrim", "BwKitNecromancer", "BwKitMiner", "BwKitWarden", "BwKitStar", "BwKitZephyr", "BwKitHannah", "BwKitEvelynn", "BwKitElder", "BwKitWhim", "BwKitKaida", "BwKitTrap", "BwKitAbaddon", "BwKitJade", "BwKitRegent", "BwKitNoelle", "BwKitCyber", "BwKitGrove", "BwKitRagnar", "BwKitMushroom", "BwKitWarrior", "BwKitKrystal", "BwKitArachne", "BwKitYeti", "BwKitCrocowolf", "BwKitMartin", "BwKitDragonSword", "BwKitFreiya", "BwKitNyx", "BwKitHephaestus", "BwKitStyx", "BwKitYuzi", "BwKitVanessa", "BwKitShielder", "BwKitCard", "BwKitNahila", "BwKitSheep", "BwKitElektra", "BwKitMarrow", "BwKitFalconer", "BwKitVulcan", "BwKitFlora", "BwKitVoidKnight", "BwKitXurot", "BwKitAdetunde", "BwKitRamil", "BwKitAgni", "BwKitSilas", "BwKitTaliyah", "BwKitSigrid", "BwKitBounty", "BwKitNazar", "BwKitCogsworth", "BwKitTerra", "BwKitZola", "BwKitMimic", "BwKitBuilder", "BwKitLani", "BwKitFarmer", "BwKitKaliyah" })
 		failures(page, { "BwAutoDavey", "BwDaveyAim", "BwAutoFish", "BwKitExtender", "BwKitEsp" })
 		UI.slider(page, "Cast delay from", "BwAutoFishCastLow", 0, 5, 0.05, function(v)
 			return v .. " s"
