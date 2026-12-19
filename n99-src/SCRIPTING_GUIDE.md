@@ -2748,3 +2748,15 @@ LESSON: read where the reward is actually paid before copying a farm loop: the u
 - FakeLag standing still 3 s: 8 cycles, bar seen, no damage, no death. The earlier deaths were NOT FakeLag.
 - MISTAKE: `/tpbed blue` after BedProtector covered my bed puts me INSIDE the cover and I die at once (looked like "dead for no reason" three times). Do not use /tpbed on a covered bed; walk or respawn instead.
 - HitregAdjuster stays [~]. Its pacing works (24 sends in 7 s = one per 0.29 s at rate 35, 14 at rate 20), but I cannot drive the game's own hit detection from a script: `swingSwordAtMouse` 412 times with the camera on a guardian 4 studs away landed 0, and `sendServerRequest` called directly lands almost nothing because it validates from the real camera position (third person, far behind). Only real clicks by the user can measure hits per 10 s with it on vs off.
+
+### BedWars real-match checks (2026-12-18 22:10 local, solo queue bedwars_to1, place 8560631822)
+- USER (22:03): test the "needs other players" list in actual matches; and "all of the kit handlers that can be built with items inside custom. make them." (kits are now released: every one whose items /i can give).
+- How: /lobby -> deploy -> `BW.joinQueue("bedwars_to1")` (queue state 0 -> 2 -> 4, match found in about 40 s) -> list-clients shows the new place -> execute deploy.lua again. Leave with `TeleportService:Teleport(6872265039, me)`. Never ranked.
+- PROVEN with 6 real players: ESP records for all 6 with Device ([PC] / [Mobile]), Equipment icons, kit line, Highlighted players (listed name turned 249,0,255), Rank (FetchRanks gives `rankDivision` only for players who have one - 1 of 7 - and RankMeta is keyed by that number, has `.image`; that player showed 2 icons). FPSBooster Cosmetics hid 43 parts on other players. NickHider: 0 of 40 visible labels still showed my name. StaffDetector and CheatDetector ran the whole time without errors and without a detection (nobody to detect).
+- NOT seen in that match: an enchanted player (Enchant icon), an enemy pearl (AutoPearlAggro), a player between me and a block (Nuker Player check). KitDisplay and AutoMatchDodge only exist in the ranked draft, which I do not queue.
+- Settings I switched on for the match were put back (list in BedWars/test_restore.txt).
+
+### Kit handlers: plan (started 2026-12-18)
+- CatVape's per-kit chunk files are 216-byte stubs; the real AutoKit code is inside /mnt/user-data/uploads/TwentyOne/cv/bedwars.luau (search the kit's item or controller name).
+- For each kit: (1) find its handler in bedwars.luau, note remotes / controllers / options; (2) in a custom match `/i <kit item>` and see if the item works without the kit (kit attribute `PlayingAsKits` stays "none": many abilities check the kit server-side); (3) build under the Kits page with CatVape's toggles; (4) prove live or mark what the server refused. Keep the table in bw-src/KIT_HANDLERS.md (kit, item names, works without kit?, built, proven).
+- Already built: Davey (AutoDavey, DaveyAim), Fisherman (AutoFish), KitExtender (Jade, Regent, Pounce, WallKick, Yuzi, Xurot), KitESP.
