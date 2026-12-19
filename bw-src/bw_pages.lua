@@ -2499,10 +2499,22 @@
 			draw()
 			return bars
 		end
-		--- Small signs drawn from plain shapes, one per window. Returns a function that colors it.
+		--- Small signs, one per window: the owner's pictures where there is one, plain shapes otherwise.
+		-- Returns a function that colors it.
+		local OWN_ICONS = { Combat = true, Blatant = true, Render = true, Utility = true, World = true, Inventory = true, Kits = true, Profiles = true, Star = true, Bind = true }
 		local function glyph(parent, kind, x, y)
-			local box = make("Frame", { Name = "Glyph", AnchorPoint = Vector2.new(0, 0.5), Position = UDim2.new(0, x, y and 0 or 0.5, y or 0), Size = UDim2.fromOffset(s(14), s(14)), BackgroundTransparency = 1 }, parent)
+			local box = make("Frame", { Name = "Glyph", AnchorPoint = Vector2.new(0, 0.5), Position = UDim2.new(0, x, y and 0 or 0.5, y or 0), Size = UDim2.fromOffset(s(OWN_ICONS[kind] and 16 or 14), s(OWN_ICONS[kind] and 16 or 14)), BackgroundTransparency = 1 }, parent)
 			local parts = {}
+			if OWN_ICONS[kind] then
+				-- the owner's own artwork for this sign, tinted like the drawn ones
+				local image = UI.logo("icon_" .. kind)
+				if image then
+					local picture = make("ImageLabel", { Size = UDim2.fromScale(1, 1), BackgroundTransparency = 1, Image = image, ScaleType = Enum.ScaleType.Fit }, box)
+					return function(color)
+						picture.ImageColor3 = color
+					end, box
+				end
+			end
 			local function bar(w, h, px, py, turn, round)
 				local part = make("Frame", { AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.new(0.5, s(px), 0.5, s(py)), Size = UDim2.fromOffset(math.max(1, s(w)), math.max(1, s(h))), Rotation = turn or 0, BorderSizePixel = 0 }, box)
 				if round then
@@ -3217,11 +3229,17 @@
 			entry.bindText.Text = binds[entry.name] and tostring(binds[entry.name]):upper():sub(1, 4) or ""
 			entry.bindText.TextColor3 = on and P.OnAccent or P.Muted
 			entry.bindMark.Visible = binds[entry.name] == nil
-			entry.bindMark.BackgroundColor3 = on and P.OnAccent or P.Muted
+			if entry.bindMark:IsA("ImageLabel") then
+				entry.bindMark.ImageColor3 = on and P.OnAccent or P.Dim
+			else
+				entry.bindMark.BackgroundColor3 = on and P.OnAccent or P.Muted
+			end
 			entry.extras.Position = UDim2.new(0, bindShown and s(158) or s(187), 0.5, 0)
 			entry.star.Visible = open or favorites[entry.name] == true
-			entry.star.TextColor3 = favorites[entry.name] and Color3.fromRGB(255, 196, 60) or (on and P.OnAccent or P.Star)
-			entry.star.TextTransparency = (on and not favorites[entry.name]) and 0.45 or 0
+			local starColor = favorites[entry.name] and Color3.fromRGB(255, 196, 60) or (on and P.OnAccent or P.Star)
+			local starFade = (on and not favorites[entry.name]) and 0.45 or 0
+			entry.star.TextColor3, entry.star.TextTransparency = starColor, starFade
+			entry.starIcon.ImageColor3, entry.starIcon.ImageTransparency = starColor, starFade
 			if entry.pill then
 				entry.pill.BackgroundColor3 = on and Color3.new(1, 1, 1) or accent()
 				entry.pill.BackgroundTransparency = on and 0.85 or 0
@@ -3376,13 +3394,26 @@
 					entry.bind = label({ Name = "Bind", Position = UDim2.fromOffset(s(164), s(10)), Size = UDim2.fromOffset(s(20), s(20)), Text = "", BackgroundTransparency = 0.92, BackgroundColor3 = Color3.new(1, 1, 1), Visible = false }, row, "TextButton")
 					make("UICorner", { CornerRadius = UDim.new(0, s(4)) }, entry.bind)
 					entry.bindText = label({ Size = UDim2.fromScale(1, 1), Text = "", TextSize = s(9), TextXAlignment = Enum.TextXAlignment.Center }, entry.bind)
-					entry.bindMark = make("Frame", { AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5), Size = UDim2.fromOffset(s(8), s(8)), BorderSizePixel = 0 }, entry.bind)
-					make("UICorner", { CornerRadius = UDim.new(0, s(2)) }, entry.bindMark)
-					make("Frame", { AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5), Size = UDim2.fromOffset(s(4), s(4)), BorderSizePixel = 0, BackgroundColor3 = P.Main, BackgroundTransparency = 0.2 }, entry.bindMark)
+					do
+						local image = UI.logo("icon_Bind")
+						if image then
+							entry.bindMark = make("ImageLabel", { AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5), Size = UDim2.fromOffset(s(15), s(15)), BackgroundTransparency = 1, Image = image, ScaleType = Enum.ScaleType.Fit }, entry.bind)
+						else
+							entry.bindMark = make("Frame", { AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5), Size = UDim2.fromOffset(s(8), s(8)), BorderSizePixel = 0 }, entry.bind)
+							make("UICorner", { CornerRadius = UDim.new(0, s(2)) }, entry.bindMark)
+						end
+					end
 					entry.bindPrompt = label({ Name = "BindPrompt", Size = UDim2.fromOffset(s(154), ROW), Text = "PRESS A KEY TO BIND", TextSize = s(11), TextXAlignment = Enum.TextXAlignment.Center, BackgroundTransparency = 0, BackgroundColor3 = P.Panel, Visible = false, ZIndex = 3 }, row)
 					entry.extras = make("Frame", { Name = "Indicators", AnchorPoint = Vector2.new(1, 0.5), Position = UDim2.new(0, s(187), 0.5, 0), Size = UDim2.fromOffset(0, s(21)), AutomaticSize = Enum.AutomaticSize.X, BackgroundTransparency = 1 }, row)
 					make("UIListLayout", { FillDirection = Enum.FillDirection.Horizontal, HorizontalAlignment = Enum.HorizontalAlignment.Right, VerticalAlignment = Enum.VerticalAlignment.Center, SortOrder = Enum.SortOrder.LayoutOrder, Padding = UDim.new(0, s(5)) }, entry.extras)
-					entry.star = label({ Name = "Favorite", Size = UDim2.fromOffset(s(18), s(21)), Text = "\u{2605}", TextSize = s(18), TextXAlignment = Enum.TextXAlignment.Center, FontFace = Font.fromEnum(Enum.Font.SourceSans), LayoutOrder = 1, Visible = false }, entry.extras, "TextButton")
+					entry.star = label({ Name = "Favorite", Size = UDim2.fromOffset(s(21), s(21)), Text = "", LayoutOrder = 1, Visible = false }, entry.extras, "TextButton")
+					do
+						local image = UI.logo("icon_Star")
+						entry.starIcon = make("ImageLabel", { AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5), Size = UDim2.fromOffset(s(20), s(20)), BackgroundTransparency = 1, Image = image or "", ScaleType = Enum.ScaleType.Fit }, entry.star)
+						if not image then
+							entry.star.Text, entry.star.TextSize, entry.star.TextXAlignment, entry.star.FontFace = "\u{2605}", s(20), Enum.TextXAlignment.Center, Font.fromEnum(Enum.Font.SourceSans)
+						end
+					end
 					entry.pill = nil
 					if PILLS[entry.name] then
 						entry.pill = label({ Name = PILLS[entry.name], Size = UDim2.fromOffset(s(PILLS[entry.name] == "NEW" and 34 or 61), s(15)), Text = PILLS[entry.name], TextSize = s(11), TextColor3 = Color3.new(1, 1, 1), FontFace = SANS_BOLD, TextXAlignment = Enum.TextXAlignment.Center, BackgroundTransparency = 0, LayoutOrder = 2 }, entry.extras)
@@ -3487,7 +3518,8 @@
 		local applyFilter
 		local overlayButton = label({ Name = "OverlaysButton", Position = UDim2.fromOffset(s(186), s(7)), Size = UDim2.fromOffset(s(24), s(24)), Text = "" }, strip, "TextButton")
 		local paintOverlay = glyph(overlayButton, "Overlays", s(5))
-		local starButton = label({ Name = "Favorites", Position = UDim2.fromOffset(s(162), s(7)), Size = UDim2.fromOffset(s(24), s(24)), Text = "\u{2605}", TextSize = s(15), TextColor3 = P.Star, TextXAlignment = Enum.TextXAlignment.Center, FontFace = Font.fromEnum(Enum.Font.SourceSans) }, strip, "TextButton")
+		local starButton = label({ Name = "Favorites", Position = UDim2.fromOffset(s(162), s(7)), Size = UDim2.fromOffset(s(24), s(24)), Text = "" }, strip, "TextButton")
+		local paintStar = glyph(starButton, "Star", s(4))
 		overlayButton.MouseButton1Click:Connect(function()
 			if columns.Legit then
 				showColumn("Legit", not columns.Legit.frame.Visible)
@@ -4109,7 +4141,7 @@
 			end
 			profileCaption.TextColor3 = accent()
 			plus.BackgroundColor3 = accent()
-			starButton.TextColor3 = favOnly and accent() or P.Star
+			paintStar(favOnly and accent() or P.Star)
 			paintOverlay(columns.Legit and columns.Legit.frame.Visible and accent() or P.Icon)
 			overlayButton.Visible = Config.V4Legit ~= false
 			if viewRefresh[currentView] then
