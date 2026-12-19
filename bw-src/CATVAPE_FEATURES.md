@@ -699,11 +699,11 @@ Also inside `bedwars.luau` and NOT features: their menu library ("dropdown" UI, 
   - Show previous kits: toggle, default on — Shows the kits each player used in their last 8 games, newest first
   - Parties: toggle, default on — Tags players who are partied together (P1, P2...) using match party data, recent shared-team history, and Roblox friends
 
-### [-] KitESP
+### [~] KitESP
 - Uses: `Storage.EquippedKit`, `BasePart`, `GargoyleStatueFigure`, `HarvestableCrop`, `PlayingAsKits`, `SheepModel`, `hidden-metal`, `treeOrb`
-- Method: _to be written when rebuilt_
-- Ours: not built
-- Test: kit feature (gargoyle statues, Taliyah eggs, grove orbs ...): waits for the user's kit list
+- Method: CollectionService tags (or a workspace folder) per kit, an icon from the item meta, drawn every frame; kits = Storage.EquippedKit + the PlayingAsKits attribute.
+- Ours: bw-73 `BwKitEsp` with every option of theirs: Distance (+ scale, colour as hue / strength sliders), Text shadow, Scale, Icon scale, Boxes (+ Box style Corners / Full / Rounded, colour, thickness), Gargoyle statues, Taliyah eggs, Grove orbs (Kits page). Icons are BillboardGuis with the item picture; same kit -> tag table as theirs (13 kits).
+- Test: Mechanism PROVEN 18 Dec on two parts of my own given the "stars" tag (test switch `BW.kitEspTest`): 2 icons + 2 boxes, label "6m", icon picture found; one object removed -> 1; off -> 0. NOT seen on real kit objects: the private match had none (no kit).
 - Options:
   - Distance: toggle, default off — Shows how far away each object is
   - Distance scale: slider 0.1–2, default 1
@@ -920,12 +920,12 @@ Also inside `bedwars.luau` and NOT features: their menu library ("dropdown" UI, 
 - Options:
   - Kit check: toggle, default on — Only keeps momentum maxed while you have the Krystal kit
 
-### [-] KitExtender
+### [x] KitExtender
 - What: Pushes kit movement abilities further than the game intends
 - Uses: `Controllers.AbilityController`, `Storage.EquippedKits`, `CatController`, `DaoController`, `HumanoidRootPart`, `JadeHammerController`, `VoidAxeController`, `VoidDragonController`, `dashForward`, `dismountWall`, `flapWings`, `useJadeHammer`, `useVoidAxe`
-- Method: _to be written when rebuilt_
-- Ours: not built
-- Test: kit feature: waits for the user's kit list (USER 18 Dec 15:35)
+- Method: wraps each ability's controller method (JadeHammerController.useJadeHammer, VoidAxeController.useVoidAxe, CatController.leap / dismountWall, DaoController.dashForward, VoidDragonController.flapWings) and adds an impulse of (multiplier - 1) x a base push; Kaida: SummonerKitBalance.SPELL_CAST_RANGE.
+- Ours: bw-73 `BwKitExtender` + a toggle and a 1-5x multiplier for each of Jade Hammer, Void Regent Dash, Yamini Pounce, Yamini Wall Kick, Yuzi Dash, Xurot Wing Flap, plus Kaida summon range (toggle + 45-120 studs) and Kit check (Kits page). Same hooks as theirs; BETTER in one point: the extra push is added once the ability's own shove is seen (theirs adds it straight after the call, where the game then overwrites most of it).
+- Test: PROVEN 18 Dec for the Jade Hammer with `/i jade_hammer_1` (no kit): jump rose 10 studs off, 18 at x2, 39 at x4, 10 again when off; with Kit check on and no kit: 10 (no push). All 6 controller methods were found and wrapped; summon range table found (stock 45). Void axe, pounce, wall kick, Yuzi dash, wing flap, summon range: NOT exercised.
 - Options:
   - cE. Name: toggle, default off — cE.Tooltip
   - `{cE.Name} multiplier`: slider 1–5 x, default 2

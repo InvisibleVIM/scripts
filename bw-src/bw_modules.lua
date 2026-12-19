@@ -2464,6 +2464,15 @@
 			return ok and controller or nil
 		end)
 	end
+	function Game.abilities()
+		return cached("AbilityController", function()
+			local flamework = gameRequire(replicatedStorage.rbxts_include.node_modules["@flamework"].core.out).Flamework
+			setthreadidentity(2)
+			local ok, controller = pcall(flamework.resolveDependency, "@easy-games/game-core:client/controllers/ability/ability-controller@AbilityController")
+			setthreadidentity(8)
+			return ok and controller or nil
+		end)
+	end
 	local function inventoryState()
 		local state = Game.store() and Game.store():getState()
 		local observed = state and state.Inventory and state.Inventory.observedInventory
@@ -7654,6 +7663,337 @@
 				end
 			end
 		end)
+	end)
+
+	-- ── Kits: KitESP ──
+	-- Icons on the things your kit cares about (bees, tree orbs, stars, hidden metal ...), for every kit you have
+	-- (both in Kit Fusion: the PlayingAsKits attribute). Each kit names a CollectionService tag (or a folder in
+	-- workspace) and the item whose picture is shown.
+	local KIT_OBJECTS = {
+		alchemist = { tag = "alchemist_ingedients", icon = "wild_flower" },
+		beekeeper = { tag = "bee", icon = "bee" },
+		bigman = { tag = "treeOrb", icon = "natures_essence_1" },
+		black_market_trader = { tag = "shadow_coin", icon = "shadow_coin" },
+		gargoyle = { tag = "gargoyle_statue", icon = "gargoyle_statue", also = "GargoyleStatueFigure" },
+		ghost_catcher = { tag = "ghost", icon = "ghost_orb" },
+		jailor = { tag = "jailor_soul", icon = "rbxassetid://76365388768662" },
+		metal_detector = { tag = "hidden-metal", icon = "iron" },
+		sheep_herder = { folder = "SheepModel", icon = "purple_hay_bale" },
+		sorcerer = { tag = "alchemy_crystal", icon = "wild_flower" },
+		spirit_gardener = { tag = "spirit_gardener_energy", icon = "rbxassetid://77085257111781" },
+		star_collector = { tag = "stars", icon = "crit_star" },
+		taliyah = { tag = "HarvestableCrop", icon = "chicken_egg_block", named = "chicken_egg_block" },
+	}
+	BW.kitObjects = KIT_OBJECTS
+	local function myKit()
+		local state = Game.store():getState()
+		return state.Bedwars and state.Bedwars.kit
+	end
+	BW.myKit = myKit
+	feature("BwKitEsp", "KitESP", function(undo, entry)
+		local collection = game:GetService("CollectionService")
+		local tags, watchers, watching = {}, {}, ""
+		local function partOf(object)
+			if object:IsA("BasePart") then
+				return object
+			end
+			if object:IsA("Model") then
+				return object.PrimaryPart or object:FindFirstChild("Root") or object:FindFirstChildWhichIsA("BasePart", true)
+			end
+			return object:FindFirstChildWhichIsA("BasePart", true)
+		end
+		local function remove(object)
+			local made = tags[object]
+			if made then
+				made.gui:Destroy()
+				if made.box then
+					made.box:Destroy()
+				end
+				tags[object] = nil
+			end
+		end
+		local function add(object, icon)
+			if tags[object] then
+				return
+			end
+			local part = partOf(object)
+			if not part then
+				return
+			end
+			local meta = Game.items()[icon]
+			local image = meta and meta.image or (icon:sub(1, 13) == "rbxassetid://" and icon or "")
+			local gui = Instance.new("BillboardGui")
+			gui.Name = "BwKitEsp"
+			gui.AlwaysOnTop = true
+			gui.Adornee = part
+			gui.Size = UDim2.fromOffset(120, 60)
+			local picture = Instance.new("ImageLabel")
+			picture.BackgroundTransparency = 1
+			picture.AnchorPoint = Vector2.new(0.5, 1)
+			picture.Position = UDim2.fromScale(0.5, 1)
+			picture.Image = image
+			picture.Parent = gui
+			local distance = Instance.new("TextLabel")
+			distance.BackgroundTransparency = 1
+			distance.AnchorPoint = Vector2.new(0.5, 1)
+			distance.Size = UDim2.new(1, 0, 0, 16)
+			distance.Font = Enum.Font.GothamMedium
+			distance.Parent = gui
+			gui.Parent = guiRoot
+			tags[object] = { gui = gui, picture = picture, distance = distance, part = part, object = object }
+			BW.state.kitEspSeen = (BW.state.kitEspSeen or 0) + 1
+		end
+		local function clear()
+			for _, connection in ipairs(watchers) do
+				connection:Disconnect()
+			end
+			table.clear(watchers)
+			for object in pairs(tags) do
+				remove(object)
+			end
+		end
+		undo(clear)
+		local function watch(info)
+			if info.folder then
+				local function bind(folder)
+					table.insert(watchers, folder.ChildAdded:Connect(function(child)
+						add(child, info.icon)
+					end))
+					table.insert(watchers, folder.ChildRemoved:Connect(remove))
+					for _, child in ipairs(folder:GetChildren()) do
+						add(child, info.icon)
+					end
+				end
+				local folder = workspace:FindFirstChild(info.folder)
+				if folder then
+					bind(folder)
+				end
+				table.insert(watchers, workspace.ChildAdded:Connect(function(child)
+					if child.Name == info.folder then
+						bind(child)
+					end
+				end))
+				return
+			end
+			for _, tagName in ipairs({ info.tag, info.also }) do
+				table.insert(watchers, collection:GetInstanceAddedSignal(tagName):Connect(function(object)
+					if not info.named or object.Name == info.named then
+						add(object, info.icon)
+					end
+				end))
+				table.insert(watchers, collection:GetInstanceRemovedSignal(tagName):Connect(remove))
+				for _, object in ipairs(collection:GetTagged(tagName)) do
+					if not info.named or object.Name == info.named then
+						add(object, info.icon)
+					end
+				end
+			end
+		end
+		-- which kits count: mine, both in Kit Fusion, plus the three "show anyway" switches
+		task.spawn(function()
+			while entry.on and B.alive do
+				local wanted, seen = {}, {}
+				local fusion = me:GetAttribute("PlayingAsKits")
+				for name in (tostring(myKit() or "") .. "," .. (type(fusion) == "string" and fusion or "")):gmatch("[^,]+") do
+					if name ~= "none" and KIT_OBJECTS[name] and not seen[name] then
+						seen[name] = true
+						table.insert(wanted, name)
+					end
+				end
+				for name, on in pairs({ gargoyle = Config.BwKitEspGargoyle, taliyah = Config.BwKitEspTaliyah, spirit_gardener = Config.BwKitEspGrove }) do
+					if on and not seen[name] then
+						seen[name] = true
+						table.insert(wanted, name)
+					end
+				end
+				if BW.kitEspTest and KIT_OBJECTS[BW.kitEspTest] and not seen[BW.kitEspTest] then
+					table.insert(wanted, BW.kitEspTest)
+				end
+				table.sort(wanted)
+				local key = table.concat(wanted, ",")
+				if key ~= watching then
+					watching = key
+					clear()
+					for _, name in ipairs(wanted) do
+						watch(KIT_OBJECTS[name])
+					end
+					BW.state.kitEspKits = key
+				end
+				task.wait(1)
+			end
+		end)
+		undo(runService.RenderStepped:Connect(function()
+			local _, root = body()
+			local scale = tonumber(Config.BwKitEspScale) or 1
+			local iconSize = 28 * scale * (tonumber(Config.BwKitEspIconScale) or 1)
+			local textSize = 13 * scale * (tonumber(Config.BwKitEspDistanceScale) or 1)
+			local textColor = Color3.fromHSV(tonumber(Config.BwKitEspDistanceHue) or 0, tonumber(Config.BwKitEspDistanceSat) or 0, 0.85)
+			local boxColor = Color3.fromHSV(tonumber(Config.BwKitEspBoxHue) or 0, tonumber(Config.BwKitEspBoxSat) or 0, 1)
+			for object, made in pairs(tags) do
+				if not object.Parent or not made.part.Parent then
+					remove(object)
+					continue
+				end
+				local shown = object:IsDescendantOf(workspace)
+				made.gui.Enabled = shown
+				made.picture.Size = UDim2.fromOffset(iconSize, iconSize)
+				local label = made.distance
+				label.Visible = Config.BwKitEspDistance and root ~= nil
+				if label.Visible then
+					label.Position = UDim2.new(0.5, 0, 1, -iconSize - 2)
+					label.TextSize = textSize
+					label.TextColor3 = textColor
+					label.TextStrokeTransparency = Config.BwKitEspShadow and 0.3 or 1
+					label.Text = math.floor((made.part.Position - root.Position).Magnitude) .. "m"
+				end
+				-- Boxes: Full = square outline, Rounded = the same with round corners, Corners = a thin dashed look
+				if Config.BwKitEspBoxes and shown then
+					local style = Config.BwKitEspBoxStyle
+					if not made.box or made.style ~= style then
+						if made.box then
+							made.box:Destroy()
+						end
+						local box = Instance.new("BillboardGui")
+						box.Name = "BwKitEspBox"
+						box.AlwaysOnTop = true
+						box.Adornee = made.part
+						local frame = Instance.new("Frame")
+						frame.BackgroundTransparency = 1
+						frame.Size = UDim2.fromScale(1, 1)
+						frame.Parent = box
+						local line = Instance.new("UIStroke")
+						line.Parent = frame
+						if style == "Rounded" then
+							local corner = Instance.new("UICorner")
+							corner.CornerRadius = UDim.new(0.25, 0)
+							corner.Parent = frame
+						elseif style == "Corners" then
+							-- only the corners stay: a gradient hides the middle of every side
+							local gradient = Instance.new("UIGradient")
+							gradient.Transparency = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0), NumberSequenceKeypoint.new(0.24, 0), NumberSequenceKeypoint.new(0.25, 1), NumberSequenceKeypoint.new(0.75, 1), NumberSequenceKeypoint.new(0.76, 0), NumberSequenceKeypoint.new(1, 0) })
+							gradient.Parent = line
+						end
+						box.Parent = guiRoot
+						made.box, made.style, made.line = box, style, line
+					end
+					local size = object:IsA("Model") and object:GetExtentsSize() or made.part.Size
+					made.box.Size = UDim2.fromScale(math.max(size.X, size.Z) + 0.5, size.Y + 0.5)
+					made.line.Color = boxColor
+					made.line.Thickness = math.clamp(math.floor(tonumber(Config.BwKitEspBoxThickness) or 1), 1, 4)
+				elseif made.box then
+					made.box:Destroy()
+					made.box, made.style, made.line = nil, nil, nil
+				end
+			end
+		end))
+	end)
+
+	-- ── Kits: KitExtender ──
+	-- Pushes kit movement abilities further: each ability's own controller method is wrapped and an extra
+	-- shove is added after it (strength = (multiplier - 1) x that ability's base push). Kaida's summon circle
+	-- range is a number in the kit's balance table.
+	local EXTENDS = {
+		{ key = "Jade", name = "Jade Hammer", kit = "jade", controller = "JadeHammerController", method = "useJadeHammer", ability = "jade_hammer_jump", push = function(root, amount)
+			return Vector3.new(0, amount * 20.5, 0)
+		end },
+		{ key = "Regent", name = "Void Regent Dash", kit = "regent", controller = "VoidAxeController", method = "useVoidAxe", ability = "void_axe_jump", push = function(root, amount)
+			return root.CFrame.LookVector * Vector3.new(1, 0, 1) * amount * 70
+		end },
+		{ key = "Pounce", name = "Yamini Pounce", kit = "cat", controller = "CatController", method = "leap", direction = 2, push = function(root, amount, direction)
+			local flat = Vector3.new(direction.X, 0, direction.Z)
+			return flat.Magnitude > 0 and flat.Unit * amount * 70 or nil
+		end },
+		{ key = "WallKick", name = "Yamini Wall Kick", kit = "cat", controller = "CatController", method = "dismountWall", push = function(root, amount)
+			return Vector3.new(0, amount * 25, 0)
+		end },
+		{ key = "Yuzi", name = "Yuzi Dash", kit = "dasher", controller = "DaoController", method = "dashForward", direction = 1, push = function(root, amount, direction)
+			local flat = Vector3.new(direction.X, 0, direction.Z)
+			return flat.Magnitude > 0 and flat.Unit * amount * 70 or nil
+		end },
+		{ key = "Xurot", name = "Xurot Wing Flap", kit = "void_dragon", controller = "VoidDragonController", method = "flapWings", push = function(root, amount)
+			return Vector3.new(0, amount * 40, 0)
+		end },
+	}
+	BW.kitExtends = EXTENDS
+	feature("BwKitExtender", "KitExtender", function(undo, entry)
+		local hooked = 0
+		for _, item in ipairs(EXTENDS) do
+			local controller = Game.controller(item.controller)
+			if controller and type(controller[item.method]) == "function" then
+				hooked += 1
+				swap(undo, controller, item.method, function(original)
+					return function(self, ...)
+						local ready = true
+						if item.ability then
+							-- only when the ability can really be used now, or a refused press would still shove you
+							local abilities = Game.abilities()
+							local ok, can = pcall(function()
+								return abilities:canUseAbility(item.ability, { disableBlockedAbilityAlert = true })
+							end)
+							ready = ok and can and true or false
+						end
+						local direction = item.direction and select(item.direction, ...)
+						local results = table.pack(original(self, ...))
+						if entry.on and ready and Config["BwKitExtender" .. item.key] and (not Config.BwKitExtenderCheck or myKit() == item.kit) then
+							local _, root = body()
+							if item.key == "Pounce" then
+								-- leap(character, direction): the character that leaps is the first argument
+								local who = select(1, ...)
+								root = typeof(who) == "Instance" and who:FindFirstChild("HumanoidRootPart") or root
+							end
+							local amount = (tonumber(Config["BwKitExtender" .. item.key .. "X"]) or 2) - 1
+							if root and amount > 0 and (not item.direction or typeof(direction) == "Vector3") then
+								local push = item.push(root, amount, direction)
+								if push then
+									-- the ability's own shove can arrive a moment after the call and replaces whatever
+									-- speed you had: ours is added once that shove is seen (or after 0.4 s at the latest)
+									local before = root.AssemblyLinearVelocity
+									task.spawn(function()
+										local limit = os.clock() + 0.4
+										while root.Parent and os.clock() < limit and (root.AssemblyLinearVelocity - before).Magnitude < 15 do
+											runService.Heartbeat:Wait()
+										end
+										if root.Parent and entry.on then
+											root:ApplyImpulse(push * root.AssemblyMass)
+											BW.state.kitExtends = (BW.state.kitExtends or 0) + 1
+										end
+									end)
+								end
+							end
+						end
+						return table.unpack(results, 1, results.n)
+					end
+				end)
+			end
+		end
+		BW.state.kitExtendHooks = hooked
+		-- Kaida: how far away the summon circle may land
+		local balance
+		pcall(function()
+			for _, module in ipairs(replicatedStorage.TS:GetDescendants()) do
+				if module:IsA("ModuleScript") and module.Name == "summoner-kit-balance" then
+					balance = gameRequire(module).SummonerKitBalance
+					break
+				end
+			end
+		end)
+		setthreadidentity(8)
+		local stock = balance and type(balance.SPELL_CAST_RANGE) == "number" and balance.SPELL_CAST_RANGE
+		if stock then
+			BW.state.summonRangeStock = stock
+			undo(function()
+				balance.SPELL_CAST_RANGE = stock
+			end)
+			task.spawn(function()
+				while entry.on and B.alive do
+					local wanted = Config.BwKitExtenderSummon and math.max(tonumber(Config.BwKitExtenderSummonRange) or 75, stock) or stock
+					if balance.SPELL_CAST_RANGE ~= wanted then
+						balance.SPELL_CAST_RANGE = wanted
+					end
+					task.wait(0.2)
+				end
+			end)
+		end
 	end)
 
 	log("Match features ready: " .. #Features.order)
