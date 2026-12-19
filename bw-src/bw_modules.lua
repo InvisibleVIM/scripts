@@ -609,7 +609,9 @@
 					local hit = workspace:Raycast(ray.Origin, ray.Direction * 60, params)
 					for _, target in ipairs(list) do
 						local under = hit and hit.Instance:IsDescendantOf(target.model)
-						if under or (cone > 0 and target.angle <= cone / 2) then
+						-- Region check: also counts an enemy inside the sword's own hit area (close and in front)
+						local region = Config.BwTriggerRegion ~= false and target.distance <= math.min(range, 9) and target.angle <= 45
+						if under or region or (cone > 0 and target.angle <= cone / 2) then
 							if not Config.BwTriggerFirstHit or not target.player or me.Character:GetAttribute("LastDamagedByUser") == target.player.UserId or hitMe[target.player] then
 								hitMe[target.player or target.model] = true
 								found = target
@@ -621,11 +623,28 @@
 				if found then
 					keepUntil = now + (Config.BwTriggerContinue and (tonumber(Config.BwTriggerContinueTime) or 0.4) or 0)
 				end
-				mark(Config.BwTriggerShow and found and found.model or nil, Color3.fromHSV(0.6, 1, 1))
+				mark(Config.BwTriggerShow and found and found.model or nil, Color3.fromHSV(tonumber(Config.BwTriggerColorHue) or 0.6, tonumber(Config.BwTriggerColorSat) or 1, 1))
 				if (found or now < keepUntil) and now >= nextAt and not sword.disableSwingState then
 					nextAt = now + 1 / math.max(between("BwTriggerCpsMin", "BwTriggerCpsMax"), 1)
 					pcall(sword.swingSwordAtMouse, sword)
+					setthreadidentity(8)
 					BW.state.triggerSwings = (BW.state.triggerSwings or 0) + 1
+					if found and Config.BwTriggerShow and marker and marker.Parent then
+						-- Box animation: the marker flashes solid on each swing and eases back
+						local style = Enum.EasingStyle.Quad
+						pcall(function()
+							style = Enum.EasingStyle[Config.BwTriggerBoxStyle or "Bounce"]
+						end)
+						local length = math.max(tonumber(Config.BwTriggerBoxSpeed) or 0.9, 0) * 0.1
+						local tweens = game:GetService("TweenService")
+						local up = tweens:Create(marker, TweenInfo.new(length, style), { FillTransparency = 0.1 })
+						up:Play()
+						up.Completed:Once(function()
+							if marker and marker.Parent then
+								tweens:Create(marker, TweenInfo.new(length, style), { FillTransparency = 0.5 }):Play()
+							end
+						end)
+					end
 					if found then
 						local before, life = found.life.Health, found.life
 						task.delay(0.35, function()
@@ -645,15 +664,47 @@
 	feature("BwAim", "AimAssist", function(undo, entry)
 		local sword = Game.controller("SwordController")
 		local speed, speedAt, locked = 6, 0, nil
+		-- Show aim direction: a small arrow beside the cursor pointing at the spot being aimed for
+		local pointerGui = Instance.new("ScreenGui")
+		pointerGui.Name, pointerGui.IgnoreGuiInset, pointerGui.ResetOnSpawn, pointerGui.DisplayOrder = "PotentAimArrow", true, false, 45
+		local pointer = Instance.new("Frame")
+		pointer.AnchorPoint, pointer.Size, pointer.BorderSizePixel, pointer.Visible = Vector2.new(0.5, 0.5), UDim2.fromOffset(26, 3), 0, false
+		pointer.Parent = pointerGui
+		pointerGui.Parent = (gethui and gethui()) or game:GetService("CoreGui")
+		undo(pointerGui)
+		local blockParams = RaycastParams.new()
+		blockParams.FilterType = Enum.RaycastFilterType.Exclude
 		local connection = runService.RenderStepped:Connect(function(dt)
 			local tool, meta, kind = hand()
-			if kind ~= "sword" or (Config.BwAimMouse and not mouseDown) then
+			pointer.Visible = false
+			-- Projectiles: with a bow (or another launcher) in hand it leads the shot instead
+			local launcher
+			if kind ~= "sword" and Config.BwAimProjectiles and meta and meta.projectileSource and BW.launchers then
+				for _, candidate in ipairs(BW.launchers()) do
+					if candidate.item.tool == tool then
+						launcher = candidate
+						break
+					end
+				end
+			end
+			if (kind ~= "sword" and not launcher) or (Config.BwAimMouse and not mouseDown) then
 				return
 			end
-			if Config.BwAimClick and not (sword and type(sword.lastSwing) == "number" and tick() - sword.lastSwing <= 0.5) then
+			if not launcher and Config.BwAimClick and not (sword and type(sword.lastSwing) == "number" and tick() - sword.lastSwing <= 0.5) then
 				return
 			end
-			local list = targets(tonumber(Config.BwAimDistance) or 30, false)
+			if Config.BwAimBlockBreak and mouseDown and workspace.CurrentCamera then
+				-- breaking a block: the cursor is on a block in reach, so the camera is left alone
+				local at = inputService:GetMouseLocation()
+				local ray = workspace.CurrentCamera:ViewportPointToRay(at.X, at.Y)
+				blockParams.FilterDescendantsInstances = { me.Character }
+				local hit = workspace:Raycast(ray.Origin, ray.Direction * 24, blockParams)
+				if hit and game:GetService("CollectionService"):HasTag(hit.Instance, "block") then
+					BW.state.aimBlockHeld = (BW.state.aimBlockHeld or 0) + 1
+					return
+				end
+			end
+			local list = targets(launcher and (tonumber(Config.BwAimProjectileRange) or 200) or (tonumber(Config.BwAimDistance) or 30), BW.testNpcs == true)
 			local limit = (tonumber(Config.BwAimAngle) or 70) / 2
 			for index = #list, 1, -1 do
 				if list[index].angle > limit or (Config.BwAimMilo and BW.disguised and BW.disguised(list[index].player)) then
@@ -674,6 +725,26 @@
 			if Config.BwAimArea == "Head" then
 				local head = target.model:FindFirstChild("Head")
 				aimAt = head and head.Position or aimAt
+			end
+			if launcher then
+				local shot = Game.projectileMeta()[launcher.projectile]
+				local origin = camera.CFrame.Position
+				local direction = shot and type(shot.launchVelocity) == "number" and BW.ballistic(origin, aimAt, target.part.AssemblyLinearVelocity, shot.launchVelocity, shot.gravitationalAcceleration or 196.2)
+				if direction then
+					aimAt = origin + direction * 100
+					BW.state.aimLeads = (BW.state.aimLeads or 0) + 1
+				end
+			end
+			if Config.BwAimShowAim then
+				local spot, onScreen = camera:WorldToViewportPoint(aimAt)
+				local cursor = inputService:GetMouseLocation()
+				local delta = Vector2.new(spot.X - cursor.X, spot.Y - cursor.Y)
+				if onScreen and delta.Magnitude > 6 then
+					pointer.Visible = true
+					pointer.Position = UDim2.fromOffset(cursor.X + delta.Unit.X * 30, cursor.Y + delta.Unit.Y * 30)
+					pointer.Rotation = math.deg(math.atan2(delta.Y, delta.X))
+					pointer.BackgroundColor3 = Color3.fromHSV(tonumber(Config.BwAimShowHue) or 0.44, 1, 1)
+				end
 			end
 			local shake = (tonumber(Config.BwAimShake) or 0) / 100
 			if shake > 0 then
@@ -787,6 +858,10 @@
 		undo(function()
 			mark(nil)
 		end)
+		local arrow = Instance.new("Part")
+		arrow.Name, arrow.Anchored, arrow.CanCollide, arrow.CanQuery, arrow.CanTouch = "PotentAuraAim", true, false, false, false
+		arrow.Size, arrow.Material = Vector3.new(0.35, 0.1, 4), Enum.Material.Neon
+		undo(arrow)
 		task.spawn(function()
 			local nextHit, nextSwing = 0, 0
 			while entry.on and B.alive do
@@ -808,9 +883,36 @@
 					end
 				end
 				local target = pick(list, Config.BwAuraTarget or "Health")
-				mark(Config.BwAuraShow and target and target.model or nil, target and target.distance <= reach and Color3.fromHSV(0, 0, 1) or Color3.fromHSV(1, 1, 1))
+				mark(Config.BwAuraShow and target and target.model or nil, target and target.distance <= reach and Color3.fromHSV(tonumber(Config.BwAuraAttackHue) or 0, tonumber(Config.BwAuraAttackSat) or 0, 1) or Color3.fromHSV(tonumber(Config.BwAuraTargetHue) or 1, tonumber(Config.BwAuraTargetSat) or 1, 1))
 				if not target then
+					arrow.Parent = nil
 					continue
+				end
+				local toTarget = Vector3.new(target.part.Position.X - root.Position.X, 0, target.part.Position.Z - root.Position.Z)
+				if Config.BwAuraSilent == false and toTarget.Magnitude > 0.5 then
+					-- Silent Aim off: you really turn to the target, at Aim speed, in the chosen view
+					local camera = workspace.CurrentCamera
+					local head = me.Character and me.Character:FindFirstChild("Head")
+					local firstPerson = camera and head and (camera.CFrame.Position - head.Position).Magnitude < 1.5
+					local view = Config.BwAuraPerspective or "Dynamic"
+					local rate = math.clamp((tonumber(Config.BwAuraAimSpeed) or 6) * 2 * (1 / 60), 0, 1)
+					if firstPerson and view ~= "Third person" then
+						camera.CFrame = camera.CFrame:Lerp(CFrame.lookAt(camera.CFrame.Position, target.part.Position), rate)
+						BW.state.auraTurns = (BW.state.auraTurns or 0) + 1
+					elseif not firstPerson and view ~= "First person" then
+						root.CFrame = root.CFrame:Lerp(CFrame.lookAt(root.Position, root.Position + toTarget), rate)
+						BW.state.auraTurns = (BW.state.auraTurns or 0) + 1
+					end
+				end
+				if Config.BwAuraShowAim and toTarget.Magnitude > 0.5 then
+					local feet = root.Position - Vector3.new(0, 2.9, 0)
+					arrow.CFrame = CFrame.lookAt(feet + toTarget.Unit * 3, feet + toTarget.Unit * 6)
+					arrow.Color = Color3.fromHSV(tonumber(Config.BwAuraAimHue) or 0.44, 1, 1)
+					if entry.on then
+						arrow.Parent = workspace
+					end
+				else
+					arrow.Parent = nil
 				end
 				if now >= nextSwing then
 					nextSwing = now + (tonumber(Config.BwAuraSwing) or 0.42)
@@ -821,7 +923,8 @@
 				if Config.BwAuraSwingOnly or target.distance > reach or now < nextHit then
 					continue
 				end
-				nextHit = now + 0.3
+				-- Dynamic hits: 36 hits per 10 s, timed to the server's tick; off keeps the safe 34
+				nextHit = now + (Config.BwAuraDynamic ~= false and 10 / 36 or 10 / 34)
 				local airborne = target.life.FloorMaterial == Enum.Material.Air
 				if airborne and random:NextNumber(0, 100) > between("BwAuraAirMin", "BwAuraAirMax") then
 					continue
@@ -840,6 +943,7 @@
 						},
 					})
 				end)
+				setthreadidentity(8)
 				BW.state.auraHits = (BW.state.auraHits or 0) + 1
 				-- Did it count? The target's health a moment later says so.
 				local before, life, far = target.life.Health, target.life, target.distance
@@ -2699,14 +2803,56 @@
 	feature("BwChestSteal", "ChestSteal", function(undo, entry)
 		local collection = game:GetService("CollectionService")
 		local looted = {}
+		-- Show: a box on the chest being looted; it glides to the next one (Animate) or snaps
+		local box = Instance.new("Part")
+		box.Name, box.Anchored, box.CanCollide, box.CanQuery, box.CanTouch, box.Transparency = "PotentChestBox", true, false, false, false, 1
+		local shell = Instance.new("BoxHandleAdornment")
+		shell.Adornee, shell.AlwaysOnTop, shell.ZIndex = box, true, 3
+		shell.Parent = box
+		local edge = Instance.new("SelectionBox")
+		edge.Adornee, edge.LineThickness = box, 0.04
+		edge.Parent = box
+		undo(box)
+		local boxUntil = 0
+		local function showBox(part)
+			if not Config.BwChestStealShow or not part then
+				return
+			end
+			box.Size = part.Size + Vector3.new(0.3, 0.3, 0.3)
+			shell.Size = box.Size
+			shell.Color3 = Color3.fromHSV(tonumber(Config.BwChestStealFillHue) or 0, tonumber(Config.BwChestStealFillSat) or 0, 1)
+			shell.Transparency = 0.75
+			edge.Color3 = Color3.fromHSV(tonumber(Config.BwChestStealOutlineHue) or 0, tonumber(Config.BwChestStealOutlineSat) or 0, 1)
+			if box.Parent and Config.BwChestStealAnimate ~= false then
+				game:GetService("TweenService"):Create(box, TweenInfo.new(math.clamp(tonumber(Config.BwChestStealAnimTime) or 0.08, 0.01, 0.5)), { CFrame = part.CFrame }):Play()
+			else
+				box.CFrame = part.CFrame
+			end
+			box.Parent = workspace
+			boxUntil = os.clock() + 1.2
+		end
 		task.spawn(function()
 			while entry.on and B.alive do
 				task.wait(0.1)
+				if box.Parent and os.clock() > boxUntil then
+					box.Parent = nil
+				end
 				local character, root = body()
 				local state = Game.store() and Game.store():getState()
 				local queue = tostring(state and state.Game and state.Game.queueType or "")
 				if not root or (Config.BwChestStealSkywars and not queue:find("skywars", 1, true)) then
 					continue
+				end
+				if Config.BwChestStealGui then
+					-- GUI Check: only while you have a chest open yourself
+					local apps = Game.apps()
+					local ok, open = pcall(function()
+						return apps:isAppOpen("ChestApp")
+					end)
+					setthreadidentity(8)
+					if not (ok and open) then
+						continue
+					end
 				end
 				local range, mine = tonumber(Config.BwChestStealRange) or 18, team(me)
 				for _, chest in ipairs(collection:GetTagged("chest")) do
@@ -2723,6 +2869,8 @@
 						end
 						if #items > 0 then
 							looted[folder] = os.clock() + 0.2
+							setthreadidentity(8)
+							showBox(part)
 							local observed = character:FindFirstChild("ObservedChestFolder")
 							local before = observed and observed.Value
 							pcall(function()
@@ -2732,6 +2880,10 @@
 										inventoryRemote("ChestGetItem"):CallServer(folder, item)
 									end)
 									BW.state.chestItems = (BW.state.chestItems or 0) + 1
+									if Config.BwChestStealLegit then
+										-- Legit mode: one item at a time, a fifth of a second apart
+										task.wait(0.2)
+									end
 								end
 								if before ~= folder then
 									inventoryRemote("SetObservedChest"):SendToServer(before)
@@ -4138,15 +4290,90 @@
 
 	-- BedProtector (Build): layers of blocks around my own bed, strongest block on the inner layer.
 	feature("BwBedProtector", "BedProtector", function(undo, entry)
+		local collection = game:GetService("CollectionService")
+		-- Patch mode: every block that disappears inside the defense radius of my bed is remembered and put back
+		local broken = {}
+		local function whitelisted(name)
+			local list = tostring(Config.BwBedProtectorWhitelist or "wool,obsidian")
+			for word in list:gmatch("[^,%s]+") do
+				if name:find(word, 1, true) then
+					return true
+				end
+			end
+			return list:gsub("[,%s]", "") == ""
+		end
+		undo(collection:GetInstanceRemovedSignal("block"):Connect(function(block)
+			if Config.BwBedProtectorMode ~= "Patch" or not block:IsA("BasePart") then
+				return
+			end
+			local bed = myBed(200)
+			if bed and (block.Position - bed.Position).Magnitude <= (tonumber(Config.BwBedProtectorRadius) or 15) and whitelisted(block.Name) then
+				table.insert(broken, { point = block.Position, type = block.Name, at = os.clock() })
+				BW.state.bedBroken = (BW.state.bedBroken or 0) + 1
+			end
+		end))
+		--- How many whole layers already stand around the bed (a layer counts when most of its cells are filled).
+		local function standing(bed)
+			local count = 0
+			for layer = 1, 6 do
+				local cells, filled = 0, 0
+				for _, offset in ipairs(pyramid(layer)) do
+					cells += 1
+					if blockAt(bed.CFrame:PointToWorldSpace(offset)) then
+						filled += 1
+					end
+				end
+				if cells == 0 or filled / cells < 0.6 then
+					break
+				end
+				count = layer
+			end
+			return count
+		end
+		local function switchTo(itemType)
+			if Config.BwBedProtectorSwitch then
+				local item = carried(itemType)
+				if item and item.tool then
+					selectOnHotbar(item.tool)
+				end
+			end
+		end
+		local keep
 		task.spawn(function()
 			repeat
 				local _, root = body()
 				local bed = root and myBed(60)
-				if bed then
+				local reach = tonumber(Config.BwBedProtectorRange) or 15
+				if bed and Config.BwBedProtectorMode == "Patch" then
+					for index = #broken, 1, -1 do
+						local hole = broken[index]
+						if os.clock() - hole.at > 60 or blockAt(hole.point) then
+							table.remove(broken, index)
+						elseif (hole.point - root.Position).Magnitude <= reach then
+							local item = carried(hole.type)
+							if item then
+								switchTo(hole.type)
+								if BW.placeAt(hole.point, hole.type) then
+									BW.state.bedPatched = (BW.state.bedPatched or 0) + 1
+									table.remove(broken, index)
+									task.wait(1 / 12)
+								end
+							end
+						end
+					end
+				elseif bed then
 					local blocks = buildBlocks(Config.BwBedProtectorWool, Config.BwBedProtectorBlacklist, false)
-					local reach = tonumber(Config.BwBedProtectorRange) or 15
 					if #blocks > 0 then
-						for layer = 1, math.clamp(tonumber(Config.BwBedProtectorLayers) or 2, 1, 6) do
+						local layers = math.clamp(tonumber(Config.BwBedProtectorLayers) or 2, 1, 6)
+						if Config.BwBedProtectorAutoLayer then
+							-- Auto Layer: the number of layers found the first time is the number kept filled
+							keep = keep or math.max(standing(bed), 1)
+							layers = keep
+							BW.state.bedLayersKept = keep
+						else
+							keep = nil
+						end
+						for layer = 1, layers do
 							local points = {}
 							for _, offset in ipairs(pyramid(layer)) do
 								local point = bed.CFrame:PointToWorldSpace(offset)
@@ -4155,7 +4382,9 @@
 								end
 							end
 							local sent = placeAll(points, blocks, entry, function()
-								return Config.BwBedProtectorStrongest and 1 or math.min(layer, #blocks)
+								local choice = Config.BwBedProtectorStrongest and 1 or math.min(layer, #blocks)
+								switchTo(blocks[choice].type)
+								return choice
 							end)
 							BW.state.bedBlocks = (BW.state.bedBlocks or 0) + sent
 						end
@@ -6910,7 +7139,171 @@
 				end)
 			end
 		end
+		if Config.BwFpsCompat and type(sethiddenproperty) == "function" then
+			-- the cheapest renderer Roblox has
+			local ok, before = pcall(gethiddenproperty, lighting, "Technology")
+			if pcall(sethiddenproperty, lighting, "Technology", Enum.Technology.Compatibility) then
+				BW.state.fpsCompat = true
+				undo(function()
+					if ok and before then
+						pcall(sethiddenproperty, lighting, "Technology", before)
+					end
+					BW.state.fpsCompat = false
+				end)
+			end
+		end
+		if Config.BwFpsKillEffects then
+			-- every kill effect is swapped for one that does nothing and lets the plain default play
+			local controller = Game.controller("KillEffectController")
+			local effects = controller and controller.killEffects
+			if type(effects) == "table" then
+				local quiet = { onKill = function() end, isPlayDefaultKillEffect = function()
+					return true
+				end }
+				local stand = { new = function()
+					return quiet
+				end }
+				local kept = {}
+				for name, effect in pairs(effects) do
+					if not tostring(name):find("Custom", 1, true) then
+						kept[name] = effect
+						effects[name] = stand
+					end
+				end
+				BW.state.fpsKillEffects = 0
+				for _ in pairs(kept) do
+					BW.state.fpsKillEffects += 1
+				end
+				undo(function()
+					for name, effect in pairs(kept) do
+						effects[name] = effect
+					end
+					BW.state.fpsKillEffects = 0
+				end)
+			end
+		end
+		if Config.BwFpsVisualizer then
+			-- the game's own visual effect helpers are replaced by empty functions
+			local ok, utils = pcall(function()
+				return gameRequire(me.PlayerScripts.TS.lib.visualizer["visualizer-utils"]).VisualizerUtils
+			end)
+			setthreadidentity(8)
+			if ok and type(utils) == "table" then
+				local kept = {}
+				BW.state.fpsVisualizer = 0
+				for name, value in pairs(utils) do
+					if type(value) == "function" then
+						kept[name] = value
+						utils[name] = function() end
+						BW.state.fpsVisualizer += 1
+					end
+				end
+				undo(function()
+					for name, value in pairs(kept) do
+						utils[name] = value
+					end
+					BW.state.fpsVisualizer = 0
+				end)
+			end
+		end
+		if Config.BwFpsNametags then
+			-- no new game nametags, and the ones already up are hidden
+			local controller = Game.controller("NametagController")
+			if controller and type(controller.addGameNametag) == "function" then
+				swap(undo, controller, "addGameNametag", function()
+					return function() end
+				end)
+			end
+			local hidden = {}
+			local function hide(character)
+				for _, object in ipairs(character:GetDescendants()) do
+					if object:IsA("BillboardGui") and object.Name:lower():find("nametag", 1, true) and object.Enabled then
+						object.Enabled = false
+						table.insert(hidden, object)
+					end
+				end
+			end
+			for _, player in ipairs(players:GetPlayers()) do
+				if player.Character then
+					hide(player.Character)
+				end
+			end
+			BW.state.fpsNametags = #hidden
+			undo(function()
+				for _, object in ipairs(hidden) do
+					if object.Parent then
+						object.Enabled = true
+					end
+				end
+				BW.state.fpsNametags = 0
+			end)
+		end
+		if Config.BwFpsFreeze then
+			-- everyone else stops animating (they slide around instead)
+			local hooked = setmetatable({}, { __mode = "k" })
+			local frozen = true
+			local function hook(character)
+				local animator = character and character:FindFirstChildWhichIsA("Animator", true)
+				if not animator or hooked[animator] then
+					return
+				end
+				hooked[animator] = true
+				for _, track in ipairs(animator:GetPlayingAnimationTracks()) do
+					track:AdjustSpeed(0)
+				end
+				undo(animator.AnimationPlayed:Connect(function(track)
+					if frozen then
+						track:AdjustSpeed(0)
+					end
+				end))
+				BW.state.fpsFrozen = (BW.state.fpsFrozen or 0) + 1
+			end
+			BW.state.fpsFrozen = 0
+			task.spawn(function()
+				while entry.on and frozen do
+					for _, player in ipairs(players:GetPlayers()) do
+						if player ~= me then
+							hook(player.Character)
+						end
+					end
+					if BW.testNpcs then
+						for _, model in ipairs(game:GetService("CollectionService"):GetTagged("entity")) do
+							if not players:GetPlayerFromCharacter(model) then
+								hook(model)
+							end
+						end
+					end
+					task.wait(2)
+				end
+			end)
+			undo(function()
+				frozen = false
+				for animator in pairs(hooked) do
+					for _, track in ipairs(animator:GetPlayingAnimationTracks()) do
+						track:AdjustSpeed(1)
+					end
+				end
+				BW.state.fpsFrozen = 0
+			end)
+		end
+		local BODY = { Head = true, UpperTorso = true, LowerTorso = true, LeftUpperArm = true, LeftLowerArm = true, LeftHand = true, RightUpperArm = true, RightLowerArm = true, RightHand = true, LeftUpperLeg = true, LeftLowerLeg = true, LeftFoot = true, RightUpperLeg = true, RightLowerLeg = true, RightFoot = true, HumanoidRootPart = true }
 		local function visit(object)
+			if Config.BwFpsCosmetics and object:IsA("BasePart") and not BODY[object.Name] then
+				-- skins: anything on another player's character that is not the body, an item or armour
+				local character = object:FindFirstAncestorWhichIsA("Model")
+				while character and character.Parent ~= workspace do
+					character = character.Parent and character.Parent:IsA("Model") and character.Parent or nil
+				end
+				local owner = character and players:GetPlayerFromCharacter(character)
+				if owner and owner ~= me then
+					local accessory = object:FindFirstAncestorWhichIsA("Accessory")
+					local items = Game.items()
+					if not (accessory and items and items[accessory.Name]) and not (accessory and not Config.BwFpsAccessories and accessory.Parent == character and accessory:FindFirstChild("Handle") == object and accessory.AccessoryType ~= Enum.AccessoryType.Unknown) then
+						set(object, "LocalTransparencyModifier", 1)
+						BW.state.fpsCosmetics = (BW.state.fpsCosmetics or 0) + 1
+					end
+				end
+			end
 			if Config.BwFpsPost and (object:IsA("PostEffect") or object:IsA("Atmosphere")) and object:IsDescendantOf(lighting) then
 				if object:IsA("Atmosphere") then
 					set(object, "Density", 0)
@@ -7267,6 +7660,28 @@
 			line.Parent = holder
 			parts[index] = { line = line, stroke = stroke }
 		end
+		local picture = Instance.new("ImageLabel")
+		picture.AnchorPoint, picture.Position, picture.BackgroundTransparency, picture.Visible = Vector2.new(0.5, 0.5), UDim2.fromScale(0.5, 0.5), 1, false
+		picture.Parent = gui
+		local gameImages
+		local function imageFor(choice)
+			if choice == "Mouse lock" then
+				return "rbxasset://textures/MouseLockedCursor.png"
+			elseif choice == "Image ID" then
+				local id = tostring(Config.BwCrossHairImageId or ""):match("%d+")
+				return id and ("rbxassetid://" .. id) or ""
+			end
+			if gameImages == nil then
+				gameImages = false
+				pcall(function()
+					local images = gameRequire(replicatedStorage.TS.asphalt.generated.images)
+					gameImages = { PC = images.ui.hud.viewmodel_crosshair, Mobile = images.ui.mobile_controls.mobile_crosshairs, Turret = images.ui.common.turret_crosshair }
+				end)
+				setthreadidentity(8)
+			end
+			local found = gameImages and gameImages[choice]
+			return type(found) == "string" and found or ""
+		end
 		gui.Parent = guiRoot
 		undo(gui)
 		local iconBefore = userInput.MouseIconEnabled
@@ -7274,6 +7689,17 @@
 			userInput.MouseIconEnabled = iconBefore
 		end)
 		undo(runService.RenderStepped:Connect(function()
+			local asImage = Config.BwCrossHairMode == "Image"
+			holder.Visible, picture.Visible = not asImage, asImage
+			if asImage then
+				local size = math.max((tonumber(Config.BwCrossHairLength) or 8) * 4, 16)
+				picture.Image, picture.Size = imageFor(Config.BwCrossHairImage or "PC"), UDim2.fromOffset(size, size)
+				BW.state.crossHairImage = picture.Image
+			end
+			local outlineColor = Color3.fromHSV(tonumber(Config.BwCrossHairOutlineHue) or 0, tonumber(Config.BwCrossHairOutlineSat) or 0, tonumber(Config.BwCrossHairOutlineValue) or 0)
+			for _, part in ipairs(parts) do
+				part.stroke.Color = outlineColor
+			end
 			local length, gap = tonumber(Config.BwCrossHairLength) or 8, tonumber(Config.BwCrossHairGap) or 4
 			local dot = tonumber(Config.BwCrossHairDot) or 0
 			holder.Rotation = tonumber(Config.BwCrossHairRotation) or 0
@@ -7715,11 +8141,50 @@
 	feature("BwViewModel", "ViewModel", function(undo, entry)
 		local script = me.PlayerScripts.TS.controllers.global.viewmodel["viewmodel-controller"]
 		local wristBefore, applied
+		local glow = {}
+		undo(function()
+			for _, light in pairs(glow) do
+				light:Destroy()
+			end
+		end)
+		--- Visuals: a Highlight on the item in the first-person hand.
+		local function visuals(model)
+			local live = {}
+			if Config.BwViewModelVisuals and model then
+				for _, accessory in ipairs(model:GetDescendants()) do
+					local handle = accessory:IsA("Accessory") and accessory:FindFirstChild("Handle")
+					if handle then
+						live[handle] = true
+						local light = glow[handle]
+						if not light then
+							light = Instance.new("Highlight")
+							light.DepthMode = Enum.HighlightDepthMode.AlwaysOnTop
+							light.Parent = handle
+							glow[handle] = light
+						end
+						light.FillColor = Color3.fromHSV(tonumber(Config.BwViewModelFillHue) or 0, tonumber(Config.BwViewModelFillSat) or 0, 1)
+						light.FillTransparency = tonumber(Config.BwViewModelFillAlpha) or 0.5
+						light.OutlineColor = Color3.fromHSV(tonumber(Config.BwViewModelOutlineHue) or 0, tonumber(Config.BwViewModelOutlineSat) or 0, 1)
+						light.OutlineTransparency = 0
+					end
+				end
+			end
+			BW.state.viewModelGlow = 0
+			for handle, light in pairs(glow) do
+				if not live[handle] then
+					light:Destroy()
+					glow[handle] = nil
+				else
+					BW.state.viewModelGlow += 1
+				end
+			end
+		end
 		local function apply()
 			script:SetAttribute("ConstantManager_DEPTH_OFFSET", -(tonumber(Config.BwViewModelDepth) or 0.8))
 			script:SetAttribute("ConstantManager_HORIZONTAL_OFFSET", tonumber(Config.BwViewModelHorizontal) or 0.8)
 			script:SetAttribute("ConstantManager_VERTICAL_OFFSET", tonumber(Config.BwViewModelVertical) or -0.2)
 			local model = workspace.CurrentCamera and workspace.CurrentCamera:FindFirstChild("Viewmodel")
+			visuals(model)
 			local hand = model and model:FindFirstChild("RightHand")
 			local wrist = hand and hand:FindFirstChild("RightWrist")
 			if model and wrist and wrist:IsA("Motor6D") then
@@ -8546,7 +9011,9 @@
 						local feet = root.Position - Vector3.new(0, life.HipHeight + root.Size.Y * 0.5 - 0.1, 0)
 						arrow.CFrame = CFrame.lookAt(feet + flat.Unit * 3, feet + flat.Unit * 6)
 						arrow.Color = colour("BwKillauraAimColor", 0.44)
-						arrow.Parent = workspace
+						if entry.on then
+							arrow.Parent = workspace
+						end
 					end
 				end
 				if Config.BwKillauraFace and inReach and owned(root) then
@@ -9147,14 +9614,105 @@
 				bobber = nil
 			end
 		end))
+		--- GUI Check: true while a game window (shop, inventory) is open.
+		local function guiHeld()
+			if not Config.BwAutoFishGui then
+				return false
+			end
+			local ok, open = pcall(function()
+				local layers = gameRequire(replicatedStorage.rbxts_include.node_modules["@easy-games"]["game-core"].out).UILayers
+				setthreadidentity(2)
+				return Game.apps():isLayerOpen(layers.MAIN) == true
+			end)
+			setthreadidentity(8)
+			return ok and open
+		end
+		BW.fishGuiHeld = guiHeld
+		-- Legit minigame: the bar is played out. The marker is nudged right by "taps" and falls back left by
+		-- itself, exactly what clicking does; it is kept on the fish zone until the game calls the catch.
+		local playing
+		local function playLegit(marker, zone)
+			if playing == marker then
+				return
+			end
+			playing = marker
+			local tweens = game:GetService("TweenService")
+			local util
+			pcall(function()
+				local module = replicatedStorage.TS:FindFirstChild("fisherman-util", true)
+				util = module and gameRequire(module).FishermanUtil
+			end)
+			setthreadidentity(8)
+			local startSpeed = util and util.startingMarkerIncrementSpeed or 0.25
+			local holdSpeed = util and util.holdMinimumMarkerIncrementSpeed or 0.08
+			local decay = util and util.totalDecaySpeedSec or 1.5
+			local step = util and util.markerIncrementAmount or 0.08
+			local speed, wobble = startSpeed, 0
+			local function right(seconds)
+				tweens:Create(marker, TweenInfo.new(seconds, Enum.EasingStyle.Linear), { Position = UDim2.new(math.min(marker.Position.X.Scale + step, 1 - marker.Size.X.Scale), 0, 0.5, 0) }):Play()
+			end
+			local function left()
+				tweens:Create(marker, TweenInfo.new(decay * (marker.Position.X.Scale + marker.Size.X.Scale), Enum.EasingStyle.Linear), { Position = UDim2.new(0, 0, 0.5, 0) }):Play()
+				speed = startSpeed
+			end
+			BW.state.fishLegit = (BW.state.fishLegit or 0) + 1
+			while entry.on and Config.BwAutoFishMinigame and Config.BwAutoFishMode == "Legit" and marker.Parent and zone.Parent do
+				if guiHeld() then
+					left()
+					task.wait(0.1)
+				else
+					local width = marker.AbsoluteSize.X
+					local centre = marker.AbsolutePosition.X + width * 0.5
+					local offset = ((zone.AbsolutePosition.X + zone.AbsoluteSize.X * 0.5 + wobble) - centre) / math.max(width, 1)
+					if offset > 0.2 then
+						right(math.max(speed, holdSpeed))
+						speed -= 0.01
+						task.wait(0.05)
+					elseif offset < -0.2 then
+						-- the fish moved away: noticed after the reaction time
+						left()
+						wobble = (math.random() - 0.5) * width * 0.1
+						task.wait(between("BwAutoFishReactLow", "BwAutoFishReactHigh"))
+					else
+						local tap = 1 / math.max(between("BwAutoFishClicksLow", "BwAutoFishClicksHigh"), 1)
+						right(math.max(startSpeed, holdSpeed))
+						task.wait(tap * (0.35 + math.random() * 0.25))
+						if marker.Parent then
+							left()
+							wobble = (math.random() - 0.5) * width * 0.1
+							task.wait(tap * (0.35 + math.random() * 0.25))
+						end
+						BW.state.fishTaps = (BW.state.fishTaps or 0) + 1
+					end
+				end
+			end
+			if playing == marker then
+				playing = nil
+			end
+		end
+		local playerGui = me:FindFirstChildOfClass("PlayerGui")
+		if playerGui then
+			undo(playerGui.DescendantAdded:Connect(function(object)
+				local parent = object.Parent
+				if parent and parent.Name == "Minigame" and (object.Name == "Marker" or object.Name == "FishZone") then
+					local marker, zone = parent:FindFirstChild("Marker"), parent:FindFirstChild("FishZone")
+					if marker and zone and entry.on and Config.BwAutoFishMinigame and Config.BwAutoFishMode == "Legit" then
+						task.spawn(playLegit, marker, zone)
+					end
+				end
+			end))
+		end
 		if minigame and type(minigame.startMinigame) == "function" then
 			swap(undo, minigame, "startMinigame", function(original)
 				return function(self, ...)
 					local callback = select(2, ...)
-					if not entry.on or not Config.BwAutoFishMinigame or type(callback) ~= "function" then
+					if not entry.on or not Config.BwAutoFishMinigame or type(callback) ~= "function" or Config.BwAutoFishMode == "Legit" then
 						return original(self, ...)
 					end
 					task.wait(between("BwAutoFishDelayLow", "BwAutoFishDelayHigh"))
+					while entry.on and guiHeld() do
+						task.wait(0.1)
+					end
 					if not entry.on then
 						return original(self, ...)
 					end

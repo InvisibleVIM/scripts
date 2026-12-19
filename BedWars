@@ -83,7 +83,7 @@ if not shared then
 end
 loadstring("getfenv().LPH_NO_VIRTUALIZE = function(...) return ... end")()
 
-local BeyRivals = { connections = {}, toggleRefreshers = {}, segmentRefreshers = {}, VERSION = "bw-83", alive = true }
+local BeyRivals = { connections = {}, toggleRefreshers = {}, segmentRefreshers = {}, VERSION = "bw-84", alive = true }
 if shared.BedWars then
 	pcall(shared.BedWars.detach)
 end
@@ -2479,7 +2479,7 @@ for key, value in pairs(PotentUniversal.DEFAULTS) do
 	Config[key] = value
 end
 -- BedWars settings.
-for key, value in pairs({ BwFishPlay = true, BwFishCatch = true, BwFishAim = 40, BwLaserJump = true, BwLaserEarly = 0, BwColorEsp = true, BwJumpMiddle = 0, BwRescueColor = true, BwRescueFading = true, BwSnowFinish = true, BwSnowDelay = 0, BwKeySnowFinish = "None", BwLaserFloat = true, BwFloatHeight = 4, BwFloatBefore = 0.6, BwThirdPerson = true, BwZoom = 40, BwSprint = false, BwVelocity = false, BwVelocityHorizontal = 0, BwVelocityVertical = 0, BwVelocityChanceMin = 100, BwVelocityChanceMax = 100, BwVelocityTargeting = false, BwVelocityAfk = false, BwVelocityAfkTime = 10, BwReach = false, BwReachSword = true, BwReachAttack = 18, BwReachAirMin = 100, BwReachAirMax = 100, BwReachBreak = true, BwReachBreakRange = 18, BwReachPlace = true, BwReachPlaceRange = 24, BwNoSlow = false, BwKeepSprint = false, BwClicker = false, BwClickerSword = true, BwClickerSwingMin = 20, BwClickerSwingMax = 20, BwClickerShop = false, BwClickerBlacklist = "", BwClickerShopDelay = 0.05, BwClickerBuyMin = 20, BwClickerBuyMax = 40, BwClickerPlace = true, BwClickerWool = false, BwClickerPlaceMin = 20, BwClickerPlaceMax = 20, BwTrigger = false, BwTriggerNpcs = true, BwTriggerRange = 18, BwTriggerAngle = 0, BwTriggerCpsMin = 7, BwTriggerCpsMax = 7, BwTriggerItems = true, BwTriggerContinue = false, BwTriggerContinueTime = 0.4, BwTriggerMouse = false, BwTriggerFirstHit = false, BwTriggerAfk = false, BwTriggerShow = false, BwAim = false, BwAimClick = true, BwAimMouse = false, BwAimStrafe = false, BwAimSpeedMin = 6, BwAimSpeedMax = 6, BwAimSmooth = 1, BwAimDistance = 30, BwAimShake = 0, BwAimAngle = 70, BwAimTarget = "Angle", BwAimArea = "Center", BwAura = false, BwAuraNpcs = true, BwAuraSwing = 0.42, BwAuraExtra = 3, BwAuraAngle = 180, BwAuraAirMin = 100, BwAuraAirMax = 100, BwAuraTarget = "Health", BwAuraMouse = false, BwAuraSwingOnly = false, BwAuraShow = true, BwAuraItems = false, BwSpeed = false, BwSpeedMode = "Blatant", BwSpeedValue = 23, BwSpeedWall = true, BwSpeedJump = false, BwSpeedAlwaysJump = false, BwFly = false, BwFlySpeed = 23, BwFlyVertical = 50, BwFlyWall = true, BwFlyTpDown = true, BwFastBreak = false, BwFastBreakSpeed = 0.25, BwFastBreakBed = false, BwFastBreakHive = false, BwCannon = false, BwCannonSpeed = 200, BwAntiVoidFlag = false, BwHighJump = false, BwHighJumpMode = "Impulse", BwHighJumpVelocity = 50, BwHighJumpOnce = true, BwInfJump = false, BwInfJumpMode = "Jump", BwInfJumpTpDown = false, BwHitBoxes = false, BwHitBoxesMode = "Sword", BwHitBoxesExpand = 14.4, BwHitBoxesShow = false, BwSpider = false, BwSpiderMode = "Velocity", BwSpiderSpeed = 30, BwSpiderClimb = false, BwNoFall = false, BwScaffold = false, BwScaffoldExpand = 1, BwScaffoldTower = true, BwScaffoldDown = true, BwScaffoldDiagonal = true, BwScaffoldItems = false, BwScaffoldMouse = false, BwAntiFall = false, BwAntiFallMode = "Teleport", BwProjAura = false, BwProjAuraRange = 50, BwProjAuraPart = "Root", BwProjAuraWalls = true, BwProjAuraAfk = false, BwProjAuraDelayMin = 0.1, BwProjAuraDelayMax = 0.2, BwProjAim = false, BwProjAimFov = 1000, BwProjAimRange = 1000, BwProjAimPart = "Root", BwProjAimShowFov = false, BwProjAimFovHue = 0, BwProjAimFovSat = 0, BwProjAimFovThickness = 1, BwProjAimFovFilled = false, BwProjAimLeadH = 1, BwProjAimLeadV = 1, BwProjAimCharge = true, BwProjAimKit = true, BwProjAimOther = true, BwProjAimPots = true, BwProjAimBlacklist = "telepearl", BwProjAimMilo = true, BwKillaura = false, BwKillauraNpcs = true, BwKillauraSwing = 40, BwKillauraAttack = 19, BwKillauraAngle = 360, BwKillauraAirMin = 100, BwKillauraAirMax = 100, BwKillauraSwingMin = 0.11, BwKillauraSwingMax = 0.11, BwKillauraSpeed = 0, BwKillauraTarget = "Distance", BwKillauraMouse = false, BwKillauraAfk = false, BwKillauraNoSwing = false, BwKillauraFace = false, BwKillauraItems = false, BwKillauraSwingOnly = false, BwKillauraShow = true, BwAntiSuffocate = false, BwVoidDrop = false, BwVoidDropOwl = true, BwVoidDropReset = false, BwVoidDropPearl = false, BwPickUp = false, BwPickUpRange = 10, BwPickUpFeet = false, BwAntiAfk = false, BwKrystal = false, BwKrystalKit = true, BwCustomNext = "", BwCustomMap = "", BwFastPrompt = false, BwFastPromptMode = "Signal", BwFastPromptModifier = 50, BwPromptReach = false, BwPromptReachExtra = 5, BwPhasePlace = false, BwPhaseMine = false, BwFastConsume = false, BwFastConsumeTicks = 20, BwChestSteal = false, BwChestStealRange = 18, BwChestStealTeam = true, BwChestStealSkywars = true, BwChestSplit = false, BwChestSplitItems = "diamond,emerald", BwChestSplitRange = 18, BwChestSplitMinimum = 1, BwChestSplitEnemy = true, BwChestSplitDelay = 0.5, BwAutoSteal = false, BwAutoStealRange = 18, BwAutoStealDelay = 0, BwAutoStealGui = false, BwAutoConsume = false, BwAutoConsumeHealth = 70, BwAutoConsumeSpeed = true, BwAutoConsumeApple = true, BwAutoConsumeShield = true, BwAutoConsumeMushrooms = false, BwAutoConsumeMushroomSpeed = true, BwAutoConsumeMushroomHeal = true, BwAutoConsumeMushroomShield = true, BwAutoConsumeMushroomDizzy = false, BwAutoConsumeMushroomRange = 10, BwAutoConsumeMushroomDelay = 0.1, BwAutoBuy = false, BwAutoBuySword = false, BwAutoBuyArmor = true, BwAutoBuyAxe = false, BwAutoBuyPickaxe = false, BwAutoBuyUpgrades = true, BwAutoBuyUpgradeList = "ARMOR,DAMAGE", BwAutoBuyOnlyBedwars = true, BwAutoBuyGui = false, BwAutoBuySmart = true, BwAutoBuyItems = "", BwArmorSwitch = false, BwArmorSwitchMode = "Toggle", BwArmorSwitchRange = 30, BwArmorSwitchNpcs = true, BwAutoTool = false, BwAutoToolMode = "Break", BwAutoToolBack = false, BwAutoBank = false, BwAutoBankItems = "emerald,diamond,iron", BwAutoBankRange = 19, BwAutoBankDisplay = true, BwAutoBankWithdraw = false, BwAutoHotbar = false, BwAutoHotbarMode = "Toggle", BwAutoHotbarClear = false, BwAutoHotbarLayout = "", BwNuker = false, BwNukerBeds = true, BwNukerTesla = true, BwNukerBeehive = true, BwNukerOre = true, BwNukerBlocks = "", BwNukerRange = 30, BwNukerDelay = 0.25, BwNukerCrosshair = false, BwNukerOwn = false, BwNukerLegit = true, BwNukerAngle = 60, BwNukerTools = false, BwBedProtector = false, BwBedProtectorTrigger = "Toggle", BwBedProtectorRange = 15, BwBedProtectorWool = false, BwBedProtectorStrongest = false, BwBedProtectorBlacklist = "siege_tnt,tnt", BwBedProtectorLayers = 2, BwBlockIn = false, BwBlockInMode = "On bind", BwBlockInBedCheck = false, BwBlockInPatch = false, BwBlockInPlacement = "Legit", BwBlockInCenter = true, BwBlockInPriority = "Lowest cost", BwBlockInWool = false, BwBlockInBlacklist = "cannon,siege_tnt,tnt", BwCrosshairPlace = false, BwCrosshairPlacePreview = true, BwCrosshairPlaceFallback = false, BwBedAssist = false, BwBedAssistMode = "Camera", BwBedAssistSpeed = 7, BwBedAssistRange = 18, BwBedAssistAngle = 60, BwBedAssistMine = true, BwBedAssistBed = true, BwBedAssistTools = true, BwBedAssistPath = true, BwDeviceSpoofer = false, BwDeviceSpooferDevice = "Mobile", BwFreecam = false, BwFreecamSpeed = 50, BwKitSpy = false, BwKitSpyDetector = true, BwKitSpyBees = true, BwKitSpyFisher = true, BwAutoPearl = false, BwAutoPearlCheck = true, BwAutoPearlHeld = false, BwAutoPearlDelayLow = 0, BwAutoPearlDelayHigh = 0, BwAutoPearlBack = true, BwAutoPearlBackLow = 0.1, BwAutoPearlBackHigh = 0.2, BwClutch = false, BwClutchLethal = true, BwClutchFar = false, BwClutchBlocks = 5, BwClutchLimit = false, BwClutchMax = 4, BwClutchHeld = false, BwClutchFail = 100, BwStunDisabler = false, BwStunLasso = true, BwStunLassoChance = 100, BwStunLassoTargeting = false, BwStunEffects = true, BwStunDizzy = true, BwStunFear = true, BwStunVignettes = true, BwStunTraps = true, BwStunLandmines = true, BwStunTeleport = false, BwStunPortals = false, BwFakeLag = false, BwFakeLagLow = 250, BwFakeLagHigh = 400, BwFakeLagGhost = true, BwNickHider = false, BwNickHiderName = "hidden", BwNickHiderOthers = false, BwNickHiderTags = false, BwNickHiderLevel = false, BwAutoShoot = false, BwAutoShootProjectiles = "arrow,snowball", BwAutoShootRateLow = 0, BwAutoShootRateHigh = 0, BwAutoShootChargeLow = 0.25, BwAutoShootChargeHigh = 0.75, BwAutoShootSwitchLow = 0, BwAutoShootSwitchHigh = 0, BwAutoShootFov = 360, BwCheatDetector = false, BwCheatStrictness = "Lenient", BwCheatSpeed = true, BwCheatFly = true, BwCheatAntiFall = true, BwCheatDevice = true, BwMatchHistory = false, BwSetEmote = false, BwSetEmoteName = "nightmare", BwStaffDetector = false, BwStaffMode = "Notify", BwStaffViewer = false, BwStaffUsers = true, BwStaffGroup = true, BwStaffClan = true, BwStaffChat = true, BwEsp = false, BwEspSelf = false, BwEspTeam = true, BwEspDistanceCheck = false, BwEspMaxDistance = 250, BwEspName = true, BwEspDisplayName = true, BwEspHealth = true, BwEspDistance = true, BwEspHeld = false, BwEspScale = 1, BwChams = false, BwChamsFill = true, BwChamsFillAlpha = 50, BwChamsOutline = true, BwChamsOutlineAlpha = 0, BwChamsWalls = true, BwChamsTeam = true, BwBedEsp = false, BwBedEspBox = true, BwBedEspThickness = 1, BwBedEspTeamColor = true, BwBedEspName = true, BwBedEspHealth = true, BwBedEspDistance = true, BwBedEspHideOwn = true, BwBedEspDistanceCheck = false, BwBedEspMaxDistance = 250, BwItemEsp = false, BwItemEspName = true, BwItemEspAmount = true, BwItemEspDistance = false, BwItemEspScale = 1, BwItemEspAllowed = "", BwStorageEsp = false, BwStorageEspItems = "", BwStorageEspBackground = true, BwBedPlates = false, BwBedPlatesBackground = true, BwBedPlatesLayers = true, BwBedPlatesScale = 1, BwBedPlatesHideOwn = false, BwCropEsp = false, BwCropEspAlpha = 0.5, BwCropEspScale = 1, BwHeadBlock = false, BwHeadBlockRange = 5, BwHeadBlockHeight = 4, BwHeadBlockMargin = true, BwHeadBlockCeiling = true, BwFpsBooster = false, BwFpsAccessories = false, BwFpsClouds = true, BwFpsQuality = true, BwFpsShadows = true, BwFpsLights = true, BwFpsPost = true, BwFpsWater = true, BwFpsGrass = true, BwFpsReflections = true, BwFpsParticles = true, BwFpsExplosions = true, BwClock = false, BwClockDate = true, BwCompass = false, BwCoords = false, BwCoordsType = "Horizontal", BwFps = false, BwPing = false, BwMemory = false, BwSpeedmeter = false, BwKeystrokes = false, BwKeystrokesStyle = "Keyboard", BwKeystrokesSpace = true, BwKeystrokesCpsOnly = false, BwFpsUnlocker = false, BwFov = false, BwFovValue = 90, BwShaders = false, BwShadersTime = "Day", BwShadersWeather = "Clear", BwTimeChanger = false, BwTimeChangerTime = 12, BwCrossHair = false, BwCrossHairMouse = false, BwCrossHairLength = 8, BwCrossHairGap = 4, BwCrossHairRotation = 0, BwCrossHairDot = 0, BwCrossHairT = false, BwCrossHairOutline = true, BwNoClickDelay = false, BwNoClickDelayCps = 20, BwNoClickDelayLock = false, BwNoClickDelayDrill = true, BwHitColor = false, BwHitColorHue = 0, BwHitColorOpacity = 0.6, BwReachDisplay = false, BwDamageIndicator = false, BwDamageIndicatorSize = 28, BwDamageIndicatorHue = 0.01, BwDamageIndicatorHold = 0.4, BwDamageIndicatorOutline = true, BwHitFix = false, BwBlockOverlay = false, BwBlockOverlayThickness = 0.04, BwBedAlarm = false, BwBedAlarmHighlight = true, BwBedAlarmRange = 70, BwBedAlarmVolume = 1.4, BwPotionStatus = false, BwPotionStatusPositive = true, BwViewModel = false, BwViewModelDepth = 0.8, BwViewModelHorizontal = 0.8, BwViewModelVertical = -0.2, BwViewModelSize = 1, BwViewModelRotX = 0, BwViewModelRotY = 0, BwViewModelRotZ = 0, BwViewModelNoBob = true, BwMotionBlur = false, BwMotionBlurStrength = 3, BwMotionBlurMove = 0, BwMotionBlurMax = 14, BwMotionBlurSmooth = 100, BwBedBreakEffect = false, BwBedBreakEffectName = "", BwWinEffect = false, BwWinEffectName = "", BwFFlagEditor = false, BwFFlags = "", BwSilentAim = false, BwSilentAimMode = "Distance", BwSilentAimPart = "Root", BwSilentAimFov = 1000, BwSilentAimRange = 1000, BwSilentAimHitLow = 100, BwSilentAimHitHigh = 100, BwSilentAimHeadLow = 0, BwSilentAimHeadHigh = 0, BwSilentAimLeadH = 1, BwSilentAimLeadV = 1, BwSilentAimBlacklist = "telepearl", BwPearlAggro = false, BwPearlAggroBack = true, BwPearlAggroBackLow = 0.1, BwPearlAggroBackHigh = 0.2, BwPearlAggroLimit = 150, BwPearlAggroHealth = 0, BwPearlAggroCooldown = 1, BwPearlAggroFast = true, BwPearlAggroHeld = false, BwLongJump = false, BwLongJumpSpeed = 37, BwLongJumpCamera = false, BwAutoDavey = false, BwAutoDaveyBreak = true, BwAutoDaveyJump = false, BwAutoDaveyItems = false, BwAutoDaveyLegit = false, BwDaveyAimMode = "Blatant", BwDaveyAimSwitch = true, BwDaveyAimSafe = true, BwDaveyAimShow = true, BwDaveyAimKit = false, BwFastBreakUseList = false, BwFastBreakList = "", BwDaveyAim = false, BwDaveyAimFrom = "Mouse", BwDaveyAimRange = 10, BwDaveyAimPlace = true, BwDaveyAimLaunch = true, BwDaveyAimAssist = true, BwAutoFish = false, BwAutoFishCast = true, BwAutoFishMinigame = true, BwAutoFishDelayLow = 3, BwAutoFishDelayHigh = 3.5, BwAutoFishCastLow = 0.3, BwAutoFishCastHigh = 1.2, BwAutoFishShow = true, BwAutoFishBlacklist = "iron", BwHitreg = false, BwHitregRate = 35, BwKitExtender = false, BwKitExtenderJade = false, BwKitExtenderJadeX = 2, BwKitExtenderRegent = false, BwKitExtenderRegentX = 2, BwKitExtenderPounce = false, BwKitExtenderPounceX = 2, BwKitExtenderWallKick = false, BwKitExtenderWallKickX = 2, BwKitExtenderYuzi = false, BwKitExtenderYuziX = 2, BwKitExtenderXurot = false, BwKitExtenderXurotX = 2, BwKitExtenderSummon = false, BwKitExtenderSummonRange = 75, BwKitExtenderCheck = true, BwKitEsp = false, BwKitEspDistance = false, BwKitEspDistanceScale = 1, BwKitEspDistanceHue = 0, BwKitEspDistanceSat = 0, BwKitEspShadow = true, BwKitEspScale = 1, BwKitEspIconScale = 1, BwKitEspBoxes = false, BwKitEspBoxStyle = "Corners", BwKitEspBoxHue = 0, BwKitEspBoxSat = 0, BwKitEspBoxThickness = 1, BwKitEspGargoyle = false, BwKitEspTaliyah = false, BwKitEspGrove = false, BwKitDisplay = false, BwKitDisplayPrevious = true, BwKitDisplayParties = true, BwMatchDodge = false, BwMatchDodgeMode = "Auto", BwMatchDodgeTimeout = 45, BwMatchDodgeSkill = true, BwMatchDodgeRank = true, BwMatchDodgePlayers = false, BwMatchDodgeList = "", BwInfFly = false, BwInfFlySpeed = 50, BwInfFlyDistance = true, BwProjAuraProjectiles = "arrow,snowball", BwProjAuraKit = false, BwAutoShootKit = false, BwAutoPearlLegit = true, BwAutoPearlWait = false, BwPearlAggroLegit = true, BwPearlAggroWait = false, BwPearlAggroCheck = true, BwSilentAimKit = true, BwSilentAimOther = true, BwSilentAimPots = true, BwSilentAimMilo = true, BwAimMilo = true, BwNoFallMode = "Blatant", BwNoFallDamage = 0, BwNoFallTrigger = 10, BwNoFallFireball = true, BwNoFallPearl = true, BwNoFallLegitSwitch = true, BwNoFallBack = true, BwNoFallBackLow = 0.1, BwNoFallBackHigh = 0.2, BwAntiFallMaterial = "Hidden", BwAntiFallHue = 0.55, BwAntiFallSat = 0.8, BwAntiFallShow = true, BwAntiFallShowHue = 0, BwAntiFallShowSat = 0.8, BwNukerRate = 60, BwNukerSort = "Health", BwNukerPlayerCheck = false, BwNukerLegitSwitch = false, BwNukerSwitchLow = 0.15, BwNukerSwitchHigh = 0.3, BwNukerEffects = true, BwNukerCustomBar = true, BwNukerBox = true, BwNukerAnimation = "No Animation", BwScaffoldVisual = false, BwScaffoldHue = 0.55, BwScaffoldSat = 0.8, BwScaffoldCount = false, BwScaffoldHud = "0,60", BwClutchSilent = true, BwClutchSpeed = 15, BwClutchReset = true, BwClutchResetDelay = 3, BwClutchReturn = true, BwClutchReturnDelay = 3, BwClutchMove = 0, BwClutchStairs = true, BwClutchCount = false, BwKillauraBoxStyle = "Bounce", BwKillauraBoxStart = 0.9, BwKillauraBoxEnd = 1.4, BwKillauraTargetColorHue = 0.6, BwKillauraAttackColorHue = 0, BwKillauraAttackColorSat = 0, BwKillauraParticles = false, BwKillauraTexture = "rbxassetid://14736249347", BwKillauraBeginHue = 0, BwKillauraEndHue = 0.6, BwKillauraShowAim = false, BwKillauraAimColorHue = 0.44, BwKillauraFast = false, BwKillauraProjectiles = "arrow,snowball", BwKillauraSophia = false, BwKillauraWhim = false, BwKillauraNazar = false, BwKillauraUmeko = false, BwKillauraLasso = false, BwKillauraLegitSwitch = false, BwKillauraFireRate = 0.05, BwKillauraContinueLow = 0, BwKillauraContinueHigh = 0, BwKillauraAttackable = false, BwKillauraGui = false, BwKillauraAnim = false, BwKillauraAnimMode = "Normal", BwKillauraAnimSpeed = 1, BwKillauraNoTween = false, BwEspStyle = "Modern", BwEspBox = true, BwEspMode = "2D", BwEspBoxStyle = "Corners", BwEspBoxHue = 0, BwEspBoxSat = 0, BwEspBoxThickness = 1, BwEspFilled = false, BwEspTransparency = 0.5, BwEspInline = true, BwEspDevice = false, BwEspHealthBar = true, BwEspHealthBarWidth = 2, BwEspHealthScale = 1, BwEspBackground = false, BwEspBackAlpha = 0.6, BwEspFont = "GothamBold", BwEspEquipment = false, BwEspEnchant = false, BwEspRank = false, BwEspIconScale = 1, BwEspInventory = false, BwEspInventoryItems = "fireball,glue_projectile,telepearl,tnt", BwEspHighlighted = "", BwEspHighlightHue = 0.83, BwEspHighlightSat = 1, BwChamsStyle = "Highlight", BwChamsModelDistance = 250, BwChamsModelPlayers = 6, BwChamsModelAlpha = 0, BwChamsVisible = false, BwChamsVisibleHue = 0.33, BwBedEspScale = 1, BwBedEspNameScale = 1, BwBedEspBar = true, BwBedEspBarWidth = 2, BwBedEspHealthScale = 1, BwBedEspDistanceScale = 1, BwBedEspDistanceHue = 0, BwBedEspDistanceSat = 0, BwBedEspBackground = true, BwItemEspIcons = false, BwItemEspTextHue = 0, BwItemEspTextSat = 0, BwItemEspDistanceHue = 0, BwItemEspDistanceSat = 0, BwItemEspBackground = false, BwItemEspBackAlpha = 0.6, BwItemEspShadow = true, BwItemEspTraps = false, BwItemEspOwnTraps = true, BwItemEspTrapList = "Gloop,Grave,Landmine,Lucky Trap,Snap Trap,Spikes,Tesla", BwItemEspPots = false, BwItemEspHives = false, BwItemEspBoxes = false, BwItemEspBoxStyle = "Corners", BwItemEspBoxHue = 0, BwItemEspBoxSat = 0, BwItemEspBoxThickness = 1, BwStorageEspHue = 0.57, BwStorageEspSat = 0.48, BwStorageEspValue = 0.16, BwHeadBlockWalls = true, BwHeadBlockHue = 0.99, BwHeadBlockSat = 0.69, BwAutoGamble = false, BwAutoQueue = false, BwAutoQueueMode = "bedwars_to1", BwAutoQueueDelay = 3 }) do
+for key, value in pairs({ BwFishPlay = true, BwFishCatch = true, BwFishAim = 40, BwLaserJump = true, BwLaserEarly = 0, BwColorEsp = true, BwJumpMiddle = 0, BwRescueColor = true, BwRescueFading = true, BwSnowFinish = true, BwSnowDelay = 0, BwKeySnowFinish = "None", BwLaserFloat = true, BwFloatHeight = 4, BwFloatBefore = 0.6, BwThirdPerson = true, BwZoom = 40, BwSprint = false, BwVelocity = false, BwVelocityHorizontal = 0, BwVelocityVertical = 0, BwVelocityChanceMin = 100, BwVelocityChanceMax = 100, BwVelocityTargeting = false, BwVelocityAfk = false, BwVelocityAfkTime = 10, BwReach = false, BwReachSword = true, BwReachAttack = 18, BwReachAirMin = 100, BwReachAirMax = 100, BwReachBreak = true, BwReachBreakRange = 18, BwReachPlace = true, BwReachPlaceRange = 24, BwNoSlow = false, BwKeepSprint = false, BwClicker = false, BwClickerSword = true, BwClickerSwingMin = 20, BwClickerSwingMax = 20, BwClickerShop = false, BwClickerBlacklist = "", BwClickerShopDelay = 0.05, BwClickerBuyMin = 20, BwClickerBuyMax = 40, BwClickerPlace = true, BwClickerWool = false, BwClickerPlaceMin = 20, BwClickerPlaceMax = 20, BwTrigger = false, BwTriggerNpcs = true, BwTriggerRange = 18, BwTriggerAngle = 0, BwTriggerCpsMin = 7, BwTriggerCpsMax = 7, BwTriggerItems = true, BwTriggerContinue = false, BwTriggerContinueTime = 0.4, BwTriggerMouse = false, BwTriggerFirstHit = false, BwTriggerAfk = false, BwTriggerShow = false, BwAim = false, BwAimClick = true, BwAimMouse = false, BwAimStrafe = false, BwAimSpeedMin = 6, BwAimSpeedMax = 6, BwAimSmooth = 1, BwAimDistance = 30, BwAimShake = 0, BwAimAngle = 70, BwAimTarget = "Angle", BwAimArea = "Center", BwAura = false, BwAuraNpcs = true, BwAuraSwing = 0.42, BwAuraExtra = 3, BwAuraAngle = 180, BwAuraAirMin = 100, BwAuraAirMax = 100, BwAuraTarget = "Health", BwAuraMouse = false, BwAuraSwingOnly = false, BwAuraShow = true, BwAuraItems = false, BwSpeed = false, BwSpeedMode = "Blatant", BwSpeedValue = 23, BwSpeedWall = true, BwSpeedJump = false, BwSpeedAlwaysJump = false, BwFly = false, BwFlySpeed = 23, BwFlyVertical = 50, BwFlyWall = true, BwFlyTpDown = true, BwFastBreak = false, BwFastBreakSpeed = 0.25, BwFastBreakBed = false, BwFastBreakHive = false, BwCannon = false, BwCannonSpeed = 200, BwAntiVoidFlag = false, BwHighJump = false, BwHighJumpMode = "Impulse", BwHighJumpVelocity = 50, BwHighJumpOnce = true, BwInfJump = false, BwInfJumpMode = "Jump", BwInfJumpTpDown = false, BwHitBoxes = false, BwHitBoxesMode = "Sword", BwHitBoxesExpand = 14.4, BwHitBoxesShow = false, BwSpider = false, BwSpiderMode = "Velocity", BwSpiderSpeed = 30, BwSpiderClimb = false, BwNoFall = false, BwScaffold = false, BwScaffoldExpand = 1, BwScaffoldTower = true, BwScaffoldDown = true, BwScaffoldDiagonal = true, BwScaffoldItems = false, BwScaffoldMouse = false, BwAntiFall = false, BwAntiFallMode = "Teleport", BwProjAura = false, BwProjAuraRange = 50, BwProjAuraPart = "Root", BwProjAuraWalls = true, BwProjAuraAfk = false, BwProjAuraDelayMin = 0.1, BwProjAuraDelayMax = 0.2, BwProjAim = false, BwProjAimFov = 1000, BwProjAimRange = 1000, BwProjAimPart = "Root", BwProjAimShowFov = false, BwProjAimFovHue = 0, BwProjAimFovSat = 0, BwProjAimFovThickness = 1, BwProjAimFovFilled = false, BwProjAimLeadH = 1, BwProjAimLeadV = 1, BwProjAimCharge = true, BwProjAimKit = true, BwProjAimOther = true, BwProjAimPots = true, BwProjAimBlacklist = "telepearl", BwProjAimMilo = true, BwKillaura = false, BwKillauraNpcs = true, BwKillauraSwing = 40, BwKillauraAttack = 19, BwKillauraAngle = 360, BwKillauraAirMin = 100, BwKillauraAirMax = 100, BwKillauraSwingMin = 0.11, BwKillauraSwingMax = 0.11, BwKillauraSpeed = 0, BwKillauraTarget = "Distance", BwKillauraMouse = false, BwKillauraAfk = false, BwKillauraNoSwing = false, BwKillauraFace = false, BwKillauraItems = false, BwKillauraSwingOnly = false, BwKillauraShow = true, BwAntiSuffocate = false, BwVoidDrop = false, BwVoidDropOwl = true, BwVoidDropReset = false, BwVoidDropPearl = false, BwPickUp = false, BwPickUpRange = 10, BwPickUpFeet = false, BwAntiAfk = false, BwKrystal = false, BwKrystalKit = true, BwCustomNext = "", BwCustomMap = "", BwFastPrompt = false, BwFastPromptMode = "Signal", BwFastPromptModifier = 50, BwPromptReach = false, BwPromptReachExtra = 5, BwPhasePlace = false, BwPhaseMine = false, BwFastConsume = false, BwFastConsumeTicks = 20, BwChestSteal = false, BwChestStealRange = 18, BwChestStealTeam = true, BwChestStealSkywars = true, BwChestSplit = false, BwChestSplitItems = "diamond,emerald", BwChestSplitRange = 18, BwChestSplitMinimum = 1, BwChestSplitEnemy = true, BwChestSplitDelay = 0.5, BwAutoSteal = false, BwAutoStealRange = 18, BwAutoStealDelay = 0, BwAutoStealGui = false, BwAutoConsume = false, BwAutoConsumeHealth = 70, BwAutoConsumeSpeed = true, BwAutoConsumeApple = true, BwAutoConsumeShield = true, BwAutoConsumeMushrooms = false, BwAutoConsumeMushroomSpeed = true, BwAutoConsumeMushroomHeal = true, BwAutoConsumeMushroomShield = true, BwAutoConsumeMushroomDizzy = false, BwAutoConsumeMushroomRange = 10, BwAutoConsumeMushroomDelay = 0.1, BwAutoBuy = false, BwAutoBuySword = false, BwAutoBuyArmor = true, BwAutoBuyAxe = false, BwAutoBuyPickaxe = false, BwAutoBuyUpgrades = true, BwAutoBuyUpgradeList = "ARMOR,DAMAGE", BwAutoBuyOnlyBedwars = true, BwAutoBuyGui = false, BwAutoBuySmart = true, BwAutoBuyItems = "", BwArmorSwitch = false, BwArmorSwitchMode = "Toggle", BwArmorSwitchRange = 30, BwArmorSwitchNpcs = true, BwAutoTool = false, BwAutoToolMode = "Break", BwAutoToolBack = false, BwAutoBank = false, BwAutoBankItems = "emerald,diamond,iron", BwAutoBankRange = 19, BwAutoBankDisplay = true, BwAutoBankWithdraw = false, BwAutoHotbar = false, BwAutoHotbarMode = "Toggle", BwAutoHotbarClear = false, BwAutoHotbarLayout = "", BwNuker = false, BwNukerBeds = true, BwNukerTesla = true, BwNukerBeehive = true, BwNukerOre = true, BwNukerBlocks = "", BwNukerRange = 30, BwNukerDelay = 0.25, BwNukerCrosshair = false, BwNukerOwn = false, BwNukerLegit = true, BwNukerAngle = 60, BwNukerTools = false, BwBedProtector = false, BwBedProtectorTrigger = "Toggle", BwBedProtectorRange = 15, BwBedProtectorWool = false, BwBedProtectorStrongest = false, BwBedProtectorBlacklist = "siege_tnt,tnt", BwBedProtectorLayers = 2, BwBlockIn = false, BwBlockInMode = "On bind", BwBlockInBedCheck = false, BwBlockInPatch = false, BwBlockInPlacement = "Legit", BwBlockInCenter = true, BwBlockInPriority = "Lowest cost", BwBlockInWool = false, BwBlockInBlacklist = "cannon,siege_tnt,tnt", BwCrosshairPlace = false, BwCrosshairPlacePreview = true, BwCrosshairPlaceFallback = false, BwBedAssist = false, BwBedAssistMode = "Camera", BwBedAssistSpeed = 7, BwBedAssistRange = 18, BwBedAssistAngle = 60, BwBedAssistMine = true, BwBedAssistBed = true, BwBedAssistTools = true, BwBedAssistPath = true, BwDeviceSpoofer = false, BwDeviceSpooferDevice = "Mobile", BwFreecam = false, BwFreecamSpeed = 50, BwKitSpy = false, BwKitSpyDetector = true, BwKitSpyBees = true, BwKitSpyFisher = true, BwAutoPearl = false, BwAutoPearlCheck = true, BwAutoPearlHeld = false, BwAutoPearlDelayLow = 0, BwAutoPearlDelayHigh = 0, BwAutoPearlBack = true, BwAutoPearlBackLow = 0.1, BwAutoPearlBackHigh = 0.2, BwClutch = false, BwClutchLethal = true, BwClutchFar = false, BwClutchBlocks = 5, BwClutchLimit = false, BwClutchMax = 4, BwClutchHeld = false, BwClutchFail = 100, BwStunDisabler = false, BwStunLasso = true, BwStunLassoChance = 100, BwStunLassoTargeting = false, BwStunEffects = true, BwStunDizzy = true, BwStunFear = true, BwStunVignettes = true, BwStunTraps = true, BwStunLandmines = true, BwStunTeleport = false, BwStunPortals = false, BwFakeLag = false, BwFakeLagLow = 250, BwFakeLagHigh = 400, BwFakeLagGhost = true, BwNickHider = false, BwNickHiderName = "hidden", BwNickHiderOthers = false, BwNickHiderTags = false, BwNickHiderLevel = false, BwAutoShoot = false, BwAutoShootProjectiles = "arrow,snowball", BwAutoShootRateLow = 0, BwAutoShootRateHigh = 0, BwAutoShootChargeLow = 0.25, BwAutoShootChargeHigh = 0.75, BwAutoShootSwitchLow = 0, BwAutoShootSwitchHigh = 0, BwAutoShootFov = 360, BwCheatDetector = false, BwCheatStrictness = "Lenient", BwCheatSpeed = true, BwCheatFly = true, BwCheatAntiFall = true, BwCheatDevice = true, BwMatchHistory = false, BwSetEmote = false, BwSetEmoteName = "nightmare", BwStaffDetector = false, BwStaffMode = "Notify", BwStaffViewer = false, BwStaffUsers = true, BwStaffGroup = true, BwStaffClan = true, BwStaffChat = true, BwEsp = false, BwEspSelf = false, BwEspTeam = true, BwEspDistanceCheck = false, BwEspMaxDistance = 250, BwEspName = true, BwEspDisplayName = true, BwEspHealth = true, BwEspDistance = true, BwEspHeld = false, BwEspScale = 1, BwChams = false, BwChamsFill = true, BwChamsFillAlpha = 50, BwChamsOutline = true, BwChamsOutlineAlpha = 0, BwChamsWalls = true, BwChamsTeam = true, BwBedEsp = false, BwBedEspBox = true, BwBedEspThickness = 1, BwBedEspTeamColor = true, BwBedEspName = true, BwBedEspHealth = true, BwBedEspDistance = true, BwBedEspHideOwn = true, BwBedEspDistanceCheck = false, BwBedEspMaxDistance = 250, BwItemEsp = false, BwItemEspName = true, BwItemEspAmount = true, BwItemEspDistance = false, BwItemEspScale = 1, BwItemEspAllowed = "", BwStorageEsp = false, BwStorageEspItems = "", BwStorageEspBackground = true, BwBedPlates = false, BwBedPlatesBackground = true, BwBedPlatesLayers = true, BwBedPlatesScale = 1, BwBedPlatesHideOwn = false, BwCropEsp = false, BwCropEspAlpha = 0.5, BwCropEspScale = 1, BwHeadBlock = false, BwHeadBlockRange = 5, BwHeadBlockHeight = 4, BwHeadBlockMargin = true, BwHeadBlockCeiling = true, BwFpsBooster = false, BwFpsAccessories = false, BwFpsClouds = true, BwFpsQuality = true, BwFpsShadows = true, BwFpsLights = true, BwFpsPost = true, BwFpsWater = true, BwFpsGrass = true, BwFpsReflections = true, BwFpsParticles = true, BwFpsExplosions = true, BwClock = false, BwClockDate = true, BwCompass = false, BwCoords = false, BwCoordsType = "Horizontal", BwFps = false, BwPing = false, BwMemory = false, BwSpeedmeter = false, BwKeystrokes = false, BwKeystrokesStyle = "Keyboard", BwKeystrokesSpace = true, BwKeystrokesCpsOnly = false, BwFpsUnlocker = false, BwFov = false, BwFovValue = 90, BwShaders = false, BwShadersTime = "Day", BwShadersWeather = "Clear", BwTimeChanger = false, BwTimeChangerTime = 12, BwCrossHair = false, BwCrossHairMouse = false, BwCrossHairLength = 8, BwCrossHairGap = 4, BwCrossHairRotation = 0, BwCrossHairDot = 0, BwCrossHairT = false, BwCrossHairOutline = true, BwNoClickDelay = false, BwNoClickDelayCps = 20, BwNoClickDelayLock = false, BwNoClickDelayDrill = true, BwHitColor = false, BwHitColorHue = 0, BwHitColorOpacity = 0.6, BwReachDisplay = false, BwDamageIndicator = false, BwDamageIndicatorSize = 28, BwDamageIndicatorHue = 0.01, BwDamageIndicatorHold = 0.4, BwDamageIndicatorOutline = true, BwHitFix = false, BwBlockOverlay = false, BwBlockOverlayThickness = 0.04, BwBedAlarm = false, BwBedAlarmHighlight = true, BwBedAlarmRange = 70, BwBedAlarmVolume = 1.4, BwPotionStatus = false, BwPotionStatusPositive = true, BwViewModel = false, BwViewModelDepth = 0.8, BwViewModelHorizontal = 0.8, BwViewModelVertical = -0.2, BwViewModelSize = 1, BwViewModelRotX = 0, BwViewModelRotY = 0, BwViewModelRotZ = 0, BwViewModelNoBob = true, BwMotionBlur = false, BwMotionBlurStrength = 3, BwMotionBlurMove = 0, BwMotionBlurMax = 14, BwMotionBlurSmooth = 100, BwBedBreakEffect = false, BwBedBreakEffectName = "", BwWinEffect = false, BwWinEffectName = "", BwFFlagEditor = false, BwFFlags = "", BwSilentAim = false, BwSilentAimMode = "Distance", BwSilentAimPart = "Root", BwSilentAimFov = 1000, BwSilentAimRange = 1000, BwSilentAimHitLow = 100, BwSilentAimHitHigh = 100, BwSilentAimHeadLow = 0, BwSilentAimHeadHigh = 0, BwSilentAimLeadH = 1, BwSilentAimLeadV = 1, BwSilentAimBlacklist = "telepearl", BwPearlAggro = false, BwPearlAggroBack = true, BwPearlAggroBackLow = 0.1, BwPearlAggroBackHigh = 0.2, BwPearlAggroLimit = 150, BwPearlAggroHealth = 0, BwPearlAggroCooldown = 1, BwPearlAggroFast = true, BwPearlAggroHeld = false, BwLongJump = false, BwLongJumpSpeed = 37, BwLongJumpCamera = false, BwAutoDavey = false, BwAutoDaveyBreak = true, BwAutoDaveyJump = false, BwAutoDaveyItems = false, BwAutoDaveyLegit = false, BwDaveyAimMode = "Blatant", BwDaveyAimSwitch = true, BwDaveyAimSafe = true, BwDaveyAimShow = true, BwDaveyAimKit = false, BwFastBreakUseList = false, BwFastBreakList = "", BwDaveyAim = false, BwDaveyAimFrom = "Mouse", BwDaveyAimRange = 10, BwDaveyAimPlace = true, BwDaveyAimLaunch = true, BwDaveyAimAssist = true, BwAutoFish = false, BwAutoFishCast = true, BwAutoFishMinigame = true, BwAutoFishDelayLow = 3, BwAutoFishDelayHigh = 3.5, BwAutoFishCastLow = 0.3, BwAutoFishCastHigh = 1.2, BwAutoFishShow = true, BwAutoFishBlacklist = "iron", BwHitreg = false, BwHitregRate = 35, BwKitExtender = false, BwKitExtenderJade = false, BwKitExtenderJadeX = 2, BwKitExtenderRegent = false, BwKitExtenderRegentX = 2, BwKitExtenderPounce = false, BwKitExtenderPounceX = 2, BwKitExtenderWallKick = false, BwKitExtenderWallKickX = 2, BwKitExtenderYuzi = false, BwKitExtenderYuziX = 2, BwKitExtenderXurot = false, BwKitExtenderXurotX = 2, BwKitExtenderSummon = false, BwKitExtenderSummonRange = 75, BwKitExtenderCheck = true, BwKitEsp = false, BwKitEspDistance = false, BwKitEspDistanceScale = 1, BwKitEspDistanceHue = 0, BwKitEspDistanceSat = 0, BwKitEspShadow = true, BwKitEspScale = 1, BwKitEspIconScale = 1, BwKitEspBoxes = false, BwKitEspBoxStyle = "Corners", BwKitEspBoxHue = 0, BwKitEspBoxSat = 0, BwKitEspBoxThickness = 1, BwKitEspGargoyle = false, BwKitEspTaliyah = false, BwKitEspGrove = false, BwKitDisplay = false, BwKitDisplayPrevious = true, BwKitDisplayParties = true, BwMatchDodge = false, BwMatchDodgeMode = "Auto", BwMatchDodgeTimeout = 45, BwMatchDodgeSkill = true, BwMatchDodgeRank = true, BwMatchDodgePlayers = false, BwMatchDodgeList = "", BwInfFly = false, BwInfFlySpeed = 50, BwInfFlyDistance = true, BwProjAuraProjectiles = "arrow,snowball", BwProjAuraKit = false, BwAutoShootKit = false, BwAutoPearlLegit = true, BwAutoPearlWait = false, BwPearlAggroLegit = true, BwPearlAggroWait = false, BwPearlAggroCheck = true, BwSilentAimKit = true, BwSilentAimOther = true, BwSilentAimPots = true, BwSilentAimMilo = true, BwAimMilo = true, BwNoFallMode = "Blatant", BwNoFallDamage = 0, BwNoFallTrigger = 10, BwNoFallFireball = true, BwNoFallPearl = true, BwNoFallLegitSwitch = true, BwNoFallBack = true, BwNoFallBackLow = 0.1, BwNoFallBackHigh = 0.2, BwAntiFallMaterial = "Hidden", BwAntiFallHue = 0.55, BwAntiFallSat = 0.8, BwAntiFallShow = true, BwAntiFallShowHue = 0, BwAntiFallShowSat = 0.8, BwNukerRate = 60, BwNukerSort = "Health", BwNukerPlayerCheck = false, BwNukerLegitSwitch = false, BwNukerSwitchLow = 0.15, BwNukerSwitchHigh = 0.3, BwNukerEffects = true, BwNukerCustomBar = true, BwNukerBox = true, BwNukerAnimation = "No Animation", BwScaffoldVisual = false, BwScaffoldHue = 0.55, BwScaffoldSat = 0.8, BwScaffoldCount = false, BwScaffoldHud = "0,60", BwClutchSilent = true, BwClutchSpeed = 15, BwClutchReset = true, BwClutchResetDelay = 3, BwClutchReturn = true, BwClutchReturnDelay = 3, BwClutchMove = 0, BwClutchStairs = true, BwClutchCount = false, BwKillauraBoxStyle = "Bounce", BwKillauraBoxStart = 0.9, BwKillauraBoxEnd = 1.4, BwKillauraTargetColorHue = 0.6, BwKillauraAttackColorHue = 0, BwKillauraAttackColorSat = 0, BwKillauraParticles = false, BwKillauraTexture = "rbxassetid://14736249347", BwKillauraBeginHue = 0, BwKillauraEndHue = 0.6, BwKillauraShowAim = false, BwKillauraAimColorHue = 0.44, BwKillauraFast = false, BwKillauraProjectiles = "arrow,snowball", BwKillauraSophia = false, BwKillauraWhim = false, BwKillauraNazar = false, BwKillauraUmeko = false, BwKillauraLasso = false, BwKillauraLegitSwitch = false, BwKillauraFireRate = 0.05, BwKillauraContinueLow = 0, BwKillauraContinueHigh = 0, BwKillauraAttackable = false, BwKillauraGui = false, BwKillauraAnim = false, BwKillauraAnimMode = "Normal", BwKillauraAnimSpeed = 1, BwKillauraNoTween = false, BwEspStyle = "Modern", BwEspBox = true, BwEspMode = "2D", BwEspBoxStyle = "Corners", BwEspBoxHue = 0, BwEspBoxSat = 0, BwEspBoxThickness = 1, BwEspFilled = false, BwEspTransparency = 0.5, BwEspInline = true, BwEspDevice = false, BwEspHealthBar = true, BwEspHealthBarWidth = 2, BwEspHealthScale = 1, BwEspBackground = false, BwEspBackAlpha = 0.6, BwEspFont = "GothamBold", BwEspEquipment = false, BwEspEnchant = false, BwEspRank = false, BwEspIconScale = 1, BwEspInventory = false, BwEspInventoryItems = "fireball,glue_projectile,telepearl,tnt", BwEspHighlighted = "", BwEspHighlightHue = 0.83, BwEspHighlightSat = 1, BwChamsStyle = "Highlight", BwChamsModelDistance = 250, BwChamsModelPlayers = 6, BwChamsModelAlpha = 0, BwChamsVisible = false, BwChamsVisibleHue = 0.33, BwBedEspScale = 1, BwBedEspNameScale = 1, BwBedEspBar = true, BwBedEspBarWidth = 2, BwBedEspHealthScale = 1, BwBedEspDistanceScale = 1, BwBedEspDistanceHue = 0, BwBedEspDistanceSat = 0, BwBedEspBackground = true, BwItemEspIcons = false, BwItemEspTextHue = 0, BwItemEspTextSat = 0, BwItemEspDistanceHue = 0, BwItemEspDistanceSat = 0, BwItemEspBackground = false, BwItemEspBackAlpha = 0.6, BwItemEspShadow = true, BwItemEspTraps = false, BwItemEspOwnTraps = true, BwItemEspTrapList = "Gloop,Grave,Landmine,Lucky Trap,Snap Trap,Spikes,Tesla", BwItemEspPots = false, BwItemEspHives = false, BwItemEspBoxes = false, BwItemEspBoxStyle = "Corners", BwItemEspBoxHue = 0, BwItemEspBoxSat = 0, BwItemEspBoxThickness = 1, BwStorageEspHue = 0.57, BwStorageEspSat = 0.48, BwStorageEspValue = 0.16, BwHeadBlockWalls = true, BwHeadBlockHue = 0.99, BwHeadBlockSat = 0.69, BwTriggerRegion = true, BwTriggerBoxStyle = "Bounce", BwTriggerBoxSpeed = 0.9, BwTriggerColorHue = 0.6, BwTriggerColorSat = 1, BwAuraDynamic = true, BwAuraSilent = true, BwAuraAimSpeed = 6, BwAuraPerspective = "Dynamic", BwAuraShowAim = false, BwAuraAimHue = 0.44, BwAuraTargetHue = 1, BwAuraTargetSat = 1, BwAuraAttackHue = 0, BwAuraAttackSat = 0, BwAimBlockBreak = false, BwAimProjectiles = false, BwAimProjectileRange = 200, BwAimShowAim = false, BwAimShowHue = 0.44, BwFpsCosmetics = true, BwFpsFreeze = false, BwFpsCompat = true, BwFpsKillEffects = false, BwFpsVisualizer = false, BwFpsNametags = false, BwChestStealShow = false, BwChestStealFillHue = 0, BwChestStealFillSat = 0, BwChestStealOutlineHue = 0, BwChestStealOutlineSat = 0, BwChestStealAnimate = true, BwChestStealAnimTime = 0.08, BwChestStealGui = false, BwChestStealLegit = false, BwCrossHairOutlineHue = 0, BwCrossHairOutlineSat = 0, BwCrossHairOutlineValue = 0, BwCrossHairMode = "Custom", BwCrossHairImage = "PC", BwCrossHairImageId = "", BwViewModelVisuals = false, BwViewModelFillHue = 0, BwViewModelFillSat = 0, BwViewModelFillAlpha = 0.5, BwViewModelOutlineHue = 0, BwViewModelOutlineSat = 0, BwBedProtectorMode = "Build", BwBedProtectorSwitch = false, BwBedProtectorAutoLayer = false, BwBedProtectorWhitelist = "wool,obsidian", BwBedProtectorRadius = 15, BwAutoFishMode = "Instant", BwAutoFishReactLow = 0.06, BwAutoFishReactHigh = 0.19, BwAutoFishClicksLow = 8, BwAutoFishClicksHigh = 13, BwAutoFishGui = false, BwAutoGamble = false, BwAutoQueue = false, BwAutoQueueMode = "bedwars_to1", BwAutoQueueDelay = 3 }) do
 	Config[key] = value
 end
 Config.AntiAfk = false
@@ -5488,7 +5488,7 @@ local create, statusLabel, panel, nextOrder, makePage, rowBase, rowLabel, headin
 -- Ice fishing spots carry a "Catch Fish" prompt (range 10): pressing it when you stand in range is optional.
 ;(function()
 	local B = BeyRivals
-	B.VERSION = "bw-83"
+	B.VERSION = "bw-84"
 	B.errors = B.errors or {}
 	local BW = { log = {}, state = { rounds = 0, won = 0, lost = 0, presses = 0, insideFrames = 0, frames = 0 } }
 	B.bw = BW
@@ -6954,7 +6954,9 @@ end)()
 					local hit = workspace:Raycast(ray.Origin, ray.Direction * 60, params)
 					for _, target in ipairs(list) do
 						local under = hit and hit.Instance:IsDescendantOf(target.model)
-						if under or (cone > 0 and target.angle <= cone / 2) then
+						-- Region check: also counts an enemy inside the sword's own hit area (close and in front)
+						local region = Config.BwTriggerRegion ~= false and target.distance <= math.min(range, 9) and target.angle <= 45
+						if under or region or (cone > 0 and target.angle <= cone / 2) then
 							if not Config.BwTriggerFirstHit or not target.player or me.Character:GetAttribute("LastDamagedByUser") == target.player.UserId or hitMe[target.player] then
 								hitMe[target.player or target.model] = true
 								found = target
@@ -6966,11 +6968,28 @@ end)()
 				if found then
 					keepUntil = now + (Config.BwTriggerContinue and (tonumber(Config.BwTriggerContinueTime) or 0.4) or 0)
 				end
-				mark(Config.BwTriggerShow and found and found.model or nil, Color3.fromHSV(0.6, 1, 1))
+				mark(Config.BwTriggerShow and found and found.model or nil, Color3.fromHSV(tonumber(Config.BwTriggerColorHue) or 0.6, tonumber(Config.BwTriggerColorSat) or 1, 1))
 				if (found or now < keepUntil) and now >= nextAt and not sword.disableSwingState then
 					nextAt = now + 1 / math.max(between("BwTriggerCpsMin", "BwTriggerCpsMax"), 1)
 					pcall(sword.swingSwordAtMouse, sword)
+					setthreadidentity(8)
 					BW.state.triggerSwings = (BW.state.triggerSwings or 0) + 1
+					if found and Config.BwTriggerShow and marker and marker.Parent then
+						-- Box animation: the marker flashes solid on each swing and eases back
+						local style = Enum.EasingStyle.Quad
+						pcall(function()
+							style = Enum.EasingStyle[Config.BwTriggerBoxStyle or "Bounce"]
+						end)
+						local length = math.max(tonumber(Config.BwTriggerBoxSpeed) or 0.9, 0) * 0.1
+						local tweens = game:GetService("TweenService")
+						local up = tweens:Create(marker, TweenInfo.new(length, style), { FillTransparency = 0.1 })
+						up:Play()
+						up.Completed:Once(function()
+							if marker and marker.Parent then
+								tweens:Create(marker, TweenInfo.new(length, style), { FillTransparency = 0.5 }):Play()
+							end
+						end)
+					end
 					if found then
 						local before, life = found.life.Health, found.life
 						task.delay(0.35, function()
@@ -6990,15 +7009,47 @@ end)()
 	feature("BwAim", "AimAssist", function(undo, entry)
 		local sword = Game.controller("SwordController")
 		local speed, speedAt, locked = 6, 0, nil
+		-- Show aim direction: a small arrow beside the cursor pointing at the spot being aimed for
+		local pointerGui = Instance.new("ScreenGui")
+		pointerGui.Name, pointerGui.IgnoreGuiInset, pointerGui.ResetOnSpawn, pointerGui.DisplayOrder = "PotentAimArrow", true, false, 45
+		local pointer = Instance.new("Frame")
+		pointer.AnchorPoint, pointer.Size, pointer.BorderSizePixel, pointer.Visible = Vector2.new(0.5, 0.5), UDim2.fromOffset(26, 3), 0, false
+		pointer.Parent = pointerGui
+		pointerGui.Parent = (gethui and gethui()) or game:GetService("CoreGui")
+		undo(pointerGui)
+		local blockParams = RaycastParams.new()
+		blockParams.FilterType = Enum.RaycastFilterType.Exclude
 		local connection = runService.RenderStepped:Connect(function(dt)
 			local tool, meta, kind = hand()
-			if kind ~= "sword" or (Config.BwAimMouse and not mouseDown) then
+			pointer.Visible = false
+			-- Projectiles: with a bow (or another launcher) in hand it leads the shot instead
+			local launcher
+			if kind ~= "sword" and Config.BwAimProjectiles and meta and meta.projectileSource and BW.launchers then
+				for _, candidate in ipairs(BW.launchers()) do
+					if candidate.item.tool == tool then
+						launcher = candidate
+						break
+					end
+				end
+			end
+			if (kind ~= "sword" and not launcher) or (Config.BwAimMouse and not mouseDown) then
 				return
 			end
-			if Config.BwAimClick and not (sword and type(sword.lastSwing) == "number" and tick() - sword.lastSwing <= 0.5) then
+			if not launcher and Config.BwAimClick and not (sword and type(sword.lastSwing) == "number" and tick() - sword.lastSwing <= 0.5) then
 				return
 			end
-			local list = targets(tonumber(Config.BwAimDistance) or 30, false)
+			if Config.BwAimBlockBreak and mouseDown and workspace.CurrentCamera then
+				-- breaking a block: the cursor is on a block in reach, so the camera is left alone
+				local at = inputService:GetMouseLocation()
+				local ray = workspace.CurrentCamera:ViewportPointToRay(at.X, at.Y)
+				blockParams.FilterDescendantsInstances = { me.Character }
+				local hit = workspace:Raycast(ray.Origin, ray.Direction * 24, blockParams)
+				if hit and game:GetService("CollectionService"):HasTag(hit.Instance, "block") then
+					BW.state.aimBlockHeld = (BW.state.aimBlockHeld or 0) + 1
+					return
+				end
+			end
+			local list = targets(launcher and (tonumber(Config.BwAimProjectileRange) or 200) or (tonumber(Config.BwAimDistance) or 30), BW.testNpcs == true)
 			local limit = (tonumber(Config.BwAimAngle) or 70) / 2
 			for index = #list, 1, -1 do
 				if list[index].angle > limit or (Config.BwAimMilo and BW.disguised and BW.disguised(list[index].player)) then
@@ -7019,6 +7070,26 @@ end)()
 			if Config.BwAimArea == "Head" then
 				local head = target.model:FindFirstChild("Head")
 				aimAt = head and head.Position or aimAt
+			end
+			if launcher then
+				local shot = Game.projectileMeta()[launcher.projectile]
+				local origin = camera.CFrame.Position
+				local direction = shot and type(shot.launchVelocity) == "number" and BW.ballistic(origin, aimAt, target.part.AssemblyLinearVelocity, shot.launchVelocity, shot.gravitationalAcceleration or 196.2)
+				if direction then
+					aimAt = origin + direction * 100
+					BW.state.aimLeads = (BW.state.aimLeads or 0) + 1
+				end
+			end
+			if Config.BwAimShowAim then
+				local spot, onScreen = camera:WorldToViewportPoint(aimAt)
+				local cursor = inputService:GetMouseLocation()
+				local delta = Vector2.new(spot.X - cursor.X, spot.Y - cursor.Y)
+				if onScreen and delta.Magnitude > 6 then
+					pointer.Visible = true
+					pointer.Position = UDim2.fromOffset(cursor.X + delta.Unit.X * 30, cursor.Y + delta.Unit.Y * 30)
+					pointer.Rotation = math.deg(math.atan2(delta.Y, delta.X))
+					pointer.BackgroundColor3 = Color3.fromHSV(tonumber(Config.BwAimShowHue) or 0.44, 1, 1)
+				end
 			end
 			local shake = (tonumber(Config.BwAimShake) or 0) / 100
 			if shake > 0 then
@@ -7132,6 +7203,10 @@ end)()
 		undo(function()
 			mark(nil)
 		end)
+		local arrow = Instance.new("Part")
+		arrow.Name, arrow.Anchored, arrow.CanCollide, arrow.CanQuery, arrow.CanTouch = "PotentAuraAim", true, false, false, false
+		arrow.Size, arrow.Material = Vector3.new(0.35, 0.1, 4), Enum.Material.Neon
+		undo(arrow)
 		task.spawn(function()
 			local nextHit, nextSwing = 0, 0
 			while entry.on and B.alive do
@@ -7153,9 +7228,36 @@ end)()
 					end
 				end
 				local target = pick(list, Config.BwAuraTarget or "Health")
-				mark(Config.BwAuraShow and target and target.model or nil, target and target.distance <= reach and Color3.fromHSV(0, 0, 1) or Color3.fromHSV(1, 1, 1))
+				mark(Config.BwAuraShow and target and target.model or nil, target and target.distance <= reach and Color3.fromHSV(tonumber(Config.BwAuraAttackHue) or 0, tonumber(Config.BwAuraAttackSat) or 0, 1) or Color3.fromHSV(tonumber(Config.BwAuraTargetHue) or 1, tonumber(Config.BwAuraTargetSat) or 1, 1))
 				if not target then
+					arrow.Parent = nil
 					continue
+				end
+				local toTarget = Vector3.new(target.part.Position.X - root.Position.X, 0, target.part.Position.Z - root.Position.Z)
+				if Config.BwAuraSilent == false and toTarget.Magnitude > 0.5 then
+					-- Silent Aim off: you really turn to the target, at Aim speed, in the chosen view
+					local camera = workspace.CurrentCamera
+					local head = me.Character and me.Character:FindFirstChild("Head")
+					local firstPerson = camera and head and (camera.CFrame.Position - head.Position).Magnitude < 1.5
+					local view = Config.BwAuraPerspective or "Dynamic"
+					local rate = math.clamp((tonumber(Config.BwAuraAimSpeed) or 6) * 2 * (1 / 60), 0, 1)
+					if firstPerson and view ~= "Third person" then
+						camera.CFrame = camera.CFrame:Lerp(CFrame.lookAt(camera.CFrame.Position, target.part.Position), rate)
+						BW.state.auraTurns = (BW.state.auraTurns or 0) + 1
+					elseif not firstPerson and view ~= "First person" then
+						root.CFrame = root.CFrame:Lerp(CFrame.lookAt(root.Position, root.Position + toTarget), rate)
+						BW.state.auraTurns = (BW.state.auraTurns or 0) + 1
+					end
+				end
+				if Config.BwAuraShowAim and toTarget.Magnitude > 0.5 then
+					local feet = root.Position - Vector3.new(0, 2.9, 0)
+					arrow.CFrame = CFrame.lookAt(feet + toTarget.Unit * 3, feet + toTarget.Unit * 6)
+					arrow.Color = Color3.fromHSV(tonumber(Config.BwAuraAimHue) or 0.44, 1, 1)
+					if entry.on then
+						arrow.Parent = workspace
+					end
+				else
+					arrow.Parent = nil
 				end
 				if now >= nextSwing then
 					nextSwing = now + (tonumber(Config.BwAuraSwing) or 0.42)
@@ -7166,7 +7268,8 @@ end)()
 				if Config.BwAuraSwingOnly or target.distance > reach or now < nextHit then
 					continue
 				end
-				nextHit = now + 0.3
+				-- Dynamic hits: 36 hits per 10 s, timed to the server's tick; off keeps the safe 34
+				nextHit = now + (Config.BwAuraDynamic ~= false and 10 / 36 or 10 / 34)
 				local airborne = target.life.FloorMaterial == Enum.Material.Air
 				if airborne and random:NextNumber(0, 100) > between("BwAuraAirMin", "BwAuraAirMax") then
 					continue
@@ -7185,6 +7288,7 @@ end)()
 						},
 					})
 				end)
+				setthreadidentity(8)
 				BW.state.auraHits = (BW.state.auraHits or 0) + 1
 				-- Did it count? The target's health a moment later says so.
 				local before, life, far = target.life.Health, target.life, target.distance
@@ -9044,14 +9148,56 @@ end)()
 	feature("BwChestSteal", "ChestSteal", function(undo, entry)
 		local collection = game:GetService("CollectionService")
 		local looted = {}
+		-- Show: a box on the chest being looted; it glides to the next one (Animate) or snaps
+		local box = Instance.new("Part")
+		box.Name, box.Anchored, box.CanCollide, box.CanQuery, box.CanTouch, box.Transparency = "PotentChestBox", true, false, false, false, 1
+		local shell = Instance.new("BoxHandleAdornment")
+		shell.Adornee, shell.AlwaysOnTop, shell.ZIndex = box, true, 3
+		shell.Parent = box
+		local edge = Instance.new("SelectionBox")
+		edge.Adornee, edge.LineThickness = box, 0.04
+		edge.Parent = box
+		undo(box)
+		local boxUntil = 0
+		local function showBox(part)
+			if not Config.BwChestStealShow or not part then
+				return
+			end
+			box.Size = part.Size + Vector3.new(0.3, 0.3, 0.3)
+			shell.Size = box.Size
+			shell.Color3 = Color3.fromHSV(tonumber(Config.BwChestStealFillHue) or 0, tonumber(Config.BwChestStealFillSat) or 0, 1)
+			shell.Transparency = 0.75
+			edge.Color3 = Color3.fromHSV(tonumber(Config.BwChestStealOutlineHue) or 0, tonumber(Config.BwChestStealOutlineSat) or 0, 1)
+			if box.Parent and Config.BwChestStealAnimate ~= false then
+				game:GetService("TweenService"):Create(box, TweenInfo.new(math.clamp(tonumber(Config.BwChestStealAnimTime) or 0.08, 0.01, 0.5)), { CFrame = part.CFrame }):Play()
+			else
+				box.CFrame = part.CFrame
+			end
+			box.Parent = workspace
+			boxUntil = os.clock() + 1.2
+		end
 		task.spawn(function()
 			while entry.on and B.alive do
 				task.wait(0.1)
+				if box.Parent and os.clock() > boxUntil then
+					box.Parent = nil
+				end
 				local character, root = body()
 				local state = Game.store() and Game.store():getState()
 				local queue = tostring(state and state.Game and state.Game.queueType or "")
 				if not root or (Config.BwChestStealSkywars and not queue:find("skywars", 1, true)) then
 					continue
+				end
+				if Config.BwChestStealGui then
+					-- GUI Check: only while you have a chest open yourself
+					local apps = Game.apps()
+					local ok, open = pcall(function()
+						return apps:isAppOpen("ChestApp")
+					end)
+					setthreadidentity(8)
+					if not (ok and open) then
+						continue
+					end
 				end
 				local range, mine = tonumber(Config.BwChestStealRange) or 18, team(me)
 				for _, chest in ipairs(collection:GetTagged("chest")) do
@@ -9068,6 +9214,8 @@ end)()
 						end
 						if #items > 0 then
 							looted[folder] = os.clock() + 0.2
+							setthreadidentity(8)
+							showBox(part)
 							local observed = character:FindFirstChild("ObservedChestFolder")
 							local before = observed and observed.Value
 							pcall(function()
@@ -9077,6 +9225,10 @@ end)()
 										inventoryRemote("ChestGetItem"):CallServer(folder, item)
 									end)
 									BW.state.chestItems = (BW.state.chestItems or 0) + 1
+									if Config.BwChestStealLegit then
+										-- Legit mode: one item at a time, a fifth of a second apart
+										task.wait(0.2)
+									end
 								end
 								if before ~= folder then
 									inventoryRemote("SetObservedChest"):SendToServer(before)
@@ -10483,15 +10635,90 @@ end)()
 
 	-- BedProtector (Build): layers of blocks around my own bed, strongest block on the inner layer.
 	feature("BwBedProtector", "BedProtector", function(undo, entry)
+		local collection = game:GetService("CollectionService")
+		-- Patch mode: every block that disappears inside the defense radius of my bed is remembered and put back
+		local broken = {}
+		local function whitelisted(name)
+			local list = tostring(Config.BwBedProtectorWhitelist or "wool,obsidian")
+			for word in list:gmatch("[^,%s]+") do
+				if name:find(word, 1, true) then
+					return true
+				end
+			end
+			return list:gsub("[,%s]", "") == ""
+		end
+		undo(collection:GetInstanceRemovedSignal("block"):Connect(function(block)
+			if Config.BwBedProtectorMode ~= "Patch" or not block:IsA("BasePart") then
+				return
+			end
+			local bed = myBed(200)
+			if bed and (block.Position - bed.Position).Magnitude <= (tonumber(Config.BwBedProtectorRadius) or 15) and whitelisted(block.Name) then
+				table.insert(broken, { point = block.Position, type = block.Name, at = os.clock() })
+				BW.state.bedBroken = (BW.state.bedBroken or 0) + 1
+			end
+		end))
+		--- How many whole layers already stand around the bed (a layer counts when most of its cells are filled).
+		local function standing(bed)
+			local count = 0
+			for layer = 1, 6 do
+				local cells, filled = 0, 0
+				for _, offset in ipairs(pyramid(layer)) do
+					cells += 1
+					if blockAt(bed.CFrame:PointToWorldSpace(offset)) then
+						filled += 1
+					end
+				end
+				if cells == 0 or filled / cells < 0.6 then
+					break
+				end
+				count = layer
+			end
+			return count
+		end
+		local function switchTo(itemType)
+			if Config.BwBedProtectorSwitch then
+				local item = carried(itemType)
+				if item and item.tool then
+					selectOnHotbar(item.tool)
+				end
+			end
+		end
+		local keep
 		task.spawn(function()
 			repeat
 				local _, root = body()
 				local bed = root and myBed(60)
-				if bed then
+				local reach = tonumber(Config.BwBedProtectorRange) or 15
+				if bed and Config.BwBedProtectorMode == "Patch" then
+					for index = #broken, 1, -1 do
+						local hole = broken[index]
+						if os.clock() - hole.at > 60 or blockAt(hole.point) then
+							table.remove(broken, index)
+						elseif (hole.point - root.Position).Magnitude <= reach then
+							local item = carried(hole.type)
+							if item then
+								switchTo(hole.type)
+								if BW.placeAt(hole.point, hole.type) then
+									BW.state.bedPatched = (BW.state.bedPatched or 0) + 1
+									table.remove(broken, index)
+									task.wait(1 / 12)
+								end
+							end
+						end
+					end
+				elseif bed then
 					local blocks = buildBlocks(Config.BwBedProtectorWool, Config.BwBedProtectorBlacklist, false)
-					local reach = tonumber(Config.BwBedProtectorRange) or 15
 					if #blocks > 0 then
-						for layer = 1, math.clamp(tonumber(Config.BwBedProtectorLayers) or 2, 1, 6) do
+						local layers = math.clamp(tonumber(Config.BwBedProtectorLayers) or 2, 1, 6)
+						if Config.BwBedProtectorAutoLayer then
+							-- Auto Layer: the number of layers found the first time is the number kept filled
+							keep = keep or math.max(standing(bed), 1)
+							layers = keep
+							BW.state.bedLayersKept = keep
+						else
+							keep = nil
+						end
+						for layer = 1, layers do
 							local points = {}
 							for _, offset in ipairs(pyramid(layer)) do
 								local point = bed.CFrame:PointToWorldSpace(offset)
@@ -10500,7 +10727,9 @@ end)()
 								end
 							end
 							local sent = placeAll(points, blocks, entry, function()
-								return Config.BwBedProtectorStrongest and 1 or math.min(layer, #blocks)
+								local choice = Config.BwBedProtectorStrongest and 1 or math.min(layer, #blocks)
+								switchTo(blocks[choice].type)
+								return choice
 							end)
 							BW.state.bedBlocks = (BW.state.bedBlocks or 0) + sent
 						end
@@ -13255,7 +13484,171 @@ end)()
 				end)
 			end
 		end
+		if Config.BwFpsCompat and type(sethiddenproperty) == "function" then
+			-- the cheapest renderer Roblox has
+			local ok, before = pcall(gethiddenproperty, lighting, "Technology")
+			if pcall(sethiddenproperty, lighting, "Technology", Enum.Technology.Compatibility) then
+				BW.state.fpsCompat = true
+				undo(function()
+					if ok and before then
+						pcall(sethiddenproperty, lighting, "Technology", before)
+					end
+					BW.state.fpsCompat = false
+				end)
+			end
+		end
+		if Config.BwFpsKillEffects then
+			-- every kill effect is swapped for one that does nothing and lets the plain default play
+			local controller = Game.controller("KillEffectController")
+			local effects = controller and controller.killEffects
+			if type(effects) == "table" then
+				local quiet = { onKill = function() end, isPlayDefaultKillEffect = function()
+					return true
+				end }
+				local stand = { new = function()
+					return quiet
+				end }
+				local kept = {}
+				for name, effect in pairs(effects) do
+					if not tostring(name):find("Custom", 1, true) then
+						kept[name] = effect
+						effects[name] = stand
+					end
+				end
+				BW.state.fpsKillEffects = 0
+				for _ in pairs(kept) do
+					BW.state.fpsKillEffects += 1
+				end
+				undo(function()
+					for name, effect in pairs(kept) do
+						effects[name] = effect
+					end
+					BW.state.fpsKillEffects = 0
+				end)
+			end
+		end
+		if Config.BwFpsVisualizer then
+			-- the game's own visual effect helpers are replaced by empty functions
+			local ok, utils = pcall(function()
+				return gameRequire(me.PlayerScripts.TS.lib.visualizer["visualizer-utils"]).VisualizerUtils
+			end)
+			setthreadidentity(8)
+			if ok and type(utils) == "table" then
+				local kept = {}
+				BW.state.fpsVisualizer = 0
+				for name, value in pairs(utils) do
+					if type(value) == "function" then
+						kept[name] = value
+						utils[name] = function() end
+						BW.state.fpsVisualizer += 1
+					end
+				end
+				undo(function()
+					for name, value in pairs(kept) do
+						utils[name] = value
+					end
+					BW.state.fpsVisualizer = 0
+				end)
+			end
+		end
+		if Config.BwFpsNametags then
+			-- no new game nametags, and the ones already up are hidden
+			local controller = Game.controller("NametagController")
+			if controller and type(controller.addGameNametag) == "function" then
+				swap(undo, controller, "addGameNametag", function()
+					return function() end
+				end)
+			end
+			local hidden = {}
+			local function hide(character)
+				for _, object in ipairs(character:GetDescendants()) do
+					if object:IsA("BillboardGui") and object.Name:lower():find("nametag", 1, true) and object.Enabled then
+						object.Enabled = false
+						table.insert(hidden, object)
+					end
+				end
+			end
+			for _, player in ipairs(players:GetPlayers()) do
+				if player.Character then
+					hide(player.Character)
+				end
+			end
+			BW.state.fpsNametags = #hidden
+			undo(function()
+				for _, object in ipairs(hidden) do
+					if object.Parent then
+						object.Enabled = true
+					end
+				end
+				BW.state.fpsNametags = 0
+			end)
+		end
+		if Config.BwFpsFreeze then
+			-- everyone else stops animating (they slide around instead)
+			local hooked = setmetatable({}, { __mode = "k" })
+			local frozen = true
+			local function hook(character)
+				local animator = character and character:FindFirstChildWhichIsA("Animator", true)
+				if not animator or hooked[animator] then
+					return
+				end
+				hooked[animator] = true
+				for _, track in ipairs(animator:GetPlayingAnimationTracks()) do
+					track:AdjustSpeed(0)
+				end
+				undo(animator.AnimationPlayed:Connect(function(track)
+					if frozen then
+						track:AdjustSpeed(0)
+					end
+				end))
+				BW.state.fpsFrozen = (BW.state.fpsFrozen or 0) + 1
+			end
+			BW.state.fpsFrozen = 0
+			task.spawn(function()
+				while entry.on and frozen do
+					for _, player in ipairs(players:GetPlayers()) do
+						if player ~= me then
+							hook(player.Character)
+						end
+					end
+					if BW.testNpcs then
+						for _, model in ipairs(game:GetService("CollectionService"):GetTagged("entity")) do
+							if not players:GetPlayerFromCharacter(model) then
+								hook(model)
+							end
+						end
+					end
+					task.wait(2)
+				end
+			end)
+			undo(function()
+				frozen = false
+				for animator in pairs(hooked) do
+					for _, track in ipairs(animator:GetPlayingAnimationTracks()) do
+						track:AdjustSpeed(1)
+					end
+				end
+				BW.state.fpsFrozen = 0
+			end)
+		end
+		local BODY = { Head = true, UpperTorso = true, LowerTorso = true, LeftUpperArm = true, LeftLowerArm = true, LeftHand = true, RightUpperArm = true, RightLowerArm = true, RightHand = true, LeftUpperLeg = true, LeftLowerLeg = true, LeftFoot = true, RightUpperLeg = true, RightLowerLeg = true, RightFoot = true, HumanoidRootPart = true }
 		local function visit(object)
+			if Config.BwFpsCosmetics and object:IsA("BasePart") and not BODY[object.Name] then
+				-- skins: anything on another player's character that is not the body, an item or armour
+				local character = object:FindFirstAncestorWhichIsA("Model")
+				while character and character.Parent ~= workspace do
+					character = character.Parent and character.Parent:IsA("Model") and character.Parent or nil
+				end
+				local owner = character and players:GetPlayerFromCharacter(character)
+				if owner and owner ~= me then
+					local accessory = object:FindFirstAncestorWhichIsA("Accessory")
+					local items = Game.items()
+					if not (accessory and items and items[accessory.Name]) and not (accessory and not Config.BwFpsAccessories and accessory.Parent == character and accessory:FindFirstChild("Handle") == object and accessory.AccessoryType ~= Enum.AccessoryType.Unknown) then
+						set(object, "LocalTransparencyModifier", 1)
+						BW.state.fpsCosmetics = (BW.state.fpsCosmetics or 0) + 1
+					end
+				end
+			end
 			if Config.BwFpsPost and (object:IsA("PostEffect") or object:IsA("Atmosphere")) and object:IsDescendantOf(lighting) then
 				if object:IsA("Atmosphere") then
 					set(object, "Density", 0)
@@ -13612,6 +14005,28 @@ end)()
 			line.Parent = holder
 			parts[index] = { line = line, stroke = stroke }
 		end
+		local picture = Instance.new("ImageLabel")
+		picture.AnchorPoint, picture.Position, picture.BackgroundTransparency, picture.Visible = Vector2.new(0.5, 0.5), UDim2.fromScale(0.5, 0.5), 1, false
+		picture.Parent = gui
+		local gameImages
+		local function imageFor(choice)
+			if choice == "Mouse lock" then
+				return "rbxasset://textures/MouseLockedCursor.png"
+			elseif choice == "Image ID" then
+				local id = tostring(Config.BwCrossHairImageId or ""):match("%d+")
+				return id and ("rbxassetid://" .. id) or ""
+			end
+			if gameImages == nil then
+				gameImages = false
+				pcall(function()
+					local images = gameRequire(replicatedStorage.TS.asphalt.generated.images)
+					gameImages = { PC = images.ui.hud.viewmodel_crosshair, Mobile = images.ui.mobile_controls.mobile_crosshairs, Turret = images.ui.common.turret_crosshair }
+				end)
+				setthreadidentity(8)
+			end
+			local found = gameImages and gameImages[choice]
+			return type(found) == "string" and found or ""
+		end
 		gui.Parent = guiRoot
 		undo(gui)
 		local iconBefore = userInput.MouseIconEnabled
@@ -13619,6 +14034,17 @@ end)()
 			userInput.MouseIconEnabled = iconBefore
 		end)
 		undo(runService.RenderStepped:Connect(function()
+			local asImage = Config.BwCrossHairMode == "Image"
+			holder.Visible, picture.Visible = not asImage, asImage
+			if asImage then
+				local size = math.max((tonumber(Config.BwCrossHairLength) or 8) * 4, 16)
+				picture.Image, picture.Size = imageFor(Config.BwCrossHairImage or "PC"), UDim2.fromOffset(size, size)
+				BW.state.crossHairImage = picture.Image
+			end
+			local outlineColor = Color3.fromHSV(tonumber(Config.BwCrossHairOutlineHue) or 0, tonumber(Config.BwCrossHairOutlineSat) or 0, tonumber(Config.BwCrossHairOutlineValue) or 0)
+			for _, part in ipairs(parts) do
+				part.stroke.Color = outlineColor
+			end
 			local length, gap = tonumber(Config.BwCrossHairLength) or 8, tonumber(Config.BwCrossHairGap) or 4
 			local dot = tonumber(Config.BwCrossHairDot) or 0
 			holder.Rotation = tonumber(Config.BwCrossHairRotation) or 0
@@ -14060,11 +14486,50 @@ end)()
 	feature("BwViewModel", "ViewModel", function(undo, entry)
 		local script = me.PlayerScripts.TS.controllers.global.viewmodel["viewmodel-controller"]
 		local wristBefore, applied
+		local glow = {}
+		undo(function()
+			for _, light in pairs(glow) do
+				light:Destroy()
+			end
+		end)
+		--- Visuals: a Highlight on the item in the first-person hand.
+		local function visuals(model)
+			local live = {}
+			if Config.BwViewModelVisuals and model then
+				for _, accessory in ipairs(model:GetDescendants()) do
+					local handle = accessory:IsA("Accessory") and accessory:FindFirstChild("Handle")
+					if handle then
+						live[handle] = true
+						local light = glow[handle]
+						if not light then
+							light = Instance.new("Highlight")
+							light.DepthMode = Enum.HighlightDepthMode.AlwaysOnTop
+							light.Parent = handle
+							glow[handle] = light
+						end
+						light.FillColor = Color3.fromHSV(tonumber(Config.BwViewModelFillHue) or 0, tonumber(Config.BwViewModelFillSat) or 0, 1)
+						light.FillTransparency = tonumber(Config.BwViewModelFillAlpha) or 0.5
+						light.OutlineColor = Color3.fromHSV(tonumber(Config.BwViewModelOutlineHue) or 0, tonumber(Config.BwViewModelOutlineSat) or 0, 1)
+						light.OutlineTransparency = 0
+					end
+				end
+			end
+			BW.state.viewModelGlow = 0
+			for handle, light in pairs(glow) do
+				if not live[handle] then
+					light:Destroy()
+					glow[handle] = nil
+				else
+					BW.state.viewModelGlow += 1
+				end
+			end
+		end
 		local function apply()
 			script:SetAttribute("ConstantManager_DEPTH_OFFSET", -(tonumber(Config.BwViewModelDepth) or 0.8))
 			script:SetAttribute("ConstantManager_HORIZONTAL_OFFSET", tonumber(Config.BwViewModelHorizontal) or 0.8)
 			script:SetAttribute("ConstantManager_VERTICAL_OFFSET", tonumber(Config.BwViewModelVertical) or -0.2)
 			local model = workspace.CurrentCamera and workspace.CurrentCamera:FindFirstChild("Viewmodel")
+			visuals(model)
 			local hand = model and model:FindFirstChild("RightHand")
 			local wrist = hand and hand:FindFirstChild("RightWrist")
 			if model and wrist and wrist:IsA("Motor6D") then
@@ -14891,7 +15356,9 @@ end)()
 						local feet = root.Position - Vector3.new(0, life.HipHeight + root.Size.Y * 0.5 - 0.1, 0)
 						arrow.CFrame = CFrame.lookAt(feet + flat.Unit * 3, feet + flat.Unit * 6)
 						arrow.Color = colour("BwKillauraAimColor", 0.44)
-						arrow.Parent = workspace
+						if entry.on then
+							arrow.Parent = workspace
+						end
 					end
 				end
 				if Config.BwKillauraFace and inReach and owned(root) then
@@ -15492,14 +15959,105 @@ end)()
 				bobber = nil
 			end
 		end))
+		--- GUI Check: true while a game window (shop, inventory) is open.
+		local function guiHeld()
+			if not Config.BwAutoFishGui then
+				return false
+			end
+			local ok, open = pcall(function()
+				local layers = gameRequire(replicatedStorage.rbxts_include.node_modules["@easy-games"]["game-core"].out).UILayers
+				setthreadidentity(2)
+				return Game.apps():isLayerOpen(layers.MAIN) == true
+			end)
+			setthreadidentity(8)
+			return ok and open
+		end
+		BW.fishGuiHeld = guiHeld
+		-- Legit minigame: the bar is played out. The marker is nudged right by "taps" and falls back left by
+		-- itself, exactly what clicking does; it is kept on the fish zone until the game calls the catch.
+		local playing
+		local function playLegit(marker, zone)
+			if playing == marker then
+				return
+			end
+			playing = marker
+			local tweens = game:GetService("TweenService")
+			local util
+			pcall(function()
+				local module = replicatedStorage.TS:FindFirstChild("fisherman-util", true)
+				util = module and gameRequire(module).FishermanUtil
+			end)
+			setthreadidentity(8)
+			local startSpeed = util and util.startingMarkerIncrementSpeed or 0.25
+			local holdSpeed = util and util.holdMinimumMarkerIncrementSpeed or 0.08
+			local decay = util and util.totalDecaySpeedSec or 1.5
+			local step = util and util.markerIncrementAmount or 0.08
+			local speed, wobble = startSpeed, 0
+			local function right(seconds)
+				tweens:Create(marker, TweenInfo.new(seconds, Enum.EasingStyle.Linear), { Position = UDim2.new(math.min(marker.Position.X.Scale + step, 1 - marker.Size.X.Scale), 0, 0.5, 0) }):Play()
+			end
+			local function left()
+				tweens:Create(marker, TweenInfo.new(decay * (marker.Position.X.Scale + marker.Size.X.Scale), Enum.EasingStyle.Linear), { Position = UDim2.new(0, 0, 0.5, 0) }):Play()
+				speed = startSpeed
+			end
+			BW.state.fishLegit = (BW.state.fishLegit or 0) + 1
+			while entry.on and Config.BwAutoFishMinigame and Config.BwAutoFishMode == "Legit" and marker.Parent and zone.Parent do
+				if guiHeld() then
+					left()
+					task.wait(0.1)
+				else
+					local width = marker.AbsoluteSize.X
+					local centre = marker.AbsolutePosition.X + width * 0.5
+					local offset = ((zone.AbsolutePosition.X + zone.AbsoluteSize.X * 0.5 + wobble) - centre) / math.max(width, 1)
+					if offset > 0.2 then
+						right(math.max(speed, holdSpeed))
+						speed -= 0.01
+						task.wait(0.05)
+					elseif offset < -0.2 then
+						-- the fish moved away: noticed after the reaction time
+						left()
+						wobble = (math.random() - 0.5) * width * 0.1
+						task.wait(between("BwAutoFishReactLow", "BwAutoFishReactHigh"))
+					else
+						local tap = 1 / math.max(between("BwAutoFishClicksLow", "BwAutoFishClicksHigh"), 1)
+						right(math.max(startSpeed, holdSpeed))
+						task.wait(tap * (0.35 + math.random() * 0.25))
+						if marker.Parent then
+							left()
+							wobble = (math.random() - 0.5) * width * 0.1
+							task.wait(tap * (0.35 + math.random() * 0.25))
+						end
+						BW.state.fishTaps = (BW.state.fishTaps or 0) + 1
+					end
+				end
+			end
+			if playing == marker then
+				playing = nil
+			end
+		end
+		local playerGui = me:FindFirstChildOfClass("PlayerGui")
+		if playerGui then
+			undo(playerGui.DescendantAdded:Connect(function(object)
+				local parent = object.Parent
+				if parent and parent.Name == "Minigame" and (object.Name == "Marker" or object.Name == "FishZone") then
+					local marker, zone = parent:FindFirstChild("Marker"), parent:FindFirstChild("FishZone")
+					if marker and zone and entry.on and Config.BwAutoFishMinigame and Config.BwAutoFishMode == "Legit" then
+						task.spawn(playLegit, marker, zone)
+					end
+				end
+			end))
+		end
 		if minigame and type(minigame.startMinigame) == "function" then
 			swap(undo, minigame, "startMinigame", function(original)
 				return function(self, ...)
 					local callback = select(2, ...)
-					if not entry.on or not Config.BwAutoFishMinigame or type(callback) ~= "function" then
+					if not entry.on or not Config.BwAutoFishMinigame or type(callback) ~= "function" or Config.BwAutoFishMode == "Legit" then
 						return original(self, ...)
 					end
 					task.wait(between("BwAutoFishDelayLow", "BwAutoFishDelayHigh"))
+					while entry.on and guiHeld() do
+						task.wait(0.1)
+					end
 					if not entry.on then
 						return original(self, ...)
 					end
@@ -16950,6 +17508,10 @@ end)()
 		toggle(page, "Select first hit", "BwTriggerFirstHit", "Waits for the opponent to hit you first.")
 		toggle(page, "AFK check", "BwTriggerAfk", "Stops after 30 seconds without input.")
 		toggle(page, "Show target", "BwTriggerShow")
+		toggle(page, "Region check", "BwTriggerRegion", "Also swings when an enemy is inside your sword's hit area, close and in front.")
+		UI.segmented(page, "Box Animation", "BwTriggerBoxStyle", { "Bounce", "Linear", "Sine", "Back", "Quad", "Quart", "Quint", "Elastic", "Exponential", "Circular", "Cubic" })
+		UI.slider(page, "Animation Speed", "BwTriggerBoxSpeed", 0, 10, 0.1, tostring)
+		UI.slider(page, "Target Color", "BwTriggerColorHue", 0, 1, 0.01, percent)
 		failures(page, { "BwClicker", "BwTrigger" })
 	end
 	do
@@ -16957,6 +17519,11 @@ end)()
 		heading(page, "AimAssist", "left", "Turns your view toward the closest valid target while you hold a sword.")
 		toggle(page, "AimAssist", "BwAim")
 		toggle(page, "Milo check", "BwAimMilo", "Skips Milo players while they are disguised as a block.")
+		toggle(page, "Check block break", "BwAimBlockBreak", "Leaves the camera alone while you are breaking a block.")
+		toggle(page, "Projectiles", "BwAimProjectiles", "With a bow or another launcher in hand, aims where the shot will meet a moving target.")
+		UI.slider(page, "Projectile Range", "BwAimProjectileRange", 1, 300, 5, studs)
+		toggle(page, "Show aim direction", "BwAimShowAim", "Draws an arrow beside your cursor pointing where it is aiming.")
+		UI.slider(page, "Aim direction color", "BwAimShowHue", 0, 1, 0.01, percent)
 		toggle(page, "Click aim", "BwAimClick", "Only for half a second after each sword swing.")
 		toggle(page, "Require mouse down", "BwAimMouse")
 		toggle(page, "Strafe increase", "BwAimStrafe")
@@ -16985,6 +17552,14 @@ end)()
 		toggle(page, "Swing only", "BwAuraSwingOnly")
 		toggle(page, "Show target", "BwAuraShow")
 		toggle(page, "Limit to items", "BwAuraItems", "Only with the sword in hand.")
+		toggle(page, "Dynamic hits", "BwAuraDynamic", "36 hits every 10 seconds instead of a safe 34.")
+		toggle(page, "Silent Aim", "BwAuraSilent", "Hits without turning you. Off really turns you to the target.")
+		UI.slider(page, "Aim speed", "BwAuraAimSpeed", 1, 10, 1, tostring, "How fast it turns you when Silent Aim is off.")
+		UI.segmented(page, "Aim perspective", "BwAuraPerspective", { "Dynamic", "First person", "Third person" })
+		toggle(page, "Show aim direction", "BwAuraShowAim", "Draws an arrow at your feet pointing at the target being hit.")
+		UI.slider(page, "Target color", "BwAuraTargetHue", 0, 1, 0.01, percent)
+		UI.slider(page, "Attack color", "BwAuraAttackHue", 0, 1, 0.01, percent)
+		UI.slider(page, "Attack color strength", "BwAuraAttackSat", 0, 1, 0.01, percent)
 		local hits = UI.kv(page, "Aura hits sent / landed / farthest")
 		live(function()
 			hits.Text = ("%d / %d / %.1f studs"):format(BW.state.auraHits or 0, BW.state.auraLanded or 0, BW.state.auraFarthest or 0)
@@ -17215,6 +17790,16 @@ end)()
 		UI.slider(page, "Chest range", "BwChestStealRange", 0, 18, 1, studs)
 		toggle(page, "Team check", "BwChestStealTeam", "Leaves your own team's chest alone.")
 		toggle(page, "Only SkyWars", "BwChestStealSkywars")
+		toggle(page, "Show", "BwChestStealShow", "Draws a box around the chest being looted.")
+		UI.slider(page, "Fill Color", "BwChestStealFillHue", 0, 1, 0.01, percent)
+		UI.slider(page, "Fill Color strength", "BwChestStealFillSat", 0, 1, 0.01, percent)
+		UI.slider(page, "Outline Color", "BwChestStealOutlineHue", 0, 1, 0.01, percent)
+		toggle(page, "Animate", "BwChestStealAnimate", "Glides the box onto the next chest instead of snapping to it.")
+		UI.slider(page, "Animation time", "BwChestStealAnimTime", 0.01, 0.5, 0.01, function(v)
+			return string.format("%.2f s", v)
+		end)
+		toggle(page, "GUI Check", "BwChestStealGui", "Only while you have a chest open yourself.")
+		toggle(page, "Legit mode", "BwChestStealLegit", "Takes one item at a time, a fifth of a second apart.")
 		toggle(page, "AutoChestSplit", "BwChestSplit", "Stores the chosen items in your personal chest when you stand near one.")
 		UI.slider(page, "Split range", "BwChestSplitRange", 1, 18, 1, studs)
 		UI.slider(page, "Minimum", "BwChestSplitMinimum", 1, 64, 1, tostring, "Leaves the stack alone until you have at least this many.")
@@ -17296,6 +17881,12 @@ end)()
 		UI.slider(page, "Dot", "BwCrossHairDot", 0, 10, 1, tostring)
 		toggle(page, "T Style", "BwCrossHairT", "Hides the top line.")
 		toggle(page, "Crosshair outline", "BwCrossHairOutline")
+		UI.slider(page, "Outline Color", "BwCrossHairOutlineHue", 0, 1, 0.01, percent)
+		UI.slider(page, "Outline Color strength", "BwCrossHairOutlineSat", 0, 1, 0.01, percent)
+		UI.slider(page, "Outline Color brightness", "BwCrossHairOutlineValue", 0, 1, 0.01, percent)
+		UI.segmented(page, "Mode", "BwCrossHairMode", { "Custom", "Image" })
+		UI.segmented(page, "Image", "BwCrossHairImage", { "PC", "Mobile", "Turret", "Mouse lock", "Image ID" })
+		textField(page, "Image ID", "BwCrossHairImageId", "Any image id, used when Image is set to Image ID. Length sets its size.")
 		toggle(page, "NoClickDelay", "BwNoClickDelay", "Removes the 9 clicks a second cap on swinging.")
 		UI.slider(page, "Delay", "BwNoClickDelayCps", 1, 30, 1, cps, "Highest clicks per second a swing still goes through at.")
 		toggle(page, "Swing lock", "BwNoClickDelayLock")
@@ -17310,6 +17901,11 @@ end)()
 		UI.slider(page, "Rotation Y", "BwViewModelRotY", 0, 360, 5, tostring)
 		UI.slider(page, "Rotation Z", "BwViewModelRotZ", 0, 360, 5, tostring)
 		toggle(page, "No Bobbing", "BwViewModelNoBob")
+		toggle(page, "Visuals", "BwViewModelVisuals", "Highlights the item held in your hand.")
+		UI.slider(page, "Fill Color", "BwViewModelFillHue", 0, 1, 0.01, percent)
+		UI.slider(page, "Fill Color strength", "BwViewModelFillSat", 0, 1, 0.01, percent)
+		UI.slider(page, "Outline Color", "BwViewModelOutlineHue", 0, 1, 0.01, percent)
+		UI.slider(page, "Outline Color strength", "BwViewModelOutlineSat", 0, 1, 0.01, percent)
 		toggle(page, "MotionBlur", "BwMotionBlur", "Blurs the picture when you turn quickly.")
 		UI.slider(page, "Strength", "BwMotionBlurStrength", 0.5, 10, 0.5, tostring)
 		UI.slider(page, "Movement amount", "BwMotionBlurMove", 0, 10, 0.5, tostring)
@@ -17478,6 +18074,12 @@ end)()
 		toggle(page, "Reflections", "BwFpsReflections")
 		toggle(page, "Particles", "BwFpsParticles")
 		toggle(page, "Explosions", "BwFpsExplosions")
+		toggle(page, "Cosmetics", "BwFpsCosmetics", "Hides everyone else's skins. Bodies and held items stay visible.")
+		toggle(page, "Freeze animations", "BwFpsFreeze", "Stops everyone else animating, they slide around instead.")
+		toggle(page, "Compatibility lighting", "BwFpsCompat", "Drops the map to the cheapest renderer Roblox has.")
+		toggle(page, "Kill effects", "BwFpsKillEffects", "Stops other people's kill effects from playing.")
+		toggle(page, "Visualizer", "BwFpsVisualizer", "Turns off the game's own visual effect helpers.")
+		toggle(page, "Nametags", "BwFpsNametags", "Hides the game nametags.")
 		heading(page, "Staff", "left")
 		toggle(page, "StaffDetector", "BwStaffDetector", "Tells you when someone who looks like staff is in your match.")
 		toggle(page, "Known accounts", "BwStaffUsers", "Checks a short list of known staff accounts.")
@@ -17510,6 +18112,12 @@ end)()
 		toggle(page, "Wool only", "BwBedProtectorWool")
 		toggle(page, "Prefer strongest", "BwBedProtectorStrongest", "Uses your strongest block on every layer.")
 		textField(page, "Blacklist", "BwBedProtectorBlacklist", "Blocks never used for the cover, with commas.")
+		UI.segmented(page, "Mode", "BwBedProtectorMode", { "Build", "Patch" })
+		hint(page, "Build places layers of your blocks around the bed. Patch puts back the blocks an enemy broke out of your defense.")
+		toggle(page, "Auto Switch", "BwBedProtectorSwitch", "Shows the block in your hand while it places.")
+		toggle(page, "Auto Layer", "BwBedProtectorAutoLayer", "Counts the layers already around your bed and keeps that many filled.")
+		textField(page, "Whitelist", "BwBedProtectorWhitelist", "Patch mode: only these block types are put back, with commas.")
+		UI.slider(page, "Defense Radius", "BwBedProtectorRadius", 3, 30, 1, studs, "How far out from the bed still counts as your defense.")
 		heading(page, "Block-In", "left")
 		toggle(page, "Block-In", "BwBlockIn", "Builds walls, a floor and a roof around you.")
 		UI.segmented(page, "Block-In mode", "BwBlockInMode", { "On bind", "When near" })
@@ -17823,14 +18431,25 @@ end)()
 		heading(page, "Fisherman (fishing rod)", "left")
 		toggle(page, "AutoFish", "BwAutoFish", "With a fishing rod in hand: casts, wins the bar game and tells you the loot.")
 		toggle(page, "Auto cast", "BwAutoFishCast", "Finds water (or open air) within 17 studs and casts there, wherever you look.")
-		toggle(page, "Win the bar game", "BwAutoFishMinigame", "Wins the bar game by itself after the wait below. Keep the wait at 3 s or more: faster wins are usually not paid out.")
-		UI.slider(page, "Win after at least", "BwAutoFishDelayLow", 0, 25, 0.1, function(v)
+		toggle(page, "Auto Minigame", "BwAutoFishMinigame", "Wins the bar game by itself after the wait below. Keep the wait at 3 s or more: faster wins are usually not paid out.")
+		UI.slider(page, "Complete delay from", "BwAutoFishDelayLow", 0, 25, 0.1, function(v)
 			return v .. " s"
 		end)
-		UI.slider(page, "Win after at most", "BwAutoFishDelayHigh", 0, 25, 0.1, function(v)
+		UI.slider(page, "Complete delay to", "BwAutoFishDelayHigh", 0, 25, 0.1, function(v)
 			return v .. " s"
 		end)
 		toggle(page, "Show the loot", "BwAutoFishShow", "Says what the next fish gives.")
+		UI.segmented(page, "Minigame mode", "BwAutoFishMode", { "Instant", "Legit" })
+		hint(page, "Instant wins after the Complete delay. Legit plays the bar out itself.")
+		UI.slider(page, "Reaction from", "BwAutoFishReactLow", 0, 1, 0.01, function(v)
+			return string.format("%.2f s", v)
+		end, "Legit: how long it takes to notice the fish moved away.")
+		UI.slider(page, "Reaction to", "BwAutoFishReactHigh", 0, 1, 0.01, function(v)
+			return string.format("%.2f s", v)
+		end)
+		UI.slider(page, "Clicks from", "BwAutoFishClicksLow", 3, 20, 1, tostring, "Legit: how fast it taps to hold the bar on the fish.")
+		UI.slider(page, "Clicks to", "BwAutoFishClicksHigh", 3, 20, 1, tostring)
+		toggle(page, "GUI Check", "BwAutoFishGui", "Waits while a game menu like the shop or your inventory is open.")
 		textField(page, "Blacklisted loot", "BwAutoFishBlacklist", "A catch whose loot is all on this list is dropped by jumping. Names with commas.")
 		failures(page, { "BwAutoDavey", "BwDaveyAim", "BwAutoFish", "BwKitExtender", "BwKitEsp" })
 		UI.slider(page, "Cast delay from", "BwAutoFishCastLow", 0, 5, 0.05, function(v)
