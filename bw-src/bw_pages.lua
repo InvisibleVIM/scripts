@@ -2098,7 +2098,7 @@
 		local camera = workspace.CurrentCamera
 		local view = camera and camera.ViewportSize or Vector2.new(1920, 1080)
 		-- the numbers below are for a 2559 px wide screen and shrink with the screen, as the reference layout does
-		local scale = math.clamp(view.X / 2559, 0.5, 1.2)
+		local scale = Config.V4Rescale ~= false and math.clamp(view.X / 2559, 0.5, 1.2) or 0.777
 		local function s(value)
 			return math.floor(value * scale + 0.5)
 		end
@@ -2153,6 +2153,66 @@
 			holder:GetPropertyChangedSignal("Text"):Connect(draw)
 			draw()
 		end
+		--- Small signs drawn from plain shapes, one per window.
+		local function glyph(parent, kind, x)
+			local box = make("Frame", { Name = "Glyph", AnchorPoint = Vector2.new(0, 0.5), Position = UDim2.new(0, x, 0.5, 0), Size = UDim2.fromOffset(s(18), s(18)), BackgroundTransparency = 1 }, parent)
+			local parts = {}
+			local function bar(w, h, px, py, turn, round)
+				local part = make("Frame", { AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.new(0.5, s(px), 0.5, s(py)), Size = UDim2.fromOffset(math.max(1, s(w)), math.max(1, s(h))), Rotation = turn or 0, BorderSizePixel = 0 }, box)
+				if round then
+					make("UICorner", { CornerRadius = UDim.new(round == true and 1 or 0, round == true and 0 or s(round)) }, part)
+				end
+				table.insert(parts, part)
+				return part
+			end
+			local function ring(size, px, py, thick)
+				local part = make("Frame", { AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.new(0.5, s(px), 0.5, s(py)), Size = UDim2.fromOffset(s(size), s(size)), BackgroundTransparency = 1 }, box)
+				make("UICorner", { CornerRadius = UDim.new(1, 0) }, part)
+				table.insert(parts, make("UIStroke", { Thickness = math.max(1, s(thick or 2)) }, part))
+			end
+			if kind == "Combat" then
+				bar(18, 3, 0, 0, -45, 1)
+				bar(8, 3, -4, 4, 45, 1)
+			elseif kind == "Blatant" then
+				ring(13, 0, -1, 2)
+				bar(3, 3, -3, -2, 0, true)
+				bar(3, 3, 3, -2, 0, true)
+				bar(7, 3, 0, 7, 0, 1)
+			elseif kind == "Render" then
+				ring(12, 0, 0, 2)
+				bar(5, 5, 0, 0, 0, true)
+			elseif kind == "Utility" then
+				bar(18, 3, 0, 0, 45, 1)
+				bar(18, 3, 0, 0, -45, 1)
+			elseif kind == "World" then
+				ring(14, 0, 0, 2)
+				bar(2, 14, 0, 0, 25)
+			elseif kind == "Inventory" then
+				bar(18, 11, 0, 2, 0, 2)
+				bar(8, 3, 0, -6, 0, 1)
+			elseif kind == "Kits" then
+				bar(8, 8, -1, -4, 0, true)
+				bar(14, 7, -1, 6, 0, 3)
+			elseif kind == "Profiles" then
+				bar(18, 5, 0, -4, 0, 1)
+				bar(11, 4, -3, 4, 0, 1)
+			elseif kind == "Legit" then
+				bar(3, 12, -5, 0, 0, 1)
+				bar(3, 8, 0, -2, 0, 1)
+				bar(3, 10, 5, -1, 0, 1)
+			else
+				bar(12, 12, 0, 0, 0, 3)
+			end
+			return function(color)
+				for _, part in ipairs(parts) do
+					if part:IsA("UIStroke") then
+						part.Color = color
+					else
+						part.BackgroundColor3 = color
+					end
+				end
+			end
+		end
 		local saved = {}
 		pcall(function()
 			saved = httpService:JSONDecode(Config.V4Windows ~= "" and Config.V4Windows or "{}")
@@ -2184,14 +2244,19 @@
 			end))
 		end
 		local repaint = {}
+		local windows = {}
 		--- A window: header strip (name, chevron that folds the body away) over a body list.
 		local function window(name, x, y, title, startHidden)
 			local place = saved[name] or {}
 			local frame = make("Frame", { Name = name, Position = UDim2.fromOffset(place.x or x, place.y or y), Size = UDim2.fromOffset(WIDTH, 0), AutomaticSize = Enum.AutomaticSize.Y, BackgroundColor3 = roles().Main, BorderSizePixel = 0, ClipsDescendants = true }, screen)
-			make("UICorner", { CornerRadius = UDim.new(0, s(6)) }, frame)
+			make("UICorner", { CornerRadius = UDim.new(0, s(7)) }, frame)
 			make("UIListLayout", { SortOrder = Enum.SortOrder.LayoutOrder }, frame)
+			windows[name] = { frame = frame, x = x, y = y, hidden = startHidden == true }
 			local header = label({ Name = "Header", Size = UDim2.new(1, 0, 0, HEAD), Text = "", BackgroundTransparency = 0, BackgroundColor3 = roles().Background, LayoutOrder = 0 }, frame, "TextButton")
-			local caption = label({ Name = "Caption", Position = UDim2.fromOffset(PAD, 0), Size = UDim2.new(1, -PAD * 2 - s(20), 1, 0), Text = title or name, TextSize = s(17) }, header)
+			local shadow = make("UIStroke", { Color = Color3.new(0, 0, 0), Transparency = 0.72, Thickness = math.max(1, s(2)) }, frame)
+			local paintGlyph = name ~= "Main" and glyph(header, name, PAD + s(2)) or nil
+			local caption = label({ Name = "Caption", Position = UDim2.fromOffset(paintGlyph and (PAD + s(32)) or PAD, 0), Size = UDim2.new(1, -PAD * 2 - s(50), 1, 0), Text = title or name, TextSize = s(17) }, header)
+			make("Frame", { Name = "Edge", AnchorPoint = Vector2.new(0, 1), Position = UDim2.fromScale(0, 1), Size = UDim2.new(1, 0, 0, 1), BackgroundColor3 = Color3.fromRGB(48, 48, 48), BackgroundTransparency = 0.4, BorderSizePixel = 0 }, header)
 			local chevron = label({ Name = "Fold", AnchorPoint = Vector2.new(1, 0), Position = UDim2.new(1, -s(6), 0, 0), Size = UDim2.fromOffset(s(34), HEAD), Text = "v", TextSize = s(15), TextColor3 = roles().Muted, TextXAlignment = Enum.TextXAlignment.Center }, header, "TextButton")
 			arrowHead(chevron)
 			local body = make("ScrollingFrame", { Name = "List", Size = UDim2.new(1, 0, 0, 0), BackgroundTransparency = 1, BorderSizePixel = 0, ScrollBarThickness = s(3), ScrollBarImageColor3 = roles().Outline, CanvasSize = UDim2.new(), AutomaticCanvasSize = Enum.AutomaticSize.Y, LayoutOrder = 1 }, frame)
@@ -2217,28 +2282,33 @@
 			table.insert(repaint, function()
 				frame.BackgroundColor3, header.BackgroundColor3 = roles().Main, roles().Background
 				caption.TextColor3, chevron.TextColor3 = roles().Font, roles().Muted
+				shadow.Enabled = Config.V4Shadows ~= false
+				if paintGlyph then
+					paintGlyph(roles().Font)
+				end
 			end)
 			return frame, body, header, caption
 		end
 		-- ── compact option rows ──
-		local OPT = s(36)
+		local OPT = s(39)
 		local function optionRow(parent, height, order)
 			return make("Frame", { Size = UDim2.new(1, 0, 0, height), BackgroundTransparency = 1, LayoutOrder = order }, parent)
 		end
 		local function optionToggle(parent, row, order, refreshers)
 			local frame = optionRow(parent, OPT, order)
 			local button = label({ Size = UDim2.fromScale(1, 1), Text = "" }, frame, "TextButton")
-			local name = label({ Position = UDim2.fromOffset(PAD, 0), Size = UDim2.new(1, -PAD * 2 - s(40), 1, 0), Text = row.label, TextSize = s(15), TextTruncate = Enum.TextTruncate.AtEnd }, frame)
-			local pill = make("Frame", { AnchorPoint = Vector2.new(1, 0.5), Position = UDim2.new(1, -PAD, 0.5, 0), Size = UDim2.fromOffset(s(30), s(16)), BorderSizePixel = 0 }, frame)
+			local name = label({ Position = UDim2.fromOffset(PAD, 0), Size = UDim2.new(1, -PAD * 2 - s(40), 1, 0), Text = row.label, TextSize = s(17), TextTruncate = Enum.TextTruncate.AtEnd }, frame)
+			local pill = make("Frame", { AnchorPoint = Vector2.new(1, 0.5), Position = UDim2.new(1, -PAD, 0.5, 0), Size = UDim2.fromOffset(s(29), s(15)), BorderSizePixel = 0 }, frame)
 			make("UICorner", { CornerRadius = UDim.new(1, 0) }, pill)
 			local knob = make("Frame", { AnchorPoint = Vector2.new(0, 0.5), Size = UDim2.fromOffset(s(12), s(12)), BorderSizePixel = 0 }, pill)
 			make("UICorner", { CornerRadius = UDim.new(1, 0) }, knob)
 			local function paint()
 				local on = Config[row.key] == true
 				pill.BackgroundColor3 = on and roles().Accent or roles().Outline
-				knob.BackgroundColor3 = on and Color3.new(1, 1, 1) or roles().Muted
-				knob.Position = on and UDim2.new(1, -s(14), 0.5, 0) or UDim2.new(0, s(2), 0.5, 0)
-				name.TextColor3 = on and roles().Font or roles().Muted
+				knob.BackgroundColor3 = roles().Main
+				knob.Size = UDim2.fromOffset(s(9), s(9))
+				knob.Position = on and UDim2.new(1, -s(12), 0.5, 0) or UDim2.new(0, s(3), 0.5, 0)
+				name.TextColor3 = roles().Font
 			end
 			button.MouseButton1Click:Connect(function()
 				Config[row.key] = not (Config[row.key] == true)
@@ -2382,13 +2452,153 @@
 				end
 				pcall(UI.refreshAll)
 			end)
+			local edge = make("UIStroke", { Thickness = 1, ApplyStrokeMode = Enum.ApplyStrokeMode.Border }, button)
+			button.TextSize = s(16)
 			table.insert(refreshers, function()
-				button.BackgroundColor3, button.TextColor3 = roles().Background, roles().Font
+				button.BackgroundColor3, button.TextColor3, edge.Color = roles().Main, roles().Font, roles().Outline
 			end)
 		end
-		local BUILDERS = { toggle = optionToggle, slider = optionSlider, dropdown = optionDropdown, text = optionText, button = optionButton }
+		--- "Target: Players, NPCs / Ignore invisible, behind walls": a summary box that opens its switches.
+		local function optionTargets(parent, row, order, refreshers)
+			local frame = make("Frame", { Size = UDim2.new(1, 0, 0, 0), AutomaticSize = Enum.AutomaticSize.Y, BackgroundTransparency = 1, LayoutOrder = order }, parent)
+			make("UIListLayout", { SortOrder = Enum.SortOrder.LayoutOrder }, frame)
+			local top = optionRow(frame, s(66), 0)
+			local box = label({ Position = UDim2.fromOffset(PAD - s(2), s(6)), Size = UDim2.new(1, -PAD * 2 + s(4), 1, -s(12)), Text = "", BackgroundTransparency = 0 }, top, "TextButton")
+			make("UICorner", { CornerRadius = UDim.new(0, s(5)) }, box)
+			local edge = make("UIStroke", { Thickness = 1, ApplyStrokeMode = Enum.ApplyStrokeMode.Border }, box)
+			local first = label({ Position = UDim2.fromOffset(s(10), s(7)), Size = UDim2.new(1, -s(16), 0, s(22)), Text = "", TextSize = s(17), TextTruncate = Enum.TextTruncate.AtEnd }, box)
+			local second = label({ Position = UDim2.fromOffset(s(10), s(30)), Size = UDim2.new(1, -s(16), 0, s(16)), Text = "", TextSize = s(12), TextTruncate = Enum.TextTruncate.AtEnd }, box)
+			local inner = make("Frame", { Size = UDim2.new(1, 0, 0, 0), AutomaticSize = Enum.AutomaticSize.Y, BackgroundTransparency = 1, Visible = false, LayoutOrder = 1 }, frame)
+			make("UIListLayout", { SortOrder = Enum.SortOrder.LayoutOrder }, inner)
+			local innerRefresh = {}
+			for index, item in ipairs(row.rows) do
+				if item.kind == "toggle" then
+					optionToggle(inner, item, index, innerRefresh)
+				else
+					optionDropdown(inner, item, index, innerRefresh)
+				end
+			end
+			local function paint()
+				local who, skip = {}, {}
+				for _, item in ipairs(row.rows) do
+					if item.kind == "toggle" and Config[item.key] == true then
+						if item.label == "Players" or item.label == "NPCs" then
+							table.insert(who, item.label)
+						elseif item.label == "Ignore invisible" then
+							table.insert(skip, "invisible")
+						elseif item.label == "Ignore behind walls" then
+							table.insert(skip, "behind walls")
+						end
+					end
+				end
+				first.Text = "Target: " .. (#who > 0 and table.concat(who, ", ") or "None")
+				second.Text = #skip > 0 and ("Ignore " .. table.concat(skip, ", ")) or "Ignore none"
+				first.TextColor3, second.TextColor3 = roles().Font, roles().Muted:Lerp(roles().Font, 0.45)
+				box.BackgroundColor3, edge.Color = roles().Main, roles().Outline
+				fire(innerRefresh)
+			end
+			box.MouseButton1Click:Connect(function()
+				inner.Visible = not inner.Visible
+				paint()
+			end)
+			table.insert(refreshers, paint)
+		end
+		--- Two values on one line (the "from" and "to" of a range), each with its own handle.
+		local function optionRange(parent, row, order, refreshers)
+			local frame = optionRow(parent, s(62), order)
+			local name = label({ Position = UDim2.fromOffset(PAD, s(6)), Size = UDim2.new(0.55, -PAD, 0, s(18)), Text = row.label, TextSize = s(12), TextTruncate = Enum.TextTruncate.AtEnd }, frame)
+			local value = label({ AnchorPoint = Vector2.new(1, 0), Position = UDim2.new(1, -PAD, 0, s(6)), Size = UDim2.new(0.45, 0, 0, s(18)), Text = "", TextSize = s(12), TextXAlignment = Enum.TextXAlignment.Right }, frame)
+			local track = label({ Position = UDim2.new(0, PAD, 0, s(32)), Size = UDim2.new(1, -PAD * 2, 0, s(18)), Text = "" }, frame, "TextButton")
+			local line = make("Frame", { AnchorPoint = Vector2.new(0, 0.5), Position = UDim2.fromScale(0, 0.5), Size = UDim2.new(1, 0, 0, s(2)), BorderSizePixel = 0 }, track)
+			local fill = make("Frame", { AnchorPoint = Vector2.new(0, 0.5), Size = UDim2.new(0, 0, 0, s(2)), BorderSizePixel = 0 }, track)
+			local left = label({ AnchorPoint = Vector2.new(0.5, 0.5), Size = UDim2.fromOffset(s(16), s(18)), Text = "\u{25B6}", TextSize = s(17), TextXAlignment = Enum.TextXAlignment.Center, FontFace = Font.fromEnum(Enum.Font.SourceSans) }, track)
+			local right = label({ AnchorPoint = Vector2.new(0.5, 0.5), Size = UDim2.fromOffset(s(16), s(18)), Text = "\u{25C0}", TextSize = s(17), TextXAlignment = Enum.TextXAlignment.Center, FontFace = Font.fromEnum(Enum.Font.SourceSans) }, track)
+			local low, high, step = row.low.min, row.low.max, row.low.step or 1
+			local function share(key)
+				return high > low and math.clamp(((tonumber(Config[key]) or low) - low) / (high - low), 0, 1) or 0
+			end
+			local function show(v)
+				local ok, text = pcall(row.low.format or tostring, v)
+				return ok and tostring(text) or tostring(v)
+			end
+			local function paint()
+				local a, b = share(row.low.key), share(row.high.key)
+				left.Position, right.Position = UDim2.fromScale(a, 0.5), UDim2.fromScale(b, 0.5)
+				fill.Position, fill.Size = UDim2.fromScale(a, 0.5), UDim2.new(math.max(b - a, 0), 0, 0, s(2))
+				value.Text = show(tonumber(Config[row.low.key]) or low) .. "   \u{2194}   " .. show(tonumber(Config[row.high.key]) or low)
+				local soft = roles().Muted:Lerp(roles().Font, 0.45)
+				name.TextColor3, value.TextColor3, line.BackgroundColor3 = soft, soft, roles().Outline
+				fill.BackgroundColor3, left.TextColor3, right.TextColor3 = roles().Accent, roles().Accent, roles().Accent
+			end
+			local sliding
+			local function setFrom(x)
+				local at = math.clamp((x - track.AbsolutePosition.X) / math.max(track.AbsoluteSize.X, 1), 0, 1)
+				if not sliding then
+					sliding = math.abs(at - share(row.low.key)) <= math.abs(at - share(row.high.key)) and row.low.key or row.high.key
+				end
+				local snapped = math.clamp(math.floor((low + at * (high - low)) / step + 0.5) * step, low, high)
+				snapped = math.floor(snapped * 1000 + 0.5) / 1000
+				if sliding == row.low.key then
+					snapped = math.min(snapped, tonumber(Config[row.high.key]) or high)
+				else
+					snapped = math.max(snapped, tonumber(Config[row.low.key]) or low)
+				end
+				Config[sliding] = snapped
+				paint()
+			end
+			track.InputBegan:Connect(function(input)
+				if input.UserInputType == Enum.UserInputType.MouseButton1 then
+					sliding = nil
+					setFrom(input.Position.X)
+				end
+			end)
+			table.insert(B.connections, inputService.InputChanged:Connect(function(input)
+				if sliding and input.UserInputType == Enum.UserInputType.MouseMovement then
+					setFrom(input.Position.X)
+				end
+			end))
+			table.insert(B.connections, inputService.InputEnded:Connect(function(input)
+				if sliding and input.UserInputType == Enum.UserInputType.MouseButton1 then
+					sliding = nil
+					pcall(UI.refreshAll)
+				end
+			end))
+			table.insert(refreshers, paint)
+		end
+		--- Puts the rows of a module in the shape the options list draws: target switches become one box,
+		-- "X from" + "X to" become one range.
+		local TARGET_LABELS = { Players = true, NPCs = true, ["Ignore invisible"] = true, ["Ignore behind walls"] = true, Priority = true }
+		local function shapeRows(rows)
+			local out, index = {}, 1
+			while index <= #rows do
+				local row, nextRow = rows[index], rows[index + 1]
+				if row.kind == "toggle" and row.label == "Players" and nextRow and nextRow.label == "NPCs" then
+					local group = { kind = "targets", rows = {} }
+					while rows[index] and TARGET_LABELS[rows[index].label] do
+						table.insert(group.rows, rows[index])
+						index += 1
+					end
+					table.insert(out, group)
+				elseif row.kind == "slider" and nextRow and nextRow.kind == "slider" and row.label:sub(-5) == " from" and nextRow.label == row.label:sub(1, -6) .. " to" then
+					table.insert(out, { kind = "range", label = row.label:sub(1, -6), low = row, high = nextRow })
+					index += 2
+				else
+					table.insert(out, row)
+					index += 1
+				end
+			end
+			return out
+		end
+		local BUILDERS = { toggle = optionToggle, slider = optionSlider, dropdown = optionDropdown, text = optionText, button = optionButton, targets = optionTargets, range = optionRange }
 		-- ── the columns ──
 		local rows, columns = {}, {}
+		local alertToggle
+		local PILLS = { HitregAdjuster = "UPDATED", Killaura = "UPDATED", PhasePlace = "NEW" }
+		local favorites, binds, binding = {}, {}, nil
+		pcall(function()
+			favorites = httpService:JSONDecode(Config.V4Favorites ~= "" and Config.V4Favorites or "{}")
+			binds = httpService:JSONDecode(Config.V4Binds ~= "" and Config.V4Binds or "{}")
+		end)
 		local function paintRow(entry)
 			local on = Config[entry.key] == true
 			entry.row.BackgroundColor3 = on and roles().Accent or roles().Main
@@ -2397,15 +2607,30 @@
 			for _, dot in ipairs(entry.dots:GetChildren()) do
 				dot.BackgroundColor3 = on and Color3.new(1, 1, 1) or roles().Muted
 			end
+			if entry.star then
+				local open = entry.hover or (entry.holder ~= nil and entry.holder.Visible)
+				entry.star.Visible = open or favorites[entry.name] == true
+				entry.star.TextColor3 = favorites[entry.name] and Color3.fromRGB(255, 200, 60) or (on and Color3.fromRGB(150, 190, 180) or roles().Muted)
+				entry.bind.Visible = (open or binds[entry.name] ~= nil) and Config.V4BindIcons ~= false
+				if binding ~= entry then
+					entry.bind.Text = binds[entry.name] and tostring(binds[entry.name]):sub(1, 3) or "\u{25A3}"
+				end
+				entry.bind.BackgroundColor3 = on and Color3.fromRGB(60, 165, 140) or roles().Outline
+				entry.bind.TextColor3 = on and Color3.new(1, 1, 1) or roles().Font
+				if entry.pill then
+					entry.pill.BackgroundColor3 = on and Color3.fromRGB(60, 165, 140) or roles().Accent
+					entry.pill.TextColor3 = Color3.new(1, 1, 1)
+				end
+			end
 		end
 		local function openOptions(entry)
 			if not entry.holder then
 				entry.refreshers = {}
-				entry.holder = make("Frame", { Name = entry.name .. " options", Size = UDim2.new(1, 0, 0, 0), AutomaticSize = Enum.AutomaticSize.Y, BackgroundColor3 = roles().Background, BackgroundTransparency = 0.35, BorderSizePixel = 0, LayoutOrder = entry.position * 2 + 1 }, columns[entry.category].body)
+				entry.holder = make("Frame", { Name = entry.name .. " options", Size = UDim2.new(1, 0, 0, 0), AutomaticSize = Enum.AutomaticSize.Y, BackgroundColor3 = roles().Main, BackgroundTransparency = 0, BorderSizePixel = 0, LayoutOrder = entry.position * 2 + 1 }, columns[entry.category].body)
 				make("UIListLayout", { SortOrder = Enum.SortOrder.LayoutOrder }, entry.holder)
 				make("UIPadding", { PaddingTop = UDim.new(0, s(4)), PaddingBottom = UDim.new(0, s(6)) }, entry.holder)
 				local count = 0
-				for index, row in ipairs(entry.rows) do
+				for index, row in ipairs(shapeRows(entry.rows)) do
 					local build = BUILDERS[row.kind]
 					if build then
 						build(entry.holder, row, index, entry.refreshers)
@@ -2421,6 +2646,7 @@
 			if entry.holder.Visible then
 				fire(entry.refreshers)
 			end
+			paintRow(entry)
 		end
 		-- One line about each module, shown while the pointer rests on its row.
 		local TIPS = {
@@ -2481,7 +2707,7 @@
 		end
 		local function hoverTip(button, entry)
 			button.MouseEnter:Connect(function()
-				local text = tipFor(entry)
+				local text = Config.V4Tips ~= false and tipFor(entry) or nil
 				if text then
 					tipOwner = button
 					tipText.Text = text
@@ -2518,9 +2744,38 @@
 					make("UICorner", { CornerRadius = UDim.new(1, 0) }, mark)
 				end
 				hoverTip(row, entry)
+				entry.extras = make("Frame", { Name = "Extras", AnchorPoint = Vector2.new(1, 0.5), Position = UDim2.new(1, -s(40), 0.5, 0), Size = UDim2.fromOffset(0, s(24)), AutomaticSize = Enum.AutomaticSize.X, BackgroundTransparency = 1 }, row)
+				make("UIListLayout", { FillDirection = Enum.FillDirection.Horizontal, HorizontalAlignment = Enum.HorizontalAlignment.Right, VerticalAlignment = Enum.VerticalAlignment.Center, SortOrder = Enum.SortOrder.LayoutOrder, Padding = UDim.new(0, s(6)) }, entry.extras)
+				entry.star = label({ Name = "Star", Size = UDim2.fromOffset(s(22), s(24)), Text = "\u{2605}", TextSize = s(22), TextXAlignment = Enum.TextXAlignment.Center, FontFace = Font.fromEnum(Enum.Font.SourceSans), LayoutOrder = 1, Visible = false }, entry.extras, "TextButton")
+				if PILLS[entry.name] then
+					entry.pill = label({ Name = "Pill", Size = UDim2.fromOffset(s(PILLS[entry.name] == "NEW" and 46 or 78), s(22)), Text = PILLS[entry.name], TextSize = s(13), FontFace = SANS_BOLD, TextXAlignment = Enum.TextXAlignment.Center, BackgroundTransparency = 0, LayoutOrder = 2 }, entry.extras)
+					make("UICorner", { CornerRadius = UDim.new(0, s(5)) }, entry.pill)
+				end
+				entry.bind = label({ Name = "Bind", Size = UDim2.fromOffset(s(24), s(22)), Text = "", TextSize = s(12), TextXAlignment = Enum.TextXAlignment.Center, BackgroundTransparency = 0, LayoutOrder = 3, Visible = false }, entry.extras, "TextButton")
+				make("UICorner", { CornerRadius = UDim.new(0, s(5)) }, entry.bind)
+				entry.star.MouseButton1Click:Connect(function()
+					favorites[entry.name] = not favorites[entry.name] or nil
+					Config.V4Favorites = httpService:JSONEncode(favorites)
+					paintRow(entry)
+				end)
+				entry.bind.MouseButton1Click:Connect(function()
+					entry.bind.Text = "..."
+					binding = entry
+				end)
+				row.MouseEnter:Connect(function()
+					entry.hover = true
+					paintRow(entry)
+				end)
+				row.MouseLeave:Connect(function()
+					entry.hover = false
+					paintRow(entry)
+				end)
 				row.MouseButton1Click:Connect(function()
 					Config[entry.key] = not (Config[entry.key] == true)
 					paintRow(entry)
+					if alertToggle then
+						alertToggle(entry)
+					end
 					pcall(UI.refreshAll)
 				end)
 				entry.dots.MouseButton1Click:Connect(function()
@@ -2566,7 +2821,7 @@
 		make("UICorner", { CornerRadius = UDim.new(1, 0) }, glass)
 		local glassLine = make("UIStroke", { Thickness = s(2), Color = roles().Muted }, glass)
 		local glassHandle = make("Frame", { AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.new(1, s(2), 1, s(2)), Size = UDim2.fromOffset(s(7), s(2)), Rotation = 45, BorderSizePixel = 0, BackgroundColor3 = roles().Muted }, glass)
-		local categoryButtons = {}
+		local categoryButtons, homeParts = {}, {}
 		local STRIP = { Legit = true }
 		for index, category in ipairs(order) do
 			if STRIP[category] then
@@ -2578,7 +2833,9 @@
 			arrowHead(arrow)
 			local mark = make("Frame", { AnchorPoint = Vector2.new(0, 0.5), Position = UDim2.new(0, PAD + s(4), 0.5, 0), Size = UDim2.fromOffset(s(14), s(14)), BorderSizePixel = 0 }, button)
 			make("UICorner", { CornerRadius = UDim.new(0, s(3)) }, mark)
-			categoryButtons[category] = { caption = caption, arrow = arrow, mark = mark }
+			mark:Destroy()
+			categoryButtons[category] = { caption = caption, arrow = arrow, glyph = glyph(button, category, PAD + s(2)), button = button }
+			table.insert(homeParts, button)
 			button.MouseButton1Click:Connect(function()
 				local frame = columns[category].frame
 				frame.Visible = not frame.Visible
@@ -2596,23 +2853,27 @@
 		local profilePill = label({ AnchorPoint = Vector2.new(1, 0.5), Position = UDim2.new(1, -PAD - s(22), 0.5, 0), Size = UDim2.fromOffset(s(86), s(30)), Text = "", TextSize = s(13), TextXAlignment = Enum.TextXAlignment.Center, BackgroundTransparency = 0, TextTruncate = Enum.TextTruncate.AtEnd }, profileRow)
 		make("UICorner", { CornerRadius = UDim.new(0, s(6)) }, profilePill)
 		local profileArrow = label({ AnchorPoint = Vector2.new(1, 0), Position = UDim2.new(1, -PAD, 0, 0), Size = UDim2.fromOffset(s(16), ROW), Text = ">", TextSize = s(15), TextXAlignment = Enum.TextXAlignment.Center }, profileRow)
-		local strip = make("Frame", { Name = "Strip", Size = UDim2.new(1, 0, 0, s(43)), BackgroundColor3 = roles().Background, BorderSizePixel = 0, LayoutOrder = 103 }, mainBody)
-		local stripButtons = {}
-		do
-			local offset = PAD
-			for _, category in ipairs({ "Legit" }) do
-				if columns[category] then
-					local button = label({ Name = category, AnchorPoint = Vector2.new(1, 0.5), Position = UDim2.new(1, -offset, 0.5, 0), Size = UDim2.fromOffset(s(54), s(26)), Text = category, TextSize = s(13), TextXAlignment = Enum.TextXAlignment.Center }, strip, "TextButton")
-					offset += s(58)
-					table.insert(stripButtons, button)
-					button.MouseButton1Click:Connect(function()
-						local frame = columns[category].frame
-						frame.Visible = not frame.Visible
-						remember(category, "hidden", not frame.Visible)
-					end)
-				end
-			end
+		for _, part in ipairs({ divider, misc, profileRow }) do
+			table.insert(homeParts, part)
 		end
+		local strip = make("Frame", { Name = "Strip", Size = UDim2.new(1, 0, 0, s(58)), BackgroundColor3 = roles().Main, BorderSizePixel = 0, LayoutOrder = 103 }, mainBody)
+		make("Frame", { Size = UDim2.new(1, 0, 0, 1), BackgroundColor3 = Color3.fromRGB(48, 48, 48), BackgroundTransparency = 0.4, BorderSizePixel = 0 }, strip)
+		local favOnly = false
+		local applyFilter
+		local starButton = label({ Name = "Favorites", AnchorPoint = Vector2.new(1, 0.5), Position = UDim2.new(1, -PAD - s(30), 0.5, 0), Size = UDim2.fromOffset(s(24), s(24)), Text = "\u{2605}", TextSize = s(19), TextXAlignment = Enum.TextXAlignment.Center, FontFace = Font.fromEnum(Enum.Font.SourceSans) }, strip, "TextButton")
+		local legitButton = label({ Name = "Legit", AnchorPoint = Vector2.new(1, 0.5), Position = UDim2.new(1, -PAD + s(2), 0.5, 0), Size = UDim2.fromOffset(s(24), s(24)), Text = "" }, strip, "TextButton")
+		local legitGlyph = glyph(legitButton, "Legit", s(3))
+		legitButton.MouseButton1Click:Connect(function()
+			if columns.Legit then
+				local frame = columns.Legit.frame
+				frame.Visible = not frame.Visible
+				remember("Legit", "hidden", not frame.Visible)
+			end
+		end)
+		starButton.MouseButton1Click:Connect(function()
+			favOnly = not favOnly
+			applyFilter()
+		end)
 		arrowHead(profileArrow)
 		-- ── profiles: named copies of every setting ──
 		local PROFILE_FOLDER = "BedWars/profiles"
@@ -2700,7 +2961,7 @@
 				local holder = make("Frame", { Size = UDim2.new(1, 0, 0, 0), AutomaticSize = Enum.AutomaticSize.Y, BackgroundTransparency = 1, LayoutOrder = index }, profileBody)
 				make("UIListLayout", { SortOrder = Enum.SortOrder.LayoutOrder }, holder)
 				local inner = make("Frame", { Size = UDim2.new(1, 0, 0, ROW), BackgroundTransparency = 1, LayoutOrder = 0 }, holder)
-				local row = label({ Position = UDim2.fromOffset(PAD, s(4)), Size = UDim2.new(1, -PAD * 2, 1, -s(8)), Text = "", BackgroundTransparency = isActive and 0 or 0.55, BackgroundColor3 = isActive and roles().Accent or roles().Background }, inner, "TextButton")
+				local row = label({ Position = UDim2.fromOffset(PAD, s(4)), Size = UDim2.new(1, -PAD * 2, 1, -s(8)), Text = "", BackgroundTransparency = 0, BackgroundColor3 = isActive and roles().Accent or Color3.fromRGB(31, 30, 31) }, inner, "TextButton")
 				make("UICorner", { CornerRadius = UDim.new(0, s(5)) }, row)
 				label({ Position = UDim2.fromOffset(s(12), 0), Size = UDim2.new(1, -s(46), 1, 0), Text = name, TextSize = s(16), TextColor3 = isActive and Color3.new(1, 1, 1) or roles().Muted, TextTruncate = Enum.TextTruncate.AtEnd }, row)
 				local dots = label({ AnchorPoint = Vector2.new(1, 0), Position = UDim2.new(1, 0, 0, 0), Size = UDim2.fromOffset(s(34), ROW - s(8)), Text = "" }, row, "TextButton")
@@ -2772,28 +3033,193 @@
 			remember("Profiles", "hidden", not profiles.Visible)
 		end)
 		-- ── search ──
-		search:GetPropertyChangedSignal("Text"):Connect(function()
+		function applyFilter()
 			local wanted = search.Text:lower():gsub("%s", "")
 			for _, entry in ipairs(rows) do
-				local shown = wanted == "" or entry.name:lower():find(wanted, 1, true) ~= nil
+				local shown = (wanted == "" or entry.name:lower():find(wanted, 1, true) ~= nil) and (not favOnly or favorites[entry.name] == true)
 				entry.row.Visible = shown
 				if entry.holder and not shown then
 					entry.holder.Visible = false
 				end
 			end
-		end)
-		-- ── settings (the ring button) ──
-		local settings, settingsBody = window("Settings", s(8), TOP + HEAD + ROW * 11 + s(20), "Settings")
-		if not (saved.Settings and saved.Settings.hidden == false) then
-			settings.Visible = false
+		end
+		search:GetPropertyChangedSignal("Text"):Connect(applyFilter)
+		-- ── settings: the ring button turns the main window into its settings pages ──
+		local views, viewRefresh, currentView = {}, {}, "Home"
+		local backButton = label({ Name = "BackButton", AnchorPoint = Vector2.new(0, 0.5), Position = UDim2.new(0, PAD - s(2), 0.5, 0), Size = UDim2.fromOffset(s(20), s(20)), Text = "<", TextSize = s(14), FontFace = SANS_BOLD, TextXAlignment = Enum.TextXAlignment.Center, BackgroundTransparency = 0, Visible = false }, mainHeader, "TextButton")
+		make("UICorner", { CornerRadius = UDim.new(1, 0) }, backButton)
+		local closeButton = label({ Name = "Close", AnchorPoint = Vector2.new(1, 0.5), Position = UDim2.new(1, -PAD + s(2), 0.5, 0), Size = UDim2.fromOffset(s(22), s(22)), Text = "\u{00D7}", TextSize = s(22), TextXAlignment = Enum.TextXAlignment.Center, Visible = false }, mainHeader, "TextButton")
+		local PARENT = { Settings = "Home", General = "Settings", GUI = "Settings", Notifications = "Settings" }
+		local function view(name)
+			local frame = make("Frame", { Name = name, Size = UDim2.new(1, 0, 0, 0), AutomaticSize = Enum.AutomaticSize.Y, BackgroundTransparency = 1, Visible = false, LayoutOrder = 50 }, mainBody)
+			make("UIListLayout", { SortOrder = Enum.SortOrder.LayoutOrder }, frame)
+			views[name], viewRefresh[name] = frame, {}
+			return frame, viewRefresh[name]
+		end
+		local function showView(name)
+			currentView = name
+			local home = name == "Home"
+			for _, part in ipairs(homeParts) do
+				part.Visible = home
+			end
+			for key, frame in pairs(views) do
+				frame.Visible = key == name
+			end
+			local logo = mainHeader:FindFirstChild("Logo")
+			if logo then
+				logo.Visible = home
+			end
+			gear.Visible, backButton.Visible, closeButton.Visible = home, not home, not home
+			mainCaption.Text = home and (logo and "" or "Potent Hub") or name
+			mainCaption.Position = UDim2.fromOffset(home and PAD or (PAD + s(32)), 0)
+			mainCaption.FontFace, mainCaption.TextSize = home and SANS_BOLD or SANS, home and s(22) or s(17)
+			if viewRefresh[name] then
+				fire(viewRefresh[name])
+			end
 		end
 		gear.MouseButton1Click:Connect(function()
-			settings.Visible = not settings.Visible
-			remember("Settings", "hidden", not settings.Visible)
+			showView("Settings")
 		end)
-		local back = label({ Name = "Back", Size = UDim2.new(1, 0, 0, ROW), Text = string.rep(" ", 5) .. "Potent menu", LayoutOrder = 0 }, settingsBody, "TextButton")
-		local resetPlaces = label({ Name = "Reset", Size = UDim2.new(1, 0, 0, ROW), Text = string.rep(" ", 5) .. "Reset window positions", LayoutOrder = 1 }, settingsBody, "TextButton")
-		local keyNote = label({ Name = "Key", Size = UDim2.new(1, 0, 0, s(34)), Text = "", TextSize = s(13), LayoutOrder = 2 }, settingsBody)
+		backButton.MouseButton1Click:Connect(function()
+			showView(PARENT[currentView] or "Home")
+		end)
+		closeButton.MouseButton1Click:Connect(function()
+			showView("Home")
+		end)
+		local function navRow(parent, text, order, target)
+			local button = label({ Size = UDim2.new(1, 0, 0, ROW), Text = "", LayoutOrder = order }, parent, "TextButton")
+			local caption = label({ Position = UDim2.fromOffset(PAD - s(2), 0), Size = UDim2.new(1, -PAD * 2 - s(20), 1, 0), Text = text }, button)
+			local arrow = label({ AnchorPoint = Vector2.new(1, 0), Position = UDim2.new(1, -PAD, 0, 0), Size = UDim2.fromOffset(s(16), ROW), Text = ">", TextSize = s(15), TextXAlignment = Enum.TextXAlignment.Center }, button)
+			arrowHead(arrow)
+			button.MouseButton1Click:Connect(function()
+				showView(target)
+			end)
+			return caption
+		end
+		local rebinding = false
+		local potentSwitch
+		do
+			local frame, refresh = view("Settings")
+			local captions = { navRow(frame, "General", 1, "General"), navRow(frame, "GUI", 2, "GUI"), navRow(frame, "Notifications", 3, "Notifications") }
+			-- the accent color: one hue line
+			local themeRow = optionRow(frame, s(72), 4)
+			local themeName = label({ Position = UDim2.fromOffset(PAD - s(2), s(8)), Size = UDim2.new(0.5, 0, 0, s(18)), Text = "GUI Theme", TextSize = s(12) }, themeRow)
+			local themeHex = label({ AnchorPoint = Vector2.new(1, 0), Position = UDim2.new(1, -PAD - s(16), 0, s(8)), Size = UDim2.new(0.4, 0, 0, s(18)), Text = "", TextSize = s(12), TextXAlignment = Enum.TextXAlignment.Right }, themeRow)
+			local themeDot = make("Frame", { AnchorPoint = Vector2.new(1, 0), Position = UDim2.new(1, -PAD + s(2), 0, s(10)), Size = UDim2.fromOffset(s(13), s(13)), BorderSizePixel = 0 }, themeRow)
+			make("UICorner", { CornerRadius = UDim.new(0, s(4)) }, themeDot)
+			local track = label({ Position = UDim2.new(0, PAD - s(2), 0, s(38)), Size = UDim2.new(1, -PAD * 2 + s(4), 0, s(18)), Text = "" }, themeRow, "TextButton")
+			local line = make("Frame", { AnchorPoint = Vector2.new(0, 0.5), Position = UDim2.fromScale(0, 0.5), Size = UDim2.new(1, 0, 0, s(3)), BorderSizePixel = 0, BackgroundColor3 = Color3.new(1, 1, 1) }, track)
+			local stops = {}
+			for index = 0, 6 do
+				table.insert(stops, ColorSequenceKeypoint.new(index / 6, Color3.fromHSV(index / 6 * 0.999, 0.75, 0.9)))
+			end
+			make("UIGradient", { Color = ColorSequence.new(stops) }, line)
+			local knob = make("Frame", { AnchorPoint = Vector2.new(0.5, 0.5), Size = UDim2.fromOffset(s(15), s(15)), BorderSizePixel = 0 }, track)
+			make("UICorner", { CornerRadius = UDim.new(1, 0) }, knob)
+			local function paintTheme()
+				local hue = roles().Accent:ToHSV()
+				knob.Position, knob.BackgroundColor3, themeDot.BackgroundColor3 = UDim2.fromScale(hue, 0.5), roles().Accent, roles().Accent
+				themeHex.Text = "#" .. roles().Accent:ToHex():upper()
+				local soft = roles().Muted:Lerp(roles().Font, 0.45)
+				themeName.TextColor3, themeHex.TextColor3 = soft, roles().Muted
+			end
+			local sliding = false
+			local function setHue(x)
+				local hue = math.clamp((x - track.AbsolutePosition.X) / math.max(track.AbsoluteSize.X, 1), 0, 0.999)
+				pcall(UI.useTheme, { ThemeAccent = Color3.fromHSV(hue, 0.96, 0.52):ToHex() })
+				paintTheme()
+			end
+			track.InputBegan:Connect(function(input)
+				if input.UserInputType == Enum.UserInputType.MouseButton1 then
+					sliding = true
+					setHue(input.Position.X)
+				end
+			end)
+			table.insert(B.connections, inputService.InputChanged:Connect(function(input)
+				if sliding and input.UserInputType == Enum.UserInputType.MouseMovement then
+					setHue(input.Position.X)
+				end
+			end))
+			table.insert(B.connections, inputService.InputEnded:Connect(function(input)
+				if input.UserInputType == Enum.UserInputType.MouseButton1 then
+					sliding = false
+				end
+			end))
+			local bindRow = label({ Size = UDim2.new(1, 0, 0, ROW), Text = "", LayoutOrder = 5 }, frame, "TextButton")
+			local bindCaption = label({ Position = UDim2.fromOffset(PAD - s(2), 0), Size = UDim2.new(0.6, 0, 1, 0), Text = "Rebind GUI" }, bindRow)
+			local bindChip = label({ AnchorPoint = Vector2.new(1, 0.5), Position = UDim2.new(1, -PAD + s(2), 0.5, 0), Size = UDim2.fromOffset(s(84), s(26)), Text = "", TextSize = s(13), TextXAlignment = Enum.TextXAlignment.Center, BackgroundTransparency = 0, TextTruncate = Enum.TextTruncate.AtEnd }, bindRow)
+			make("UICorner", { CornerRadius = UDim.new(0, s(5)) }, bindChip)
+			bindRow.MouseButton1Click:Connect(function()
+				rebinding = true
+				bindChip.Text = "PRESS A KEY"
+			end)
+			local foot = label({ Size = UDim2.new(1, -s(6), 0, s(26)), Text = "Potent Hub", TextSize = s(11), TextXAlignment = Enum.TextXAlignment.Right, LayoutOrder = 6 }, frame)
+			table.insert(refresh, function()
+				for _, caption in ipairs(captions) do
+					caption.TextColor3 = roles().Font
+				end
+				paintTheme()
+				bindCaption.TextColor3, foot.TextColor3 = roles().Font, roles().Muted
+				bindChip.BackgroundColor3, bindChip.TextColor3 = roles().Outline, roles().Muted
+				if not rebinding then
+					bindChip.Text = tostring(Config.MenuKey):upper()
+				end
+			end)
+		end
+		do
+			local frame, refresh = view("General")
+			make("UIPadding", { PaddingTop = UDim.new(0, s(4)), PaddingBottom = UDim.new(0, s(8)) }, frame)
+			optionButton(frame, { label = "Self destruct", action = function()
+				task.defer(function()
+					pcall(B.detach)
+				end)
+			end }, 1, refresh)
+			optionButton(frame, { label = "Potent menu", action = function()
+				task.defer(function()
+					potentSwitch()
+				end)
+			end }, 2, refresh)
+			optionButton(frame, { label = "Restore built-in profiles", action = function()
+				Config.BuiltinProfiles = ""
+				return "Done on next load"
+			end }, 3, refresh)
+		end
+		do
+			local frame, refresh = view("GUI")
+			optionToggle(frame, { label = "Blur background", key = "V4Blur" }, 1, refresh)
+			optionSlider(frame, { label = "Blur intensity", key = "V4BlurSize", min = 1, max = 56, step = 1 }, 2, refresh)
+			optionToggle(frame, { label = "GUI shadows", key = "V4Shadows" }, 3, refresh)
+			optionToggle(frame, { label = "GUI bind indicator", key = "V4BindIcons" }, 4, refresh)
+			optionToggle(frame, { label = "Show tooltips", key = "V4Tips" }, 5, refresh)
+			optionToggle(frame, { label = "Auto rescale", key = "V4Rescale" }, 6, refresh)
+			optionToggle(frame, { label = "Show legit mode", key = "V4Legit" }, 7, refresh)
+			local function resetPlaces()
+				saved = {}
+				Config.V4Windows = ""
+				for _, entry in pairs(windows) do
+					entry.frame.Position = UDim2.fromOffset(entry.x, entry.y)
+					if entry.frame.Name ~= "Main" then
+						entry.frame.Visible = not entry.hidden
+					end
+				end
+				return "Done"
+			end
+			optionButton(frame, { label = "Reset GUI positions", action = resetPlaces }, 8, refresh)
+			optionButton(frame, { label = "Sort GUI", action = resetPlaces }, 9, refresh)
+		end
+		do
+			local frame, refresh = view("Notifications")
+			optionToggle(frame, { label = "Notifications", key = "V4Notify" }, 1, refresh)
+			optionToggle(frame, { label = "Toggle alert", key = "V4ToggleAlert" }, 2, refresh)
+		end
+		function alertToggle(entry)
+			if Config.V4Notify == true and Config.V4ToggleAlert ~= false then
+				pcall(function()
+					game:GetService("StarterGui"):SetCore("SendNotification", { Title = "Potent Hub", Text = entry.name .. (Config[entry.key] == true and " enabled" or " disabled"), Duration = 2 })
+				end)
+			end
+		end
+		local blur = game:GetService("Lighting"):FindFirstChild("PotentV4Blur") or make("BlurEffect", { Name = "PotentV4Blur", Size = 24, Enabled = false }, game:GetService("Lighting"))
 		local potentPanel
 		local function findPanel()
 			if not (potentPanel and potentPanel.Parent) then
@@ -2807,27 +3233,31 @@
 			for _, entry in ipairs(rows) do
 				paintRow(entry)
 				if entry.holder and entry.holder.Visible then
-					entry.holder.BackgroundColor3 = roles().Background
+					entry.holder.BackgroundColor3 = roles().Main
 					fire(entry.refreshers)
 				end
 			end
 			for _, parts in pairs(categoryButtons) do
-				parts.caption.TextColor3, parts.arrow.TextColor3, parts.mark.BackgroundColor3 = roles().Accent, roles().Muted, roles().Accent
+				parts.caption.TextColor3, parts.arrow.TextColor3 = roles().Accent, roles().Muted
+				parts.glyph(roles().Accent)
 			end
 			divider.BackgroundColor3, misc.TextColor3, misc.BackgroundColor3 = roles().Background, roles().Muted, roles().Background
-			strip.BackgroundColor3 = roles().Background
-			for _, button in ipairs(stripButtons) do
-				button.TextColor3 = columns[button.Name].frame.Visible and roles().Accent or roles().Muted
-			end
+			strip.BackgroundColor3 = roles().Main
+			starButton.TextColor3 = favOnly and roles().Accent or roles().Muted
+			legitButton.Visible = Config.V4Legit ~= false
+			legitGlyph(columns.Legit and columns.Legit.frame.Visible and roles().Accent or roles().Muted)
 			profileCaption.TextColor3, profileArrow.TextColor3 = roles().Accent, roles().Muted
 			profilePill.BackgroundColor3, profilePill.TextColor3 = roles().Background, roles().Muted
 			searchBar.BackgroundColor3, search.TextColor3, glassLine.Color, glassHandle.BackgroundColor3 = roles().Background, roles().Font, roles().Muted, roles().Muted
 			newName.BackgroundColor3, newName.TextColor3, newName.PlaceholderColor3 = roles().Background, roles().Font, roles().Muted
 			plus.BackgroundColor3 = roles().Accent
 			ringLine.Color = roles().Muted
-			back.TextColor3, resetPlaces.TextColor3, keyNote.TextColor3 = roles().Font, roles().Font, roles().Muted
 			mainCaption.TextColor3 = roles().Font
-			keyNote.Text = string.rep(" ", 5) .. "Menu key: " .. tostring(Config.MenuKey)
+			backButton.BackgroundColor3, backButton.TextColor3, closeButton.TextColor3 = roles().Muted, roles().Background, roles().Muted
+			if viewRefresh[currentView] then
+				fire(viewRefresh[currentView])
+			end
+			tipFrame.Visible = tipFrame.Visible and Config.V4Tips ~= false
 			profilePill.Text = tostring(Config.Profile or "default")
 		end
 		local function setStyle(style, show)
@@ -2848,15 +3278,39 @@
 			BW.state.menuStyle = style
 		end
 		BW.setMenuStyle = setStyle
-		back.MouseButton1Click:Connect(function()
+		function potentSwitch()
+			showView("Home")
 			setStyle("Potent")
-		end)
-		resetPlaces.MouseButton1Click:Connect(function()
-			Config.V4Windows = ""
-			resetPlaces.Text = string.rep(" ", 5) .. "Done - reopens next load"
-		end)
+		end
 		table.insert(B.connections, inputService.InputBegan:Connect(function(input)
-			if UI.capturing or inputService:GetFocusedTextBox() or Config.MenuStyle ~= "V4" then
+			if UI.capturing or inputService:GetFocusedTextBox() or input.UserInputType ~= Enum.UserInputType.Keyboard then
+				return
+			end
+			local key = input.KeyCode.Name
+			if rebinding then
+				rebinding = false
+				if key ~= "Escape" then
+					Config.MenuKey = key
+				end
+				return
+			end
+			if binding then
+				local entry = binding
+				binding = nil
+				binds[entry.name] = (key ~= "Escape" and key ~= "Backspace") and key or nil
+				Config.V4Binds = httpService:JSONEncode(binds)
+				paintRow(entry)
+				return
+			end
+			for _, entry in ipairs(rows) do
+				if binds[entry.name] == key then
+					Config[entry.key] = not (Config[entry.key] == true)
+					paintRow(entry)
+					alertToggle(entry)
+					pcall(UI.refreshAll)
+				end
+			end
+			if Config.MenuStyle ~= "V4" then
 				return
 			end
 			if input.KeyCode.Name == Config.MenuKey then
@@ -2870,12 +3324,15 @@
 			end
 		end))
 		live(function()
+			blur.Enabled = screen.Enabled and Config.V4Blur ~= false
+			blur.Size = tonumber(Config.V4BlurSize) or 24
 			if screen.Enabled then
 				paintAll()
 			end
 		end)
 		table.insert(B.connections, { Disconnect = function()
 			screen:Destroy()
+			blur:Destroy()
 		end })
 		do
 			local page = shellMakePage("Profiles", "Saved sets of every BedWars setting.", "Match")
