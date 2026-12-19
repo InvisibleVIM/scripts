@@ -2,10 +2,7 @@
 
 Made by `bw-src/add_missing_rows.py` from the live option list of the reference menu. Each has the reference's name, type, range and default, is saved and loaded with profiles, and shows a note in the menu. Remove a line here when the module uses the setting.
 
-- **AutoClicker**: Touch place (toggle)
-- **AntiFall**: Work on flag (toggle)
-- **Shaders**: Mode (dropdown); Moon cycle (dropdown)
-- **SetEmote**: Emote (dropdown)
+- **Shaders**: Mode "Drawing" (executor-shader bloom and lens glare) is not built; the setting is kept for profiles and both choices give the Roblox look.
 
 ## Could not be added by the script
 
@@ -219,3 +216,5 @@ Same game calls, arguments, conditions and timings as the reference handler; cou
 | NickHider: Hide kit (PlayerKitFrame in the tab list) | 19f6dfc67b | 2026-12-19 |
 | CrosshairPlace: Hold to place + Place CPS (phones: Auto Bridge button) | 19f6dfc67b | 2026-12-19 |
 | BedProtector: No Animation (drops the place swing during a patch) | 19f6dfc67b | 2026-12-19 |
+| AntiFall: Work on flag (seat weld through replicatesignal while the root is not mine) | 19f6dfc67b | 2026-12-19 |
+| AutoClicker: Touch place (phones) | 19f6dfc67b | 2026-12-19 |

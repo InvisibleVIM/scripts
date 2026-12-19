@@ -745,12 +745,32 @@
 	feature("BwClicker", "AutoClicker", function(undo, entry)
 		local sword = assert(Game.controller("SwordController"), "no SwordController")
 		local floor = 1 / 9 + 0.001
+		local touches, touchPlace = 0, false
+		undo(inputService.InputBegan:Connect(function(input, processed)
+			if input.UserInputType == Enum.UserInputType.Touch then
+				touches += 1
+				if not processed then
+					touchPlace = true
+				end
+			end
+		end))
+		undo(inputService.InputEnded:Connect(function(input)
+			if input.UserInputType == Enum.UserInputType.Touch then
+				touches = math.max(touches - 1, 0)
+				if touches == 0 then
+					touchPlace = false
+				end
+			end
+		end))
 		task.spawn(function()
 			local nextAt, shopSince = 0, nil
 			while entry.on and B.alive do
 				runService.Heartbeat:Wait()
 				local now = os.clock()
-				if not mouseDown then
+				-- Touch place (ported from CatVape 19f6dfc67b on 2026-12-19, untested: phones only): a finger held
+				-- anywhere on the screen keeps placing while a block is in hand and Place blocks is on
+				local touching = touches > 0 and touchPlace and Config.BwClickerPlace and Config.BwAutoClickerTouchPlace and select(3, hand()) == "block"
+				if not mouseDown and not touching then
 					shopSince = nil
 					continue
 				end
@@ -1183,7 +1203,8 @@
 				if Config.BwAuraShowAim and toTarget.Magnitude > 0.5 then
 					local feet = root.Position - Vector3.new(0, 2.9, 0)
 					arrow.CFrame = CFrame.lookAt(feet + toTarget.Unit * 3, feet + toTarget.Unit * 6)
-					arrow.Color = Color3.fromHSV(tonumber(Config.BwAuraAimHue) or 0.44, 1, tonumber(Config.BwAuraAimVal) or 1)
+					arrow.Color = Color3.fromHSV(tonumber(Config.BwSilentAuraAimDirectionColorHue) or 0.44, tonumber(Config.BwSilentAuraAimDirectionColorSat) or 1, tonumber(Config.BwSilentAuraAimDirectionColorVal) or 1)
+					arrow.Transparency = 1 - (tonumber(Config.BwSilentAuraAimDirectionColorAlpha) or 1)
 					if entry.on then
 						arrow.Parent = workspace
 					end
@@ -1598,6 +1619,7 @@
 			end
 		end)
 		local safe, fallingSince
+		local seat, seated = nil, false
 		local holding, ghost = false, nil
 		local carryUntil
 		undo(function()
@@ -1723,6 +1745,35 @@
 			if holding then
 				return
 			end
+			-- Work on flag (ported from CatVape 19f6dfc67b on 2026-12-19, untested: needs the server to have
+			-- taken my character over). While I do not own my root, the game's snowball-rider seat is welded
+			-- to me through its own signal, which hands the character back; once I own it again I am put on the
+			-- safe spot and the weld is removed.
+			if seated and owned(root) then
+				root.CFrame = safe
+				root.AssemblyLinearVelocity = Vector3.zero
+				pcall(replicatesignal, seat.RemoteDestroySeatWeld)
+				seated, fallingSince = false, nil
+				BW.state.antiFalls = (BW.state.antiFalls or 0) + 1
+				BW.state.antiFallFlagSaves = (BW.state.antiFallFlagSaves or 0) + 1
+				return
+			end
+			if not owned(root) and Config.BwAntiFallWorkOnFlag and type(replicatesignal) == "function" then
+				if not seat or not seat.Parent then
+					local ok, found = pcall(function()
+						return replicatedStorage.Assets.Effects.snowball_rider.Handle.Seat
+					end)
+					seat = ok and found or nil
+					if seat then
+						root.AssemblyLinearVelocity = Vector3.zero
+						life:ChangeState(Enum.HumanoidStateType.Jumping)
+						if pcall(replicatesignal, seat.RemoteCreateSeatWeld, life) then
+							seated = true
+						end
+					end
+				end
+				return
+			end
 			if os.clock() - fallingSince >= 0.2 and owned(root) then
 				root.CFrame = safe
 				root.AssemblyLinearVelocity = Vector3.zero
@@ -1733,6 +1784,9 @@
 		end)
 		undo(function()
 			connection:Disconnect()
+			if seated and seat and type(replicatesignal) == "function" then
+				pcall(replicatesignal, seat.RemoteDestroySeatWeld)
+			end
 		end)
 	end)
 
@@ -4799,7 +4853,7 @@
 	end
 	local PLACE_GAP = 1 / 12
 	--- Places `offsets` (world points) with the listed blocks, one per place tick. Returns how many were sent.
-	local function placeAll(points, blocks, entry, pick)
+	local function placeAll(points, blocks, entry, pick, gap)
 		local sent = 0
 		for index, point in ipairs(points) do
 			if not entry.on or not body() then
@@ -4821,7 +4875,7 @@
 				if BW.placeAt(point, choice.type) then
 					choice.amount -= 1
 					sent += 1
-					task.wait(PLACE_GAP)
+					task.wait(gap or PLACE_GAP)
 				end
 			end
 		end
@@ -5064,7 +5118,8 @@
 					switched = selectOnHotbar(item.tool)
 				end
 			end
-			local sent = placeAll(enclosure(origin), blocks, entry)
+			-- Legit placement: at most "Placement speed" blocks a second (never above the game's own 12)
+			local sent = placeAll(enclosure(origin), blocks, entry, nil, Config.BwBlockInPlacement ~= "Blatant" and 1 / math.max(math.min(12, tonumber(Config.BwBlockInPlacementSpeed) or 12), 1) or nil)
 			BW.state.blockInPlaced = (BW.state.blockInPlaced or 0) + sent
 			if switched and Config.BwBlockInReturn ~= false and before and before.Parent then
 				selectOnHotbar(before)
@@ -5274,11 +5329,29 @@
 		undo(runService.RenderStepped:Connect(function(delta)
 			local camera = workspace.CurrentCamera
 			box.Adornee = Config.BwBedAssistPath and target and target.Parent and target or nil
-			if not (target and target.Parent and camera) or Config.BwBedAssistMode ~= "Camera" then
+			if not (target and target.Parent and camera) or (Config.BwBedAssistMode ~= "Camera" and Config.BwBedAssistMode ~= "Mouse") then
 				return
 			end
-			local wanted = CFrame.lookAt(camera.CFrame.Position, target.Position)
-			camera.CFrame = camera.CFrame:Lerp(wanted, math.clamp((tonumber(Config.BwBedAssistSpeed) or 7) * delta, 0, 1))
+			-- Shake: random jitter on the aim point, 0.005 studs per point of the slider
+			local shake = (tonumber(Config.BwBedAssistShake) or 0) * 0.005
+			local point = target.Position
+			if shake > 0 then
+				point += Vector3.new(math.random() * 2 - 1, math.random() * 2 - 1, math.random() * 2 - 1) * shake
+			end
+			local ease = 1 - math.exp(-(tonumber(Config.BwBedAssistSpeed) or 7) * delta)
+			if Config.BwBedAssistMode == "Mouse" then
+				-- Mouse: the pointer itself is moved toward the block (needs the executor's mousemoverel)
+				if type(mousemoverel) == "function" then
+					local spot, visible = camera:WorldToViewportPoint(point)
+					local mouse = inputService:GetMouseLocation()
+					if visible then
+						pcall(mousemoverel, (spot.X - mouse.X) * ease, (spot.Y - mouse.Y) * ease)
+						BW.state.bedAssistMouse = (BW.state.bedAssistMouse or 0) + 1
+					end
+				end
+				return
+			end
+			camera.CFrame = camera.CFrame:Lerp(CFrame.lookAt(camera.CFrame.Position, point), math.clamp(ease, 0, 1))
 		end))
 		task.spawn(function()
 			while entry.on and B.alive do
@@ -6706,6 +6779,25 @@
 		end)
 	end)
 
+	--- Every emote the game knows, by display name, sorted (the list the Emote dropdown offers).
+	function BW.emoteNames()
+		local names, seen = {}, {}
+		pcall(function()
+			local folder = replicatedStorage.TS.locker.emote
+			local metas = gameRequire(folder["emote-meta"]).EmoteMeta
+			local none = gameRequire(folder["emote-type"]).EmoteType.NONE
+			for id, meta in pairs(metas) do
+				local name = type(meta) == "table" and meta.name
+				if id ~= none and type(name) == "string" and not seen[name] then
+					seen[name] = true
+					table.insert(names, name)
+				end
+			end
+		end)
+		setthreadidentity(8)
+		table.sort(names)
+		return names
+	end
 	-- SetEmote: plays the chosen emote on my character (PlayingEmote attribute + its animation or picture).
 	feature("BwSetEmote", "SetEmote", function(undo, entry)
 		task.spawn(function()
@@ -6716,7 +6808,7 @@
 					return
 				end
 				local metas = gameRequire(replicatedStorage.TS.locker.emote["emote-meta"]).EmoteMeta
-				local wanted, key, meta = tostring(Config.BwSetEmoteName or "nightmare"):lower(), nil, nil
+				local wanted, key, meta = tostring(Config.BwSetEmoteEmote or Config.BwSetEmoteName or "nightmare"):lower(), nil, nil
 				for id, entryMeta in pairs(metas) do
 					if type(entryMeta) == "table" and (tostring(entryMeta.name):lower() == wanted or tostring(id):lower() == wanted) then
 						key, meta = id, entryMeta
@@ -8912,7 +9004,61 @@
 			end
 		end
 		color.Parent, bloom.Parent, rays.Parent = lighting, lighting, lighting
+		-- Moon cycle (Night only): the moon's picture for the chosen phase; Auto follows the real lunar phase
+		-- (29.530588853 days from the new moon of 6 January 2000). The sky's own values come back on stop.
+		local MOONS = { "", "rbxassetid://8095157365", "rbxassetid://8095158174", "rbxassetid://8095158894", "rbxassetid://8095160877", "rbxassetid://8095161662", "rbxassetid://8095163367", "rbxassetid://8095165702" }
+		local MOON_NAMES = { New = 1, ["Waxing Crescent"] = 2, ["First Quarter"] = 3, ["Waxing Gibbous"] = 4, Full = 5, ["Waning Gibbous"] = 6, ["Last Quarter"] = 7, ["Waning Crescent"] = 8 }
+		local moonSky, moonBefore, moonKey, madeSky
+		local function moonRestore()
+			if moonSky and moonBefore then
+				pcall(function()
+					moonSky.MoonTextureId, moonSky.MoonAngularSize = moonBefore[1], moonBefore[2]
+				end)
+			end
+			if madeSky then
+				madeSky:Destroy()
+			end
+			moonSky, moonBefore, moonKey, madeSky = nil, nil, nil, nil
+		end
+		undo(moonRestore)
+		local function moon()
+			if Config.BwShadersTime ~= "Night" then
+				if moonSky then
+					moonRestore()
+				end
+				return
+			end
+			local phase = MOON_NAMES[Config.BwShadersMoonCycle]
+			if not phase then
+				local part = ((os.time() - 947182440) / (29.530588853 * 86400)) % 1
+				phase = math.floor(part * 8 + 0.5) % 8 + 1
+			end
+			if moonKey == phase and moonSky and moonSky.Parent then
+				return
+			end
+			if not (moonSky and moonSky.Parent) then
+				moonSky = lighting:FindFirstChildOfClass("Sky")
+				if not moonSky then
+					madeSky = Instance.new("Sky")
+					madeSky.Name = "BwShaderMoon"
+					madeSky.Parent = lighting
+					moonSky = madeSky
+				end
+				moonBefore = { moonSky.MoonTextureId, moonSky.MoonAngularSize }
+			end
+			moonKey = phase
+			pcall(function()
+				if phase == 1 then
+					moonSky.MoonAngularSize = 0
+				else
+					moonSky.MoonAngularSize = moonBefore[2] > 0 and moonBefore[2] or 11
+					moonSky.MoonTextureId = MOONS[phase]
+				end
+			end)
+			BW.state.shaderMoon = phase
+		end
 		local function apply()
+			moon()
 			local look = TIMES[Config.BwShadersTime] or TIMES.Day
 			local sky = WEATHER[Config.BwShadersWeather] or WEATHER.Clear
 			local nowClock = os.clock()
@@ -10320,6 +10466,11 @@
 				local ok = pcall(function()
 					emitter.Texture = tostring(Config.BwKillauraTexture or "rbxassetid://14736249347")
 					emitter.Color = ColorSequence.new(colour("BwKillauraBegin", 0), colour("BwKillauraEnd", 0.6))
+					local size = (tonumber(Config.BwKillauraSize) or 0.2) * 3.5
+					if emitter:GetAttribute("Size") ~= size then
+						emitter:SetAttribute("Size", size)
+						emitter.Size = NumberSequence.new({ NumberSequenceKeypoint.new(0, size), NumberSequenceKeypoint.new(1, 0) })
+					end
 					if holder.Parent ~= part then
 						holder.Parent = part
 					end
