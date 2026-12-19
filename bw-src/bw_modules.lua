@@ -11633,6 +11633,215 @@
 		end)
 	end)
 
+	-- Eldric: with the warlock staff in hand, links the nearest enemy (or a hurt teammate) by itself.
+	feature("BwKitEldric", "Eldric", function(undo, entry)
+		task.spawn(function()
+			local linked
+			while entry.on and B.alive do
+				task.wait(0.1)
+				local _, root = body()
+				local held = hand()
+				if not (root and held and held.Name == "warlock_staff") then
+					linked = nil
+					continue
+				end
+				local range = tonumber(Config.BwKitEldricRange) or 24
+				local function hurtAlly()
+					local best, lowest
+					for _, player in ipairs(players:GetPlayers()) do
+						local theirs = player.Character
+						local theirRoot = theirs and theirs.PrimaryPart
+						local health, most = theirs and theirs:GetAttribute("Health"), theirs and theirs:GetAttribute("MaxHealth") or 100
+						if player ~= me and theirRoot and health and health > 0 and team(player) == team(me) and (theirRoot.Position - root.Position).Magnitude <= range then
+							local ratio = health / most
+							if ratio <= (tonumber(Config.BwKitEldricAlly) or 70) / 100 and (not lowest or ratio < lowest) then
+								best, lowest = theirs, ratio
+							end
+						end
+					end
+					return best
+				end
+				local target
+				local alliesFirst = Config.BwKitEldricPriority == "Teammates" and Config.BwKitEldricHeal ~= false
+				if alliesFirst then
+					target = hurtAlly()
+				end
+				if not target then
+					local enemy = targets(range, Config.BwKitEldricNpcs == true or BW.testNpcs == true)[1]
+					target = enemy and enemy.model
+				end
+				if not target and Config.BwKitEldricHeal ~= false and not alliesFirst then
+					target = hurtAlly()
+				end
+				if not target then
+					linked = nil
+				elseif target ~= linked then
+					local ok, result = pcall(function()
+						local abilities = Game.abilities()
+						if not abilities:canUseAbility("WARLOCK_LINK") then
+							return "ability not ready"
+						end
+						abilities:useAbility("WARLOCK_LINK")
+						task.wait(0.05)
+						linked = target
+						return Game.remotes():Get("WarlockLinkTarget"):CallServer({ target = target })
+					end)
+					setthreadidentity(8)
+					BW.state.eldricLinks = (BW.state.eldricLinks or 0) + 1
+					BW.state.eldricAnswer = tostring(result)
+				end
+			end
+		end)
+	end)
+
+	-- Raven: the Teleport button sends a raven onto the enemy nearest your mouse and sets it off.
+	feature("BwKitRaven", "Raven", function(undo, entry)
+		BW.ravenTeleport = function()
+			if not (entry.on and carried("raven")) then
+				return false, "no raven carried"
+			end
+			local target = pick(targets(120, BW.testNpcs == true), "Angle")
+			if not target then
+				return false, "no enemy"
+			end
+			local ok, bird = pcall(function()
+				return Game.remotes():Get("SpawnRaven"):CallServerAsync():expect()
+			end)
+			setthreadidentity(8)
+			BW.state.ravenAnswer = tostring(ok and bird)
+			if not (ok and typeof(bird) == "Instance" and bird.PrimaryPart) then
+				return false, "the server gave no raven"
+			end
+			local lift = Instance.new("BodyForce")
+			lift.Force = Vector3.new(0, bird.PrimaryPart.AssemblyMass * workspace.Gravity, 0)
+			lift.Parent = bird.PrimaryPart
+			for _ = 1, 20 do
+				if not (entry.on and bird.Parent and target.part.Parent) then
+					break
+				end
+				bird:PivotTo(CFrame.lookAlong(target.part.Position, workspace.CurrentCamera.CFrame.LookVector))
+				task.wait(0.05)
+			end
+			local controller = Game.controller("RavenController")
+			if entry.on and controller and type(controller.detonateRaven) == "function" then
+				pcall(controller.detonateRaven, controller)
+				setthreadidentity(8)
+			end
+			BW.state.ravenTeleports = (BW.state.ravenTeleports or 0) + 1
+			return true
+		end
+		undo(function()
+			BW.ravenTeleport = nil
+		end)
+	end)
+
+	-- Marina: sets your jellyfish off when an enemy comes near one of them.
+	feature("BwKitMarina", "Marina", function(undo, entry)
+		local collection = game:GetService("CollectionService")
+		task.spawn(function()
+			while entry.on and B.alive do
+				task.wait(0.1)
+				local _, root = body()
+				if not root then
+					continue
+				end
+				local ok, ready = pcall(function()
+					return Game.abilities():canUseAbility("electrify_jellyfish")
+				end)
+				setthreadidentity(8)
+				if not (ok and ready) then
+					continue
+				end
+				local range = tonumber(Config.BwKitMarinaRange) or 50
+				for _, jelly in ipairs(collection:GetTagged("jellyfish")) do
+					local part = jelly.PrimaryPart
+					if part and jelly:GetAttribute("PlacedByUserId") == me.UserId then
+						local near = false
+						for _, target in ipairs(targets(400, BW.testNpcs == true)) do
+							if (target.part.Position - part.Position).Magnitude <= range then
+								near = true
+								break
+							end
+						end
+						if near then
+							pcall(function()
+								Game.abilities():useAbility("electrify_jellyfish")
+							end)
+							setthreadidentity(8)
+							BW.state.marinaShocks = (BW.state.marinaShocks or 0) + 1
+							break
+						end
+					end
+				end
+			end
+		end)
+	end)
+
+	-- Lumen: with the light sword in hand and an enemy in range, charges a swing (to full, if chosen) and lets it go.
+	feature("BwKitLumen", "Lumen", function(undo, entry)
+		local SWORD = "light_sword"
+		local charger = assert(Game.controller("SwordChargeController"), "no SwordChargeController")
+		assert(type(charger.getChargeState) == "function", "the charge controller has changed")
+		local idle = charger:getChargeState()
+		undo(function()
+			pcall(function()
+				if charger:getChargeState() ~= idle then
+					charger:stopCharging(SWORD)
+				end
+			end)
+		end)
+		task.spawn(function()
+			local readyAt = 0
+			while entry.on and B.alive do
+				task.wait(0.1)
+				local _, root = body()
+				local held = hand()
+				if not (root and held and held.Name == SWORD) or os.clock() < readyAt or #targets(tonumber(Config.BwKitLumenRange) or 60, Config.BwKitLumenNpcs == true or BW.testNpcs == true) == 0 then
+					continue
+				end
+				local ok, problem = pcall(function()
+					if charger:getChargeState() ~= idle then
+						return
+					end
+					charger:startCharging(SWORD)
+					local started = charger:getChargeStartTime()
+					if started == 0 then
+						return
+					end
+					local meta = Game.items()[SWORD]
+					local charged = meta and meta.sword and meta.sword.chargedAttack
+					local least, most = charged and charged.minChargeTimeSec or 0.65, charged and charged.maxChargeTimeSec or 1.25
+					local goal = (Config.BwKitLumenFull ~= false and most or least) + 0.05
+					local began = os.clock()
+					repeat
+						task.wait()
+					until not entry.on or not body() or os.clock() - began >= goal
+					local time = os.clock() - began
+					charger:stopCharging(SWORD)
+					local tool = hand()
+					if entry.on and tool and tool.Name == SWORD then
+						local sword = Game.controller("SwordController")
+						if not (charged and charged.skipSwingDamage and time > least) then
+							sword:swingSwordAtMouse(time)
+						end
+						local events = gameRequire(me.PlayerScripts.TS["client-sync-events"])
+						events = events and (events.ClientSyncEvents or events)
+						if events and events.SwordChargedSwing then
+							events.SwordChargedSwing:fire(me, tool, { chargeTime = time })
+						end
+						BW.state.lumenSwings = (BW.state.lumenSwings or 0) + 1
+						readyAt = os.clock() + (tonumber(Config.BwKitLumenDelay) or 0.1)
+					end
+				end)
+				setthreadidentity(8)
+				if not ok then
+					BW.state.lumenProblem = tostring(problem)
+					readyAt = os.clock() + 1
+				end
+			end
+		end)
+	end)
+
 	-- ── Kits: KitExtender ──
 	-- Pushes kit movement abilities further: each ability's own controller method is wrapped and an extra
 	-- shove is added after it (strength = (multiplier - 1) x that ability's base push). Kaida's summon circle

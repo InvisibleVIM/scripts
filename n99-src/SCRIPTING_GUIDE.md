@@ -2782,3 +2782,6 @@ LESSON: read where the reward is actually paid before copying a farm loop: the u
 ### Kit proofs on a guardian (2026-12-19, bw-87)
 - Ember WORKS without the kit (HellBladeRelease{chargeTime = 1, weapon, player}: 450 -> 102 hp in 4 s). Lasso throws + reports its hit, no visible effect on a guardian. Sophia: refused in projectile mode (needs the kit); FrostyGunMode = {PROJECTILE = 1, MIST = 0}.
 - Travel: an old bridge of mine overhead stops the tower (the climb ends early and the bridge loop then runs into it). Use the simple loop: Scaffold + Speed + steer at the current height, and when 2 s pass without 4 studs of progress, 6 InfiniteJump hops. That reached a guardian 256 studs away in under 100 s.
+
+### BedWars bw-88 (2026-12-19): Eldric, Raven, Marina, Lumen built
+- Raven and Marina need the kit (no raven from SpawnRaven; jellyfish block not placed). Eldric and Lumen are built but UNTESTED: my test could not put the staff / light sword in hand - after emptying hotbar slots 3-9 with quick_move, the quick_move of the wanted inventory item did not land it on the hotbar and `selectOnHotbar` returned false (hand stayed infernal_saber). TODO first thing next run: write a reliable `BW.toHotbar(itemType)` (find the item's index in observedInventory.inventory.items, quick_move, re-read the hotbar, retry, then select) and use it for every kit test.

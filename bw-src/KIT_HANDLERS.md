@@ -111,3 +111,11 @@ Items that `/i` gives (checked against the item table): bee, bee_net, beehive, c
 | Ember | PROVEN: 8 blasts in 4 s took the guardian from 450 to 102 hp |
 | Lasso | throws and reports the hit (1 throw, 1 hit in 5 s; 8 s item cooldown) but the guardian was not pulled and got no effect - works mechanically, effect on a PLAYER not shown |
 | Sophia | swapped the staff out of mist mode by itself (FrostyGunMode: PROJECTILE = 1, MIST = 0, in kits["frosty-gun"]["frosty-gun-util"]), then 4 shots, all answered false and no damage - needs the kit (a shot in mist mode had been "accepted" earlier but does nothing) |
+
+### bw-88
+| Kit | Feature key | Status |
+|---|---|---|
+| Eldric | BwKitEldric | built (WARLOCK_LINK ability + WarlockLinkTarget{target}); not tried: I could not get the staff into my hand in the test (hotbar move failed) |
+| Lumen | BwKitLumen | built (SwordChargeController start/stopCharging, swing with the charge time, SwordChargedSwing event); not tried for the same reason |
+| Raven | BwKitRaven | built (Teleport button); SpawnRaven gave no raven without the kit - needs the kit |
+| Marina | BwKitMarina | built; `electrify_jellyfish` reports usable, but a jellyfish block does not place without the kit - needs the kit |
