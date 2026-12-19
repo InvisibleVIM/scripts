@@ -5530,7 +5530,7 @@
 						kitItem = false
 						pcall(function()
 							local frosty = Game.controller("FrostyGunController")
-							local modes = gameRequire(replicatedStorage.TS.games.bedwars.kit.kits.frosty["frosty-gun-mode"]).FrostyGunMode
+							local modes = gameRequire(replicatedStorage.TS.games.bedwars.kit.kits["frosty-gun"]["frosty-gun-util"]).FrostyGunMode
 							local abilities = Game.abilities()
 							if frosty and modes and frosty.projectileMode ~= modes.PROJECTILE and abilities:canUseAbility("frosty_gun_swap") then
 								abilities:useAbility("frosty_gun_swap")
@@ -11395,6 +11395,240 @@
 						end
 					end
 				end
+			end
+		end)
+	end)
+
+	--- The first enemy in range that is in front of me (within 60 degrees of where I face).
+	local function kitFacing(range, npcs)
+		local _, root = body()
+		if not root then
+			return nil
+		end
+		local look = Vector3.new(root.CFrame.LookVector.X, 0, root.CFrame.LookVector.Z)
+		for _, target in ipairs(targets(range, npcs)) do
+			local flat = Vector3.new(target.part.Position.X - root.Position.X, 0, target.part.Position.Z - root.Position.Z)
+			if look.Magnitude < 0.01 or flat.Magnitude < 0.01 or look.Unit:Dot(flat.Unit) >= 0.5 then
+				return target
+			end
+		end
+		return nil
+	end
+	local function swungJustNow(window)
+		local sword = Game.controller("SwordController")
+		return sword and type(sword.lastSwing) == "number" and tick() - sword.lastSwing < window
+	end
+
+	-- Lasso: right after you swing at someone in front of you, the lasso is thrown at them and your item comes back.
+	feature("BwKitLasso", "Lasso", function(undo, entry)
+		local watching = {}
+		undo(function()
+			for connection in pairs(watching) do
+				connection:Disconnect()
+			end
+		end)
+		task.spawn(function()
+			local readyAt = 0
+			while entry.on and B.alive do
+				task.wait(0.1)
+				local _, root = body()
+				local held, _, kind = hand()
+				local lasso = carried("lasso")
+				if not (root and lasso) or os.clock() < readyAt or not (kind == "sword" or (held and held.Name == "lasso")) or not (swungJustNow(0.3) or BW.kitTestSwing) then
+					continue
+				end
+				local target = kitFacing(tonumber(Config.BwKitLassoRange) or 22, Config.BwKitLassoNpcs == true or BW.testNpcs == true)
+				local meta = Game.projectileMeta().lasso
+				local source = Game.items().lasso and Game.items().lasso.projectileSource
+				if not (target and meta and source) then
+					continue
+				end
+				readyAt = os.clock() + 0.5
+				local before = kitSwitch(lasso.tool, true)
+				task.wait(math.max(me:GetNetworkPing() * 2, 0.05))
+				_, root = body()
+				if not (entry.on and root and target.part.Parent) then
+					continue
+				end
+				local gravity = meta.gravitationalAcceleration or 196.2
+				local origin = root.Position + Vector3.new(0, 1.5, 0)
+				local direction, time = ballistic(origin, target.part.Position, target.part.AssemblyLinearVelocity, meta.launchVelocity, gravity)
+				if direction then
+					local ids = Game.idUtil()
+					local shot = ids.generateId(8)
+					local velocity = direction * meta.launchVelocity
+					local projectile = type(source.projectileType) == "function" and source.projectileType("lasso") or "lasso"
+					task.spawn(pcall, function()
+						Game.remotes():Get("ProjectileFire"):CallServer(lasso.tool, "lasso", projectile, origin, root.Position, velocity, shot, { shotId = ids.generateId(8), drawDurationSec = math.max(1, source.maxStrengthChargeSec or 0) }, workspace:GetServerTimeNow() - 0.045)
+					end)
+					BW.state.lassoThrows = (BW.state.lassoThrows or 0) + 1
+					-- the rope's flight is followed here; when it reaches the target the hit is reported
+					local started, life = os.clock(), meta.lifetimeSec or 2
+					local connection
+					connection = runService.Heartbeat:Connect(function()
+						local t = os.clock() - started
+						if not entry.on or t > life or not target.part.Parent then
+							connection:Disconnect()
+							watching[connection] = nil
+							return
+						end
+						local at = origin + velocity * t - Vector3.new(0, 0.5 * gravity * t * t, 0)
+						if (at - target.part.Position).Magnitude <= 4.5 then
+							connection:Disconnect()
+							watching[connection] = nil
+							pcall(function()
+								Game.remotes():Get("ProjectileHit"):SendToServer(shot, target.model)
+							end)
+							setthreadidentity(8)
+							BW.state.lassoHits = (BW.state.lassoHits or 0) + 1
+						end
+					end)
+					watching[connection] = true
+					readyAt = os.clock() + (source.fireDelaySec or 1) + between("BwKitLassoRateLow", "BwKitLassoRateHigh")
+					task.wait(tonumber(Config.BwKitLassoSwitch) or 0.02)
+				end
+				kitBack(before, lasso.tool, true)
+			end
+		end)
+	end)
+
+	-- Sophia: right after you swing, the frost staff is shot at the enemy in front of you (taken out of mist mode first).
+	feature("BwKitSophia", "Sophia", function(undo, entry)
+		task.spawn(function()
+			local readyAt, swapAt = 0, 0
+			while entry.on and B.alive do
+				task.wait(0.1)
+				local _, root = body()
+				local _, _, kind = hand()
+				if not root or os.clock() < readyAt or kind ~= "sword" or not (swungJustNow(0.2) or BW.kitTestSwing) then
+					continue
+				end
+				local staff
+				for _, name in ipairs({ "frost_staff_3", "frost_staff_2", "frost_staff_1" }) do
+					staff = staff or carried(name)
+				end
+				local source = staff and Game.items()[staff.itemType] and Game.items()[staff.itemType].projectileSource
+				local target = source and kitFacing(tonumber(Config.BwKitSophiaRange) or 22, Config.BwKitSophiaNpcs == true or BW.testNpcs == true)
+				if not target then
+					continue
+				end
+				-- mist mode cannot shoot: the staff's own swap ability is used first
+				local inMist = false
+				pcall(function()
+					local frosty = Game.controller("FrostyGunController")
+					local modes = gameRequire(replicatedStorage.TS.games.bedwars.kit.kits["frosty-gun"]["frosty-gun-util"]).FrostyGunMode
+					inMist = frosty ~= nil and modes ~= nil and frosty.projectileMode ~= modes.PROJECTILE
+				end)
+				setthreadidentity(8)
+				local before = kitSwitch(staff.tool, true)
+				task.wait(0.05)
+				if inMist then
+					if os.clock() >= swapAt then
+						swapAt = os.clock() + 1
+						pcall(function()
+							local abilities = Game.abilities()
+							if abilities:canUseAbility("frosty_gun_swap") then
+								abilities:useAbility("frosty_gun_swap")
+							end
+						end)
+						setthreadidentity(8)
+						BW.state.sophiaSwaps = (BW.state.sophiaSwaps or 0) + 1
+					end
+				else
+					local projectile = type(source.projectileType) == "function" and source.projectileType(staff.itemType) or staff.itemType
+					local meta = Game.projectileMeta()[projectile]
+					local origin = root.Position + Vector3.new(0, 1.5, 0)
+					local direction = meta and ballistic(origin, target.part.Position, target.part.AssemblyLinearVelocity, meta.launchVelocity, meta.gravitationalAcceleration or 196.2)
+					if direction then
+						local ok, result = pcall(function()
+							local ids = Game.idUtil()
+							return Game.remotes():Get("ProjectileFire"):CallServer(staff.tool, staff.itemType, projectile, origin, root.Position, direction * meta.launchVelocity, ids.generateId(8), { shotId = ids.generateId(8), drawDurationSec = math.max(1, source.maxStrengthChargeSec or 0) }, workspace:GetServerTimeNow() - 0.045)
+						end)
+						setthreadidentity(8)
+						BW.state.sophiaShots = (BW.state.sophiaShots or 0) + 1
+						BW.state.sophiaAccepted = ok and type(result) == "table" and result.accepted and true or false
+						readyAt = os.clock() + (source.fireDelaySec or 0.5) + between("BwKitSophiaRateLow", "BwKitSophiaRateHigh")
+					end
+				end
+				task.wait(tonumber(Config.BwKitSophiaSwitch) or 0.02)
+				kitBack(before, staff.tool, true)
+			end
+		end)
+	end)
+
+	-- Conqueror: puts your banner down when a fight starts (or as soon as an enemy walks up), one per cooldown.
+	feature("BwKitConqueror", "Conqueror", function(undo, entry)
+		local BANNERS = { Fire = "damage_banner", Defense = "defense_banner", Heal = "heal_banner" }
+		local collection = game:GetService("CollectionService")
+		local readyAt, busy = 0, false
+		local function place()
+			local _, root, life = body()
+			if busy or not root or os.clock() < readyAt then
+				return
+			end
+			local name = BANNERS[Config.BwKitConquerorBanner or "Fire"] or "damage_banner"
+			local banner = carried(name)
+			if not banner then
+				return
+			end
+			local radius = 20
+			pcall(function()
+				radius = gameRequire(replicatedStorage.TS:FindFirstChild("conqueror-balance", true)).ConquerorBalance.CONQUEROR_FLAG_RADIUS
+			end)
+			setthreadidentity(8)
+			for _, flag in ipairs(collection:GetTagged("flag-kit")) do
+				if flag:IsA("BasePart") and flag.Name == name and (flag.Position - root.Position).Magnitude <= radius * 0.5 then
+					return
+				end
+			end
+			-- a free cell beside my feet that stands on a block
+			local engine = Game.blockEngine()
+			local store = engine and engine:getStore()
+			if not store then
+				return
+			end
+			local feetY = root.Position.Y - (life.HipHeight + 1.5)
+			local base = Vector3.new(math.round(root.Position.X / 3) * 3, math.round(feetY / 3) * 3, math.round(root.Position.Z / 3) * 3)
+			local spot
+			for _, offset in ipairs({ Vector3.new(3, 0, 0), Vector3.new(-3, 0, 0), Vector3.new(0, 0, 3), Vector3.new(0, 0, -3), Vector3.new(3, 0, 3), Vector3.new(-3, 0, -3) }) do
+				local point = base + offset
+				if not store:getBlockAt(engine:getBlockPosition(point)) and store:getBlockAt(engine:getBlockPosition(point - Vector3.new(0, 3, 0))) then
+					spot = point
+					break
+				end
+			end
+			if not spot then
+				return
+			end
+			busy = true
+			readyAt = os.clock() + (tonumber(Config.BwKitConquerorCooldown) or 30)
+			local before = hand()
+			if Config.BwKitConquerorLegit then
+				selectOnHotbar(banner.tool)
+				task.wait(tonumber(Config.BwKitConquerorSwitch) or 0.08)
+			end
+			if entry.on and BW.placeAt(spot, name) then
+				BW.state.bannersPlaced = (BW.state.bannersPlaced or 0) + 1
+			end
+			if Config.BwKitConquerorLegit then
+				task.wait(tonumber(Config.BwKitConquerorSwitch) or 0.08)
+				if before and before.Parent then
+					selectOnHotbar(before)
+				end
+			end
+			busy = false
+		end
+		onDamage(undo, function(entity, _, _, _, fromEntity)
+			if Config.BwKitConquerorWhen ~= "On near" and (entity == me.Character or fromEntity == me.Character) then
+				task.spawn(place)
+			end
+		end)
+		task.spawn(function()
+			while entry.on and B.alive do
+				if Config.BwKitConquerorWhen == "On near" and #targets(tonumber(Config.BwKitConquerorRange) or 30, BW.testNpcs == true) > 0 then
+					place()
+				end
+				task.wait(0.1)
 			end
 		end)
 	end)

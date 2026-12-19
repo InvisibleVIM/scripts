@@ -101,3 +101,6 @@ Items that `/i` gives (checked against the item table): bee, bee_net, beehive, c
 | Smoke | BwKitSmoke | built; ConsumeItem on the bomb answers false without the kit - needs the kit |
 | Ember | BwKitEmber | built; not tried on a target yet |
 | Beekeeper | BwKitBeekeeper | built; no bees exist without a Beekeeper in the match - needs the kit |
+| Lasso | BwKitLasso | built (bw-87); RAW: lasso ProjectileFire accepted without the kit (speed 200, gravity 135, 8 s delay); not yet shown on a target |
+| Sophia | BwKitSophia | built (bw-87); RAW: frost_staff_1 fires frosty_snowball_1 (speed 280, no gravity, 1 s delay), accepted without the kit; mist-mode enum not found yet (FrostyGunController.projectileMode was 0); not yet shown on a target |
+| Conqueror | BwKitConqueror | built (bw-87); banner block placement is not taken without the kit (0 flag-kit tagged, banners not used up) - needs the kit |

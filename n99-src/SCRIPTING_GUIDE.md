@@ -2772,3 +2772,9 @@ LESSON: read where the reward is actually paid before copying a farm loop: the u
 - Pyro facts: `TS.games.bedwars.kit.kits.pyro["flamethrower-upgrade"].FlamethrowerUpgradeMeta` = heat / range / power, 4 tiers each, currency "ember"; the tool carries attributes heat / range / power once upgraded; `UpgradeFlamethrower:CallServer(name)` -> false without the kit.
 - MISTAKE: `local a, b = cond and f()` keeps only ONE value of f(). Split it.
 - /i items are lost on death in this match even after setToggle("KeepInventoryOnDeath","on") from the script: re-give before each test.
+
+### BedWars bw-87 (2026-12-19): Lasso, Sophia, Conqueror
+- Built: BwKitLasso (after a swing: lasso thrown at the enemy in front; the flight is followed and `ProjectileHit:SendToServer(shotId, model)` sent when it reaches them), BwKitSophia (frost staff after a swing; mist mode -> `frosty_gun_swap` ability), BwKitConqueror (banner on attack / on near, cooldown, legit switch). Helpers `kitFacing(range, npcs)` (enemy within 60 degrees of where I face), `swungJustNow(window)`; test switch `BW.kitTestSwing = true` skips the "just swung" condition.
+- RAW: lasso and frost_staff_1 shots are ACCEPTED without the kit (`result.accepted` is a table for the staff, so test truthiness, not == true). Banner blocks are not placed without the kit.
+- Not proven on a target this run: I got stuck INSIDE my own tower (block placed into my cell: `store:getBlockAt(my cell)` true, humanoid cannot move at all) and Scaffold then failed to start once with "invalid argument #1 to 'cloneref'" (gethui hiccup). If steer / humanoid:Move moves 0 studs, check the block at your own cell and respawn.
+- FrostyGunMode is NOT at kits.frosty["frosty-gun-mode"]; modules that exist: games.bedwars.kit.kits["frosty-gun"]["frosty-gun-util"], balance["frosty-balance"]. Code now reads `.FrostyGunMode` from frosty-gun-util inside a pcall (unverified: if nil, the staff is treated as ready to shoot).
