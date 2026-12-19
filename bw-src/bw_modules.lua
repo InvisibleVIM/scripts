@@ -13210,7 +13210,7 @@
 	feature("BwKitCyber", "Cyber", function(undo, entry)
 		local SKY = 10000
 		local skip, watched = {}, {}
-		local drone, glow
+		local drone, glow, lastThrow
 		local function teamGenerator()
 			local generator = kitTags:GetTagged(tostring(me:GetAttribute("Team")) .. "_TeamOreGenerator")[1]
 			return generator and generator.PrimaryPart
@@ -13241,6 +13241,7 @@
 								end)
 								setthreadidentity(8)
 								BW.state.cyberDrops = (BW.state.cyberDrops or 0) + 1
+								lastThrow = { at = os.clock(), name = model:GetAttribute("HeldItem"), from = part.Position }
 								task.wait(0.1)
 							until not model:GetAttribute("HeldItem") or not entry.on
 						end
@@ -13317,11 +13318,26 @@
 					return
 				end
 				-- what the drone lets go of is thrown hard along +X: that is how its drops are told apart
+				-- (the speed often has not arrived yet when the drop appears, so a drop of the item the drone just
+				-- let go of, appearing where it was, counts too)
 				local thrown = drop.AssemblyLinearVelocity.X > 100
-				task.wait()
-				if not entry.on or not drop.Parent or not (thrown or drop.AssemblyLinearVelocity.X > 100) then
+				for _ = 1, 6 do
+					if thrown then
+						break
+					end
+					task.wait()
+					thrown = drop.Parent ~= nil and drop.AssemblyLinearVelocity.X > 100
+				end
+				local recent = lastThrow and os.clock() - lastThrow.at < 1.5 and (lastThrow.name == nil or lastThrow.name == drop.Name)
+				if not thrown and recent and drop.Parent then
+					local drone = getDrone()
+					local from = drone and drone.PrimaryPart and drone.PrimaryPart.Position or lastThrow.from
+					thrown = (drop.Position - from).Magnitude <= 60 or (drop.Position - lastThrow.from).Magnitude <= 60
+				end
+				if not entry.on or not drop.Parent or not thrown then
 					return
 				end
+				BW.state.cyberThrown = (BW.state.cyberThrown or 0) + 1
 				skip[drop] = os.clock() + 5
 				local amount, parent = drop:GetAttribute("Amount") or 1, drop.Parent
 				local _, hadBefore = carried(drop.Name)

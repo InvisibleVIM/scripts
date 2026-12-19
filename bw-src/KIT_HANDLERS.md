@@ -190,3 +190,6 @@ Items that `/i` gives (checked against the item table): bee, bee_net, beehive, c
 | Whisper | BwKitWhisper | built with all 12 options; the FOV ring is a ScreenGui ring instead of a Drawing circle (shows at 300 px for FOV 150), teammate is a typed name. Hook goes on and off cleanly. Needs the kit and a teammate: not proven |
 | Zeno (raw) | BwKitZeno | with /i wizard_staff at a guardian 15 studs away: 0 casts in 6 s (the game does not let the staff cast without the kit). Needs the kit |
 | Drill (raw) | BwKitDrill | /i drill cannot be placed as a block (no "Drill" appeared). Needs the kit |
+
+### bw-100: Cyber delivery
+The drone's throws were mostly not recognised (the thrown drop appears with speed 0 for the first frames): now a drop of the item the drone just let go of, appearing near it, counts too (6 of 14 recognised in 95 s, before 1 of 14). Delivery still does NOT work without the kit: 12 grabs, 14 drop calls, 6 drops carried to my feet, 0 items in my pockets (emerald 23 -> 23, diamond 0 -> 0). PickupItemDrop answers nil - the server does not accept the pick-up (it keeps its own position for the drop, or refuses without the kit; which of the two was not established). Stopped here.

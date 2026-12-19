@@ -1582,7 +1582,7 @@ Also inside `bedwars.luau` and NOT features: their menu library ("dropdown" UI, 
 ## Kits (AutoKit)
 - Test (1v1 no. 2, 18 Dec): played once by itself when a real match ended (matchState 2). I did not look at the screen
 
-### [ ] Abaddon
+### [~] Abaddon
 - Uses: `Controllers.AbilityController`, `BasePart`, `PlacedByUserId`
 - Method: _to be written when rebuilt_
 - Ours: not built · Test: —
@@ -1591,7 +1591,7 @@ Also inside `bedwars.luau` and NOT features: their menu library ("dropdown" UI, 
   - Range: slider 5–100 studs, default 40 — How far out hives still count toward the limit
   - Delay: slider 0.1–5, default 1.5
 
-### [ ] Adetunde
+### [~] Adetunde
 - Uses: `Controllers.AppController`, `Controllers.ClientScript`, `FrostyHammerApp`, `UpgradeFrostyHammer`
 - Method: _to be written when rebuilt_
 - Ours: not built · Test: —
@@ -1600,7 +1600,7 @@ Also inside `bedwars.luau` and NOT features: their menu library ("dropdown" UI, 
   - Last upgrade: dropdown cx, default None — Saves this upgrade for last, so your crystals go into the others until they are maxed
   - GUI check: toggle, default off — Only upgrades when the frosty hammer menu is open
 
-### [ ] Agni
+### [~] Agni
 - Uses: `Controllers.AbilityController`, `Storage.Map`
 - Method: _to be written when rebuilt_
 - Ours: not built · Test: —
@@ -1610,7 +1610,7 @@ Also inside `bedwars.luau` and NOT features: their menu library ("dropdown" UI, 
   - Health: slider 1–100 %, default 35
   - Range: slider 1–60 studs, default 20
 
-### [ ] Arachne
+### [~] Arachne
 - Uses: `Controllers.AbilityController`
 - Method: _to be written when rebuilt_
 - Ours: not built · Test: —
@@ -1618,7 +1618,7 @@ Also inside `bedwars.luau` and NOT features: their menu library ("dropdown" UI, 
   - Range: slider 1–60 studs, default 30
   - Enemy count: slider 1–8, default 1 — Enemies in range before summoning
 
-### [ ] Beekeeper
+### [~] Beekeeper
 - Uses: `Controllers.ClientScript`, `Storage.Hand.Tool`, `Storage.Hand.Tool.Name`, `AutoBeekeeper`, `PickUpBee`, `PlacedByUserId`, `ProximityPrompt`
 - Method: _to be written when rebuilt_
 - Ours: not built · Test: —
@@ -1631,7 +1631,7 @@ Also inside `bedwars.luau` and NOT features: their menu library ("dropdown" UI, 
   - Deposit range: slider 1–14 studs, default 14
   - Deposit delay: slider 0–2, default 0.1
 
-### [ ] BountyHunter
+### [~] BountyHunter
 - Uses: `Controllers.AbilityController`, `Controllers.AbilityController.enabledAbilities`, `Controllers.BountyHunterUtil`, `Controllers.BountyHunterUtil.getBountyHunterLevel`, `Controllers.Store`
 - Method: _to be written when rebuilt_
 - Ours: not built · Test: —
@@ -1641,7 +1641,7 @@ Also inside `bedwars.luau` and NOT features: their menu library ("dropdown" UI, 
   - Auto reroll: toggle, default off — Rerolls the bounty when your target is dead, gone or further away than the range below
   - Reroll range: slider 10–500 studs, default 250
 
-### [ ] Builder
+### [~] Builder
 - Uses: `Controllers.BlockController`, `Controllers.ClientScript`, `Controllers.GameAnimationUtil`, `Storage.Hand.Tool`, `BuilderFortify`, `FortifyBlock`, `NoBreak`, `PlacedByUserId`
 - Method: _to be written when rebuilt_
 - Ours: not built · Test: —
@@ -1651,7 +1651,7 @@ Also inside `bedwars.luau` and NOT features: their menu library ("dropdown" UI, 
   - Limit to items: toggle, default on — Only fortifies when you are holding the hammer
   - Blacklist: text list (placeholder `block`), default {'cannon','wool'}
 
-### [ ] Caitlyn
+### [~] Caitlyn
 - Uses: `Controllers.BedwarsController`, `Controllers.ClientScript`, `Controllers.Store`, `Controllers.TeamController`, `Events.EntityDamageEvent`, `BleedSource`, `BloodAssassinSelectContract`
 - Method: _to be written when rebuilt_
 - Ours: not built · Test: —
@@ -1662,7 +1662,7 @@ Also inside `bedwars.luau` and NOT features: their menu library ("dropdown" UI, 
   - Target priorities: toggle, default off — Takes the contract with the best reward and easiest kill in range right away, instead of waiting for contract mode and target mode
   - Drop contract: toggle, default off — Drops your contract once 60 seconds have passed since taking it (the soonest the game allows) so you can take a new one. It is kept while the target is alive within range, and dropped when they die
 
-### [ ] Card
+### [~] Card
 - Uses: `Controllers.AbilityController`
 - Method: _to be written when rebuilt_
 - Ours: not built · Test: —
@@ -1670,12 +1670,12 @@ Also inside `bedwars.luau` and NOT features: their menu library ("dropdown" UI, 
   - Range: slider 1–100 studs, default 60 — Throws cards at anyone this close to you
   - Delay: slider 0.1–3, default 0.4 — Time to wait between card throws
 
-### [ ] Cobalt
+### [~] Cobalt
 - Uses: `Controllers.BatteryEffectsController`, `Controllers.ClientScript`, `ConsumeBattery`
 - Method: _to be written when rebuilt_
 - Ours: not built · Test: —
 
-### [ ] Cogsworth
+### [~] Cogsworth
 - Uses: `Controllers.ClientScript`, `Controllers.GatherBotBasicController`, `GatherBotCollectItems`, `HeldItemAmount`, `PlacedByUserId`
 - Method: _to be written when rebuilt_
 - Ours: not built · Test: —
@@ -1687,7 +1687,7 @@ Also inside `bedwars.luau` and NOT features: their menu library ("dropdown" UI, 
   - Overclock: toggle, default on — Overclocks when an enemy is close
   - Overclock range: slider 1–60 studs, default 25
 
-### [ ] Conqueror
+### [~] Conqueror
 - Uses: `Controllers.BlockController`, `Controllers.Store`, `Events.EntityDamageEvent`, `Storage.Inventory.hotbarSlot`, `BasePart`, `InventorySelectHotbarSlot`, `flag-kit`
 - Method: _to be written when rebuilt_
 - Ours: not built · Test: —
@@ -1698,7 +1698,7 @@ Also inside `bedwars.luau` and NOT features: their menu library ("dropdown" UI, 
   - Cooldown: slider 1–60 s, default 30 — Time before it puts another one down, a banner lasts 30 seconds
   - Legit switch: toggle, default off — Holds the banner through the hotbar and puts your item back after
 
-### [ ] Crocowolf
+### [~] Crocowolf
 - Uses: `Controllers.AbilityController`
 - Method: _to be written when rebuilt_
 - Ours: not built · Test: —
@@ -1706,7 +1706,7 @@ Also inside `bedwars.luau` and NOT features: their menu library ("dropdown" UI, 
   - Range: slider 1–60 studs, default 30
   - Enemy count: slider 1–8, default 1 — Enemies in range before transforming
 
-### [ ] Cyber
+### [~] Cyber
 - Uses: `Controllers.AudioManager`, `Controllers.ClientScript`, `Storage.Hand.Tool`, `Storage.Hand.Tool.Name`, `Storage.Map`, `BasePart`, `DropDroneItem`, `FireGuidedProjectile`, `HeldItem`, `HeldItemAmount`, `ItemDrops`, `PickupItemDrop`, `PlayerUserId`
 - Method: _to be written when rebuilt_
 - Ours: not built · Test: —
@@ -1745,7 +1745,7 @@ Also inside `bedwars.luau` and NOT features: their menu library ("dropdown" UI, 
   - Kit check: toggle, default on — Only aims while you are using the Davey kit
 - bw-71 (user 19:45): toggles now as theirs: Break on impact, Jump on impact, Legit switch (`BwAutoDaveyLegit`: the pickaxe is selected on the hotbar), Limit to items. With a wood pickaxe (5 per hit, cannon 8 health) the code makes exactly one hit before the launch and finishes it after: seen live = cannon gone 0.26 s after the launch, 1 launch, 1 broken (the Health attribute lags, so the in-between value 3 was not seen). User: with the Davey kit broken cannons come back to the inventory.
 
-### [ ] DragonSword
+### [~] DragonSword
 - Uses: `Controllers.AbilityController`
 - Method: _to be written when rebuilt_
 - Ours: not built · Test: —
@@ -1753,7 +1753,7 @@ Also inside `bedwars.luau` and NOT features: their menu library ("dropdown" UI, 
   - Range: slider 1–60 studs, default 25
   - Enemy count: slider 1–8, default 1 — Enemies in range before using the ultimate
 
-### [ ] Drill
+### [~] Drill
 - Uses: `Controllers.ClientScript`, `Controllers.DrillTabletController`, `BasePart`, `DrillAttack`, `ExtractFromDrill`, `PlacedByUserId`, `PlayerUseDrillController`, `RootPart`
 - Method: _to be written when rebuilt_
 - Ours: not built · Test: —
@@ -1767,7 +1767,7 @@ Also inside `bedwars.luau` and NOT features: their menu library ("dropdown" UI, 
   - Collect delay: slider 0.1–3, default 0.5
   - Sort: dropdown cI, default Distance
 
-### [ ] Elder
+### [~] Elder
 - Uses: `Controllers.AudioManager`, `Controllers.ClientScript`, `Controllers.EldertreeController`, `Controllers.GameAnimationUtil`, `Controllers.ViewmodelController`, `ConsumeTreeOrb`, `TreeOrbSecret`, `maxActivationDistance`, `treeOrb`
 - Method: _to be written when rebuilt_
 - Ours: not built · Test: —
@@ -1777,7 +1777,7 @@ Also inside `bedwars.luau` and NOT features: their menu library ("dropdown" UI, 
   - Sync to legit range: button
   - Delay: slider 0–1, default 0.2
 
-### [ ] Eldric
+### [x] Eldric
 - Uses: `Controllers.AbilityController`, `Controllers.ClientScript`, `Storage.Hand.Tool`, `Storage.Hand.Tool.Name`, `WarlockLinkTarget`
 - Method: _to be written when rebuilt_
 - Ours: not built · Test: —
@@ -1787,7 +1787,7 @@ Also inside `bedwars.luau` and NOT features: their menu library ("dropdown" UI, 
   - Priority: dropdown {'Enemies', 'Teammates'}, default first entry — Which side the staff links first when both are in range
   - Heal teammates: toggle, default on — Links a hurt teammate when no enemy is in range
 
-### [ ] Elektra
+### [~] Elektra
 - Uses: `Controllers.AbilityController`
 - Method: _to be written when rebuilt_
 - Ours: not built · Test: —
@@ -1795,7 +1795,7 @@ Also inside `bedwars.luau` and NOT features: their menu library ("dropdown" UI, 
   - Range: slider 1–60 studs, default 25
   - Face target: toggle, default on — Turns you at them first so the dash actually goes through them
 
-### [ ] Ember
+### [x] Ember
 - Uses: `Controllers.ClientScript`, `Storage.Hand.Tool`, `HellBladeRelease`
 - Method: _to be written when rebuilt_
 - Ours: not built · Test: —
@@ -1804,7 +1804,7 @@ Also inside `bedwars.luau` and NOT features: their menu library ("dropdown" UI, 
   - Range: slider 1–22 studs, default 22
   - Limit to item: toggle, default off
 
-### [ ] Evelynn
+### [~] Evelynn
 - Uses: `Controllers.ClientScript`, `Controllers.SpiritAssassinController`, `EvelynnSoul`, `SpiritSecret`, `UseSpirit`, `maxActivationDistance`
 - Method: _to be written when rebuilt_
 - Ours: not built · Test: —
@@ -1813,7 +1813,7 @@ Also inside `bedwars.luau` and NOT features: their menu library ("dropdown" UI, 
   - Sync to legit range: button — Sets the range to the one the game normally allows
   - Delay: slider 0–2 s, default 0.1 — How long to wait between eating spirits
 
-### [ ] Falconer
+### [~] Falconer
 - Uses: `Controllers.AbilityController`
 - Method: _to be written when rebuilt_
 - Ours: not built · Test: —
@@ -1822,7 +1822,7 @@ Also inside `bedwars.luau` and NOT features: their menu library ("dropdown" UI, 
   - Delay: slider 0.1–5, default 1 — How long to wait between sending the falcon
   - Recall when clear: toggle, default on — Calls the falcon back once nobody is in range
 
-### [ ] Farmer
+### [~] Farmer
 - Uses: `Controllers.BlockController`, `BasePart`, `CropHarvest`, `HarvestableCrop`, `ItemDrop`, `PickupItemDrop`, `PickupReadyTime`, `PlacedByUserId`
 - Method: _to be written when rebuilt_
 - Ours: not built · Test: —
@@ -1831,7 +1831,7 @@ Also inside `bedwars.luau` and NOT features: their menu library ("dropdown" UI, 
   - Range: slider 1–60 studs, default 25 — The games own harvest prompt stops at 6 studs, so the server may refuse anything much further out
   - Sync to legit range: button
 
-### [ ] Flora
+### [~] Flora
 - Uses: `Controllers.AbilityController`, `Storage.Map`
 - Method: _to be written when rebuilt_
 - Ours: not built · Test: —
@@ -1840,7 +1840,7 @@ Also inside `bedwars.luau` and NOT features: their menu library ("dropdown" UI, 
   - Ground check: slider 5–200 studs, default 40 — How far down to look for ground in Any Drop mode
   - Fall speed: slider 1–100, default 20 — How fast you have to be dropping before it glides
 
-### [ ] Freiya
+### [~] Freiya
 - Uses: `Controllers.AbilityController`, `IceQueenStacks`
 - Method: _to be written when rebuilt_
 - Ours: not built · Test: —
@@ -1849,7 +1849,7 @@ Also inside `bedwars.luau` and NOT features: their menu library ("dropdown" UI, 
   - Delay: slider 0–2 s, default 0
   - Stacks: slider 1–10, default 3 — Ice stacks an enemy needs before detonating
 
-### [ ] GingerbreadMan
+### [x] GingerbreadMan
 - Uses: `Controllers.BlockController`, `Controllers.LaunchPadController`, `Controllers.LaunchPadController.attemptLaunch`, `Storage.PlaceCPS`, `Storage.Tools`, `Storage.Tools.Sword`, `BasePart`, `PlacedByUserId`
 - Method: _to be written when rebuilt_
 - Ours: not built · Test: —
@@ -1864,7 +1864,7 @@ Also inside `bedwars.luau` and NOT features: their menu library ("dropdown" UI, 
   - Range: slider 1–30 studs, default 30
   - Break delay: slider 0–1, default 0.05
 
-### [ ] Grim
+### [~] Grim
 - Uses: `Controllers.GrimReaperController`, `ConsumeGrimReaperSoul`, `GrimReaperChannel`, `GrimReaperSoulSecret`, `GrimSoul`, `MaxHealth`, `maxActivationDistance`
 - Method: _to be written when rebuilt_
 - Ours: not built · Test: —
@@ -1874,11 +1874,11 @@ Also inside `bedwars.luau` and NOT features: their menu library ("dropdown" UI, 
   - Health: slider 1–100, default 25 — Only eats a soul once your health drops to this share of your maximum
   - Delay: slider 0–2 s, default 0.1
 
-### [ ] Grove
+### [~] Grove
 - Method: _to be written when rebuilt_
 - Ours: not built · Test: —
 
-### [ ] Hannah
+### [~] Hannah
 - Uses: `Controllers.ClientScript`, `Controllers.StatusEffectUtil`, `HannahExecuteInteraction`, `HannahPromptTrigger`
 - Method: _to be written when rebuilt_
 - Ours: not built · Test: —
@@ -1887,14 +1887,14 @@ Also inside `bedwars.luau` and NOT features: their menu library ("dropdown" UI, 
   - Range: slider 1–30 studs, default 30
   - Only killaura target: toggle, default off — Only executes targets that killaura is attacking
 
-### [ ] Hephaestus
+### [~] Hephaestus
 - Uses: `Controllers.AbilityController`, `Controllers.SwordController`, `Controllers.TinkerKitController`
 - Method: _to be written when rebuilt_
 - Ours: not built · Test: —
 - Options:
   - Summon tinker: toggle, default off — Calls the machine back whenever you are not mounted on it
 
-### [ ] Jade
+### [x] Jade
 - Uses: `Controllers.AbilityController`, `Controllers.JadeHammerController`, `Storage.Hand.Tool`, `Storage.Map`, `AutoJade`
 - Method: _to be written when rebuilt_
 - Ours: not built · Test: —
@@ -1905,7 +1905,7 @@ Also inside `bedwars.luau` and NOT features: their menu library ("dropdown" UI, 
   - Switch delay: slider 0–1 s, default 0.05
   - Limit to items: toggle, default off — Only slams if the hammer is already in your hand
 
-### [ ] Kaida
+### [x] Kaida
 - Uses: `Controllers.AbilityController`, `Controllers.AbilityIndicatorUtil`, `Controllers.AppController`, `Controllers.ClientScript`, `Controllers.KaidaUtil`, `Controllers.SummonerClawController`, `Controllers.SummonerClawHandController`, `Storage.Hand.Tool`, `Storage.Inventory.inventory.items`, `SummonerClawAttackRequest`
 - Method: _to be written when rebuilt_
 - Ours: not built · Test: —
@@ -1922,7 +1922,7 @@ SummonerKitBalance and y(b2.Instances.SummonerKitBalance.SPELL_CAST_RANGE)=='num
   - Limit to items: toggle, default off — Only attacks while the claw is held
   - Require mouse down: toggle, default off
 
-### [ ] Kaliyah
+### [~] Kaliyah
 - Uses: `Controllers.AbilityController`, `Controllers.DragonSlayerController`, `Controllers.SprintController`, `maxActivationDistance`
 - Method: _to be written when rebuilt_
 - Ours: not built · Test: —
@@ -1933,12 +1933,12 @@ SummonerKitBalance and y(b2.Instances.SummonerKitBalance.SPELL_CAST_RANGE)=='num
   - Stacks: slider 1–3, default 1 — How many emblems a target needs before the punch fires, 3 stacks deals 25 damage against a wall instead of 10
   - Delay: slider 0–1, default 0.1
 
-### [ ] Krystal
+### [~] Krystal
 - Uses: `Controllers.AbilityController`, `PlacedByUserId`
 - Method: _to be written when rebuilt_
 - Ours: not built · Test: —
 
-### [ ] Lani
+### [~] Lani
 - Uses: `Controllers.ClientScript`, `PaladinAbilityRequest`, `PaladinStartTime`
 - Method: _to be written when rebuilt_
 - Ours: not built · Test: —
@@ -1947,7 +1947,7 @@ SummonerKitBalance and y(b2.Instances.SummonerKitBalance.SPELL_CAST_RANGE)=='num
   - Use enemy: toggle, default off — Uses the ability on the selected enemy instead of your teammate
   - Delay: slider 1–20, default 5 — How long to wait before using the ability
 
-### [ ] Lasso
+### [~] Lasso
 - Uses: `Controllers.ClientScript`, `Controllers.IdUtil`, `Controllers.SwordController`, `Storage.Hand`, `Storage.Hand.Tool`, `Storage.Map`, `ProjectileFire`, `ProjectileHit`
 - Method: _to be written when rebuilt_
 - Ours: not built · Test: —
@@ -1956,14 +1956,14 @@ SummonerKitBalance and y(b2.Instances.SummonerKitBalance.SPELL_CAST_RANGE)=='num
   - Fire rate: range slider 0–1, default 0.05–0.12 — Extra random wait between lasso throws
   - Switch delay: slider 0–1 s, default 0.02 — How long to wait after throwing before switching back
 
-### [ ] Lucia
+### [~] Lucia
 - Uses: `Controllers.ClientScript`, `BasePart`, `DepositCoins`
 - Method: _to be written when rebuilt_
 - Ours: not built · Test: —
 - Options:
   - Legit range: toggle, default off — Only deposits candy when your pinata is within 6 studs of you, off deposits from any distance
 
-### [ ] Lumen
+### [~] Lumen
 - Uses: `Controllers.SwordController`, `Storage.Hand.Tool.Name`
 - Method: _to be written when rebuilt_
 - Ours: not built · Test: —
@@ -1972,14 +1972,14 @@ SummonerKitBalance and y(b2.Instances.SummonerKitBalance.SPELL_CAST_RANGE)=='num
   - Full charge: toggle, default on — Holds the swing until it is fully charged, an upgraded lumen only fires the multi beam at full charge
   - Delay: slider 0–2 s, default 0.1
 
-### [ ] Marina
+### [~] Marina
 - Uses: `Controllers.AbilityController`, `PlacedByUserId`
 - Method: _to be written when rebuilt_
 - Ours: not built · Test: —
 - Options:
   - Range: slider 1–65 studs, default 50
 
-### [ ] Marrow
+### [~] Marrow
 - Uses: `Controllers.AbilityController`
 - Method: _to be written when rebuilt_
 - Ours: not built · Test: —
@@ -1988,7 +1988,7 @@ SummonerKitBalance and y(b2.Instances.SummonerKitBalance.SPELL_CAST_RANGE)=='num
   - Range: slider 1–40 studs, default 12
   - Health: slider 1–100 %, default 45 — Drops the clouds once you fall under this
 
-### [ ] Martin
+### [~] Martin
 - Uses: `Controllers.AbilityController`
 - Method: _to be written when rebuilt_
 - Ours: not built · Test: —
@@ -1996,7 +1996,7 @@ SummonerKitBalance and y(b2.Instances.SummonerKitBalance.SPELL_CAST_RANGE)=='num
   - Range: slider 1–22 studs, default 22
   - Delay: slider 0–2 s, default 0
 
-### [ ] Melody
+### [~] Melody
 - Uses: `Controllers.ClientScript`, `Storage.Hand.Tool`, `Storage.Inventory.hotbarSlot`, `InventorySelectHotbarSlot`, `PlayGuitar`, `StopPlayingGuitar`
 - Method: _to be written when rebuilt_
 - Ours: not built · Test: —
@@ -2005,7 +2005,7 @@ SummonerKitBalance and y(b2.Instances.SummonerKitBalance.SPELL_CAST_RANGE)=='num
   - Range: slider 1–51 studs, default 51 — The guitar reaches 51 studs, which is what this defaults to
   - Use hotbar: toggle, default off — Visibly swaps onto the guitar slot before healing instead of playing it silently
 
-### [ ] Metal
+### [~] Metal
 - Uses: `Controllers.AudioManager`, `Controllers.ClientScript`, `Controllers.GameAnimationUtil`, `Controllers.HiddenMetalController`, `Storage.Hand.Tool`, `Storage.Hand.Tool.Name`, `CollectCollectableEntity`, `hidden-metal`, `hidden-metal-prompt`, `maxActivationDistance`
 - Method: _to be written when rebuilt_
 - Ours: not built · Test: —
@@ -2017,7 +2017,7 @@ SummonerKitBalance and y(b2.Instances.SummonerKitBalance.SPELL_CAST_RANGE)=='num
   - Sync to legit range: button
   - Delay: slider 0–1, default 0.2
 
-### [ ] Mimic
+### [~] Mimic
 - Uses: `Controllers.AbilityController`, `Controllers.AudioManager`, `Controllers.ClientScript`, `Controllers.MimicController`, `MimicBLockPickPocketPlayer`, `MimicBlockPickPocketPlayer`, `MimicBlockPickPocketReady`, `maxActivationDistance`
 - Method: _to be written when rebuilt_
 - Ours: not built · Test: —
@@ -2026,14 +2026,14 @@ SummonerKitBalance and y(b2.Instances.SummonerKitBalance.SPELL_CAST_RANGE)=='num
   - Sync to legit range: button
   - Hide when clear: toggle, default off — Goes back into the block once nobody is in range
 
-### [ ] Miner
+### [~] Miner
 - Uses: `Controllers.ClientScript`, `BasePart`, `DestroyPetrifiedPlayer`, `PetrifyId`, `petrified-player`
 - Method: _to be written when rebuilt_
 - Ours: not built · Test: —
 - Options:
   - Legit range: toggle, default off — Only breaks petrified players within 6 studs of you, off breaks them from any distance
 
-### [ ] Mushroom
+### [~] Mushroom
 - Uses: `Controllers.AbilityController`
 - Method: _to be written when rebuilt_
 - Ours: not built · Test: —
@@ -2041,7 +2041,7 @@ SummonerKitBalance and y(b2.Instances.SummonerKitBalance.SPELL_CAST_RANGE)=='num
   - Ingredient: dropdown {'Mushrooms','Flowers','Thorns'}, default first entry — What to top the flask up with
   - Delay: slider 0.1–5, default 0.5
 
-### [ ] Nahila
+### [~] Nahila
 - Uses: `Controllers.AbilityController`
 - Method: _to be written when rebuilt_
 - Ours: not built · Test: —
@@ -2050,7 +2050,7 @@ SummonerKitBalance and y(b2.Instances.SummonerKitBalance.SPELL_CAST_RANGE)=='num
   - Heal teammates: toggle, default on
   - Ally range: slider 1–60 studs, default 25
 
-### [ ] Nazar
+### [~] Nazar
 - Uses: `LifeForce`
 - Method: _to be written when rebuilt_
 - Ours: not built · Test: —
@@ -2061,7 +2061,7 @@ SummonerKitBalance and y(b2.Instances.SummonerKitBalance.SPELL_CAST_RANGE)=='num
   - Consume life force: toggle, default on — Converts stored life force into health when hurt
   - Empower attacks: toggle, default on — Turns on empowered attacks when an enemy is close and turns them off after
 
-### [ ] Necromancer
+### [~] Necromancer
 - Uses: `Controllers.ClientScript`, `ActivateGravestone`, `ArmorType`, `BowType`, `GravestonePlayerUserId`, `GravestonePosition`, `GravestoneSecret`, `SwordType`
 - Method: _to be written when rebuilt_
 - Ours: not built · Test: —
@@ -2069,7 +2069,7 @@ SummonerKitBalance and y(b2.Instances.SummonerKitBalance.SPELL_CAST_RANGE)=='num
   - Range: slider 1–40 studs, default 12
   - Delay: slider 0.1–3, default 0.3 — How long to wait between claiming gravestones
 
-### [ ] Noelle
+### [~] Noelle
 - Uses: `Storage.Hand.`, `Storage.Hand.Tool.Name`, `RequestMoveSlime`, `SlimeData`, `SlimeModelFolder`
 - Method: _to be written when rebuilt_
 - Ours: not built · Test: —
@@ -2081,12 +2081,12 @@ SummonerKitBalance and y(b2.Instances.SummonerKitBalance.SPELL_CAST_RANGE)=='num
   - Sticky slime target: dropdown {'None'}, default first entry — Player to send sticky slimes to
   - Void slime target: dropdown {'None'}, default first entry — Player to send void slimes to
 
-### [ ] Nyx
+### [~] Nyx
 - Uses: `Controllers.AbilityController`
 - Method: _to be written when rebuilt_
 - Ours: not built · Test: —
 
-### [ ] Pyro
+### [~] Pyro
 - Uses: `UpgradeFlamethrower`
 - Method: _to be written when rebuilt_
 - Ours: not built · Test: —
@@ -2094,12 +2094,12 @@ SummonerKitBalance and y(b2.Instances.SummonerKitBalance.SPELL_CAST_RANGE)=='num
   - Delay: slider 0–2 s, default 0.1 — Wait between each upgrade it buys
   - `Pyro buy {cx}`: toggle, default on
 
-### [ ] Ragnar
+### [~] Ragnar
 - Uses: `Controllers.AbilityController`
 - Method: _to be written when rebuilt_
 - Ours: not built · Test: —
 
-### [ ] Ramil
+### [~] Ramil
 - Uses: `Controllers.AbilityController`
 - Method: _to be written when rebuilt_
 - Ours: not built · Test: —
@@ -2109,14 +2109,14 @@ SummonerKitBalance and y(b2.Instances.SummonerKitBalance.SPELL_CAST_RANGE)=='num
   - Use moving tornado: toggle, default off — Also uses the moving tornado when a target is in tornado range
   - Tornado range: slider 1–35 studs, default 25
 
-### [ ] Raven
+### [~] Raven
 - Uses: `Controllers.ClientScript`, `Controllers.RavenController`, `Storage.EquippedKits`, `BodyForce`, `SpawnRaven`
 - Method: _to be written when rebuilt_
 - Ours: not built · Test: —
 - Options:
   - Teleport: button — Spawns a raven and teleports it to the player nearest your mouse
 
-### [ ] SheepHerder
+### [~] SheepHerder
 - Uses: `Controllers.ClientScript`, `SheepData`, `SheepModel`, `TameSheep`
 - Method: _to be written when rebuilt_
 - Ours: not built · Test: —
@@ -2125,7 +2125,7 @@ SummonerKitBalance and y(b2.Instances.SummonerKitBalance.SPELL_CAST_RANGE)=='num
   - Infinite range: toggle, default off — Tames every sheep on the map, the server may still reject far ones
   - Delay: slider 0–1, default 0.1
 
-### [ ] ShielderUlt
+### [~] ShielderUlt
 - Uses: `Controllers.InfernalShieldController`
 - Method: _to be written when rebuilt_
 - Ours: not built · Test: —
@@ -2133,7 +2133,7 @@ SummonerKitBalance and y(b2.Instances.SummonerKitBalance.SPELL_CAST_RANGE)=='num
   - Enemy count: slider 1–8, default 1 — Enemies in range before slamming
   - Delay: slider 0.5–10, default 2
 
-### [ ] Sigrid
+### [~] Sigrid
 - Uses: `Controllers.AbilityController`
 - Method: _to be written when rebuilt_
 - Ours: not built · Test: —
@@ -2142,7 +2142,7 @@ SummonerKitBalance and y(b2.Instances.SummonerKitBalance.SPELL_CAST_RANGE)=='num
   - Charge attack: toggle, default off — Charges at whoever is in range when you are riding the elk
   - Range: slider 1–80 studs, default 40
 
-### [ ] Silas
+### [~] Silas
 - Uses: `Controllers.AbilityController`, `UpdateRebellionAura`
 - Method: _to be written when rebuilt_
 - Ours: not built · Test: —
@@ -2150,7 +2150,7 @@ SummonerKitBalance and y(b2.Instances.SummonerKitBalance.SPELL_CAST_RANGE)=='num
   - Swap aura: toggle, default on — Uses the damage aura near enemies and the healing aura near hurt allies
   - Press the attack: toggle, default on — Uses the shield ability when an enemy gets close
 
-### [ ] Skoll
+### [~] Skoll
 - Uses: `Controllers.AbilityController`, `Controllers.ClientScript`, `Controllers.VoidHunterKitController`, `Controllers.VoidHunterKitController.`, `Controllers.VoidHunterKitController.onAbilityUsed`, `AutoSkoll`, `TotalShield`, `VoidHunter_MarkAbilityRequest`, `VoidHunter_TargetMarkRemoved`, `VoidHunter_TargetMarked`
 - Method: _to be written when rebuilt_
 - Ours: not built · Test: —
@@ -2162,7 +2162,7 @@ SummonerKitBalance and y(b2.Instances.SummonerKitBalance.SPELL_CAST_RANGE)=='num
   - Detonate at: dropdown {'Low health','Instantly','Before it expires'}, default first entry — Low health finishes them off, Before it expires keeps the buff until the mark runs out
   - Health: slider 1–100 %, default 30 — Blows the mark for 20 damage once they drop under this
 
-### [ ] Smoke
+### [~] Smoke
 - Uses: `Controllers.ClientScript`, `ConsumeItem`
 - Method: _to be written when rebuilt_
 - Ours: not built · Test: —
@@ -2171,7 +2171,7 @@ SummonerKitBalance and y(b2.Instances.SummonerKitBalance.SPELL_CAST_RANGE)=='num
   - Health: slider 1–100 %, default 50 — Pops the bomb at or below this much health
   - Delay: slider 0.5–15, default 5
 
-### [ ] Sophia
+### [~] Sophia
 - Uses: `Controllers.ClientScript`, `Controllers.IdUtil`, `Storage.Hand.Tool`, `Storage.Hand.Type`, `ProjectileFire`
 - Method: _to be written when rebuilt_
 - Ours: not built · Test: —
@@ -2180,7 +2180,7 @@ SummonerKitBalance and y(b2.Instances.SummonerKitBalance.SPELL_CAST_RANGE)=='num
   - Fire rate: range slider 0–1, default 0.05–0.12 — Extra random wait between staff shots
   - Switch delay: slider 0–1 s, default 0.02 — How long it holds the staff before swapping back
 
-### [ ] StarCollector
+### [~] StarCollector
 - Uses: `Controllers.GameAnimationUtil`, `Controllers.StarCollectorController`, `Controllers.ViewmodelController`, `stars_ProximityPrompt`
 - Method: _to be written when rebuilt_
 - Ours: not built · Test: —
@@ -2189,12 +2189,12 @@ SummonerKitBalance and y(b2.Instances.SummonerKitBalance.SPELL_CAST_RANGE)=='num
   - Range: slider 1–20 studs, default 12
   - Delay: slider 0–1, default 0.2
 
-### [ ] Styx
+### [~] Styx
 - Uses: `Controllers.StyxKitController`
 - Method: _to be written when rebuilt_
 - Ours: not built · Test: —
 
-### [ ] Taliyah
+### [~] Taliyah
 - Uses: `Controllers.BedwarsShop.getShopItem`, `Controllers.BedwarsShopController`, `Controllers.ClientScript`, `Controllers.Store`, `Controllers.TaliyahUtil`, `BedwarsAddItemPurchased`, `BedwarsItemShop`, `BedwarsPurchaseItem`
 - Method: _to be written when rebuilt_
 - Ours: not built · Test: —
@@ -2204,14 +2204,14 @@ SummonerKitBalance and y(b2.Instances.SummonerKitBalance.SPELL_CAST_RANGE)=='num
   - Diamond: toggle, default on — Sells your chicken when the currency is diamond
   - Amount: slider 1–1000, default 2 — Only sells if the currency is selling for the selected amount
 
-### [ ] Terra
+### [~] Terra
 - Uses: `Controllers.BlockKickerKitController`, `Controllers.BlockKickerKitController.getKickBlockProjectileOriginPosition`, `AutoTerra`
 - Method: _to be written when rebuilt_
 - Ours: not built · Test: —
 - Options:
   - Distance: slider 1–1000 px, default 1000 — How far from your mouse a target can be on screen for your kicked block to aim at them
 
-### [ ] Trap
+### [x] Trap
 - Uses: `Controllers.AbilityController`, `Controllers.BlockController`, `Controllers.BlockPlacementController`, `Controllers.GameQueryUtil`, `Controllers.Store`, `Controllers.TrapperController`, `Controllers.TrapperUtil`, `Storage.Hand.Tool`, `Storage.Inventory.hotbarSlot`, `DontBlockAbilityRaycast`, `InventorySelectHotbarSlot`, `IsCasting`, `PlacedByUserId`, `SnapTrapState`, `TrapperSurfaceNormal`
 - Method: _to be written when rebuilt_
 - Ours: not built · Test: —
@@ -2230,7 +2230,7 @@ SummonerKitBalance and y(b2.Instances.SummonerKitBalance.SPELL_CAST_RANGE)=='num
   - Trap notify: toggle, default off
   - List: text list (placeholder `item`), default { 'snap_trap','venom_trap','explosive_trap','invisible_landmine','spike_trap','tesla_trap','grave_trap','lucky_block_trap'} — Bed ring trap priority, Trapper traps use your kit stock and other traps use your inventory
 
-### [ ] Triton
+### [x] Triton
 - Uses: `Controllers.ClientScript`, `Controllers.IdUtil`, `Storage.Hand.Tool`, `Storage.Hand.Tool.Name`, `Storage.Map`, `ProjectileFire`
 - Method: _to be written when rebuilt_
 - Ours: not built · Test: —
@@ -2242,7 +2242,7 @@ SummonerKitBalance and y(b2.Instances.SummonerKitBalance.SPELL_CAST_RANGE)=='num
   - Switch back delay: range slider 0–2, default 0.1–0.2
   - Limit to item: toggle, default off — Only throws when you are already holding the trident
 
-### [ ] Trixie
+### [~] Trixie
 - Uses: `Controllers.AbilityController`, `Controllers.AbilityController.cooldownController`, `Controllers.AbilityController.cooldownController.setOnCooldown`, `Controllers.AbilityController.useAbility`, `AutoTrixie`
 - Method: _to be written when rebuilt_
 - Ours: not built · Test: —
@@ -2253,7 +2253,7 @@ SummonerKitBalance and y(b2.Instances.SummonerKitBalance.SPELL_CAST_RANGE)=='num
   - Health: slider 1–100 %, default 40
   - Infinite warp: toggle, default off — Removes Rift Warp's clientside cooldown
 
-### [ ] Uma
+### [~] Uma
 - Uses: `Controllers.AbilityController`, `Controllers.AudioManager`, `Controllers.ClientScript`, `Controllers.GameAnimationUtil`, `Controllers.IdUtil`, `Storage.Hand.Tool`, `Storage.Map`, `ItemDrop`, `ProjectileFire`, `ReadySummonedAttackSpirits`, `ReadySummonedHealSpirits`
 - Method: _to be written when rebuilt_
 - Ours: not built · Test: —
@@ -2266,12 +2266,12 @@ SummonerKitBalance and y(b2.Instances.SummonerKitBalance.SPELL_CAST_RANGE)=='num
   - Target item drops: toggle, default on
   - Diamond: toggle, default on
 
-### [ ] Vanessa
+### [~] Vanessa
 - Uses: `Controllers.TripleShotProjectileController`, `AutoVanessa`
 - Method: _to be written when rebuilt_
 - Ours: not built · Test: —
 
-### [ ] VoidKnight
+### [~] VoidKnight
 - Uses: `Controllers.AbilityController`
 - Method: _to be written when rebuilt_
 - Ours: not built · Test: —
@@ -2282,7 +2282,7 @@ SummonerKitBalance and y(b2.Instances.SummonerKitBalance.SPELL_CAST_RANGE)=='num
   - Emeralds: toggle, default on
   - Ascend: toggle, default on — Uses void ascension when an enemy is close
 
-### [ ] VoidRegent
+### [x] VoidRegent
 - Uses: `Controllers.AbilityController`, `Controllers.BlockController`, `Controllers.VoidAxeController`, `Storage.Hand.Tool`, `Storage.Map`, `AutoVoidRegent`
 - Method: _to be written when rebuilt_
 - Ours: not built · Test: —
@@ -2298,21 +2298,21 @@ SummonerKitBalance and y(b2.Instances.SummonerKitBalance.SPELL_CAST_RANGE)=='num
   - Clutch fall speed: slider 0–100, default 10 — Only clutches once you are dropping this fast
   - Clutch face ground: toggle, default on — Turns you towards the ground first, the dash always goes where you face
 
-### [ ] Vulcan
+### [~] Vulcan
 - Uses: `Controllers.Store`, `Controllers.TurretCameraController`
 - Method: _to be written when rebuilt_
 - Ours: not built · Test: —
 - Options:
   - Range: slider 1–1000 studs, default 500
 
-### [ ] Warden
+### [~] Warden
 - Uses: `Controllers.JailorController`
 - Method: _to be written when rebuilt_
 - Ours: not built · Test: —
 - Options:
   - Range: slider 1–60 studs, default 25
 
-### [ ] Warrior
+### [~] Warrior
 - Uses: `Controllers.AbilityController`
 - Method: _to be written when rebuilt_
 - Ours: not built · Test: —
@@ -2320,7 +2320,7 @@ SummonerKitBalance and y(b2.Instances.SummonerKitBalance.SPELL_CAST_RANGE)=='num
   - Range: slider 1–40 studs, default 14
   - Enemy count: slider 1–8, default 1 — Enemies in range before striking
 
-### [ ] Whim
+### [~] Whim
 - Uses: `Controllers.ClientScript`, `Controllers.IdUtil`, `Controllers.MageController`, `Controllers.MageKitUtil.MageElementMeta`, `Controllers.MageKitUtil.changeMageKitAppearance`, `Controllers.MageKitUtil.getUnlockedMageElements`, `Controllers.Store`, `Controllers.SwordController`, `Storage.Hand.Type`, `Storage.Inventory.`, `Storage.Map`, `BasePart`, `ElementTome`, `InventorySelectHotbarSlot`, `LearnElementTome`, `MageElementIndex`, `ProjectileFire`, `ProjectileHit`, `TomeSecret`
 - Method: _to be written when rebuilt_
 - Ours: not built · Test: —
@@ -2334,7 +2334,7 @@ SummonerKitBalance and y(b2.Instances.SummonerKitBalance.SPELL_CAST_RANGE)=='num
   - Tome delay: slider 0.1–5 s, default 0.5 — How often it looks for a tome
   - Notify: toggle, default on — Tells you which element you picked up
 
-### [ ] Whisper
+### [~] Whisper
 - Uses: `Controllers.AbilityController`, `Controllers.ClientScript`, `Controllers.OwlAbilityController`, `Controllers.OwlKitController`, `Controllers.OwlKitController.`, `Controllers.OwlKitController.onAbilityUsed`, `AutoWhisper`, `HumanoidRootPart`, `IsOwlTarget`, `MaxHealth`, `SummonOwl`
 - Method: _to be written when rebuilt_
 - Ours: not built · Test: —
@@ -2351,7 +2351,7 @@ SummonerKitBalance and y(b2.Instances.SummonerKitBalance.SPELL_CAST_RANGE)=='num
   - Circle thickness: slider 1–10, default 1 — How wide the circle's outline is, has no effect when the circle is filled
   - Circle filled: toggle, default off
 
-### [ ] Xurot
+### [~] Xurot
 - Uses: `Controllers.ClientScript`, `DragonBreath`, `VoidDragonAction`, `VoidDragonDeactive`
 - Method: _to be written when rebuilt_
 - Ours: not built · Test: —
@@ -2359,7 +2359,7 @@ SummonerKitBalance and y(b2.Instances.SummonerKitBalance.SPELL_CAST_RANGE)=='num
   - Range: slider 1–200 studs, default 120
   - Delay: slider 0.1–3, default 0.5 — How long to wait between breaths
 
-### [ ] Yeti
+### [~] Yeti
 - Uses: `Controllers.AbilityController`
 - Method: _to be written when rebuilt_
 - Ours: not built · Test: —
@@ -2367,12 +2367,12 @@ SummonerKitBalance and y(b2.Instances.SummonerKitBalance.SPELL_CAST_RANGE)=='num
   - Range: slider 1–60 studs, default 30
   - Enemies: slider 1–8, default 1 — How many enemies need to be in range before it roars
 
-### [ ] Yuzi
+### [~] Yuzi
 - Uses: `Controllers.DaoController`, `AutoYuzi`, `enterChargingState`
 - Method: _to be written when rebuilt_
 - Ours: not built · Test: —
 
-### [ ] Zeno
+### [~] Zeno
 - Uses: `Controllers.AbilityController`, `Controllers.WizardStaffController`, `Controllers.WizardUtil`, `Storage.Hand.Tool`, `Storage.Inventory.inventory.items`
 - Method: _to be written when rebuilt_
 - Ours: not built · Test: —
@@ -2386,14 +2386,14 @@ SummonerKitBalance and y(b2.Instances.SummonerKitBalance.SPELL_CAST_RANGE)=='num
   - Range: slider 1–60 studs, default 35
   - Delay: slider 0–10, default 0.5
 
-### [ ] Zephyr
+### [~] Zephyr
 - Uses: `Controllers.JumpHeightController`, `NotifyAirJump`
 - Method: _to be written when rebuilt_
 - Ours: not built · Test: —
 - Options:
   - Lead: slider 0.05–0.5 s, default 0.15 — How long before the pull down it jumps
 
-### [ ] Zola
+### [~] Zola
 - Uses: `Controllers.ClientScript`, `Events.EntityDamageEvent`, `AttemptSoulLink`, `SoulLinkFormed`, `SoulLinkRemoved`
 - Method: _to be written when rebuilt_
 - Ours: not built · Test: —

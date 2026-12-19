@@ -2840,3 +2840,8 @@ LESSON: read where the reward is actually paid before copying a farm loop: the u
 - Caitlyn: store `Kit.activeContract` / `Kit.availableContracts` ({id, target, rewardValue, rewardUpgrade, rewardExplanation, activationTime}), remote BloodAssassinSelectContract {contractId} (nil drops). Whisper: `OwlKitController.onAbilityUsed`, `OwlAbilityController.target`, remote SummonOwl(player), abilities SUMMON_OWL / OWL_LIFT / OWL_HEAL, `abilities:getEnabledAbility(id)`.
 - A kit feature named `select` locally shadows the global: do not use select(...) inside BwKitCaitlyn.
 - Wizard staff and drill from /i do nothing without their kits.
+
+### BedWars bw-100 (2026-12-19): kit handlers finished
+- All 84 CatVape kits have a handler (`BwKit*`, Kits page: named sections, then "Ability kits (need the kit)", then "Collectors (need the kit)"). Results per kit: bw-src/KIT_HANDLERS.md. Checklist: 10 kits [x] (proven with the /i item), the rest [~].
+- Cyber: the drone flies and grabs without the kit; items never reach the inventory (PickupItemDrop -> nil). A drop the drone throws shows speed 0 for its first frames: recognise it by "same item as the drone just dropped, near the drone", not by speed alone.
+- Kit proof still open and only possible with the kit (or other players): everything marked [~]; Ragnar (berserker, owned) can be proven in a real match.
