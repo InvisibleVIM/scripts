@@ -604,6 +604,20 @@
 		toggle(page, "Kit check", "BwKrystalKit", "Only while you play Krystal.")
 		heading(page, "Queue", "right")
 		toggle(page, "AutoQueue", "BwAutoQueue", "In the lobby: joins the queue for the chosen mode.")
+		toggle(page, "AutoMatchDodge", "BwMatchDodge", "Holds you on the loading screen of your next match so you can leave before it counts.")
+		UI.segmented(page, "Mode", "BwMatchDodgeMode", { "Auto", "Manual" })
+		UI.button(page, "Load", function()
+			if BW.matchDodgeLoad then
+				BW.matchDodgeLoad()
+			end
+		end)
+		UI.slider(page, "Load timeout", "BwMatchDodgeTimeout", 1, 90, 1, function(v)
+			return v .. (v <= 1 and " sec" or " secs")
+		end)
+		toggle(page, "Skill check", "BwMatchDodgeSkill", "Dodges when more than one opponent looks better than you from their stats (not exact).")
+		toggle(page, "Rank check", "BwMatchDodgeRank", "Only dodges in ranked queues, any other match just loads.")
+		toggle(page, "Player check", "BwMatchDodgePlayers", "Dodges when your team has fewer players than an enemy team.")
+		textField(page, "Players", "BwMatchDodgeList", "Names that count as your team for the player check, with commas.")
 		toggle(page, "AutoGamble", "BwAutoGamble", "In the lobby: opens the reward crates you already own, one by one. Never buys any.")
 		heading(page, "Saves", "left")
 		toggle(page, "Clutch", "BwClutch", "Places a block under you when you fall into the void or from a deadly height.")
@@ -667,7 +681,7 @@
 		toggle(page, "Freecam", "BwFreecam", "Flies your camera around without moving you. WASD, E / Q up and down, Shift slow.")
 		UI.slider(page, "Freecam speed", "BwFreecamSpeed", 1, 150, 1, studs)
 		toggle(page, "KitSpy", "BwKitSpy", "Tells you when enemies dig something up, pick up a bee or catch a fish.")
-		failures(page, { "BwScaffold", "BwAutoQueue", "BwAutoGamble", "BwPickUp", "BwVoidDrop", "BwAntiSuffocate", "BwAntiAfk", "BwKrystal", "BwClutch", "BwAutoPearl", "BwDeviceSpoofer", "BwFreecam", "BwKitSpy", "BwStunDisabler", "BwFakeLag", "BwNickHider", "BwAutoShoot", "BwCheatDetector", "BwMatchHistory", "BwSetEmote" })
+		failures(page, { "BwScaffold", "BwAutoQueue", "BwAutoGamble", "BwMatchDodge", "BwPickUp", "BwVoidDrop", "BwAntiSuffocate", "BwAntiAfk", "BwKrystal", "BwClutch", "BwAutoPearl", "BwDeviceSpoofer", "BwFreecam", "BwKitSpy", "BwStunDisabler", "BwFakeLag", "BwNickHider", "BwAutoShoot", "BwCheatDetector", "BwMatchHistory", "BwSetEmote" })
 	end
 	do
 		local page = makePage("Kits", "Kit helpers. Each one needs that kit's item.", "Match")

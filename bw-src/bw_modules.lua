@@ -7665,6 +7665,158 @@
 		end)
 	end)
 
+	-- ── Utility: AutoMatchDodge ──
+	-- Holds you on the loading screen of a match so you can leave before it counts. The hold itself is set up
+	-- at the very top of this file (it has to be there before the game says it has loaded). This switch
+	-- writes the file that arms it for the NEXT match, and in a held match decides when to load in:
+	-- Manual waits for the Load button; Auto loads after the timeout unless a check says to dodge.
+	feature("BwMatchDodge", "AutoMatchDodge", function(undo, entry)
+		local hold = getgenv().BedWarsMatchHold
+		assert(hold, "the hold was not set up at start")
+		assert(hookmetamethod and getnamecallmethod and checkcaller, "this executor cannot hold the loading screen")
+		pcall(function()
+			if not isfolder("BedWars") then
+				makefolder("BedWars")
+			end
+			writefile(hold.flag, "true")
+		end)
+		undo(function()
+			pcall(writefile, hold.flag, "false")
+			hold.release()
+		end)
+		BW.state.matchDodge = hold.held and "holding" or (hold.inMatch and "loaded (armed for the next match)" or "armed for the next match")
+		if not hold.held then
+			return
+		end
+		hold.claimed = true
+		local function queue()
+			local data = game:GetService("TeleportService"):GetLocalPlayerTeleportData()
+			local match = type(data) == "table" and (data.match or data.customMatch)
+			local name = match and match.queueType or Game.store():getState().Game.queueType or "bedwars_test"
+			local meta
+			pcall(function()
+				meta = gameRequire(replicatedStorage.TS.game["queue-meta"]).QueueMeta[name]
+			end)
+			setthreadidentity(8)
+			return name, meta
+		end
+		local profiles = {}
+		--- My own simple strength figure for a player: win share in this queue, kills per death, rank, level.
+		local function strength(player, queueName)
+			local known = profiles[player]
+			if known == nil then
+				profiles[player] = false
+				task.spawn(function()
+					local ok, data = pcall(function()
+						return Game.remotes():Get("RequestProfileData"):CallServer(player)
+					end)
+					local okRank, ranks = pcall(function()
+						return Game.remotes():Get("FetchRanks"):CallServer({ player.UserId })
+					end)
+					setthreadidentity(8)
+					profiles[player] = { data = ok and type(data) == "table" and data or {}, rank = okRank and type(ranks) == "table" and ranks[1] and ranks[1].rankDivision or 0 }
+				end)
+				return nil
+			end
+			if not known then
+				return nil
+			end
+			local row = type(known.data.queues) == "table" and known.data.queues[queueName] or {}
+			local wins, losses = tonumber(row.wins) or 0, tonumber(row.losses) or 0
+			local kills, deaths = tonumber(row.kills) or 0, tonumber(row.deaths) or 0
+			local share = (wins + 5) / (wins + losses + 10)
+			return math.log(share / (1 - share)) + 0.5 * math.log((kills + 10) / (deaths + 10)) + 0.2 * (tonumber(known.rank) or 0) + 0.2 * math.log(1 + (tonumber(known.data.level) or 0))
+		end
+		local function check()
+			local queueName, meta = queue()
+			local ranked = meta ~= nil and meta.rankCategory ~= nil
+			if Config.BwMatchDodgeRank and not ranked then
+				return nil, true
+			end
+			local myTeam = me:GetAttribute("Team")
+			if Config.BwMatchDodgeSkill then
+				local mine = strength(me, queueName)
+				local better = 0
+				for _, player in ipairs(players:GetPlayers()) do
+					local team = player:GetAttribute("Team")
+					if player ~= me and team ~= nil and team ~= myTeam and not player:GetAttribute("Spectator") then
+						local theirs = strength(player, queueName)
+						if mine and theirs and mine < theirs then
+							better += 1
+						end
+					end
+				end
+				if better > 1 then
+					return 'Dodging because multiple opponents look "better" than you'
+				end
+			end
+			if Config.BwMatchDodgePlayers and myTeam ~= nil then
+				local friends = {}
+				for name in tostring(Config.BwMatchDodgeList or ""):gmatch("[^,%s]+") do
+					friends[name:lower()] = true
+				end
+				local mineCount, total, unknown, others = 1, 1, false, {}
+				for _, player in ipairs(players:GetPlayers()) do
+					if player ~= me and not player:GetAttribute("Spectator") then
+						total += 1
+						local team = player:GetAttribute("Team")
+						if friends[player.Name:lower()] or team == myTeam then
+							mineCount += 1
+						elseif team == nil then
+							unknown = true
+						else
+							others[team] = (others[team] or 0) + 1
+						end
+					end
+				end
+				local expected = 0
+				for _, team in pairs(Game.store():getState().Game.teams or {}) do
+					for _ in pairs(type(team) == "table" and team.members or {}) do
+						expected += 1
+					end
+				end
+				local largest = 0
+				for _, count in pairs(others) do
+					largest = math.max(largest, count)
+				end
+				if not unknown and total >= expected and mineCount < largest then
+					return ("Dodging because you have fewer players (%d) than the enemy team (%d)"):format(mineCount, largest)
+				end
+			end
+			return nil
+		end
+		BW.matchDodgeLoad = function()
+			hold.release()
+			BW.state.matchDodge = "loaded"
+		end
+		task.spawn(function()
+			local deadline = hold.started + (tonumber(Config.BwMatchDodgeTimeout) or 45)
+			while entry.on and hold.held do
+				if Config.BwMatchDodgeMode == "Auto" then
+					local ok, reason, notRanked = pcall(check)
+					setthreadidentity(8)
+					if not ok or notRanked then
+						hold.release()
+						break
+					end
+					if reason then
+						BW.state.matchDodge = reason
+						toast("AutoMatchDodge", reason .. ". Leave now and the match does not count.", 12)
+						break
+					end
+					if os.clock() > deadline then
+						hold.release()
+						break
+					end
+				end
+				task.wait(0.1)
+			end
+			if not hold.held and BW.state.matchDodge == "holding" then
+				BW.state.matchDodge = "loaded"
+			end
+		end)
+	end)
+
 	-- ── Render: KitDisplay ──
 	-- In the match draft (ranked) every player card gets that player's kit picture, the kits of their last 8
 	-- games (newest first) and a party badge (P1, P2 ...) for players who are together: the match's party
