@@ -3,6 +3,31 @@
 ;(function()
 	local B = BeyRivals
 	local BW = B.bw
+	-- Module registry: every card made on a match page is remembered, so the "V4 layout" menu can list the
+	-- same modules and show the very same option widgets.
+	local registry, registryCategory, registryLast = {}, nil, nil
+	local shellMakePage, shellHeading, shellToggle = makePage, heading, toggle
+	local function makePage(name, about, group)
+		registryCategory = group == "Match" and name or nil
+		registryLast = nil
+		return shellMakePage(name, about, group)
+	end
+	local function heading(page, text, side, note)
+		shellHeading(page, text, side, note)
+		local card = UI.current[page] and UI.current[page].box
+		if registryCategory and card then
+			registryLast = { category = registryCategory, name = text, page = page, boxes = { card } }
+			table.insert(registry, registryLast)
+		end
+	end
+	local function toggle(page, text, key, note)
+		-- a card is a module only when the first switch on it is a feature's own switch; cards opened by
+		-- helper rows (lists and the like) are options of the module above
+		if registryLast and registryLast.page == page and registryLast.key == nil then
+			registryLast.key = BW.features.list[key] ~= nil and key or false
+		end
+		return shellToggle(page, text, key, note)
+	end
 	local function live(fn)
 		task.spawn(function()
 			while B.alive do
@@ -1998,6 +2023,297 @@
 				floors += 1
 			end
 			colour.Text = not c.on and "Color Block is not running." or (c.chosen and ("Marked: " .. tostring(c.chosen.word or c.chosen.name) .. "\nRead from " .. tostring(c.source)) or ("Running: " .. floors .. " floor colours seen, wanted colour not read yet."))
+		end)
+	end
+	-- ── "V4 layout": a second menu style built from the same modules ────────────────────────────────
+	-- One small main window, one column per category, one row per module. Click a row to switch the
+	-- module on or off; the three dots open its options (the same widgets the Potent menu shows).
+	do
+		-- cards made by helper rows (lists and the like) belong to the module above them
+		local modules = {}
+		for _, entry in ipairs(registry) do
+			local previous = modules[#modules]
+			if entry.key then
+				table.insert(modules, entry)
+			elseif previous and previous.category == entry.category then
+				table.insert(previous.boxes, entry.boxes[1])
+			end
+		end
+		for _, entry in ipairs(modules) do
+			entry.homes = {}
+			for index, box in ipairs(entry.boxes) do
+				entry.homes[index] = { parent = box.Parent, order = box.LayoutOrder }
+			end
+		end
+		local order, byCategory = {}, {}
+		for _, entry in ipairs(modules) do
+			if not byCategory[entry.category] then
+				byCategory[entry.category] = {}
+				table.insert(order, entry.category)
+			end
+			table.insert(byCategory[entry.category], entry)
+		end
+		local guiParent = (gethui and gethui()) or game:GetService("CoreGui")
+		local inputService = game:GetService("UserInputService")
+		local old = guiParent:FindFirstChild("BedWarsV4")
+		if old then
+			old:Destroy()
+		end
+		local screen = Instance.new("ScreenGui")
+		screen.Name, screen.ResetOnSpawn, screen.IgnoreGuiInset, screen.DisplayOrder, screen.Enabled = "BedWarsV4", false, true, 60, false
+		screen.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
+		screen.Parent = guiParent
+		local ROW, WIDTH, WIDE = 30, 190, 400
+		local function roles()
+			return UI.roles
+		end
+		local function make(class, props, parent)
+			local object = Instance.new(class)
+			for key, value in pairs(props) do
+				object[key] = value
+			end
+			object.Parent = parent
+			return object
+		end
+		local function text(props, parent)
+			props.BackgroundTransparency = props.BackgroundTransparency or 1
+			props.Font = props.Font or Enum.Font.GothamMedium
+			props.TextSize = props.TextSize or 14
+			props.TextColor3 = props.TextColor3 or roles().Font
+			props.TextXAlignment = props.TextXAlignment or Enum.TextXAlignment.Left
+			return make(props.Class or "TextLabel", (function()
+				props.Class = nil
+				return props
+			end)(), parent)
+		end
+		local function draggable(handle, window)
+			local dragging, from, start
+			handle.InputBegan:Connect(function(input)
+				if input.UserInputType == Enum.UserInputType.MouseButton1 then
+					dragging, from, start = true, input.Position, window.Position
+				end
+			end)
+			handle.InputEnded:Connect(function(input)
+				if input.UserInputType == Enum.UserInputType.MouseButton1 then
+					dragging = false
+				end
+			end)
+			table.insert(B.connections, inputService.InputChanged:Connect(function(input)
+				if dragging and input.UserInputType == Enum.UserInputType.MouseMovement then
+					local delta = input.Position - from
+					window.Position = UDim2.new(start.X.Scale, start.X.Offset + delta.X, start.Y.Scale, start.Y.Offset + delta.Y)
+				end
+			end))
+		end
+		local function window(name, x, y, width)
+			local frame = make("Frame", { Name = name, Position = UDim2.fromOffset(x, y), Size = UDim2.fromOffset(width, 0), AutomaticSize = Enum.AutomaticSize.Y, BackgroundColor3 = roles().Main, BorderSizePixel = 0 }, screen)
+			make("UICorner", { CornerRadius = UDim.new(0, 6) }, frame)
+			make("UIListLayout", { SortOrder = Enum.SortOrder.LayoutOrder }, frame)
+			local header = text({ Class = "TextButton", Name = "Header", Size = UDim2.new(1, 0, 0, 34), Text = "   " .. name, Font = Enum.Font.GothamBold, AutoButtonColor = false, BackgroundTransparency = 0, BackgroundColor3 = roles().Background, LayoutOrder = 0 }, frame)
+			make("UICorner", { CornerRadius = UDim.new(0, 6) }, header)
+			draggable(header, frame)
+			return frame, header
+		end
+		local rows, columns, searchText = {}, {}, ""
+		local function restore(entry)
+			if entry.open then
+				for index, box in ipairs(entry.boxes) do
+					box.Parent = entry.homes[index].parent
+					box.LayoutOrder = entry.homes[index].order
+				end
+				local head = entry.boxes[1]:FindFirstChild("Head", true)
+				if head then
+					head.Visible = true
+				end
+				entry.open = false
+				if entry.holder then
+					entry.holder.Visible = false
+				end
+			end
+		end
+		local function widen(category)
+			local anyOpen = false
+			for _, entry in ipairs(byCategory[category]) do
+				anyOpen = anyOpen or entry.open
+			end
+			columns[category].frame.Size = UDim2.fromOffset(anyOpen and WIDE or WIDTH, 0)
+			-- a column showing options is wider than its slot: it lies on top of its neighbours
+			columns[category].frame.ZIndex = anyOpen and 5 or 1
+		end
+		local function paint(entry)
+			local on = Config[entry.key] == true
+			entry.row.BackgroundColor3 = on and roles().Accent or roles().Main
+			entry.label.TextColor3 = on and UI.onAccent() or roles().Font
+			for _, dot in ipairs(entry.dots:GetChildren()) do
+				dot.BackgroundColor3 = on and UI.onAccent() or roles().Muted
+			end
+		end
+		-- the columns
+		for index, category in ipairs(order) do
+			-- columns sit side by side and start a second line when the screen is not wide enough
+			local camera = workspace.CurrentCamera
+			local perLine = math.max(1, math.floor(((camera and camera.ViewportSize.X or 1920) - 210) / (WIDTH + 6)))
+			local frame = window(category, 210 + ((index - 1) % perLine) * (WIDTH + 6), 40 + math.floor((index - 1) / perLine) * 640, WIDTH)
+			local list = make("ScrollingFrame", { Name = "List", Size = UDim2.new(1, 0, 0, 0), BackgroundTransparency = 1, BorderSizePixel = 0, ScrollBarThickness = 3, CanvasSize = UDim2.new(), AutomaticCanvasSize = Enum.AutomaticSize.Y, LayoutOrder = 1 }, frame)
+			local layout = make("UIListLayout", { SortOrder = Enum.SortOrder.LayoutOrder }, list)
+			layout:GetPropertyChangedSignal("AbsoluteContentSize"):Connect(function()
+				list.Size = UDim2.new(1, 0, 0, math.min(layout.AbsoluteContentSize.Y, 560))
+			end)
+			columns[category] = { frame = frame, list = list }
+			for position, entry in ipairs(byCategory[category]) do
+				local row = make("TextButton", { Name = entry.name, Size = UDim2.new(1, 0, 0, ROW), Text = "", AutoButtonColor = false, BorderSizePixel = 0, BackgroundColor3 = roles().Main, LayoutOrder = position * 2 }, list)
+				entry.row = row
+				entry.label = text({ Position = UDim2.fromOffset(10, 0), Size = UDim2.new(1, -40, 1, 0), Text = entry.name, TextTruncate = Enum.TextTruncate.AtEnd }, row)
+				entry.dots = text({ Class = "TextButton", Name = "Dots", AnchorPoint = Vector2.new(1, 0), Position = UDim2.new(1, 0, 0, 0), Size = UDim2.fromOffset(30, ROW), Text = "", AutoButtonColor = false }, row)
+				for dot = -1, 1 do
+					local mark = make("Frame", { AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.new(0.5, 0, 0.5, dot * 6), Size = UDim2.fromOffset(3, 3), BorderSizePixel = 0, BackgroundColor3 = roles().Muted }, entry.dots)
+					make("UICorner", { CornerRadius = UDim.new(1, 0) }, mark)
+				end
+				entry.holder = make("Frame", { Name = entry.name .. " options", Size = UDim2.new(1, 0, 0, 0), AutomaticSize = Enum.AutomaticSize.Y, BackgroundColor3 = roles().Background, BorderSizePixel = 0, Visible = false, LayoutOrder = position * 2 + 1 }, list)
+				make("UIListLayout", { SortOrder = Enum.SortOrder.LayoutOrder, Padding = UDim.new(0, 6) }, entry.holder)
+				make("UIPadding", { PaddingTop = UDim.new(0, 6), PaddingBottom = UDim.new(0, 6), PaddingLeft = UDim.new(0, 6), PaddingRight = UDim.new(0, 6) }, entry.holder)
+				row.MouseButton1Click:Connect(function()
+					Config[entry.key] = not (Config[entry.key] == true)
+					paint(entry)
+					pcall(UI.refreshAll)
+				end)
+				local function options()
+					if entry.open then
+						restore(entry)
+					else
+						for _, box in ipairs(entry.boxes) do
+							box.Parent = entry.holder
+						end
+						local head = entry.boxes[1]:FindFirstChild("Head", true)
+						if head then
+							head.Visible = false
+						end
+						entry.holder.Visible = true
+						entry.open = true
+					end
+					widen(category)
+				end
+				entry.dots.MouseButton1Click:Connect(options)
+				row.MouseButton2Click:Connect(options)
+				table.insert(rows, entry)
+				paint(entry)
+			end
+		end
+		-- the main window: name, settings, search, category list
+		local main, mainHeader = window("BedWars", 12, 40, 190)
+		mainHeader.Text = "   Potent Hub"
+		local gear = text({ Class = "TextButton", Name = "Gear", AnchorPoint = Vector2.new(1, 0), Position = UDim2.new(1, -4, 0, 0), Size = UDim2.fromOffset(74, 34), Text = "Settings", TextSize = 12, TextColor3 = roles().Muted, TextXAlignment = Enum.TextXAlignment.Right, AutoButtonColor = false }, mainHeader)
+		make("UIPadding", { PaddingRight = UDim.new(0, 6) }, gear)
+		local search = make("TextBox", { Name = "Search", Size = UDim2.new(1, 0, 0, 28), Text = "", PlaceholderText = "  Search modules", ClearTextOnFocus = false, Font = Enum.Font.Gotham, TextSize = 13, TextColor3 = roles().Font, PlaceholderColor3 = roles().Muted, BackgroundColor3 = roles().Control, BorderSizePixel = 0, TextXAlignment = Enum.TextXAlignment.Left, LayoutOrder = 1 }, main)
+		make("UIPadding", { PaddingLeft = UDim.new(0, 8) }, search)
+		for index, category in ipairs(order) do
+			local button = text({ Class = "TextButton", Name = category, Size = UDim2.new(1, 0, 0, 32), Text = "   " .. category, TextColor3 = roles().Accent, AutoButtonColor = false, LayoutOrder = 1 + index }, main)
+			button.MouseButton1Click:Connect(function()
+				local frame = columns[category].frame
+				frame.Visible = not frame.Visible
+				button.TextColor3 = frame.Visible and roles().Accent or roles().Muted
+			end)
+		end
+		search:GetPropertyChangedSignal("Text"):Connect(function()
+			searchText = search.Text:lower():gsub("%s", "")
+			for _, entry in ipairs(rows) do
+				local shown = searchText == "" or entry.name:lower():find(searchText, 1, true) ~= nil
+				entry.row.Visible = shown
+				if not shown then
+					restore(entry)
+				end
+				entry.holder.Visible = shown and entry.open == true
+			end
+		end)
+		-- settings window (the gear)
+		local settings = window("Settings", 12, 420, 190)
+		settings.Visible = false
+		gear.MouseButton1Click:Connect(function()
+			settings.Visible = not settings.Visible
+		end)
+		local potentPanel
+		local function findPanel()
+			if not (potentPanel and potentPanel.Parent) then
+				local hubGui = guiParent:FindFirstChild("BedWarsUI")
+				potentPanel = hubGui and hubGui:FindFirstChild("Panel")
+			end
+			return potentPanel
+		end
+		local function setStyle(style, show)
+			Config.MenuStyle = style
+			local panel = findPanel()
+			if style == "V4" then
+				if panel then
+					panel.Visible = false
+				end
+				screen.Enabled = show ~= false
+				for _, entry in ipairs(rows) do
+					paint(entry)
+				end
+			else
+				for _, entry in ipairs(rows) do
+					restore(entry)
+				end
+				for category in pairs(columns) do
+					widen(category)
+				end
+				screen.Enabled = false
+				settings.Visible = false
+				if panel and show ~= false then
+					panel.Visible = true
+				end
+			end
+			BW.state.menuStyle = style
+		end
+		BW.setMenuStyle = setStyle
+		local back = text({ Class = "TextButton", Name = "Back", Size = UDim2.new(1, 0, 0, 34), Text = "   Back to the Potent menu", AutoButtonColor = false, LayoutOrder = 1 }, settings)
+		back.MouseButton1Click:Connect(function()
+			setStyle("Potent")
+		end)
+		local keyNote = text({ Name = "Key", Size = UDim2.new(1, 0, 0, 28), Text = "   Menu key: " .. tostring(Config.MenuKey), TextColor3 = roles().Muted, TextSize = 12, LayoutOrder = 2 }, settings)
+		-- the menu key shows / hides whichever style is active
+		table.insert(B.connections, inputService.InputBegan:Connect(function(input)
+			if UI.capturing or inputService:GetFocusedTextBox() or Config.MenuStyle ~= "V4" then
+				return
+			end
+			if input.KeyCode.Name == Config.MenuKey then
+				screen.Enabled = not screen.Enabled
+				task.defer(function()
+					local panel = findPanel()
+					if panel and Config.MenuStyle == "V4" then
+						panel.Visible = false
+					end
+				end)
+			end
+		end))
+		-- keep the rows' colours in step with changes made elsewhere (keybinds, the other menu, scripts)
+		live(function()
+			if screen.Enabled then
+				for _, entry in ipairs(rows) do
+					paint(entry)
+				end
+				keyNote.Text = "   Menu key: " .. tostring(Config.MenuKey)
+			end
+		end)
+		table.insert(B.connections, { Disconnect = function()
+			for _, entry in ipairs(rows) do
+				pcall(restore, entry)
+			end
+			screen:Destroy()
+		end })
+		-- the switch, in the Universal set
+		local page = shellMakePage("V4 layout", "A second menu style: one column of modules per category.", "Universal")
+		shellHeading(page, "V4 layout", "left", "Click a module to switch it on or off; the three dots (or a right click) open its options. The gear in its main window brings this menu back.")
+		UI.button(page, "Use the V4 layout", function()
+			setStyle("V4")
+			return "Switched"
+		end, true)
+		BW.state.menuModules = #rows
+		task.defer(function()
+			task.wait(1)
+			if Config.MenuStyle == "V4" then
+				setStyle("V4", not Config.HideOnExecute)
+			end
 		end)
 	end
 end)()
