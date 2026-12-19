@@ -426,6 +426,16 @@
 		return tool, meta, meta and ((meta.sword and "sword") or (meta.block and "block")) or ""
 	end
 	BW.hand = hand
+	--- True while the game's main menu layer (inventory, shop, kit menus) is open.
+	local function gameMenuOpen()
+		local ok, open = pcall(function()
+			local layers = gameRequire(replicatedStorage.rbxts_include.node_modules["@easy-games"]["game-core"].out).UILayers
+			return Game.apps():isLayerOpen(layers.MAIN) == true
+		end)
+		setthreadidentity(8)
+		return ok and open == true
+	end
+	BW.menuOpen = gameMenuOpen
 	local mouseDown = false
 	-- The game binds the left button itself, so every click arrives marked as already handled: that mark
 	-- cannot be used to tell menu clicks apart here. A focused text box is the only thing skipped.
@@ -578,7 +588,7 @@
 		end
 		return false
 	end
-	local KIT_TARGETED = { BwKitArachne = true, BwKitCard = true, BwKitCogsworth = true, BwKitConqueror = true, BwKitDrill = true, BwKitEldric = true, BwKitElektra = true, BwKitEmber = true, BwKitFalconer = true, BwKitHannah = true, BwKitKaida = true, BwKitLasso = true, BwKitLumen = true, BwKitMarrow = true, BwKitMartin = true, BwKitMimic = true, BwKitNyx = true, BwKitRamil = true, BwKitShielder = true, BwKitSigrid = true, BwKitSkoll = true, BwKitSmoke = true, BwKitTerra = true, BwKitTrap = true, BwKitTrixie = true, BwKitVoidKnight = true, BwKitVulcan = true, BwKitWhim = true, BwKitZeno = true }
+	local KIT_TARGETED = { BwAutoSophia = true, BwAutoWarrior = true, BwAutoYeti = true, BwAutoXurot = true, BwAutoAgni = true, BwKitArachne = true, BwKitCard = true, BwKitCogsworth = true, BwKitConqueror = true, BwKitDrill = true, BwKitEldric = true, BwKitElektra = true, BwKitEmber = true, BwKitFalconer = true, BwKitHannah = true, BwKitKaida = true, BwKitLasso = true, BwKitLumen = true, BwKitMarrow = true, BwKitMartin = true, BwKitMimic = true, BwKitNyx = true, BwKitRamil = true, BwKitShielder = true, BwKitSigrid = true, BwKitSkoll = true, BwKitSmoke = true, BwKitTerra = true, BwKitTrap = true, BwKitTrixie = true, BwKitVoidKnight = true, BwKitVulcan = true, BwKitWhim = true, BwKitZeno = true }
 	--- CatVape's body-part choice. choice: Root, Head, Torso, Left arm, Right arm, Left leg, Right leg,
 	--- Closest (part nearest the mouse), Random (a part per target, changed every second), Dynamic (head with
 	--- headshot bows - headhunter, tactical, or the Archer kit - and the body with everything else).
@@ -759,7 +769,7 @@
 				local now = os.clock()
 				local tool, meta, kind = hand()
 				local found
-				if (kind == "sword" or not Config.BwTriggerItems) and (not Config.BwTriggerMouse or mouseDown) and not (Config.BwTriggerAfk and now - lastInput > 30) then
+				if (kind == "sword" or not Config.BwTriggerItems) and (not Config.BwTriggerMouse or mouseDown) and not (Config.BwTriggerAfk and now - lastInput > 30) and not (Config.BwTriggerBotGUICheck and gameMenuOpen()) then
 					local range = math.min(tonumber(Config.BwTriggerRange) or 18, swordRange(meta))
 					local list = kitTargets("BwTrigger", range)
 					local cone = tonumber(Config.BwTriggerAngle) or 0
@@ -1104,7 +1114,9 @@
 					arrow.Parent = nil
 					continue
 				end
-				local toTarget = Vector3.new(target.part.Position.X - root.Position.X, 0, target.part.Position.Z - root.Position.Z)
+				-- Target area: Center is the body, Closest the body part nearest your cursor
+				local aimPart = Config.BwSilentAuraTargetArea == "Closest" and BW.nearestPartToMouse and BW.nearestPartToMouse(target.model) or target.part
+				local toTarget = Vector3.new(aimPart.Position.X - root.Position.X, 0, aimPart.Position.Z - root.Position.Z)
 				if Config.BwAuraSilent == false and toTarget.Magnitude > 0.5 then
 					-- Silent Aim off: you really turn to the target, at Aim speed, in the chosen view
 					local camera = workspace.CurrentCamera
@@ -1113,7 +1125,7 @@
 					local view = Config.BwAuraPerspective or "Dynamic"
 					local rate = math.clamp((tonumber(Config.BwAuraAimSpeed) or 6) * 2 * (1 / 60), 0, 1)
 					if firstPerson and view ~= "Third person" then
-						camera.CFrame = camera.CFrame:Lerp(CFrame.lookAt(camera.CFrame.Position, target.part.Position), rate)
+						camera.CFrame = camera.CFrame:Lerp(CFrame.lookAt(camera.CFrame.Position, aimPart.Position), rate)
 						BW.state.auraTurns = (BW.state.auraTurns or 0) + 1
 					elseif not firstPerson and view ~= "First person" then
 						root.CFrame = root.CFrame:Lerp(CFrame.lookAt(root.Position, root.Position + toTarget), rate)
@@ -1131,7 +1143,9 @@
 					arrow.Parent = nil
 				end
 				if now >= nextSwing then
-					nextSwing = now + (tonumber(Config.BwAuraSwing) or 0.42)
+					-- Perfect Swing: the swing follows the held sword's own attack speed instead of the slider
+					local own = meta and meta.sword and tonumber(meta.sword.attackSpeed)
+					nextSwing = now + ((Config.BwSilentAuraPerfectSwing ~= false and own) or math.max(tonumber(Config.BwAuraSwing) or 0.42, 0.11))
 					if type(sword.playSwordEffect) == "function" then
 						pcall(sword.playSwordEffect, sword, meta, false)
 					end
@@ -1291,6 +1305,22 @@
 	-- counts time off the ground; "TP Down" touches the ground under you every 1.7 s and comes straight back.
 	local FLY_AIR_TIME = 1.7
 	feature("BwFly", "Fly", function(undo, entry)
+		undo(function()
+			-- Pop Balloons: flying on balloons leaves them inflated, so they are let go when Fly stops
+			if Config.BwFlyPopBalloons == false then
+				return
+			end
+			local character = me.Character
+			local count = character and tonumber(character:GetAttribute("InflatedBalloons")) or 0
+			local balloons = Game.controller("BalloonController")
+			if count > 0 and balloons and type(balloons.deflateBalloon) == "function" then
+				for _ = 1, count do
+					pcall(balloons.deflateBalloon, balloons)
+				end
+				setthreadidentity(8)
+				BW.state.balloonsPopped = (BW.state.balloonsPopped or 0) + count
+			end
+		end)
 		flying = true
 		local airSince, parked, parkedUntil = os.clock(), nil, 0
 		BW.flyVertical = 0 -- test driver: -1..1
@@ -4295,6 +4325,14 @@
 			if Config.BwNukerOre then
 				wanted.iron_ore = true
 			end
+			if Config.BwNukerLuckyBlocks then
+				-- every lucky block kind the game has an item for
+				for name in pairs(Game.items() or {}) do
+					if type(name) == "string" and name:find("lucky_block", 1, true) then
+						wanted[name] = true
+					end
+				end
+			end
 			for name in tostring(Config.BwNukerBlocks or ""):gmatch("[^,%s]+") do
 				wanted[name] = true
 			end
@@ -4338,7 +4376,7 @@
 		end))
 		task.spawn(function()
 			while entry.on and B.alive do
-				local key = table.concat({ tostring(Config.BwNukerTesla), tostring(Config.BwNukerBeehive), tostring(Config.BwNukerOre), tostring(Config.BwNukerBlocks) }, "|")
+				local key = table.concat({ tostring(Config.BwNukerTesla), tostring(Config.BwNukerBeehive), tostring(Config.BwNukerOre), tostring(Config.BwNukerLuckyBlocks), tostring(Config.BwNukerBlocks) }, "|")
 				if key ~= poolKey then
 					poolKey = key
 					poolWanted = wantedNames()
@@ -5446,7 +5484,7 @@
 				end
 				return
 			end
-			local go = state == "void" or (state == "lethal" and Config.BwClutchLethal) or (Config.BwClutchFar and lastGround and lastGround.Y - root.Position.Y > (tonumber(Config.BwClutchBlocks) or 5) * 3)
+			local go = (state == "void" and Config.BwClutchOnVoid ~= false) or (state == "lethal" and Config.BwClutchLethal) or (Config.BwClutchFar and lastGround and lastGround.Y - root.Position.Y > (tonumber(Config.BwClutchBlocks) or 5) * 3)
 			if not go or now < failUntil or Config.BwFly or (Config.BwClutchLimit and used >= (tonumber(Config.BwClutchMax) or 4)) then
 				return
 			end
@@ -7276,7 +7314,7 @@
 					for _, item in ipairs(folder and folder:GetChildren() or {}) do
 						if item:IsA("Accessory") and (wanted == "" or listed(wanted, item.Name)) then
 							local meta = metas[item.Name]
-							table.insert(lines, (meta and meta.displayName or item.Name) .. " x" .. tostring(item:GetAttribute("Amount") or 1))
+							table.insert(lines, (meta and meta.displayName or item.Name) .. (Config.BwStorageESPShowAmount ~= false and (" x" .. tostring(item:GetAttribute("Amount") or 1)) or ""))
 						end
 					end
 					if part and #lines > 0 then
@@ -11893,7 +11931,7 @@
 					staff = staff or carried(name)
 				end
 				local source = staff and Game.items()[staff.itemType] and Game.items()[staff.itemType].projectileSource
-				local target = source and kitFacing(tonumber(Config.BwKitSophiaRange) or 22, Config.BwKitSophiaNpcs == true or BW.testNpcs == true)
+				local target = source and kitFacing(tonumber(Config.BwKitSophiaRange) or 22, "BwAutoSophia")
 				if not target then
 					continue
 				end
@@ -13934,7 +13972,7 @@
 	abilityKit("BwKitMushroom", "Mushroom", function()
 		return ({ Mushrooms = "alchemist_add_mushrooms", Flowers = "alchemist_add_flower", Thorns = "alchemist_add_thorns" })[Config.BwKitMushroomIngredient]
 	end, nil, "BwKitMushroomDelay")
-	abilityKit("BwKitWarrior", "Warrior", "warrior_strike", enemiesWithin("BwKitWarriorRange", 14, "BwKitWarriorCount", "BwKitWarriorNpcs"))
+	abilityKit("BwKitWarrior", "Warrior", "warrior_strike", enemiesWithin("BwKitWarriorRange", 14, "BwKitWarriorCount", "BwAutoWarriorNpcs"))
 	abilityKit("BwKitKrystal", "Krystal", "skating_freeze", function(root)
 		local bed = kitEnemyBedNear(root, 22)
 		if not bed then
@@ -13948,7 +13986,7 @@
 		return false
 	end)
 	abilityKit("BwKitArachne", "Arachne", "spider_queen_summon_spiders", enemiesWithin("BwKitArachneRange", 30, "BwKitArachneCount", "BwKitArachneNpcs"))
-	abilityKit("BwKitYeti", "Yeti", "yeti_glacial_roar", enemiesWithin("BwKitYetiRange", 30, "BwKitYetiCount", "BwKitYetiNpcs"))
+	abilityKit("BwKitYeti", "Yeti", "yeti_glacial_roar", enemiesWithin("BwKitYetiRange", 30, "BwKitYetiCount", "BwAutoYetiNpcs"))
 	abilityKit("BwKitCrocowolf", "Crocowolf", "beast_form", enemiesWithin("BwKitCrocowolfRange", 30, "BwKitCrocowolfCount", "BwKitCrocowolfNpcs"))
 	abilityKit("BwKitMartin", "Martin", "cactus_fire", enemiesWithin("BwKitMartinRange", 22, nil, "BwKitMartinNpcs"), "BwKitMartinDelay")
 	abilityKit("BwKitDragonSword", "DragonSword", "dragon_sword_ult", enemiesWithin("BwKitDragonSwordRange", 25, "BwKitDragonSwordCount", "BwKitDragonSwordNpcs"))
@@ -14262,7 +14300,7 @@
 				task.wait(0.05)
 				local _, root = body()
 				if dragon and root and os.clock() >= nextAt then
-					local list = targets(tonumber(Config.BwKitXurotRange) or 120, Config.BwKitXurotNpcs == true or BW.testNpcs == true)
+					local list = kitList(tonumber(Config.BwKitXurotRange) or 120, "BwAutoXurot")
 					table.sort(list, function(a, b)
 						return a.distance < b.distance
 					end)
@@ -14362,7 +14400,7 @@
 		if Config.BwKitAgniVoid ~= false and root.AssemblyLinearVelocity.Y <= -20 and kitNoFloor(root, 2000) then
 			return true
 		end
-		return Config.BwKitAgniEscape ~= false and kitLow(character, "BwKitAgniHealth", 35) and enemiesWithin("BwKitAgniRange", 20, nil, "BwKitAgniNpcs")()
+		return Config.BwKitAgniEscape ~= false and kitLow(character, "BwKitAgniHealth", 35) and enemiesWithin("BwKitAgniRange", 20, nil, "BwAutoAgniNpcs")()
 	end, "BwKitAgniDelay")
 	local function kitNearest(range, npcs)
 		local list = kitList(range, npcs)
