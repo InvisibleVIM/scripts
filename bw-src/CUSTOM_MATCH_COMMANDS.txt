@@ -1,0 +1,162 @@
+Custom Match Commands List
+Command	Function	Examples
+/gamemode (1/0/pvp/creative)
+/gm (1/0)
+
+Changes a players gamemode to [creative mode](https://robloxbedwars.fandom.com/wiki/Creative_Mode) (1/creative) or PvP mode (0/pvp, default).	Example: /gm 1
+Example: /gm creative
+
+/setGeneratorMultiplier [multiplier]	Changes the multiplier of the generation cooldown for all generators.	Example: /setgeneratormultiplier 2
+/setDeathmatchTime [seconds]	Sets the time in seconds until all beds break.	Example: /setdeathmatchtime 2400
+/blacklistItem [item]	Prevents players from purchasing certain items from the shop.	Example: /blacklistitem balloon
+/announce [message]	Announces a message.	Example: /announce Welcome Everyone.
+/toggleSpawn [entity] [value]	Toggles the spawning of certain entities.	Example: /togglespawn dodo true
+/disableKit [kit]	Disables the abilities of a kit in a match.	Example: /disablekit barbarian
+/disablekit bigman ([Eldertree](https://robloxbedwars.fandom.com/wiki/Eldertree))
+/spawn [item] [amount]
+/spawn [entity]
+
+Gives the player an item. Can also be used to spawn multiple entities (dodo_entity, titan, monarch, guardians, spirit_entity, etc).	Example: /spawn emerald inf
+Example: /spawn guardians
+
+/i [item] [amount]
+/i [entity]
+
+Same as the /spawn command, just shorter. It can also spawn in entities, just like /spawn.	Example: /i scythe 1
+Example: /i dodo_entity
+
+/tp [player] [targetplayer]	Teleports the player to another player.	Example: /tp Kimi Kiki or /tp Kiki - teleports you to Kiki
+/tpall	Teleports all players to the host.	Example: /tpall
+/tpbed [teamcolor]	Teleports the player to a team's bed.	Example: /tpbed yellow
+/enchant ([playername]/@a/@all/@team:[teamcolor]/@s) [enchantment]	Gives the player the enchantment typed in the chat box. (this can also be done by the /statuseffect command)	Example: /enchant user soul_reaver
+/cohost ([playername]/@a/@all/@team:[teamcolor]/@s)	Gives the player co-host. They have the same amount of power as a host.	Example: /cohost all
+Example: /cohost user
+
+/statuseffect [effect] [seconds]	Allows the player to give yourself or other people effects. Oddly, it doesn't let you set the amount of stacks on one.	Example: /statuseffect @player zapped_3
+/sethealthregen [player] [regen amount]	Changes the amount of self regen healing to the set amount, default = 7	Example: /sethealthregen @a 7
+/give ([playername]/@a/@all/@team:[teamcolor]/@s) [item] [amount]	Gives all players, a specific player, or a specific team a set amount of items.	Example: /give @s wool_white 5
+/disaster [disaster]	Spawning disasters in the game. Disasters: toxic_rain, meteors, tornado, void_rise, lightning	Example: /disaster void_rise
+/setAC (enabled/disabled)	Toggles or untoggles the anti-cheat.	Example: /setac disabled
+/bed create [teamcolor]	Create a bed.	Example: /bed create blue
+/bed remove [bedid]	Remove a bed based on its bedid. You can see bed ids in creative mode.	Example: /bed remove 1_bed
+/bed sethealth ([bedid]/@a) [amount]	An unknown command that allows you to set any bed's health to [amount]	Example: /bed sethealth @a 500
+/bed list	Shows a list of the current bed ids in chat.	Example: /bed list
+/bed help	Displays a list of commands related to beds in chat.	Example: /bed help
+/gen create ([global]/[team]) [item] [interval] [amount]
+/generator create ([global]/[team]) [item] [interval] [amount]
+
+Creates a global or team generator.	Example: /gen create global diamond 16
+/gen remove [generatorid]
+/generator remove [generatorid]
+
+Remove a generator based on its generatorid. You can see generator ids in creative mode.	Example: /gen remove diamond_3
+/gen list
+/generator list
+
+Shows a list of the current generator ids in chat.	Example: /gen list
+/gen help
+/generator help
+
+Displays a list of commands related to generators in chat.	Example: /gen help
+/shop ([create]/[remove]) [item/upgrade]	Create or remove a shop. When a shop is created, the NPC will face in the direction the player was facing when they ran the command.	Example: /shop create item
+/shop list	Shows a list of the current shop ids in chat.	Example: /shop list
+/shop help	Displays a list of commands related to shops in chat.	Example: /shop help
+/shopitem add [item] [quantity] [currency item] [price]	Adds an item to shop.	Example 1: /shopitem add rageblade 1 diamond 567
+Example 2: /shopitem add wood_sword 1 free
+/shopitem remove [item]	Removes an item from shop.	Example: /shopitem remove rageblade
+/setknockback [number]
+/setkb [number]	Sets the percentage of knockback, with the default being 1.	Example: /setknockback 2
+/setteamspawn [teamcolor]	Sets the spawn point for the specified team at host/cohost that executed command position.	Example: /setteamspawn yellow
+/setteam ([playername]/@a/@all/@t:[teamcolor]/@s) [teamcolor]	Sets target's or target(s)' team to [teamcolor].	Example: /setteam @team:red yellow
+/scale ([playername]/@a/@all/@t:[teamcolor]/@s) [size]	Scale target or target(s) characters to [size], default = 1.	Example: /scale @a 2
+/sethealth ([playername]/@a/@all/@t:[teamcolor]/@s) [number]	Sets the max health amount of a player.	Example: /sethealth @s 50
+/airdrop [type]	Spawns an airdrop. Types: luckyblock, foodluckyblock, juggernaut	Example: /airdrop luckyblock
+/kick [player]	Kicks a player from the match.	Example: /kick user
+/jugg
+/setjuggernaut	Transforms a player into the [Juggernaut Barbarian](https://robloxbedwars.fandom.com/wiki/Juggernaut). [[1]](https://robloxbedwars.fandom.com/wiki/Commands#cite_note-1)
+/fly [player]	Toggles flying. If a value for a player is not given, the command defaults to the player who typed the command.	Example: /fly user
+/acdebug	Seems to do nothing other than a notification saying that it’s turned on.	Example: /acdebug
+/animationtest
+/animation-test	Seems to do nothing. Likely supposed to run through a few animations.
+/center	Teleports you to the center of a map.	Example: /center
+/hidenametag
+/hnt	Hides your name tag.	Example: /hnt
+/shownametag
+/snt	Shows your name tag.	Example: /snt
+/killmonsters
+/mount [type]	Provides a mountable item, like [dodo birds](https://robloxbedwars.fandom.com/wiki/Dodo_Bird) and [mechs](https://robloxbedwars.fandom.com/wiki/Mech).	Example: /mount elk
+/newyearsball	Activates a New Years Ball Drop.	Example: /newyearsball
+/setblockdecaytime [time]	Sets time for Block Decay.	Example: /setblockdecaytime 5000
+/ship	Seems to do nothing.	Example: /ship
+/soundtest
+/sound-test	Ditto. Likely supposed to play music when entering music IDs.	Example: /soundtest
+/survival [action] [wave]	Functionality for Penguin Survival. Available actions: setwave, killall, penguinship	Example: /survival penguinship 5
+/teambuff [buff]	Used to activate the [snake shrine's](https://robloxbedwars.fandom.com/wiki/Snake_Shrine) team buffs.	Example: /teambuff poison_sword
+/toggleteamoverflow	Toggles team overflow.	Example: /toggleteamoverflow
+/settexturepack [name]
+/stp [name]	Sets texture packs from new block textures to old block textures. Available packs: default, og.	Example: /stp og
+Easy-Edit Commands
+Commands that can be used to adjsut the map while in [Creative Mode](https://robloxbedwars.fandom.com/wiki/Creative_Mode).
+
+Command	Function
+//set [block]	Sets the selected area to [block].
+//cut	Cuts the selected area, replacing it with air.
+//undo	Undoes a certain action, whether it is a //set, //cut, or a //redo.
+//redo	Redos an undo. Can only be done if an //undo was done at any time, prioritizing the last time //undo was used.
+//copy	Copies the selected area.
+//paste	Pastes what's copied using //copy.
+//pos1	Sets the first position using the player's position.
+//pos2	Sets the second position using the player's position.
+//replace [originalblock] [replaceblock]	Replace the existing block to the another block.
+//rotate [x] [y] [z]	Rotate the selected area based on the x-axis, y-axis, or z-axis.
+//move [amount] [direction]	Move the selected area with f(forward), b(backward), r(right), l(left), u(up) or d(down) by [amount]
+//expand [amount] [direction]	Expand the selected area with f(forward), b(backward), r(right), l(left), u(up) or d(down) by [amount]
+//flat [block name] [grid size]	Creates a baseplate.
+Training Room Commands
+Commands that can be used in the [Training Room](https://robloxbedwars.fandom.com/wiki/Training_Room) Gamemode.
+
+Commands	Function
+/setspeed <speed amount>	Sets the [Dummy's](https://robloxbedwars.fandom.com/wiki/Dummy) walkspeed to a specific amount, up to 25.
+/resetDummies	Resets and spawns all [dummies](https://robloxbedwars.fandom.com/wiki/Dummy) back to their original positions
+
+Advertisement
+Other Commands
+Command	Function
+/lobby	Returns the player to the lobby.
+/bedwars	Same thing happens with the /lobby command, just that it brings everyone in your party back to the lobby.
+/islands	Takes you to Islands, Easy.gg's other game.
+/afk	Teleports the player to the [AFK Area](https://robloxbedwars.fandom.com/wiki/AFK_Area). Cannot be used during a match.
+/clan [message]
+/c [message]
+
+Sends a message to the Clan Chat. The message can contain spaces.
+/profile	Opens your user profile. Cannot be used during a match.
+Staff Exclusive Commands
+Known commands that only the easy.gg staff can use.
+
+Command	Function
+/ban (player) {duration}	Bans a player for a specific amount of time.
+/joinplayer (player)	Allows staff to join a players match. If they are not in a match, it’ll return a message saying “Player not in match”.
+/forcefield	Summons a [forcefield](https://robloxbedwars.fandom.com/wiki/Forcefield_Potion) around the player, ragdolling other players when they come in contact with it.
+/hoverboard (player)	Gives the player a [hoverboard](https://robloxbedwars.fandom.com/wiki/Hoverboard).
+/win	Unknown. Presumably used to make the staff’s team win.
+/lose	Unknown. Presumably the same thing for the /win command, but losing instead.
+/givebundle	Gifts players a bundle completely for free. Unknown if you’re able to gift offsale bundles.
+/givexp	Grants battle pass XP.
+/overwatch	Allows them to join matches with a reported hacker.
+
+Advertisement
+Removed Commands
+Commands that no longer work.
+
+Command	Function	Example
+/givemastery ([playername]/@a/@all/@team:[teamcolor]/@s) [amount]	Gave forge points to players. Could've only been used if the "Match and Forge Points" setting from [Host Panel](https://robloxbedwars.fandom.com/wiki/Host_Panel) was turned on.	Example: /givemastery user 10
+/setvolcanic (sword/dagger/scythe/great_hammer/bow/armor) ([playername]/@a/@all/@team:[teamcolor]/@s) (true/false)	Gave the volcanic forge effect to the players selected weapon.	Example: /setvolcanic bow user true
+/relic [relic]	Gave the player a selected relic. This only applied to relics from [Season 6](https://robloxbedwars.fandom.com/wiki/Battle_Pass/Season_6).	Example: /relic blood_deal
+/riftroyale	Took you to [Rift Royale](https://robloxbedwars.fandom.com/wiki/Rift_Royale_Release_Countdown), Easy.gg's recent game that shut down.	Example: /riftroyale
+/prophunt	Took you to [Prop Hunt](https://robloxbedwars.fandom.com/wiki/PropHunt_Release_Countdown), Easy.gg's other recent game that shut down as well. Can still be used, but the teleport will fail.	Example: /prophunt
+/hugeluckyblock	Triggered the [huge lucky block](https://robloxbedwars.fandom.com/wiki/Huge_Lucky_Block) event, dropping 2 of them.	Example: /hugeluckyblock
+/luckyairdrop	Triggered the [lucky block airdrop](https://robloxbedwars.fandom.com/wiki/Lucky_Block_Airdrop) event, dropping a varying amount of them. (This command was replaced by /airdrop)	Example: /luckyairdrop
+/cube	Created a cube made out of Stone Bricks, Wool, and Oak Planks.	Example: /cube
+/void	Teleported you to [the Void](https://robloxbedwars.fandom.com/wiki/The_Void).	Example: /void
+/hub	Teleported you back to the [Lobby](https://robloxbedwars.fandom.com/wiki/Lobby). This command was replaced by /lobby and /bedwars.

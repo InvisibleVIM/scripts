@@ -3956,6 +3956,23 @@
 			end
 			return false
 		end
+		--- Walks the pearl's arc in short steps: true when it reaches the target (or stops within 5 studs of it).
+		local function flightClear(origin, velocity, gravity, target, params)
+			local last = origin
+			for step = 1, 80 do
+				local t = step * 0.05
+				local point = origin + velocity * t - Vector3.new(0, 0.5 * gravity * t * t, 0)
+				local hit = workspace:Raycast(last, point - last, params)
+				if hit then
+					return (hit.Position - target).Magnitude < 5
+				end
+				if (point - target).Magnitude < 4 then
+					return true
+				end
+				last = point
+			end
+			return false
+		end
 		local function landing(origin, ground)
 			local params = RaycastParams.new()
 			params.FilterType = Enum.RaycastFilterType.Exclude
@@ -3969,7 +3986,8 @@
 					local hit = workspace:Raycast(probe, Vector3.new(0, -300, 0), params)
 					if hit then
 						local direction = ballistic(origin, hit.Position, Vector3.zero, speed, gravity)
-						if direction then
+						-- the throw only counts when nothing stands in its way before the landing spot
+						if direction and flightClear(origin, direction * speed, gravity, hit.Position, params) then
 							return direction * speed
 						end
 					end
