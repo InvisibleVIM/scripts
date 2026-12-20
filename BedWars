@@ -83,7 +83,7 @@ if not shared then
 end
 loadstring("getfenv().LPH_NO_VIRTUALIZE = function(...) return ... end")()
 
-local BeyRivals = { connections = {}, toggleRefreshers = {}, segmentRefreshers = {}, VERSION = "bw-153", alive = true }
+local BeyRivals = { connections = {}, toggleRefreshers = {}, segmentRefreshers = {}, VERSION = "bw-155", alive = true }
 if shared.BedWars then
 	pcall(shared.BedWars.detach)
 end
@@ -5732,7 +5732,7 @@ local create, statusLabel, panel, nextOrder, makePage, rowBase, rowLabel, headin
 -- Ice fishing spots carry a "Catch Fish" prompt (range 10): pressing it when you stand in range is optional.
 ;(function()
 	local B = BeyRivals
-	B.VERSION = "bw-153"
+	B.VERSION = "bw-155"
 	B.errors = B.errors or {}
 	local BW = { log = {}, state = { rounds = 0, won = 0, lost = 0, presses = 0, insideFrames = 0, frames = 0 } }
 	B.bw = BW
@@ -6969,6 +6969,119 @@ end)()
 	-- CombatConstant.RAYCAST_SWORD_CHARACTER_DISTANCE. Breaking and placing ask BlockSelector:getMouseInfo(mode,
 	-- options) for the block under the mouse; mode 0 is placing, 1 is breaking, options.range the distance.
 	local legitSword
+	-- Hit log (owner asked 2026-12-20, "my hits aren't registering"): one line per sword hit sent, and whether the
+	-- target's health went down within 0.7 s. BedWars/hit_log.jsonl. Reads only; changes nothing that is sent.
+	task.spawn(function()
+		local client = Game.remotes()
+		if not (client and type(client.Get) == "function") then
+			return
+		end
+		local http = game:GetService("HttpService")
+		local wrapped = {}
+		local count = 0
+		local function write(record)
+			pcall(function()
+				local line = http:JSONEncode(record) .. "\n"
+				if appendfile and isfile and isfile("BedWars/hit_log.jsonl") then
+					appendfile("BedWars/hit_log.jsonl", line)
+				else
+					writefile("BedWars/hit_log.jsonl", line)
+				end
+			end)
+		end
+		local function health(model)
+			local life = model and model:FindFirstChildOfClass("Humanoid")
+			return model and (tonumber(model:GetAttribute("Health")) or (life and life.Health)) or nil
+		end
+		-- Pull-backs: the server putting me back shows as my position jumping several studs in one frame against
+		-- the way I was moving.
+		local lastPlace, lastSend = nil, 0
+		local watch = runService.Heartbeat:Connect(function(dt)
+			local _, root = body()
+			if not root then
+				lastPlace = nil
+				return
+			end
+			local place = root.Position
+			if lastPlace then
+				local moved = place - lastPlace
+				local expected = root.AssemblyLinearVelocity * dt
+				if (moved - expected).Magnitude > 5 and moved.Magnitude < 60 then
+					BW.state.pullBacks = (BW.state.pullBacks or 0) + 1
+					BW.state.lastPullBack = os.clock()
+					BW.state.lastPullBackSize = math.floor(moved.Magnitude * 10) / 10
+				end
+			end
+			lastPlace = place
+		end)
+		task.spawn(function()
+			while B.alive do
+				task.wait(1)
+			end
+			watch:Disconnect()
+		end)
+		local before = client.Get
+		client.Get = function(self, name, ...)
+			local remote = before(self, name, ...)
+			if name ~= "SwordHit" or not B.alive or remote == nil then
+				return remote
+			end
+			local proxy = wrapped[remote]
+			if not proxy then
+				proxy = setmetatable({
+					SendToServer = function(_, payload, ...)
+						if B.alive and type(payload) == "table" then
+							pcall(function()
+								count += 1
+								local validate = type(payload.validate) == "table" and payload.validate or {}
+								local mine = type(validate.selfPosition) == "table" and validate.selfPosition.value
+								local theirs = type(validate.targetPosition) == "table" and validate.targetPosition.value
+								local model = typeof(payload.entityInstance) == "Instance" and payload.entityInstance or nil
+								local _, root = body()
+								local part = model and (model.PrimaryPart or model:FindFirstChild("HumanoidRootPart"))
+								local was = health(model)
+								local record = {
+									id = count, build = B.VERSION, at = os.time(), profile = Config.Profile,
+									ping = math.floor((me:GetNetworkPing() or 0) * 1000),
+									weapon = typeof(payload.weapon) == "Instance" and payload.weapon.Name or tostring(payload.weapon),
+									target = model and model.Name, charged = type(payload.chargedAttack) == "table" and payload.chargedAttack.chargeRatio or nil,
+									sentGap = typeof(mine) == "Vector3" and typeof(theirs) == "Vector3" and math.floor((theirs - mine).Magnitude * 10) / 10 or nil,
+									realGap = root and part and math.floor((part.Position - root.Position).Magnitude * 10) / 10 or nil,
+									selfShift = typeof(mine) == "Vector3" and root and math.floor((mine - root.Position).Magnitude * 10) / 10 or nil,
+									speed = root and math.floor(root.AssemblyLinearVelocity.Magnitude) or nil,
+									health = was,
+									ms = math.floor((os.clock() % 1000) * 1000), sinceLast = math.floor((os.clock() - lastSend) * 1000),
+									targetSpeed = part and math.floor(part.AssemblyLinearVelocity.Magnitude) or nil,
+									hand = (function()
+										local character = me.Character
+										local holder = character and character:FindFirstChild("HandInvItem")
+										return holder and holder.Value and holder.Value.Name or nil
+									end)(),
+									boost = (BW.state.speedBoostUntil or 0) > os.clock(),
+									pullBackAgo = BW.state.lastPullBack and math.floor((os.clock() - BW.state.lastPullBack) * 1000) or nil,
+									pullBackSize = BW.state.lastPullBackSize, pullBacks = BW.state.pullBacks,
+									speedValue = Config.BwSpeed and Config.BwSpeedValue or nil, speedBoost = Config.BwSpeed and Config.BwSpeedBoost or nil,
+									nuker = Config.BwNuker == true, velocity = Config.BwVelocity == true,
+									on = { ka = Config.BwKillaura == true, aura = Config.BwAura == true, reach = Config.BwReach == true, boxes = Config.BwHitBoxes == true, hitreg = Config.BwHitreg == true, speed = Config.BwSpeed == true },
+								}
+								lastSend = os.clock()
+								task.delay(0.7, function()
+									local now = health(model)
+									record.landed = was ~= nil and now ~= nil and now < was - 0.01 or (model ~= nil and model.Parent == nil) or false
+									record.healthAfter = now
+									write(record)
+								end)
+							end)
+						end
+						return remote:SendToServer(payload, ...)
+					end,
+				}, { __index = remote })
+				wrapped[remote] = proxy
+			end
+			return proxy
+		end
+	end)
+
 	feature("BwReach", "Reach", function(undo, entry)
 		local constant = assert(Game.combatConstant(), "no CombatConstant")
 		legitSword = legitSword or constant.RAYCAST_SWORD_CHARACTER_DISTANCE
@@ -8050,6 +8163,7 @@ end)()
 							local ping = me:GetNetworkPing()
 							boostExtra = Config.BwSpeedAuto ~= false and math.clamp((push - 20) * math.clamp(1 - ping * 2, 0.3, 1), 2, 40) or (tonumber(Config.BwSpeedExtra) or 10)
 							boostUntil = os.clock() + math.clamp(0.6 - ping, 0.25, 0.6)
+							BW.state.speedBoostUntil = boostUntil
 							BW.state.speedBoosts = (BW.state.speedBoosts or 0) + 1
 							BW.state.speedBoostExtra = boostExtra
 						end
@@ -9258,11 +9372,19 @@ end)()
 				if not root or not metas or (Config.BwProjAuraAfk and os.clock() - lastInput > 30) then
 					continue
 				end
+				-- As the reference does: never within half a second of a sword swing. A shot moves the server's idea
+				-- of what is in my hand to the launcher, and sword hits sent while it is there are thrown away
+				-- (logged 2026-12-20: about half of all sword hits lost with this on).
+				local swords = Game.controller("SwordController")
+				if swords and workspace:GetServerTimeNow() - (tonumber(swords.lastAttack) or 0) <= 0.5 then
+					continue
+				end
 				local list = kitTargets("BwProjAura", tonumber(Config.BwProjAuraRange) or 50)
 				local target = pick(list, "Distance")
 				if not target then
 					continue
 				end
+				local heldBefore, moved = hand(), false
 				for _, launcher in ipairs(launchers()) do
 					local meta = metas[launcher.projectile]
 					local now = os.clock()
@@ -9315,6 +9437,7 @@ end)()
 						if not ok then
 							continue
 						end
+						moved = true
 					end
 					local ok, result = pcall(function()
 						return client:Get("ProjectileFire"):CallServer(launcher.item.tool, launcher.ammo, launcher.projectile, origin, root.Position, direction * meta.launchVelocity, Game.idUtil().generateId(8), { shotId = Game.idUtil().generateId(8), drawDurationSec = math.max(1, launcher.source.maxStrengthChargeSec or 0) }, workspace:GetServerTimeNow() - me:GetNetworkPing() * 0.1)
@@ -9331,6 +9454,14 @@ end)()
 					elseif not ok then
 						B.errors.ProjectileAura = tostring(result)
 					end
+				end
+				-- and the hand goes straight back to what I am really holding, so the next sword hit counts
+				if moved and heldBefore and heldBefore.Parent then
+					pcall(function()
+						return client:Get("SetInvItem"):CallServerAsync({ hand = heldBefore }):await()
+					end)
+					setthreadidentity(8)
+					BW.state.projAuraHandBack = (BW.state.projAuraHandBack or 0) + 1
 				end
 			end
 		end)
