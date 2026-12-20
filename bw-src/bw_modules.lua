@@ -14731,12 +14731,45 @@ float4 main(Corner In) : SV_TARGET
 		local nextAt = 0
 		local padLook = RaycastParams.new()
 		padLook.FilterType = Enum.RaycastFilterType.Exclude
+		-- Legit switch for placing (the reference only has it for breaking, and places from an empty hand): the pad
+		-- is taken into the hand shortly before landing, placed from the hand right before the feet touch down,
+		-- and the slot that was held before comes back once you are on your way again.
+		local SWITCH_AT, PLACE_AT = 0.45, 0.14
+		local heldBefore, giveBackAt, switching = nil, 0, false
+		local function padTool()
+			for _, item in ipairs(inventoryItems()) do
+				if item.itemType == "gumdrop_bounce_pad" and item.tool then
+					return item.tool
+				end
+			end
+			return nil
+		end
+		local function slotNow()
+			local _, observed = inventoryState()
+			return observed and observed.hotbarSlot
+		end
+		local function giveBack()
+			if heldBefore ~= nil then
+				local slot = heldBefore
+				heldBefore = nil
+				if slotNow() ~= slot then
+					pcall(function()
+						Game.store():dispatch({ type = "InventorySelectHotbarSlot", slot = slot })
+					end)
+					setthreadidentity(8)
+				end
+			end
+		end
+		undo(giveBack)
 		undo(runService.Heartbeat:Connect(function()
 			if Config.BwKitGingerPlace == false then
 				return
 			end
-			local _, root, life = body()
+			local character, root, life = body()
 			local now = os.clock()
+			if heldBefore ~= nil and now >= giveBackAt and not switching then
+				giveBack()
+			end
 			if not root or now < nextAt or not carried("gumdrop_bounce_pad") then
 				return
 			end
@@ -14747,8 +14780,7 @@ float4 main(Corner In) : SV_TARGET
 			end
 			-- Where the pad goes: the cell you are about to LAND in, not the one under you now. While you are in the
 			-- air the landing spot is worked out from your speed (how long until your feet reach the floor, and how
-			-- far you travel in that time), and the pad is only put down in the last moment before landing. Placed
-			-- straight under a moving jump it ended up behind you; placed early it looked like no hand could do it.
+			-- far you travel in that time).
 			if life.FloorMaterial ~= Enum.Material.Air then
 				return
 			end
@@ -14762,24 +14794,53 @@ float4 main(Corner In) : SV_TARGET
 			local gravity = math.max(workspace.Gravity, 1)
 			local drop = math.max(feet - under.Position.Y, 0)
 			local untilLanding = (speed.Y + math.sqrt(speed.Y * speed.Y + 2 * gravity * drop)) / gravity
-			if untilLanding > 0.3 then
+			local legit = Config.BwKitGingerLegit == true
+			if untilLanding > (legit and SWITCH_AT or PLACE_AT) then
 				return
 			end
 			local landX, landZ = at.X + speed.X * untilLanding, at.Z + speed.Z * untilLanding
 			local floor = workspace:Raycast(Vector3.new(landX, feet + 1, landZ), Vector3.new(0, -40, 0), padLook) or under
 			local cell = Vector3.new(math.round(landX / 3) * 3, math.round((floor.Position.Y + 1.5) / 3) * 3, math.round(landZ / 3) * 3)
-			-- Only onto a floor: the cell has to be empty AND have a block right under it. Without that it kept
-			-- putting pads into thin air under a jump or a fall, which nobody could do by hand.
+			-- Only onto a floor: the cell has to be empty and have a block right under it, and never a pad on a pad
+			-- (landing on a pad that is already there needs nothing).
 			local support = store:getBlockAt(engine:getBlockPosition(cell - Vector3.new(0, 3, 0)))
-			-- landing on a pad that is already there: nothing to add (and never a pad on top of a pad)
-			if support and support.Name == "gumdrop_bounce_pad" then
+			if not support or support.Name == "gumdrop_bounce_pad" or store:getBlockAt(engine:getBlockPosition(cell)) then
 				return
 			end
-			if not store:getBlockAt(engine:getBlockPosition(cell)) and support then
-				nextAt = now + math.max(tonumber(Config.BwKitGingerPlaceDelay) or 0, 1 / 12)
-				if BW.placeAt(cell, "gumdrop_bounce_pad") then
-					BW.state.gingerPads = (BW.state.gingerPads or 0) + 1
+			if legit then
+				local tool = padTool()
+				local holder = character:FindFirstChild("HandInvItem")
+				if tool and holder and holder.Value ~= tool then
+					-- take the pad into the hand first (onto the hotbar if it is not there), and wait for it
+					if not switching then
+						switching = true
+						if heldBefore == nil then
+							heldBefore = slotNow()
+						end
+						giveBackAt = now + 1.2
+						task.spawn(function()
+							if not selectOnHotbar(tool) then
+								pcall(BW.toHotbar, "gumdrop_bounce_pad")
+								setthreadidentity(8)
+								task.wait(0.1)
+								selectOnHotbar(tool)
+							end
+							switching = false
+						end)
+					end
+					return
 				end
+				if untilLanding > PLACE_AT then
+					return
+				end
+			end
+			nextAt = now + math.max(tonumber(Config.BwKitGingerPlaceDelay) or 0, 1 / 12)
+			if BW.placeAt(cell, "gumdrop_bounce_pad") then
+				BW.state.gingerPads = (BW.state.gingerPads or 0) + 1
+			end
+			if heldBefore ~= nil then
+				-- back to what was held once the pad has sent you off again
+				giveBackAt = now + 0.45
 			end
 		end))
 		local pads = Game.controller("LaunchPadController")
