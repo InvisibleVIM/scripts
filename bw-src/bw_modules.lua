@@ -14735,6 +14735,70 @@ float4 main(Corner In) : SV_TARGET
 		-- is taken into the hand shortly before landing, placed from the hand right before the feet touch down,
 		-- and the slot that was held before comes back once you are on your way again.
 		local SWITCH_AT, PLACE_AT = 0.45, 0.14
+		-- A record of every pad: what was pressed and when, where I was and how fast, which cell was picked, and
+		-- what happened in the 2.5 s after (did the block appear, how close I came to it, where I touched down,
+		-- did it launch me). One line per event in BedWars/ginger_log.jsonl, read back to tune the timing.
+		local httpService = game:GetService("HttpService")
+		local padCount = 0
+		local function note(record)
+			record.at = os.time()
+			record.build = BW.VERSION or (B and B.VERSION)
+			pcall(function()
+				local line = httpService:JSONEncode(record) .. "\n"
+				if appendfile and isfile and isfile("BedWars/ginger_log.jsonl") then
+					appendfile("BedWars/ginger_log.jsonl", line)
+				else
+					writefile("BedWars/ginger_log.jsonl", line)
+				end
+			end)
+		end
+		local function round1(value)
+			return math.floor(value * 10 + 0.5) / 10
+		end
+		local function track(kind, mode, cell, untilLanding, switchTook, accepted)
+			padCount += 1
+			local id = padCount
+			local _, root, life = body()
+			if not root then
+				return
+			end
+			local pos, vel = root.Position, root.AssemblyLinearVelocity
+			local feet = pos.Y - (life.HipHeight + root.Size.Y / 2)
+			note({ id = id, event = "place", kind = kind, mode = mode, legit = Config.BwKitGingerLegit == true, pos = { round1(pos.X), round1(pos.Y), round1(pos.Z) }, feet = round1(feet), vel = { round1(vel.X), round1(vel.Y), round1(vel.Z) }, cell = { cell.X, cell.Y, cell.Z }, off = { round1(cell.X - pos.X), round1(cell.Z - pos.Z) }, untilLanding = untilLanding and round1(untilLanding * 100) / 100 or nil, switchMs = switchTook and math.floor(switchTook * 1000) or nil, accepted = accepted, ping = math.floor((me:GetNetworkPing() or 0) * 1000) })
+			task.spawn(function()
+				local started = os.clock()
+				local padsNow = Game.controller("LaunchPadController")
+				setthreadidentity(8)
+				local launchBefore = padsNow and padsNow.lastLaunch or 0
+				local engine = Game.blockEngine()
+				local store = engine and engine:getStore()
+				local appeared, closest, touched, touchAt, launched, air = nil, math.huge, nil, nil, nil, life.FloorMaterial == Enum.Material.Air
+				while os.clock() - started < 2.5 and root.Parent do
+					local now = os.clock() - started
+					local at = root.Position
+					closest = math.min(closest, (Vector3.new(at.X, 0, at.Z) - Vector3.new(cell.X, 0, cell.Z)).Magnitude)
+					if not appeared and store then
+						local block = store:getBlockAt(engine:getBlockPosition(cell))
+						if block and block.Name == "gumdrop_bounce_pad" then
+							appeared = now
+						end
+					end
+					local grounded = life.FloorMaterial ~= Enum.Material.Air
+					if air and grounded and not touched then
+						touched, touchAt = now, at
+					end
+					if not grounded then
+						air = true
+					end
+					if not launched and padsNow and (padsNow.lastLaunch or 0) ~= launchBefore then
+						launched = now
+						break
+					end
+					runService.Heartbeat:Wait()
+				end
+				note({ id = id, event = "after", kind = kind, mode = mode, appearedMs = appeared and math.floor(appeared * 1000) or nil, closest = round1(closest), touchedMs = touched and math.floor(touched * 1000) or nil, touchOff = touchAt and { round1(touchAt.X - cell.X), round1(touchAt.Z - cell.Z) } or nil, launchedMs = launched and math.floor(launched * 1000) or nil })
+			end)
+		end
 		local heldBefore, giveBackAt, switching = nil, 0, false
 		local function padTool()
 			for _, item in ipairs(inventoryItems()) do
@@ -14764,6 +14828,71 @@ float4 main(Corner In) : SV_TARGET
 		-- "Place pad" (a key of its own): one pad a block ahead of you, in the direction you are moving (the way
 		-- you face when standing still); in the air, a block ahead of where you will land. With Legit switch the
 		-- pad is taken into the hand first and the old slot comes back afterwards.
+		-- What the log showed (41 pads, 2026-12-20): the game launches you when your body's centre is within 2
+		-- studs of the pad's centre, and standing on a pad that centre is 1.5 above it, so you have to be within
+		-- about 1.3 studs sideways. Landing in the right cell but near its edge did nothing until you walked
+		-- back. So the cell is chosen along your path: the first cell whose centre your path passes within reach.
+		local REACH = 1.2
+		local function cellOnPath(origin, direction, least, free)
+			local baseX, baseZ = math.round(origin.X / 3), math.round(origin.Z / 3)
+			local best, bestAlong
+			for dx = -2, 2 do
+				for dz = -2, 2 do
+					local centre = Vector3.new((baseX + dx) * 3, origin.Y, (baseZ + dz) * 3)
+					local rel = Vector3.new(centre.X - origin.X, 0, centre.Z - origin.Z)
+					local along = rel:Dot(direction)
+					local side = (rel - direction * along).Magnitude
+					if along >= least and along <= 7 and side <= REACH and (not bestAlong or along < bestAlong) then
+						local cell = free(centre)
+						if cell then
+							best, bestAlong = cell, along
+						end
+					end
+				end
+			end
+			return best
+		end
+		--- After a pad is down: if you are standing on that pad's own cell and the game has not launched you
+		-- (you came down near its edge, or touched down before the pad was there), the game's own launch is asked
+		-- for once you are on it. Only on the pad itself, never from beside it.
+		local function launchFromPad(cell)
+			task.spawn(function()
+				local padsNow = Game.controller("LaunchPadController")
+				setthreadidentity(8)
+				local engine = Game.blockEngine()
+				local store = engine and engine:getStore()
+				if not (padsNow and store and type(padsNow.attemptLaunch) == "function") then
+					return
+				end
+				local before = padsNow.lastLaunch or 0
+				local started = os.clock()
+				task.wait(0.18)
+				while os.clock() - started < 1.6 and entry.on do
+					local _, root, life = body()
+					if not root or (padsNow.lastLaunch or 0) ~= before then
+						return
+					end
+					local block = store:getBlockAt(engine:getBlockPosition(cell))
+					if not block or block.Name ~= "gumdrop_bounce_pad" then
+						return
+					end
+					local at = root.Position
+					local feet = at.Y - (life.HipHeight + root.Size.Y / 2)
+					if life.FloorMaterial ~= Enum.Material.Air and math.abs(at.X - cell.X) <= 1.5 and math.abs(at.Z - cell.Z) <= 1.5 and math.abs(feet - (cell.Y - 1.5)) <= 2 then
+						pcall(function()
+							padsNow:attemptLaunch(block, me:GetAttribute("Team"))
+						end)
+						setthreadidentity(8)
+						if (padsNow.lastLaunch or 0) ~= before then
+							BW.state.gingerAssists = (BW.state.gingerAssists or 0) + 1
+							note({ event = "assist", cell = { cell.X, cell.Y, cell.Z }, afterMs = math.floor((os.clock() - started) * 1000) })
+							return
+						end
+					end
+					task.wait(0.1)
+				end
+			end)
+		end
 		local placing = false
 		function BW.gingerPlacePad()
 			local character, root, life = body()
@@ -14793,7 +14922,9 @@ float4 main(Corner In) : SV_TARGET
 						end
 						return nil
 					end
+					local switchTook
 					local function takeInHand()
+						local began = os.clock()
 						local tool = padTool()
 						local holder = character:FindFirstChild("HandInvItem")
 						if not (legit and tool and holder) or holder.Value == tool then
@@ -14815,9 +14946,12 @@ float4 main(Corner In) : SV_TARGET
 							task.wait()
 						end
 						switching = false
+						switchTook = os.clock() - began
 					end
 					local cell
+					local pressedMode, pressedUntil = "still", nil
 					if life.FloorMaterial == Enum.Material.Air then
+						pressedMode = "air"
 						-- Pressed in the air: it waits for the landing. The pad is taken into the hand on the way down
 						-- and put into the cell you land in right before your feet touch (worked out again every frame,
 						-- so steering in the air is followed).
@@ -14837,11 +14971,17 @@ float4 main(Corner In) : SV_TARGET
 								elseif untilLanding <= PLACE_AT then
 									-- the cell under you; when you will have left it before you touch down (you are far
 									-- forward in it), the next cell on in the direction you are moving, never further
-									local land = at + Vector3.new(speed.X, 0, speed.Z) * untilLanding
-									local hereX, hereZ = math.round(at.X / 3), math.round(at.Z / 3)
-									local stepX = math.clamp(math.round(land.X / 3) - hereX, -1, 1)
-									local stepZ = math.clamp(math.round(land.Z / 3) - hereZ, -1, 1)
-									cell = freeCell(Vector3.new((hereX + stepX) * 3, at.Y, (hereZ + stepZ) * 3), feet) or freeCell(at, feet)
+									local flat = Vector3.new(speed.X, 0, speed.Z)
+									local land = at + flat * untilLanding
+									if flat.Magnitude > 2 then
+										-- the first cell your path reaches from the landing spot (one a little behind
+										-- the spot still counts: you come down inside its reach)
+										cell = cellOnPath(land, flat.Unit, -0.8, function(centre)
+											return freeCell(centre, feet)
+										end)
+									end
+									cell = cell or freeCell(land, feet) or freeCell(at, feet)
+									pressedUntil = untilLanding
 									break
 								end
 							end
@@ -14855,7 +14995,11 @@ float4 main(Corner In) : SV_TARGET
 						local flat = Vector3.new(speed.X, 0, speed.Z)
 						local feet = at.Y - (life.HipHeight + root.Size.Y / 2)
 						if flat.Magnitude > 2 then
-							cell = freeCell(at + flat.Unit * 3, feet) or freeCell(at, feet)
+							pressedMode = "walk"
+							-- the nearest cell ahead that your path runs through the middle of
+							cell = cellOnPath(at, flat.Unit, 0.6, function(centre)
+								return freeCell(centre, feet)
+							end) or freeCell(at + flat.Unit * 3, feet) or freeCell(at, feet)
 						else
 							cell = freeCell(at, feet)
 						end
@@ -14865,14 +15009,21 @@ float4 main(Corner In) : SV_TARGET
 					end
 					if not cell then
 						BW.state.gingerManual = "no free spot"
+						local _, rootNow = body()
+						note({ event = "nospot", kind = "key", mode = pressedMode, pos = rootNow and { round1(rootNow.Position.X), round1(rootNow.Position.Y), round1(rootNow.Position.Z) } or nil })
 						if heldBefore ~= nil then
 							giveBackAt = os.clock() + 0.2
 						end
 						return
 					end
-					if BW.placeAt(cell, "gumdrop_bounce_pad") then
+					local accepted = BW.placeAt(cell, "gumdrop_bounce_pad") == true
+					if accepted then
 						BW.state.gingerPads = (BW.state.gingerPads or 0) + 1
 						BW.state.gingerManual = "placed"
+					end
+					track("key", pressedMode, cell, pressedUntil, switchTook, accepted)
+					if accepted then
+						launchFromPad(cell)
 					end
 					if heldBefore ~= nil then
 						giveBackAt = os.clock() + 0.45
@@ -14926,6 +15077,15 @@ float4 main(Corner In) : SV_TARGET
 			local landX, landZ = at.X + speed.X * untilLanding, at.Z + speed.Z * untilLanding
 			local floor = workspace:Raycast(Vector3.new(landX, feet + 1, landZ), Vector3.new(0, -40, 0), padLook) or under
 			local cell = Vector3.new(math.round(landX / 3) * 3, math.round((floor.Position.Y + 1.5) / 3) * 3, math.round(landZ / 3) * 3)
+			local flatSpeed = Vector3.new(speed.X, 0, speed.Z)
+			if flatSpeed.Magnitude > 2 then
+				-- moving: the first cell along the path from the landing spot whose middle you pass within reach
+				local onPath = cellOnPath(Vector3.new(landX, at.Y, landZ), flatSpeed.Unit, -0.8, function(centre)
+					local ground = workspace:Raycast(Vector3.new(centre.X, feet + 1, centre.Z), Vector3.new(0, -40, 0), padLook)
+					return ground and Vector3.new(centre.X, math.round((ground.Position.Y + 1.5) / 3) * 3, centre.Z) or nil
+				end)
+				cell = onPath or cell
+			end
 			-- Only onto a floor: the cell has to be empty and have a block right under it, and never a pad on a pad
 			-- (landing on a pad that is already there needs nothing).
 			local support = store:getBlockAt(engine:getBlockPosition(cell - Vector3.new(0, 3, 0)))
@@ -14960,8 +15120,13 @@ float4 main(Corner In) : SV_TARGET
 				end
 			end
 			nextAt = now + math.max(tonumber(Config.BwKitGingerPlaceDelay) or 0, 1 / 12)
-			if BW.placeAt(cell, "gumdrop_bounce_pad") then
+			local accepted = BW.placeAt(cell, "gumdrop_bounce_pad") == true
+			if accepted then
 				BW.state.gingerPads = (BW.state.gingerPads or 0) + 1
+			end
+			track("auto", "air", cell, untilLanding, nil, accepted)
+			if accepted then
+				launchFromPad(cell)
 			end
 			if heldBefore ~= nil then
 				-- back to what was held once the pad has sent you off again
