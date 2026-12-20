@@ -61,7 +61,7 @@ on('AutoConsume',healthpercent=80,speedpotions=True,apple=True,shieldpotions=Tru
 on('FastConsume',multiplier='min')
 on('Clutch',onlethalfall=True,onmorethanxblocks=True,blocks=3,onvoid=True,silentaim=True,speed='max',faildelay=0,clutchmovedelay=0)
 on('AutoPearl',pearlcheck=True,limittoitem=False,legitswitch=False,waitforlanding=False,throwdelayfrom=0,throwdelayto=0)
-on('AntiFall',workonflag=True)
+# AntiFall and AntiVoidFlag are OFF in Blatant (owner, 2026-12-20): they put him back on the ledge he walked off while he is trying to fly to the next island.
 on('PickUpRange',range='max',feetcheck=False)
 on('AutoBuy',buysword=True,buyarmor=True,buyaxe=True,buypickaxe=True,buyupgrades=True,guicheck=False,smartcheck=True,buydamage=True,buyteamgen=True,buybreakspeed=True,buydiamondgen=True,buyprotection=True)
 on('AutoBank',range='max',withdrawatshop=True)
@@ -74,7 +74,7 @@ on('AutoTool',mode='Break')
 on('StunDisabler',antilasso=True,chance=100,onlywhentargeting=False,antieffect=True,dizzy=True,werewolffear=True,vignettes=True,trapdisabler=True,landmines=True)
 on('StaffDetector',users=True,group=True,clan=True,chat=True)
 on('CheatDetector',strictness='Strict')
-for m in ['AntiVoidFlag','InfiniteJump','KeepSprint','NoSlow','Spider','AntiSuffocate','Anti-AFK','FastProxPrompt','PhaseMine','PhasePlace','InfiniteKrystal',
+for m in ['InfiniteJump','KeepSprint','NoSlow','Spider','AntiSuffocate','Anti-AFK','FastProxPrompt','PhaseMine','PhasePlace','InfiniteKrystal',
           'BedESP','ESP','ItemESP','KitESP','StorageESP','Chams','CropESP','HeadBlockESP','BedPlates','KitDisplay','KitSpy','BedAlarm','NoClickDelay','HitFix','FPS','Ping','DaveyAim']:
     on(m)
 # every kit module: each only does anything while you have its kit

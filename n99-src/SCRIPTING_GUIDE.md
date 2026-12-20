@@ -3074,3 +3074,4 @@ The bar for everything: the same as CatVape or better. Where ours is better, kee
 - The authority for defaults is the reference SOURCE (`Default=`, `DefaultMin/Max`, `DefaultHue/Sat/Value/Opacity`; colour parts not given are hue 0.44, sat 1, value 1, opacity 1; a dropdown without Default starts on its first entry). `TwentyOne/cv/default.json` is the user's own saved profile, NOT pristine defaults.
 - Tools: `bw-src/tools/settings_compare*.py`; result and what is left in `bw-src/SETTINGS_PARITY.md`. After changing DEFAULTS run make_profiles again (Blatant is built from DEFAULTS).
 - Mistake: printed whole profile lines / emote lists into the conversation (160 KB). Always `cut -c1-200` anything that greps bw_pages.lua or dumps registry lists.
+- bw-158: AntiFall and AntiVoidFlag are off in the Blatant profile (user flies between islands and was being put back on the ledge). Do not turn rescue/teleport-back modules on in Blatant.
