@@ -9284,7 +9284,7 @@
 				fallLook = lookKey
 				fall.Enabled = amount > 0
 				if sky.snow then
-					fall.Texture = UI.logo("fx_Rain") or ""
+					fall.Texture = UI.logo("ui_streak") or UI.logo("fx_Rain") or ""
 					fall.Size, fall.Squash = NumberSequence.new(0.28), NumberSequence.new(0)
 					fall.Speed, fall.Lifetime, fall.Rate = NumberRange.new(9, 14), NumberRange.new(5, 7), 380 * amount
 					fall.Rotation, fall.RotSpeed = NumberRange.new(0, 360), NumberRange.new(-40, 40)

@@ -2519,12 +2519,14 @@
 		--- Small signs, one per window: the owner's pictures where there is one, plain shapes otherwise.
 		-- Returns a function that colors it.
 		local OWN_ICONS = { Combat = true, Blatant = true, Render = true, Utility = true, World = true, Inventory = true, Kits = true, Profiles = true, StarB = true, Bind = true }
+		local UI_ICONS = { Back = "backmini", Overlays = "overlays", Search = "search" }
 		local function glyph(parent, kind, x, y)
 			local box = make("Frame", { Name = "Glyph", AnchorPoint = Vector2.new(0, 0.5), Position = UDim2.new(0, x, y and 0 or 0.5, y or 0), Size = UDim2.fromOffset(s(OWN_ICONS[kind] and 16 or 14), s(OWN_ICONS[kind] and 16 or 14)), BackgroundTransparency = 1 }, parent)
 			local parts = {}
-			if OWN_ICONS[kind] then
+			local ownImage = OWN_ICONS[kind] and "icon_" .. kind or UI_ICONS[kind] and "ui_" .. UI_ICONS[kind]
+			if ownImage then
 				-- the owner's own artwork for this sign, tinted like the drawn ones
-				local image = UI.logo("icon_" .. kind)
+				local image = UI.logo(ownImage)
 				if image then
 					local picture = make("ImageLabel", { Size = UDim2.fromScale(1, 1), BackgroundTransparency = 1, Image = image, ScaleType = Enum.ScaleType.Fit }, box)
 					return function(color)
@@ -4311,7 +4313,7 @@
 			for position, entry in ipairs(byCategory.Legit or {}) do
 				local card = label({ Name = entry.name, Text = "", BackgroundTransparency = 0, BackgroundColor3 = P.Hover, AutoButtonColor = false, LayoutOrder = (HUD[entry.name] and 0 or 100) + position }, grid, "TextButton")
 				make("UICorner", { CornerRadius = UDim.new(0, s(5)) }, card)
-				local picture = UI.logo("card_" .. entry.name) or UI.logo(HUD[entry.name] and "icon_Render" or "icon_Utility")
+				local picture = UI.logo("ui_legit_" .. entry.name:lower()) or UI.logo("card_" .. entry.name) or UI.logo(HUD[entry.name] and "icon_Render" or "icon_Utility")
 				local icon = picture and make("ImageLabel", { Position = UDim2.fromOffset(s(18), s(12)), Size = UDim2.fromOffset(s(16), s(16)), BackgroundTransparency = 1, Image = picture, ImageColor3 = P.Star, ScaleType = Enum.ScaleType.Fit }, card)
 				local name = label({ Position = UDim2.fromOffset(s(16), s(81)), Size = UDim2.fromOffset(s(140), s(20)), Text = entry.name, TextSize = s(13), TextColor3 = Color3.fromHex("787878"), TextTruncate = Enum.TextTruncate.AtEnd }, card)
 				local pill = make("Frame", { Position = UDim2.fromOffset(s(106), s(15)), Size = UDim2.fromOffset(s(22), s(12)), BackgroundColor3 = P.Off, BorderSizePixel = 0 }, card)
