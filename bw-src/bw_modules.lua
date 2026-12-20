@@ -380,6 +380,114 @@
 	-- CombatConstant.RAYCAST_SWORD_CHARACTER_DISTANCE. Breaking and placing ask BlockSelector:getMouseInfo(mode,
 	-- options) for the block under the mouse; mode 0 is placing, 1 is breaking, options.range the distance.
 	local legitSword
+	-- ── Where the server sees a sword hit ──
+	-- The server measures a hit between where IT has both players, not where my screen has them: me a little in
+	-- the past (my own movement reaches it late), the target a little ahead of what I see (theirs reaches me late).
+	-- It allows about 3.6 studs past the sword's own reach between those two. So: a trail of my own positions gives
+	-- "me, as the server has me"; the target is moved on by its speed; a hit only goes out when the worst case of
+	-- those is inside reach + 3.52; and the position I report for myself is put on the line from the target toward
+	-- my server-side position, never more than the sword's reach away. Numbers as in the reference (19f6dfc67b).
+	local trailTimes, trailPlaces = {}, {}
+	local lastClaimSent = 0
+	do
+		local trailWatch = runService.Heartbeat:Connect(function()
+			local _, root = body()
+			if not root then
+				return
+			end
+			local now = os.clock()
+			trailTimes[#trailTimes + 1], trailPlaces[#trailPlaces + 1] = now, root.Position
+			while trailTimes[1] and now - trailTimes[1] > 1.2 do
+				table.remove(trailTimes, 1)
+				table.remove(trailPlaces, 1)
+			end
+		end)
+		task.spawn(function()
+			while B.alive do
+				task.wait(1)
+			end
+			trailWatch:Disconnect()
+		end)
+	end
+	local function trailAt(when, fallback)
+		local count = #trailTimes
+		if count == 0 then
+			return fallback
+		end
+		if when <= trailTimes[1] then
+			return trailPlaces[1]
+		end
+		for index = count, 2, -1 do
+			if trailTimes[index - 1] <= when then
+				if trailTimes[index] <= when then
+					return index == count and fallback or trailPlaces[index]
+				end
+				local span = trailTimes[index] - trailTimes[index - 1]
+				return trailPlaces[index - 1]:Lerp(trailPlaces[index], span > 0 and (when - trailTimes[index - 1]) / span or 1)
+			end
+		end
+		return fallback
+	end
+	--- For a hit on targetPart with a sword of the given reach: the distance the server will measure (worst
+	-- case), the position to report for myself, the one for the target, and the direction between them.
+	local function swordClaim(root, targetPart, reach)
+		local now = os.clock()
+		local here = root.Position
+		local latency = me:GetNetworkPing() or 0.04
+		latency = latency < 1 and latency or 0.04
+		local uplink = math.min(latency * 0.55, 0.2)
+		local low = trailAt(now - (0.072 + uplink), here)
+		local high = trailAt(now - (0.11 + uplink), here)
+		local server = trailAt(now - (0.091 + uplink), here)
+		local there = targetPart.Position
+		local speed = targetPart.AssemblyLinearVelocity
+		local lag = 0.06 + math.min(latency * 0.85, 0.36)
+		local pushX, pushZ = speed.X * lag, speed.Z * lag
+		if now - lastClaimSent < 0.12 + latency * 0.5 then
+			-- just after a hit of mine the target is being knocked away from me
+			local awayX, awayZ = there.X - server.X, there.Z - server.Z
+			local length = math.sqrt(awayX * awayX + awayZ * awayZ)
+			if length > 0.001 then
+				awayX, awayZ = awayX / length, awayZ / length
+				local along = math.max(speed.Y < -1 and -0.9 or 0.5, pushX * awayX + pushZ * awayZ)
+				pushX, pushZ = awayX * along, awayZ * along
+			end
+		end
+		local pushed = math.sqrt(pushX * pushX + pushZ * pushZ)
+		if pushed > 8 then
+			pushX, pushZ = pushX * 8 / pushed, pushZ * 8 / pushed
+		end
+		local ahead = Vector3.new(there.X + pushX, there.Y, there.Z + pushZ)
+		local measured = math.max((ahead - low).Magnitude, (ahead - high).Magnitude, (there - low).Magnitude - 3, (there - high).Magnitude - 3)
+		local claimTarget = there
+		if speed:Dot(speed) > 0.25 and speed:Dot(server - there) > 0 then
+			local lead = speed * 0.04
+			claimTarget = there + (lead.Magnitude > 2 and lead.Unit * 2 or lead)
+		end
+		local gap = claimTarget - server
+		local distance = gap.Magnitude
+		local direction = distance > 0.001 and gap / distance or Vector3.new(0, -1, 0)
+		local claimSelf = claimTarget - direction * math.min(distance, reach - 0.05)
+		return measured, claimSelf, claimTarget, direction
+	end
+	BW.swordClaim = swordClaim
+	local SERVER_REACH = 3.52
+	--- The server only takes a sword hit from the item it has in my hand. Anything that fires from another item
+	-- (ProjectileAura, Fast Hits, Nuker, consumables) can leave it on that item: before a hit, the sword goes back.
+	local function swordInServerHand(tool)
+		local character = me.Character
+		local holder = character and character:FindFirstChild("HandInvItem")
+		if not (holder and tool) or holder.Value == tool then
+			return true
+		end
+		local ok = pcall(function()
+			return Game.remotes():Get("SetInvItem"):CallServerAsync({ hand = tool }):await()
+		end)
+		setthreadidentity(8)
+		BW.state.swordHandFixes = (BW.state.swordHandFixes or 0) + 1
+		return ok
+	end
+
 	-- Hit log (owner asked 2026-12-20, "my hits aren't registering"): one line per sword hit sent, and whether the
 	-- target's health went down within 0.7 s. BedWars/hit_log.jsonl. Reads only; changes nothing that is sent.
 	task.spawn(function()
@@ -473,6 +581,16 @@
 									pullBackSize = BW.state.lastPullBackSize, pullBacks = BW.state.pullBacks,
 									speedValue = Config.BwSpeed and Config.BwSpeedValue or nil, speedBoost = Config.BwSpeed and Config.BwSpeedBoost or nil,
 									nuker = Config.BwNuker == true, velocity = Config.BwVelocity == true,
+									modules = (function()
+										local list = {}
+										for _, running in ipairs(Features.order) do
+											if running.on then
+												list[#list + 1] = running.name
+											end
+										end
+										table.sort(list)
+										return table.concat(list, ",")
+									end)(),
 									on = { ka = Config.BwKillaura == true, aura = Config.BwAura == true, reach = Config.BwReach == true, boxes = Config.BwHitBoxes == true, hitreg = Config.BwHitreg == true, speed = Config.BwSpeed == true },
 								}
 								lastSend = os.clock()
@@ -483,6 +601,15 @@
 									write(record)
 								end)
 							end)
+						end
+						if B.alive and type(payload) == "table" and typeof(payload.weapon) == "Instance" then
+							local character = me.Character
+							local holder = character and character:FindFirstChild("HandInvItem")
+							if holder and holder.Value ~= payload.weapon then
+								-- sent anyway after the switch: the server takes calls in order
+								task.spawn(swordInServerHand, payload.weapon)
+							end
+							lastClaimSent = os.clock()
 						end
 						return remote:SendToServer(payload, ...)
 					end,
@@ -12215,7 +12342,13 @@ float4 main(Corner In) : SV_TARGET
 					end
 				end
 				local target = pick(list, Config.BwKillauraTarget or "Distance")
-				local inReach = target and target.distance <= attackRange
+				-- in reach = the distance the server will measure, capped at what it allows past the sword's own reach
+				local swordReach = swordMeta.sword.attackRange or 14.4
+				local measured, claimSelf, claimTarget, claimDirection
+				if target then
+					measured, claimSelf, claimTarget, claimDirection = swordClaim(root, target.part, swordReach)
+				end
+				local inReach = target and measured <= math.min(attackRange, swordReach + SERVER_REACH)
 				mark(Config.BwKillauraShow and target and target.model or nil, inReach and colour("BwKillauraAttackColor", 0) or colour("BwKillauraTargetColor", 0.6))
 				particles(target and target.part or nil)
 				if not (target and inReach and Config.BwKillauraFace and Config.BwKillauraShowAim) then
@@ -12265,31 +12398,23 @@ float4 main(Corner In) : SV_TARGET
 				end
 				-- The server only takes a hit from the item it believes is in your hand: with something else held,
 				-- the sword is put in hand on the server first (your own screen keeps what you hold).
-				if kind ~= "sword" and serverHand ~= swordTool then
-					local switched = pcall(function()
-						return client:Get("SetInvItem"):CallServerAsync({ hand = swordTool }):await()
-					end)
-					if not switched then
-						continue
-					end
-					serverHand = swordTool
-				elseif kind == "sword" then
-					serverHand = nil
+				if not swordInServerHand(swordTool) then
+					continue
 				end
-				local mine, theirs = root.Position, target.part.Position
-				local gap = theirs - mine
-				local legit = swordMeta.sword.attackRange or 14.4
-				local over = gap.Magnitude - (legit - 0.001)
-				if over > 0 then
-					mine += gap.Unit * over
+				serverHand = swordTool
+				-- positions measured again at the moment of sending (the switch above can take a round trip)
+				measured, claimSelf, claimTarget, claimDirection = swordClaim(root, target.part, swordReach)
+				if measured > math.min(attackRange, swordReach + SERVER_REACH) then
+					continue
 				end
+				local mine, theirs = claimSelf, claimTarget
 				local ok, problem = pcall(function()
 					Game.remotes():Get("SwordHit"):SendToServer({
 						weapon = swordTool,
 						chargedAttack = { chargeRatio = 0 },
 						entityInstance = target.model,
 						validate = {
-							raycast = { cameraPosition = { value = mine }, cursorDirection = { value = gap.Unit } },
+							raycast = { cameraPosition = { value = mine }, cursorDirection = { value = claimDirection } },
 							targetPosition = { value = theirs },
 							selfPosition = { value = mine },
 						},
