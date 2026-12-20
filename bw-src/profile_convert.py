@@ -5,6 +5,34 @@ names={m['name']:m for m in R}
 ALLROWS={m['name']:m['rows'] for m in R}
 ALIAS={'targets/players':'players','targets/npcs':'npcs','targets/ignoreinvisible':'ignoreinvisible','targets/ignorebehindwalls':'ignorebehindwalls','targets/priority':'priority'}
 EXTRA=json.load(open('/tmp/alias.json')) if len(sys.argv)>1 else {}
+# Old-format option names (the SS profile was saved by an older version) -> the live option each became.
+# Checked by hand against the live menu; the ones with no live option are listed in bw-src/SS_VALUES.md.
+OLD={
+ 'ESP/Player Distance':'Max distance','ESP/Player Color':'Box color',
+ 'Chams/Mode':'Style','Chams/Transparency':'Fill transparency','Chams/Render Walls':'Through walls','Chams/Color':'Fill color',
+ 'BedESP/Show Background':'Text background',
+ 'AutoCrocowolf/Targets':'Enemy count','AutoYeti/Targets':'Enemies','AutoArachne/Targets':'Enemy count','AutoShielderUlt/Targets':'Enemy count','AutoWarrior/Targets':'Enemy count','AutoDragonSword/Targets':'Enemy count',
+ 'Compass/Background Color':'Compass Background Color','Compass/Render background':'Compass background',
+ 'Clock/Background Color':'Clock Background Color','Clock/Render background':'Clock background',
+ 'Coords/Background Color':'Coords Background Color','Coords/Render background':'Coords background',
+ 'PotionStatus/Background Color':'PotionStatus Background Color','PotionStatus/Render background':'PotionStatus background',
+ 'KitSpy/Beekeeper Beatrix':'Beekeeper',
+ 'AutoTrap/Target':'Bed','AutoTrap/Traps':'List','AutoTrap/Notify':'Trap notify','AutoTrap/Trap type':'Type','AutoTrap/Range':'Place range',
+ 'Clutch/On fall damage':'On lethal fall',
+ 'AutoWhisper/Thickness':'Circle thickness','AutoWhisper/Transparency':'Circle transparency',
+ 'MotionBlur/Smoothing':'Smoothness',
+ 'AutoZeno/Use Lightning Storm':'Zeno use lightning storm',
+ 'ProjectileAura/Use whim':'Use Kit Items','ProjectileAura/Use umeko':'Use Kit Items','ProjectileAura/Use sophia':'Use Kit Items','ProjectileAura/Use nazar':'Use Kit Items','ProjectileAimbot/Use umeko':'Use Kit Items',
+ 'StaffDetector/Viewer':'Player viewer','StaffDetector/Blacklist clans':'Clan',
+ 'CrossHair/Preset':'Mode','AntiFall/Move Mode':'Mode','AutoPearlAggro/Only after landed':'Wait for landing','HitColor/Color':'Hit',
+ 'BedProtector/Mode':'Trigger','BedAssist/Aim mode':'Mode','BedAssist/Limit to item':'Limit to tools',
+ 'SilentAim/Prediction':'Horizontal prediction',
+ 'AutoPyro/Buy Range':'Pyro buy range','AutoPyro/Buy Power':'Pyro buy power','AutoPyro/Buy Heat':'Pyro buy heat',
+ 'AutoAdetunde/Buy speed':'Adetunde buy speed','AutoAdetunde/Buy shield':'Adetunde buy shield','AutoAdetunde/Buy strength':'Adetunde buy strength',
+ 'AutoBuilder/Blacklists':'Blacklist','FFlagEditor/Flags':'FFlags','FOV/FOV':'FOV value',
+}
+ALSO={'SilentAim/Prediction':'Vertical prediction'}
+# only for the SS profile: Legit is checked value by value against the live menu and must not take stale ones
 def convert(prof,report=False):
     d=json.load(open(f'/mnt/user-data/uploads/TwentyOne/cv/{prof}.json'))
     mods={}
@@ -44,11 +72,16 @@ def convert(prof,report=False):
         rows={}
         for r in rowsrc:
             if r.get('key'): rows.setdefault(norm(r['label']),r)
-        for o,v in opts.items():
+        # options under their live names first; an old name only fills a live option that got no value of its own
+        for o,v in sorted(opts.items(), key=lambda kv: prof=='SS' and (mname+'/'+kv[0]) in OLD):
             if o=='': continue
             n=norm(o) if '/' not in o else ALIAS.get(o.lower().replace(' ',''),norm(o))
             n=EXTRA.get(mname+'/'+o, EXTRA.get('*/'+o, n))
+            if prof=='SS': n=OLD.get(mname+'/'+o, n)
             n=norm(n) if n not in rows else n
+            if prof=='SS' and (mname+'/'+o) in OLD:
+                tgt=rows.get(n) or rows.get(n+'from')
+                if tgt and tgt['key'] in out: continue
             ok=False
             if isinstance(v,dict) and 'Min' in v:
                 a,b=rows.get(n+'from'),rows.get(n+'to')
@@ -66,6 +99,8 @@ def convert(prof,report=False):
                 r=rows.get(n)
                 if r:
                     res=put(r,v,(mname,o)); ok = True if res is None else res
+                    r3=rows.get(norm(ALSO.get(mname+'/'+o,''))) if prof=='SS' else None
+                    if r3: put(r3,v,(mname,o))
             if ok is False or (ok=='skip' and False):
                 un.setdefault(mname,[]).append(f'{o}={json.dumps(v)[:30]}')
     return out,un,mods
