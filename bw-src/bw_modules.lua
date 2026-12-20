@@ -14745,11 +14745,13 @@ float4 main(Corner In) : SV_TARGET
 			end
 			-- The cell half a stud under your feet, exactly as the reference picks it: standing on a block that is
 			-- the block itself (taken, nothing happens); in a jump or a fall it is the empty cell right under you,
-			-- and the pad goes there. (An earlier version of mine looked further down and put pads in odd places.)
+			-- and the pad goes there when it sits on a floor. (An earlier version of mine looked further down.)
 			local at = root.Position
 			local below = at.Y - (life.HipHeight + 1.5)
 			local cell = Vector3.new(math.round(at.X / 3) * 3, math.round(below / 3) * 3, math.round(at.Z / 3) * 3)
-			if not store:getBlockAt(engine:getBlockPosition(cell)) then
+			-- Only onto a floor: the cell has to be empty AND have a block right under it. Without that it kept
+			-- putting pads into thin air under a jump or a fall, which nobody could do by hand.
+			if not store:getBlockAt(engine:getBlockPosition(cell)) and store:getBlockAt(engine:getBlockPosition(cell - Vector3.new(0, 3, 0))) then
 				nextAt = now + math.max(tonumber(Config.BwKitGingerPlaceDelay) or 0, 1 / 12)
 				if BW.placeAt(cell, "gumdrop_bounce_pad") then
 					BW.state.gingerPads = (BW.state.gingerPads or 0) + 1
