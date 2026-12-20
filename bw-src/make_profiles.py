@@ -11,6 +11,17 @@ def clean(out):
 legit,un1,_=prof2.convert('legit'); ss,un2,_=prof2.convert('SS')
 # Blatant: every module off, then the list below on, with the strongest values
 bl={m['key']:False for m in R if m.get('key')}
+# Owner, 2026-12-20 16:30: "use catvapes unless you're absolutely 100% sure yours is better". Every option value
+# in Blatant is the reference's own default (= Potent's DEFAULTS, synced to its source the same day); the profile
+# only decides which modules are on. KEEP lists the few options still set here, each because the module would do
+# nothing at the reference default.
+import ast as _ast
+_b=open('/home/claude/scripts/bw-src/build_bw.py').read(); _i=_b.index('DEFAULTS={'); _j=_b.index('\nrow=',_i)
+_DEF=_ast.literal_eval(_b[_i+9:_j].strip())
+for _m in R:
+    for _r in _m['rows']:
+        if _r.get('key') and _r['key'] in _DEF and _r['key'] not in bl: bl[_r['key']]=_DEF[_r['key']]
+KEEP={('KitExtender',x) for x in ('jadehammer','voidregentdash','yaminipounce','yaminiwallkick','yuzidash','xurotwingflap','kaidasummonrange')}
 miss=[]
 def on(mod,**opts):
     m=names.get(mod)
@@ -20,6 +31,7 @@ def on(mod,**opts):
     for label,v in opts.items():
         r=rows.get(norm(label))
         if not r: miss.append(mod+'/'+label); continue
+        if (mod,label) not in KEEP: continue
         if v=='max': v=r['max']
         if v=='min': v=r['min']
         bl[r['key']]=v

@@ -3068,3 +3068,9 @@ The bar for everything: the same as CatVape or better. Where ours is better, kee
 - Measured, same opponent, 132 ping, Killaura: before 42/56 landed (misses mostly past 13 studs); after 53/57, and 6/6 at 12 studs and beyond. ProjectileAura was off in both samples, so the bw-155 fix itself is still unmeasured.
 - Not ported from the reference Killaura: its hit-timing learner (confirms via LastDamageTakenTime, adapts spacing/retries), token bucket (300 requests/min x 0.92), jump hold (no hit 0.12 s after my jump), 0.05 s wait after a grip change. Next candidates if the user still sees a gap.
 - The hit log now lists every running module by name (`modules`).
+
+### bw-157 (2026-12-20): every setting synced to the reference
+- User rule: "use catvapes unless you're absolutely 100% sure yours is better", for every setting. Applies to defaults, ranges, steps, list orders, labels AND to the Blatant profile (its values are now the reference defaults; it only picks which modules are on). Do not "max everything" in Blatant again.
+- The authority for defaults is the reference SOURCE (`Default=`, `DefaultMin/Max`, `DefaultHue/Sat/Value/Opacity`; colour parts not given are hue 0.44, sat 1, value 1, opacity 1; a dropdown without Default starts on its first entry). `TwentyOne/cv/default.json` is the user's own saved profile, NOT pristine defaults.
+- Tools: `bw-src/tools/settings_compare*.py`; result and what is left in `bw-src/SETTINGS_PARITY.md`. After changing DEFAULTS run make_profiles again (Blatant is built from DEFAULTS).
+- Mistake: printed whole profile lines / emote lists into the conversation (160 KB). Always `cut -c1-200` anything that greps bw_pages.lua or dumps registry lists.
