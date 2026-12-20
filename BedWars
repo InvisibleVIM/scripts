@@ -83,7 +83,7 @@ if not shared then
 end
 loadstring("getfenv().LPH_NO_VIRTUALIZE = function(...) return ... end")()
 
-local BeyRivals = { connections = {}, toggleRefreshers = {}, segmentRefreshers = {}, VERSION = "bw-141", alive = true }
+local BeyRivals = { connections = {}, toggleRefreshers = {}, segmentRefreshers = {}, VERSION = "bw-142", alive = true }
 if shared.BedWars then
 	pcall(shared.BedWars.detach)
 end
@@ -5732,7 +5732,7 @@ local create, statusLabel, panel, nextOrder, makePage, rowBase, rowLabel, headin
 -- Ice fishing spots carry a "Catch Fish" prompt (range 10): pressing it when you stand in range is optional.
 ;(function()
 	local B = BeyRivals
-	B.VERSION = "bw-141"
+	B.VERSION = "bw-142"
 	B.errors = B.errors or {}
 	local BW = { log = {}, state = { rounds = 0, won = 0, lost = 0, presses = 0, insideFrames = 0, frames = 0 } }
 	B.bw = BW
@@ -10765,14 +10765,15 @@ end)()
 			local look = Config.BwAutoToolMode == "Look"
 			local held = hand()
 			local metas = Game.items() or {}
-			if look then
-				-- Look mode only acts while a breaking tool is already in hand, as the reference does
-				local heldMeta = held and metas[held.Name]
-				if not (heldMeta and heldMeta.breakBlock) then
-					watched, previous = nil, nil
-					return
-				end
-			elseif not userInput:IsMouseButtonPressed(Enum.UserInputType.MouseButton1) then
+			-- Both modes only act while a breaking tool (pickaxe, axe, shears) is already in hand: with a sword,
+			-- a block or an empty hand a look at or a click on a block changes nothing. (Owner's rule, 2026-12-20;
+			-- the reference checks this in Look mode, and in Break mode only its break routine calls in.)
+			local heldMeta = held and metas[held.Name]
+			if not (heldMeta and heldMeta.breakBlock) then
+				watched, previous = nil, nil
+				return
+			end
+			if not look and not userInput:IsMouseButtonPressed(Enum.UserInputType.MouseButton1) then
 				watched = nil
 				return
 			end

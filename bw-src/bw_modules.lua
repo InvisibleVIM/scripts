@@ -4176,14 +4176,15 @@
 			local look = Config.BwAutoToolMode == "Look"
 			local held = hand()
 			local metas = Game.items() or {}
-			if look then
-				-- Look mode only acts while a breaking tool is already in hand, as the reference does
-				local heldMeta = held and metas[held.Name]
-				if not (heldMeta and heldMeta.breakBlock) then
-					watched, previous = nil, nil
-					return
-				end
-			elseif not userInput:IsMouseButtonPressed(Enum.UserInputType.MouseButton1) then
+			-- Both modes only act while a breaking tool (pickaxe, axe, shears) is already in hand: with a sword,
+			-- a block or an empty hand a look at or a click on a block changes nothing. (Owner's rule, 2026-12-20;
+			-- the reference checks this in Look mode, and in Break mode only its break routine calls in.)
+			local heldMeta = held and metas[held.Name]
+			if not (heldMeta and heldMeta.breakBlock) then
+				watched, previous = nil, nil
+				return
+			end
+			if not look and not userInput:IsMouseButtonPressed(Enum.UserInputType.MouseButton1) then
 				watched = nil
 				return
 			end
