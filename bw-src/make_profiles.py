@@ -35,6 +35,11 @@ p='/home/claude/scripts/bw-src/bw_pages.lua'; s=open(p).read()
 a='			--@PROFILES_BEGIN@\n'; b='			--@PROFILES_END@\n'
 i=s.index(a)+len(a); j=s.index(b)
 import hashlib
+# Potent's profiles carry no asset of the reference script: its particle picture id becomes "" (= Potent's own)
+for _name,_prof in out.items():
+    for _k,_v in list(_prof.items()):
+        if isinstance(_v,str) and '14736249347' in _v: _prof[_k]=''
+    if _prof.get('BwKitSkinChangerKitSkin')=='': _prof['BwKitSkinChangerKitSkin']='None'
 stamp=hashlib.md5(json.dumps(out,sort_keys=True).encode()).hexdigest()[:8]
 body='			local BUILTIN_STAMP = "'+stamp+'"\n			local BUILTIN = {\n'+''.join('				[%s] = [==[%s]==],\n'%(json.dumps(k),json.dumps(v,separators=(',',':'),sort_keys=True)) for k,v in out.items())+'			}\n'
 open(p,'w').write(s[:i]+body+s[j:])

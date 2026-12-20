@@ -182,10 +182,106 @@
 		end)
 		return original
 	end
+	-- ── Lobby and match keep separate switches ──
+	-- In the lobby only the lobby modules run (the queue, crate, dodge, history, emote and kit-skin modules,
+	-- and the screen read-outs). A match module that is switched on is left alone there: it is not started, so
+	-- it cannot fail and switch itself off, and it starts when the match does. The lobby modules' own on/off
+	-- states are kept twice, one set for the lobby and one for matches, and swapped when the place changes.
+	local LOBBY = game.PlaceId == 6872265039
+	local LOBBY_KEYS = { "BwAutoQueue", "BwAutoGamble", "BwMatchDodge", "BwMatchHistory", "BwSetEmote", "BwKitSkinChanger", "BwClock", "BwCompass", "BwCoords", "BwFps", "BwPing", "BwMemory", "BwSpeedmeter", "BwKeystrokes", "BwFpsUnlocker", "BwFov", "BwTimeChanger", "BwCrossHair", "BwMotionBlur", "BwFFlagEditor", "BwFpsBooster", "BwShaders", "BwAntiAfk", "BwNickHider" }
+	local LOBBY_ONLY = { BwAutoQueue = true, BwAutoGamble = true, BwMatchDodge = true, BwMatchHistory = true }
+	local LOBBY_OK = {}
+	for _, key in ipairs(LOBBY_KEYS) do
+		LOBBY_OK[key] = true
+	end
+	BW.inLobby, BW.lobbyKeys = LOBBY, LOBBY_KEYS
+	do
+		local http = game:GetService("HttpService")
+		local side = LOBBY and "lobby" or "match"
+		local states = {}
+		pcall(function()
+			states = http:JSONDecode(Config.BwPlaceStates or "{}")
+		end)
+		if type(states) ~= "table" then
+			states = {}
+		end
+		local function snapshot()
+			local now = {}
+			for _, key in ipairs(LOBBY_KEYS) do
+				now[key] = Config[key] == true
+			end
+			return now
+		end
+		local last = (Config.BwPlaceLast == "lobby" or Config.BwPlaceLast == "match") and Config.BwPlaceLast or "match"
+		if last ~= side then
+			-- what is set right now belongs to the place the script last ran in
+			states[last] = snapshot()
+			if type(states[side]) == "table" then
+				for _, key in ipairs(LOBBY_KEYS) do
+					if type(states[side][key]) == "boolean" then
+						Config[key] = states[side][key]
+					end
+				end
+			elseif LOBBY then
+				-- first time in the lobby: the lobby-only modules start off there
+				for key in pairs(LOBBY_ONLY) do
+					Config[key] = false
+				end
+			end
+		end
+		Config.BwPlaceLast = side
+		states[side] = snapshot()
+		Config.BwPlaceStates = http:JSONEncode(states)
+		--- Before a profile is saved: both places' switches go into it, this place's as they are now.
+		function BW.placeStatesFlush()
+			states[side] = snapshot()
+			Config.BwPlaceStates = http:JSONEncode(states)
+		end
+		--- After a profile is loaded: its own lobby / match switches take over; a profile without them
+		-- (the built-in ones) gives both places the profile's values, with the lobby-only modules off in the lobby.
+		function BW.placeStatesLoaded(carried)
+			local loaded
+			if carried then
+				pcall(function()
+					loaded = http:JSONDecode(Config.BwPlaceStates or "{}")
+				end)
+			end
+			if type(loaded) == "table" and type(loaded[side]) == "table" then
+				states = loaded
+				for _, key in ipairs(LOBBY_KEYS) do
+					if type(states[side][key]) == "boolean" then
+						Config[key] = states[side][key]
+					end
+				end
+			else
+				states = {}
+				if LOBBY then
+					states.match = snapshot()
+					for key in pairs(LOBBY_ONLY) do
+						Config[key] = false
+					end
+				end
+			end
+			states[side] = snapshot()
+			Config.BwPlaceStates = http:JSONEncode(states)
+		end
+		task.spawn(function()
+			local written = Config.BwPlaceStates
+			while B.alive do
+				task.wait(2)
+				states[side] = snapshot()
+				local text = http:JSONEncode(states)
+				if text ~= written then
+					written = text
+					Config.BwPlaceStates = text
+				end
+			end
+		end)
+	end
 	task.spawn(function()
 		while B.alive do
 			for _, entry in ipairs(Features.order) do
-				local wanted = Config[entry.key] == true
+				local wanted = Config[entry.key] == true and (not LOBBY or LOBBY_OK[entry.key] == true)
 				if wanted and not entry.on then
 					begin(entry)
 				elseif entry.on and not wanted then
@@ -5188,7 +5284,7 @@
 		-- Bridge button is held, the placer's autoBridge is called "Place CPS" times a second, under the same
 		-- conditions: a block in hand, no menu open, placement enabled, not casting, 1/24 s since the last block.
 		do
-			local buildImage = "rbxassetid://129776989005769"
+			local buildImage = "" -- read from the game's own image list just below
 			pcall(function()
 				local ids = gameRequire(replicatedStorage.TS.image["image-id"]).BedwarsImageId
 				if type(ids) == "table" and type(ids.BUILD_MOBILE) == "string" then
@@ -5255,7 +5351,7 @@
 			BW.crosshairHold = { start = startHold, stop = stopHold }
 			local hooked = {}
 			local function isBridgeButton(object)
-				if not object:IsA("GuiButton") then
+				if not object:IsA("GuiButton") or buildImage == "" then
 					return false
 				end
 				if object:IsA("ImageButton") and object.Image == buildImage then
@@ -9006,7 +9102,10 @@
 		color.Parent, bloom.Parent, rays.Parent = lighting, lighting, lighting
 		-- Moon cycle (Night only): the moon's picture for the chosen phase; Auto follows the real lunar phase
 		-- (29.530588853 days from the new moon of 6 January 2000). The sky's own values come back on stop.
-		local MOONS = { "", "rbxassetid://8095157365", "rbxassetid://8095158174", "rbxassetid://8095158894", "rbxassetid://8095160877", "rbxassetid://8095161662", "rbxassetid://8095163367", "rbxassetid://8095165702" }
+		local MOONS = { "" }
+		for phase = 2, 8 do
+			MOONS[phase] = UI.logo("moon_" .. phase) or ""
+		end
 		local MOON_NAMES = { New = 1, ["Waxing Crescent"] = 2, ["First Quarter"] = 3, ["Waxing Gibbous"] = 4, Full = 5, ["Waning Gibbous"] = 6, ["Last Quarter"] = 7, ["Waning Crescent"] = 8 }
 		local moonSky, moonBefore, moonKey, madeSky
 		local function moonRestore()
@@ -9052,7 +9151,9 @@
 					moonSky.MoonAngularSize = 0
 				else
 					moonSky.MoonAngularSize = moonBefore[2] > 0 and moonBefore[2] or 11
-					moonSky.MoonTextureId = MOONS[phase]
+					if MOONS[phase] ~= "" then
+						moonSky.MoonTextureId = MOONS[phase]
+					end
 				end
 			end)
 			BW.state.shaderMoon = phase
@@ -9076,7 +9177,7 @@
 				fallLook = lookKey
 				fall.Enabled = amount > 0
 				if sky.snow then
-					fall.Texture = "rbxassetid://8163218169"
+					fall.Texture = UI.logo("fx_Rain") or ""
 					fall.Size, fall.Squash = NumberSequence.new(0.28), NumberSequence.new(0)
 					fall.Speed, fall.Lifetime, fall.Rate = NumberRange.new(9, 14), NumberRange.new(5, 7), 380 * amount
 					fall.Rotation, fall.RotSpeed = NumberRange.new(0, 360), NumberRange.new(-40, 40)
@@ -11127,7 +11228,15 @@
 			if part and Config.BwKillauraParticles then
 				-- the holder dies with a target that is removed while it sits on it: a new one is made then
 				local ok = pcall(function()
-					emitter.Texture = tostring(Config.BwKillauraTexture or "rbxassetid://14736249347")
+					do
+						-- an image id of your own if the Texture box has one, otherwise Potent's own glow picture
+						local wanted = tostring(Config.BwKillauraTexture or "")
+						-- (the id below was the old default, an image that is not Potent's: a saved copy of it counts as "none")
+						if not wanted:match("%d") or wanted:find("14736249347", 1, true) then
+							wanted = UI.logo("fx_Glow") or ""
+						end
+						emitter.Texture = wanted
+					end
 					emitter.Color = ColorSequence.new(colour("BwKillauraBegin", 0), colour("BwKillauraEnd", 0.6))
 					local size = (tonumber(Config.BwKillauraSize) or 0.2) * 3.5
 					if emitter:GetAttribute("Size") ~= size then
@@ -13019,11 +13128,11 @@
 		black_market_trader = { tag = "shadow_coin", icon = "shadow_coin" },
 		gargoyle = { tag = "gargoyle_statue", icon = "gargoyle_statue", also = "GargoyleStatueFigure" },
 		ghost_catcher = { tag = "ghost", icon = "ghost_orb" },
-		jailor = { tag = "jailor_soul", icon = "rbxassetid://76365388768662" },
+		jailor = { tag = "jailor_soul", icon = "spirit" },
 		metal_detector = { tag = "hidden-metal", icon = "iron" },
 		sheep_herder = { folder = "SheepModel", icon = "purple_hay_bale" },
 		sorcerer = { tag = "alchemy_crystal", icon = "wild_flower" },
-		spirit_gardener = { tag = "spirit_gardener_energy", icon = "rbxassetid://77085257111781" },
+		spirit_gardener = { tag = "spirit_gardener_energy", icon = "spirit" },
 		star_collector = { tag = "stars", icon = "crit_star" },
 		taliyah = { tag = "HarvestableCrop", icon = "chicken_egg_block", named = "chicken_egg_block" },
 	}
