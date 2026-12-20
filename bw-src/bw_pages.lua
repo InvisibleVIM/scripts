@@ -51,8 +51,9 @@
 		record(page, { kind = "dropdown", label = text, getOptions = getOptions, getLabel = getLabel, onPick = onPick })
 		return shellCycler(page, text, getOptions, getLabel, onPick, note)
 	end
-	function UI.button(page, text, action, primary)
-		record(page, { kind = "button", label = text, action = action })
+	function UI.button(page, text, action, primary, bindKey)
+		-- bindKey: the setting that holds a key for this action (the V4 layout shows the row as a key bind)
+		record(page, { kind = "button", label = text, action = action, bindKey = bindKey })
 		return shellButton(page, text, action, primary)
 	end
 	local function live(fn)
@@ -1335,7 +1336,7 @@
 			if BW.bankWithdrawNow then
 				BW.bankWithdrawNow()
 			end
-		end)
+		end, nil, "BwAutoBankWithdrawKey")
 		heading(page, "AutoBuy", "left")
 		toggle(page, "AutoBuy", "BwAutoBuy", "Buys for you when you stand near the shop.")
 		toggle(page, "Buy Sword", "BwAutoBuySword")
@@ -3121,6 +3122,318 @@
 				pcall(UI.refreshAll)
 			end)
 		end
+		--- AutoHotbar's "Hotbars": a list of saved hotbars. The top line adds an empty one; each line under it shows
+		-- its nine slots, a click makes it the one in use, a click on the one in use opens the editor (nine slots,
+		-- an item search and a grid: left click a slot to pick it, right click to clear it, click an item to put it
+		-- in the picked slot). The hotbar in use is also written to the plain layout text the module reads.
+		local hotbarWindow
+		local showTip, hideTip
+		local function optionHotbars(parent, row, order, refreshers)
+			local frame = optionRow(parent, 40, order)
+			local SLOTS = { "1", "2", "3", "4", "5", "6", "7", "8", "9" }
+			local STARTERS = { "diamond_sword", "diamond_pickaxe", "diamond_axe", "shears", "wood_bow", "wool_white", "fireball", "apple", "iron", "gold", "diamond", "emerald" }
+			local MEANING = { diamond_sword = "Best sword you have", diamond_pickaxe = "Best pickaxe you have", diamond_axe = "Best axe you have", wood_bow = "Best bow you have", wool_white = "Any solid block you have" }
+			local sets = { Selected = 1, Hotbars = {} }
+			local function items()
+				local ok, list = pcall(function()
+					return BW.game.items()
+				end)
+				setthreadidentity(8)
+				return ok and type(list) == "table" and list or {}
+			end
+			local function picture(name)
+				local meta = name and items()[name]
+				return meta and meta.image or ""
+			end
+			local function load()
+				sets = { Selected = 1, Hotbars = {} }
+				local ok, data = pcall(function()
+					return httpService:JSONDecode(Config.BwAutoHotbarSets)
+				end)
+				if ok and type(data) == "table" and type(data.Hotbars) == "table" then
+					for _, one in ipairs(data.Hotbars) do
+						local copy = {}
+						if type(one) == "table" then
+							for slot, name in pairs(one) do
+								copy[tostring(slot)] = tostring(name)
+							end
+						end
+						table.insert(sets.Hotbars, copy)
+					end
+					sets.Selected = math.clamp(tonumber(data.Selected) or 1, 1, math.max(#sets.Hotbars, 1))
+				elseif tostring(Config[row.key] or "") ~= "" then
+					-- a layout typed before this editor existed becomes the first hotbar
+					local first = {}
+					for slot, name in tostring(Config[row.key]):gsub("%s", ""):gmatch("(%d)=([%w_]+)") do
+						first[slot] = name
+					end
+					table.insert(sets.Hotbars, first)
+				end
+			end
+			local function save()
+				Config.BwAutoHotbarSets = httpService:JSONEncode({ Selected = sets.Selected, Hotbars = sets.Hotbars })
+				local parts, active = {}, sets.Hotbars[sets.Selected]
+				for _, slot in ipairs(SLOTS) do
+					if active and active[slot] then
+						table.insert(parts, slot .. "=" .. active[slot])
+					end
+				end
+				Config[row.key] = table.concat(parts, ", ")
+			end
+			local inner, outer = plate(frame, 10, 4, 200, 31, 4)
+			inner.Text, inner.TextSize, inner.TextColor3, inner.TextXAlignment = "   " .. row.label, s(14), C.soft, Enum.TextXAlignment.Left
+			local plus = art(inner, "add", { AnchorPoint = Vector2.new(0, 0), Position = UDim2.new(1, -s(26), 0, s(7)), Size = UDim2.fromOffset(s(14), s(14)), ImageColor3 = accent(), ImageTransparency = 0.3 })
+			inner.MouseEnter:Connect(function()
+				if plus then
+					plus.ImageTransparency = 0
+				end
+			end)
+			inner.MouseLeave:Connect(function()
+				if plus then
+					plus.ImageTransparency = 0.3
+				end
+			end)
+			local lines, build = {}, nil
+			local editing, picked, paintEditor = nil, 1, nil
+			local function closeEditor()
+				if hotbarWindow then
+					hotbarWindow:Destroy()
+					hotbarWindow = nil
+				end
+				editing, paintEditor = nil, nil
+			end
+			local function openEditor(index)
+				closeEditor()
+				editing, picked = index, 1
+				local window = rounded(label({ Name = "HotbarEditor", AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5), Size = UDim2.fromOffset(s(416), s(347)), Text = "", BackgroundTransparency = 0, BackgroundColor3 = P.Main, ZIndex = 40, Active = true }, screen, "TextButton"), 5)
+				window.AutoButtonColor = false
+				make("UIStroke", { Color = Color3.fromHex("555555"), Thickness = 1, Transparency = 0.8 }, window)
+				hotbarWindow = window
+				label({ Position = UDim2.fromOffset(s(12), s(11)), Size = UDim2.new(1, -s(60), 0, s(20)), Text = "Hotbar " .. index, TextSize = s(13), TextColor3 = P.Text, FontFace = SANS_BOLD, ZIndex = 41 }, window)
+				local shut = label({ Name = "Close", Position = UDim2.new(1, -s(35), 0, s(9)), Size = UDim2.fromOffset(s(24), s(24)), Text = "\u{00D7}", TextSize = s(18), TextColor3 = Color3.fromRGB(251, 251, 251), TextTransparency = 0.5, TextXAlignment = Enum.TextXAlignment.Center, ZIndex = 41 }, window, "TextButton")
+				local shutArt = artFollow(shut, "close")
+				if shutArt then
+					shutArt.ZIndex = 41
+				end
+				shut.MouseEnter:Connect(function()
+					shut.TextTransparency = 0.3
+				end)
+				shut.MouseLeave:Connect(function()
+					shut.TextTransparency = 0.5
+				end)
+				shut.MouseButton1Click:Connect(closeEditor)
+				label({ Position = UDim2.fromOffset(s(12), s(90)), Size = UDim2.new(1, -s(24), 0, s(14)), Text = "Left click a slot to pick it, right click to clear it", TextSize = s(11), TextColor3 = P.Muted, ZIndex = 41 }, window)
+				local slotIcons, slotStrokes = {}, {}
+				function paintEditor()
+					local now = sets.Hotbars[editing]
+					for position, slot in ipairs(SLOTS) do
+						slotIcons[position].Image = picture(now and now[slot])
+						slotStrokes[position].Color = position == picked and accent() or P.Hover
+						slotStrokes[position].Thickness = position == picked and 2 or 1
+					end
+				end
+				for position, slot in ipairs(SLOTS) do
+					local cell = rounded(label({ Name = "Slot" .. slot, Position = UDim2.fromOffset(s(12) + (position - 1) * s(44), s(44)), Size = UDim2.fromOffset(s(40), s(40)), Text = "", BackgroundTransparency = 0, BackgroundColor3 = P.Panel, ZIndex = 41 }, window, "TextButton"), 5)
+					cell.AutoButtonColor = false
+					slotStrokes[position] = make("UIStroke", { Color = P.Hover, Thickness = 1, ApplyStrokeMode = Enum.ApplyStrokeMode.Border }, cell)
+					slotIcons[position] = make("ImageLabel", { AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5), Size = UDim2.fromOffset(s(28), s(28)), BackgroundTransparency = 1, ZIndex = 41 }, cell)
+					label({ Position = UDim2.fromOffset(s(4), s(3)), Size = UDim2.fromOffset(s(10), s(10)), Text = slot, TextSize = s(9), TextColor3 = P.Muted, ZIndex = 42 }, cell)
+					cell.MouseButton1Click:Connect(function()
+						picked = position
+						paintEditor()
+					end)
+					cell.MouseButton2Click:Connect(function()
+						local now = sets.Hotbars[editing]
+						if now and now[slot] ~= nil then
+							now[slot] = nil
+							save()
+							paintEditor()
+							build()
+						end
+					end)
+				end
+				local findOuter = rounded(make("Frame", { Position = UDim2.fromOffset(s(12), s(110)), Size = UDim2.fromOffset(s(392), s(31)), BackgroundColor3 = P.Hover, BorderSizePixel = 0, ZIndex = 41 }, window), 5)
+				rounded(make("Frame", { Position = UDim2.fromOffset(1, 1), Size = UDim2.new(1, -2, 1, -2), BackgroundColor3 = P.Panel, BorderSizePixel = 0, ZIndex = 41 }, findOuter), 5)
+				local find = make("TextBox", { Position = UDim2.fromOffset(s(10), 0), Size = UDim2.new(1, -s(40), 1, 0), Text = "", PlaceholderText = "Search items...", PlaceholderColor3 = P.Muted, ClearTextOnFocus = false, FontFace = SANS, TextSize = s(13), TextColor3 = P.Text, TextXAlignment = Enum.TextXAlignment.Left, BackgroundTransparency = 1, ZIndex = 42 }, findOuter)
+				art(findOuter, "search", { AnchorPoint = Vector2.new(0, 0), Position = UDim2.new(1, -s(26), 0, s(8)), ImageColor3 = P.Icon, ZIndex = 42 })
+				local grid = make("ScrollingFrame", { Position = UDim2.fromOffset(s(12), s(151)), Size = UDim2.fromOffset(s(396), s(184)), BackgroundTransparency = 1, BorderSizePixel = 0, ScrollBarThickness = math.max(2, s(2)), ScrollBarImageTransparency = 0.75, CanvasSize = UDim2.new(), AutomaticCanvasSize = Enum.AutomaticSize.Y, ZIndex = 41 }, window)
+				make("UIGridLayout", { CellPadding = UDim2.fromOffset(s(4), s(4)), CellSize = UDim2.fromOffset(s(40), s(40)), SortOrder = Enum.SortOrder.LayoutOrder }, grid)
+				local cells, lastQuery = {}, nil
+				local function fill()
+					local query = find.Text:lower():gsub(" ", "_")
+					if query == lastQuery then
+						return
+					end
+					lastQuery = query
+					for _, cell in ipairs(cells) do
+						cell:Destroy()
+					end
+					table.clear(cells)
+					local names, all = STARTERS, items()
+					if query ~= "" then
+						names = {}
+						for name, meta in pairs(all) do
+							if type(meta) == "table" and meta.image and name:find(query, 1, true) then
+								table.insert(names, name)
+							end
+						end
+						table.sort(names)
+					end
+					for position, name in ipairs(names) do
+						if position > 300 then
+							break
+						end
+						local cell = rounded(label({ Name = name, Text = "", BackgroundTransparency = 0, BackgroundColor3 = P.Panel, LayoutOrder = position, ZIndex = 41 }, grid, "TextButton"), 5)
+						cell.AutoButtonColor = false
+						make("ImageLabel", { AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5), Size = UDim2.fromOffset(s(28), s(28)), BackgroundTransparency = 1, Image = picture(name), ZIndex = 42 }, cell)
+						cell.MouseEnter:Connect(function()
+							cell.BackgroundColor3 = C.line
+							showTip(cell, MEANING[name] or name)
+						end)
+						cell.MouseLeave:Connect(function()
+							cell.BackgroundColor3 = P.Panel
+							hideTip(cell)
+						end)
+						cell.MouseButton1Click:Connect(function()
+							local now = sets.Hotbars[editing]
+							if now then
+								now[SLOTS[picked]] = name
+								save()
+								paintEditor()
+								build()
+							end
+						end)
+						table.insert(cells, cell)
+					end
+				end
+				find:GetPropertyChangedSignal("Text"):Connect(fill)
+				fill()
+				paintEditor()
+			end
+			function build()
+				for _, line in ipairs(lines) do
+					line:Destroy()
+				end
+				table.clear(lines)
+				frame.Size = UDim2.new(1, 0, 0, s(40) + #sets.Hotbars * s(31))
+				for index, one in ipairs(sets.Hotbars) do
+					local active = index == sets.Selected
+					local line = rounded(label({ Name = "Hotbar" .. index, Position = UDim2.fromOffset(s(10), s(40) + (index - 1) * s(31)), Size = UDim2.new(1, -s(20), 0, s(28)), Text = "", BackgroundTransparency = 0, BackgroundColor3 = active and C.line or C.window }, frame, "TextButton"), 4)
+					line.AutoButtonColor = false
+					for position, slot in ipairs(SLOTS) do
+						rounded(make("ImageLabel", { Position = UDim2.fromOffset(s(6) + (position - 1) * s(19), s(5)), Size = UDim2.fromOffset(s(18), s(18)), BackgroundColor3 = P.Panel, BorderSizePixel = 0, Image = picture(one[slot]), ImageTransparency = active and 0 or 0.45 }, line), 3)
+					end
+					local remove = label({ Name = "Remove", Position = UDim2.new(1, -s(22), 0, s(6)), Size = UDim2.fromOffset(s(16), s(16)), Text = "\u{00D7}", TextSize = s(13), TextColor3 = Color3.fromRGB(251, 251, 251), TextTransparency = 0.5, TextXAlignment = Enum.TextXAlignment.Center }, line, "TextButton")
+					artFollow(remove, "closemini", { Size = UDim2.fromOffset(s(16), s(16)) })
+					remove.MouseEnter:Connect(function()
+						remove.TextTransparency = 0.3
+					end)
+					remove.MouseLeave:Connect(function()
+						remove.TextTransparency = 0.5
+					end)
+					line.MouseEnter:Connect(function()
+						if index ~= sets.Selected then
+							line.BackgroundColor3 = P.Hover
+						end
+						showTip(line, index == sets.Selected and "Active hotbar, click to edit it" or "Click to make this the active hotbar")
+					end)
+					line.MouseLeave:Connect(function()
+						line.BackgroundColor3 = index == sets.Selected and C.line or C.window
+						hideTip(line)
+					end)
+					line.MouseButton1Click:Connect(function()
+						if index == sets.Selected then
+							openEditor(index)
+							return
+						end
+						sets.Selected = index
+						save()
+						build()
+					end)
+					remove.MouseButton1Click:Connect(function()
+						table.remove(sets.Hotbars, index)
+						if index < sets.Selected then
+							sets.Selected -= 1
+						elseif index == sets.Selected then
+							sets.Selected = 1
+						end
+						if editing == index then
+							closeEditor()
+						elseif editing and editing > index then
+							closeEditor()
+						end
+						save()
+						build()
+					end)
+					table.insert(lines, line)
+				end
+			end
+			inner.MouseButton1Click:Connect(function()
+				table.insert(sets.Hotbars, {})
+				save()
+				build()
+			end)
+			local seen
+			table.insert(refreshers, function()
+				local now = tostring(Config.BwAutoHotbarSets) .. "|" .. tostring(Config[row.key])
+				if now ~= seen then
+					seen = now
+					load()
+					build()
+				end
+			end)
+			load()
+			build()
+			seen = tostring(Config.BwAutoHotbarSets) .. "|" .. tostring(Config[row.key])
+		end
+		--- An action with a key of its own (AutoBank's "Withdraw now"): the name on the left and a small chip on the
+		-- right. A click on the chip waits for a key; a click while it waits takes the key away again. The chip shows
+		-- the key once there is one, the pencil under the pointer, and the cross while it waits.
+		local optionBinding, optionBindPaint = nil, {}
+		local function optionBind(parent, row, order, refreshers)
+			local frame = optionRow(parent, 40, order)
+			label({ Position = UDim2.fromOffset(s(10), 0), Size = UDim2.new(1, -s(44), 1, 0), Text = row.label, TextSize = s(14), TextColor3 = C.soft, TextTruncate = Enum.TextTruncate.AtEnd }, frame)
+			local chip = label({ Name = "Bind", AnchorPoint = Vector2.new(1, 0), Position = UDim2.new(1, -s(10), 0, s(10)), Size = UDim2.fromOffset(s(20), s(20)), Text = "", BackgroundTransparency = 0.92, BackgroundColor3 = Color3.new(1, 1, 1) }, frame, "TextButton")
+			chip.AutoButtonColor = false
+			rounded(chip, 4)
+			local mark = art(chip, "bind", { ImageColor3 = P.Muted })
+			local key = label({ Size = UDim2.fromScale(1, 1), Text = "", TextSize = s(12), TextColor3 = P.Muted, TextXAlignment = Enum.TextXAlignment.Center }, chip)
+			local hover = false
+			local function paint()
+				local waiting = optionBinding == row
+				local bound = tostring(Config[row.bindKey] or "")
+				local showKey = bound ~= "" and not hover and not waiting
+				key.Visible = showKey
+				key.Text = bound:sub(1, 3):upper()
+				chip.Size = UDim2.fromOffset(showKey and math.max(s(20), key.TextBounds.X + s(10)) or s(20), s(20))
+				if mark then
+					mark.Visible = not showKey
+					mark.Image = UI.logo(waiting and "ui_close" or (hover and "ui_edit" or "ui_bind")) or mark.Image
+					mark.Size = waiting and UDim2.fromOffset(s(12), s(12)) or UDim2.fromOffset(s(10), s(10))
+					mark.ImageColor3 = (hover or waiting) and P.Dim or P.Muted
+				end
+			end
+			chip.MouseEnter:Connect(function()
+				hover = true
+				paint()
+			end)
+			chip.MouseLeave:Connect(function()
+				hover = false
+				paint()
+			end)
+			chip.MouseButton1Click:Connect(function()
+				if optionBinding == row then
+					optionBinding = nil
+					Config[row.bindKey] = ""
+				else
+					optionBinding = row
+				end
+				paint()
+			end)
+			optionBindPaint[row] = paint
+			table.insert(refreshers, paint)
+			paint()
+		end
 		--- "Target: Players, NPCs / Ignore invisible, behind walls": a summary box that opens its switches.
 		local function optionTargets(parent, row, order, refreshers)
 			local frame = make("Frame", { Size = UDim2.new(1, 0, 0, 0), AutomaticSize = Enum.AutomaticSize.Y, BackgroundTransparency = 1, LayoutOrder = order }, parent)
@@ -3384,6 +3697,12 @@
 				elseif row.kind == "slider" and nextRow and nextRow.kind == "slider" and row.label:sub(-5) == " from" and nextRow.label == row.label:sub(1, -6) .. " to" then
 					table.insert(out, { kind = "range", label = row.label:sub(1, -6), low = row, high = nextRow })
 					index += 2
+				elseif module == "AutoHotbar" and row.kind == "text" and row.label == "Hotbars" then
+					table.insert(out, setmetatable({ kind = "hotbars" }, { __index = row }))
+					index += 1
+				elseif row.kind == "button" and row.bindKey then
+					table.insert(out, setmetatable({ kind = "bind" }, { __index = row }))
+					index += 1
 				elseif lists and row.kind == "text" and row.label and lists[row.label:lower()] then
 					table.insert(out, setmetatable({ kind = "list" }, { __index = row }))
 					index += 1
@@ -3394,7 +3713,7 @@
 			end
 			return out
 		end
-		local BUILDERS = { toggle = optionToggle, slider = optionSlider, dropdown = optionDropdown, text = optionText, button = optionButton, targets = optionTargets, range = optionRange, color = optionColor, list = optionList }
+		local BUILDERS = { toggle = optionToggle, slider = optionSlider, dropdown = optionDropdown, text = optionText, button = optionButton, targets = optionTargets, range = optionRange, color = optionColor, list = optionList, bind = optionBind, hotbars = optionHotbars }
 		-- ── the columns ──
 		local rows, columns = {}, {}
 		local alertToggle
@@ -3673,7 +3992,7 @@
 			table.insert(lines, line)
 			return table.concat(lines, "\n")
 		end
-		local function showTip(owner, text)
+		function showTip(owner, text)
 			if Config.V4Tips == false or not text or dragging then
 				return
 			end
@@ -3681,12 +4000,41 @@
 			tipText.Text = wrapTip(text)
 			tipFrame.Visible = true
 		end
-		local function hideTip(owner)
+		function hideTip(owner)
 			if tipOwner == owner then
 				tipOwner = nil
 				tipFrame.Visible = false
 			end
 		end
+		--- A row can leave the screen without the pointer leaving it (its window is hidden, another view opens):
+		-- the tip goes as soon as its row is no longer shown under the pointer.
+		local function tipStillOver()
+			if typeof(tipOwner) ~= "Instance" then
+				return true
+			end
+			local walk = tipOwner
+			while walk and walk ~= screen do
+				if walk:IsA("GuiObject") and not walk.Visible then
+					return false
+				end
+				walk = walk.Parent
+			end
+			if walk ~= screen or not screen.Enabled then
+				return false
+			end
+			local mouse = inputService:GetMouseLocation() - game:GetService("GuiService"):GetGuiInset()
+			local at, size = tipOwner.AbsolutePosition, tipOwner.AbsoluteSize
+			return mouse.X >= at.X and mouse.X <= at.X + size.X and mouse.Y >= at.Y and mouse.Y <= at.Y + size.Y
+		end
+		task.spawn(function()
+			while token == v4Token and screen.Parent do
+				task.wait(0.15)
+				if tipFrame.Visible and not tipStillOver() then
+					tipOwner = nil
+					tipFrame.Visible = false
+				end
+			end
+		end)
 		own(inputService.InputChanged:Connect(function(input)
 			if tipFrame.Visible and input.UserInputType == Enum.UserInputType.MouseMovement then
 				local inset = game:GetService("GuiService"):GetGuiInset()
@@ -5324,8 +5672,27 @@
 				end
 				return
 			end
+			if optionBinding then
+				local row = optionBinding
+				optionBinding = nil
+				if key ~= "Escape" then
+					Config[row.bindKey] = key
+				end
+				for _, paint in pairs(optionBindPaint) do
+					pcall(paint)
+				end
+				return
+			end
 			if UI.capturing or inputService:GetFocusedTextBox() then
 				return
+			end
+			-- actions with a key of their own
+			for _, entry in ipairs(rows) do
+				for _, row in ipairs(entry.rows) do
+					if row.bindKey and Config[row.bindKey] == key and row.action then
+						task.spawn(pcall, row.action)
+					end
+				end
 			end
 			for _, entry in ipairs(rows) do
 				if binds[entry.name] == key then
