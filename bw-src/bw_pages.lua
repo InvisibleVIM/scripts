@@ -1622,6 +1622,11 @@
 		UI.slider(page, "Place delay", "BwKitGingerPlaceDelay", 0, 1, 0.01, function(v)
 			return string.format("%.2f s", v)
 		end)
+		UI.button(page, "Place pad", function()
+			if BW.gingerPlacePad then
+				BW.gingerPlacePad()
+			end
+		end, nil, "BwKitGingerPlaceKey")
 		toggle(page, "Break launch pad", "BwKitGingerBreak", "Breaks the launch pad after it launches you.")
 		toggle(page, "Jump after launch", "BwKitGingerJump")
 		toggle(page, "Legit switch", "BwKitGingerLegit", "Takes the pad into your hand before placing it, and the right tool before breaking it.")

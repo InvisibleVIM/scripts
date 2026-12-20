@@ -14761,14 +14761,103 @@ float4 main(Corner In) : SV_TARGET
 			end
 		end
 		undo(giveBack)
-		undo(runService.Heartbeat:Connect(function()
-			if Config.BwKitGingerPlace == false then
-				return
+		-- "Place pad" (a key of its own): one pad a block ahead of you, in the direction you are moving (the way
+		-- you face when standing still); in the air, a block ahead of where you will land. With Legit switch the
+		-- pad is taken into the hand first and the old slot comes back afterwards.
+		local placing = false
+		function BW.gingerPlacePad()
+			local character, root, life = body()
+			if placing or not root or not carried("gumdrop_bounce_pad") then
+				return false
 			end
+			placing = true
+			task.spawn(function()
+				pcall(function()
+					local engine = Game.blockEngine()
+					local store = engine and engine:getStore()
+					if not store then
+						return
+					end
+					local at, speed = root.Position, root.AssemblyLinearVelocity
+					local flat = Vector3.new(speed.X, 0, speed.Z)
+					local facing = Vector3.new(root.CFrame.LookVector.X, 0, root.CFrame.LookVector.Z)
+					local ahead = flat.Magnitude > 2 and flat.Unit or (facing.Magnitude > 0.01 and facing.Unit or Vector3.new(0, 0, -1))
+					local feet = at.Y - (life.HipHeight + root.Size.Y / 2)
+					padLook.FilterDescendantsInstances = { character }
+					local from = at
+					if life.FloorMaterial == Enum.Material.Air then
+						local under = workspace:Raycast(Vector3.new(at.X, feet + 1, at.Z), Vector3.new(0, -60, 0), padLook)
+						if under then
+							local gravity = math.max(workspace.Gravity, 1)
+							local drop = math.max(feet - under.Position.Y, 0)
+							local untilLanding = (speed.Y + math.sqrt(speed.Y * speed.Y + 2 * gravity * drop)) / gravity
+							from = at + flat * untilLanding
+						end
+					end
+					-- one block ahead, then (if that is taken or has no floor) the cell right there
+					local cell
+					for _, reach in ipairs({ 3, 0 }) do
+						local spot = from + ahead * reach
+						local floor = workspace:Raycast(Vector3.new(spot.X, feet + 2, spot.Z), Vector3.new(0, -60, 0), padLook)
+						if floor then
+							local try = Vector3.new(math.round(spot.X / 3) * 3, math.round((floor.Position.Y + 1.5) / 3) * 3, math.round(spot.Z / 3) * 3)
+							local support = store:getBlockAt(engine:getBlockPosition(try - Vector3.new(0, 3, 0)))
+							if support and support.Name ~= "gumdrop_bounce_pad" and not store:getBlockAt(engine:getBlockPosition(try)) then
+								cell = try
+								break
+							end
+						end
+					end
+					if not cell then
+						BW.state.gingerManual = "no free spot ahead"
+						return
+					end
+					if Config.BwKitGingerLegit == true then
+						local tool = padTool()
+						local holder = character:FindFirstChild("HandInvItem")
+						if tool and holder and holder.Value ~= tool then
+							switching = true
+							if heldBefore == nil then
+								heldBefore = slotNow()
+							end
+							giveBackAt = os.clock() + 1.5
+							if not selectOnHotbar(tool) then
+								pcall(BW.toHotbar, "gumdrop_bounce_pad")
+								setthreadidentity(8)
+								task.wait(0.1)
+								selectOnHotbar(tool)
+							end
+							local limit = os.clock() + 0.35
+							while holder.Parent and holder.Value ~= tool and os.clock() < limit do
+								task.wait()
+							end
+							switching = false
+						end
+					end
+					if BW.placeAt(cell, "gumdrop_bounce_pad") then
+						BW.state.gingerPads = (BW.state.gingerPads or 0) + 1
+						BW.state.gingerManual = "placed"
+					end
+					if heldBefore ~= nil then
+						giveBackAt = os.clock() + 0.45
+					end
+				end)
+				setthreadidentity(8)
+				switching, placing = false, false
+			end)
+			return true
+		end
+		undo(function()
+			BW.gingerPlacePad = nil
+		end)
+		undo(runService.Heartbeat:Connect(function()
 			local character, root, life = body()
 			local now = os.clock()
 			if heldBefore ~= nil and now >= giveBackAt and not switching then
 				giveBack()
+			end
+			if Config.BwKitGingerPlace == false then
+				return
 			end
 			if not root or now < nextAt or not carried("gumdrop_bounce_pad") then
 				return
