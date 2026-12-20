@@ -83,7 +83,7 @@ if not shared then
 end
 loadstring("getfenv().LPH_NO_VIRTUALIZE = function(...) return ... end")()
 
-local BeyRivals = { connections = {}, toggleRefreshers = {}, segmentRefreshers = {}, VERSION = "bw-143", alive = true }
+local BeyRivals = { connections = {}, toggleRefreshers = {}, segmentRefreshers = {}, VERSION = "bw-144", alive = true }
 if shared.BedWars then
 	pcall(shared.BedWars.detach)
 end
@@ -5732,7 +5732,7 @@ local create, statusLabel, panel, nextOrder, makePage, rowBase, rowLabel, headin
 -- Ice fishing spots carry a "Catch Fish" prompt (range 10): pressing it when you stand in range is optional.
 ;(function()
 	local B = BeyRivals
-	B.VERSION = "bw-143"
+	B.VERSION = "bw-144"
 	B.errors = B.errors or {}
 	local BW = { log = {}, state = { rounds = 0, won = 0, lost = 0, presses = 0, insideFrames = 0, frames = 0 } }
 	B.bw = BW
@@ -21332,17 +21332,13 @@ float4 main(Corner In) : SV_TARGET
 			if not store then
 				return
 			end
-			-- The pad goes into the first empty cell that is wholly below your feet and has something under it:
-			-- a cell your legs are still inside, or one hanging in the air, is refused by the server.
-			local feetY = root.Position.Y - (life.HipHeight + 1)
-			local cell = Vector3.new(math.round(root.Position.X / 3) * 3, math.floor((feetY - 2.9) / 3 + 0.5) * 3, math.round(root.Position.Z / 3) * 3)
-			for _ = 1, 2 do
-				if store:getBlockAt(engine:getBlockPosition(cell - Vector3.new(0, 3, 0))) then
-					break
-				end
-				cell -= Vector3.new(0, 3, 0)
-			end
-			if not store:getBlockAt(engine:getBlockPosition(cell)) and store:getBlockAt(engine:getBlockPosition(cell - Vector3.new(0, 3, 0))) then
+			-- The cell half a stud under your feet, exactly as the reference picks it: standing on a block that is
+			-- the block itself (taken, nothing happens); in a jump or a fall it is the empty cell right under you,
+			-- and the pad goes there. (An earlier version of mine looked further down and put pads in odd places.)
+			local at = root.Position
+			local below = at.Y - (life.HipHeight + 1.5)
+			local cell = Vector3.new(math.round(at.X / 3) * 3, math.round(below / 3) * 3, math.round(at.Z / 3) * 3)
+			if not store:getBlockAt(engine:getBlockPosition(cell)) then
 				nextAt = now + math.max(tonumber(Config.BwKitGingerPlaceDelay) or 0, 1 / 12)
 				if BW.placeAt(cell, "gumdrop_bounce_pad") then
 					BW.state.gingerPads = (BW.state.gingerPads or 0) + 1
