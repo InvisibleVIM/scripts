@@ -4628,6 +4628,7 @@
 	-- default) breaks what covers a bed first (the first block a line from your head to the bed meets) and only
 	-- inside the view angle.
 	feature("BwNuker", "Nuker", function(undo, entry)
+		local dealt = setmetatable({}, { __mode = "k" })
 		local breakBar, breakBarUntil = screenBar(undo, "Breaker", 84), 0
 		local collection = game:GetService("CollectionService")
 		local params = RaycastParams.new()
@@ -4839,7 +4840,18 @@
 					end
 				end
 				local healthBefore = tonumber(target:GetAttribute("Health"))
+				-- the Health attribute only moves when the game's own breaker hits; for hits sent from here the
+				-- damage is the game's own figure for this tool and block, added up per block
+				local perHit = 0
+				pcall(function()
+					local engine = Game.blockEngine()
+					perHit = tonumber(engine:calculateBlockDamage(me, { blockPosition = engine:getBlockPosition(target.Position) })) or 0
+				end)
+				setthreadidentity(8)
 				local result, why = hitBlock(target)
+				if result == "damaged" then
+					dealt[target] = (dealt[target] or 0) + perHit
+				end
 				nextHit = os.clock() + math.max(tonumber(Config.BwNukerDelay) or 0.25, 0.03)
 				if result and result ~= "cancelled" then
 					local breakController = Game.controller("BlockBreakController")
@@ -4849,6 +4861,9 @@
 					if Config.BwNukerEffects ~= false and cell then
 						local health = target.Parent and tonumber(target:GetAttribute("Health")) or 0
 						local most = tonumber(target:GetAttribute("MaxHealth")) or healthBefore or health
+						if health >= (healthBefore or health) and (dealt[target] or 0) > 0 then
+							health = math.max((most or health) - dealt[target], 0)
+						end
 						if result == "destroyed" then
 							health = 0
 						end

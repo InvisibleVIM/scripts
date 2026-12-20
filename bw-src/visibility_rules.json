@@ -1,0 +1,566 @@
+{
+"FastBreak": {
+"Blocks": [
+"{Use blacklist}"
+]
+},
+"ProjectileAimbot": {
+"FOV color": [
+"{Show FOV}"
+],
+"FOV thickness": [
+"{Show FOV}"
+],
+"FOV filled": [
+"{Show FOV}"
+]
+},
+"Speed": {
+"Wall Check": [
+"{Mode}=='Blatant'"
+],
+"Always Jump": [
+"{AutoJump}"
+],
+"Extra speed": [
+"{Damage Boost} and not {Auto calculate}"
+]
+},
+"Spider": {
+"Climb state": [
+"({Mode}~='Part')"
+]
+},
+"AimAssist": {
+"Projectile Range": [
+"{Projectiles}"
+],
+"Aim direction color": [
+"{Show aim direction}"
+]
+},
+"AutoClicker": {
+"Swing CPS": [
+"{Swing Sword}"
+],
+"Buy CPS": [
+"{Shop Clicker}"
+],
+"Delay": [
+"{Shop Clicker}"
+],
+"Blacklist": [
+"{Shop Clicker}"
+],
+"Place CPS": [
+"{Place Blocks}"
+],
+"Wool only": [
+"{Place Blocks}"
+],
+"Touch place": [
+"{Place Blocks}"
+]
+},
+"Reach": {
+"Attack Range": [
+"{Sword Reach}"
+],
+"Air reach hit chance": [
+"{Sword Reach}"
+],
+"Break Range": [
+"{Break Reach}"
+],
+"Place Range": [
+"{Placement Reach}"
+]
+},
+"SilentAim": {
+"FOV color": [
+"{Show FOV}"
+],
+"FOV thickness": [
+"{Show FOV}"
+],
+"FOV filled": [
+"{Show FOV}"
+]
+},
+"SilentAura": {
+"Show aim direction": [
+"{Silent Aim}"
+]
+},
+"TriggerBot": {
+"Continue time": [
+"{Continue after kill}"
+],
+"Box Animation": [
+"{Show target}"
+],
+"Animation Speed": [
+"{Show target}"
+],
+"Target Color": [
+"{Show target}"
+]
+},
+"Velocity": {
+"AFK time": [
+"{AFK check}"
+]
+},
+"AutoConsume": {
+"Speed": [
+"{Mushrooms}"
+],
+"Heal": [
+"{Mushrooms}"
+],
+"Shield": [
+"{Mushrooms}"
+],
+"Dizzy": [
+"{Mushrooms}"
+],
+"Range": [
+"{Mushrooms}"
+],
+"Delay": [
+"{Mushrooms}"
+],
+"Animation": [
+"{Mushrooms}"
+]
+},
+"AutoFish": {
+"Minigame mode": [
+"{Auto Minigame}"
+],
+"Complete delay": [
+"{Auto Minigame} and {Minigame mode}=='Instant'"
+],
+"Clicks": [
+"{Auto Minigame} and {Minigame mode}=='Legit'"
+],
+"Reaction": [
+"{Auto Minigame} and {Minigame mode}=='Legit'"
+],
+"Cast delay": [
+"{Auto Cast}"
+]
+},
+"Clock": {
+"Show date": [
+"({Clock Type}=='Digital')"
+],
+"Background Color": [
+"{Render background}"
+]
+},
+"Compass": {
+"Background Color": [
+"{Render background}"
+]
+},
+"Coords": {
+"Background Color": [
+"{Render background}"
+]
+},
+"CrossHair": {
+"Outline Color": [
+"{Mode}=='Custom'and {Outline}",
+"{Outline} and {Mode}== 'Custom'"
+],
+"Image": [
+"{Mode} =='Image'"
+],
+"Image ID": [
+"{Mode}=='Image'and {Image}=='Image ID'"
+],
+"Mouse": [
+"{Mode}=='Custom'"
+],
+"Length": [
+"{Mode}=='Custom'"
+],
+"Gap": [
+"{Mode}=='Custom'"
+],
+"Rotation": [
+"{Mode}=='Custom'"
+],
+"Dot": [
+"{Mode}=='Custom'"
+],
+"T Style": [
+"{Mode}=='Custom'"
+],
+"Outline": [
+"{Mode}=='Custom'"
+]
+},
+"PotionStatus": {
+"Background Color": [
+"{Render background}"
+]
+},
+"TexturePacks": {
+"Texture pack": [
+"{Sword packs}"
+],
+"Hotbar scale": [
+"{Hotbar}"
+]
+},
+"ViewModel": {
+"Fill Color": [
+"{Visuals}"
+],
+"Outline Color": [
+"{Visuals}"
+]
+},
+"BedESP": {
+"Box thickness": [
+"({Bounding box})"
+],
+"Color": [
+"not ({Team color})"
+],
+"Name scale": [
+"({Name})"
+],
+"Health bar width": [
+"{Health bar}"
+],
+"Health scale": [
+"{Health text}"
+],
+"Distance color": [
+"{Distance}"
+],
+"Max distance": [
+"{Distance check}"
+]
+},
+"BedPlates": {
+"Counter Text Color": [
+"{Layer Counter}"
+]
+},
+"Chams": {
+"Model distance": [
+"{Style}=='Model'or {Style}=='X-Ray'"
+],
+"Model players": [
+"{Style}=='Model'"
+],
+"Model transparency": [
+"{Style}=='Model'"
+],
+"Visible fill color": [
+"{Visible color}"
+]
+},
+"ESP": {
+"Box style": [
+"not ({Style}=='Legacy') and ({Bounding box})"
+],
+"Box thickness": [
+"(not ({Style}=='Legacy') or {Mode}=='2D') and ({Bounding box})"
+],
+"Inline tag": [
+"not ({Style}=='Legacy') and ({Name})"
+],
+"Held item": [
+"not ({Style}=='Legacy')"
+],
+"Bounding box": [
+"(not ({Style}=='Legacy') or {Mode}=='2D')"
+],
+"Box color": [
+"({Style}=='Legacy') or ({Bounding box})"
+],
+"Name color": [
+"({Name})"
+],
+"Name scale": [
+"({Name})"
+],
+"Health bar": [
+"(not ({Style}=='Legacy') or {Mode}=='2D')"
+],
+"Health bar width": [
+"(not ({Style}=='Legacy') or {Mode}=='2D') and {Health bar}"
+],
+"Health scale": [
+"{Health text}"
+],
+"Distance scale": [
+"{Distance}"
+],
+"Distance color": [
+"{Distance}"
+],
+"Icon scale": [
+"(({Style}=='Legacy'))"
+],
+"Mode": [
+"({Style}=='Legacy')"
+],
+"Filled": [
+"({Style}=='Legacy') and (not ({Style}=='Legacy') or {Mode}=='2D')"
+],
+"Box name": [
+"({Style}=='Legacy') and (not ({Style}=='Legacy') or {Mode}=='2D')"
+],
+"Show background": [
+"({Style}=='Legacy') and (not ({Style}=='Legacy') or {Mode}=='2D') and ({Box name})"
+],
+"Use displayname": [
+"({Name}) or(({Style}=='Legacy') and (not ({Style}=='Legacy') or {Mode}=='2D') and ({Box name}))"
+],
+"Device": [
+"({Name})"
+],
+"Font": [
+"({Style}=='Legacy')"
+],
+"Transparency": [
+"({Style}=='Legacy')"
+],
+"Equipment": [
+"({Style}=='Legacy')"
+],
+"Inventory": [
+"({Style}=='Legacy')"
+],
+"Inventory items": [
+"({Style}=='Legacy') and {Inventory}"
+],
+"Drawing": [
+"({Style}=='Legacy')"
+],
+"Max distance": [
+"{Distance check}"
+]
+},
+"ItemESP": {
+"Name scale": [
+"({Name})"
+],
+"Text color": [
+"({Name})"
+],
+"Icon scale": [
+"{Icons}"
+],
+"Amount scale": [
+"({Amount})"
+],
+"Distance color": [
+"({Distance})"
+],
+"Background transparency": [
+"{Text background}"
+],
+"Your traps": [
+"({Traps})"
+],
+"Trap list": [
+"({Traps})"
+],
+"Box style": [
+"({Boxes})"
+],
+"Box color": [
+"({Boxes})"
+],
+"Box thickness": [
+"({Boxes})"
+]
+},
+"KitESP": {
+"Distance scale": [
+"({Distance})"
+],
+"Distance color": [
+"({Distance})"
+],
+"Box style": [
+"({Boxes})"
+],
+"Box color": [
+"({Boxes})"
+],
+"Box thickness": [
+"({Boxes})"
+]
+},
+"StorageESP": {
+"Background Color": [
+"{Background}"
+]
+},
+"AutoMatchDodge": {
+"Load timeout": [
+"({Mode}=='Auto')"
+],
+"Skill check": [
+"({Mode}=='Auto')"
+],
+"Rank check": [
+"({Mode}=='Auto')"
+],
+"Player check": [
+"({Mode}=='Auto')"
+],
+"Players whitelist": [
+"{Mode}=='Auto'and {Player check}"
+]
+},
+"AutoPearl": {
+"Switch back delay": [
+"{Switch back}"
+],
+"Wait for landing": [
+"{Switch back}"
+]
+},
+"AutoPearlAggro": {
+"Switch back delay": [
+"{Switch back}"
+],
+"Wait for landing": [
+"{Switch back}"
+]
+},
+"Clutch": {
+"Blocks": [
+"{On more than x blocks}"
+],
+"Speed": [
+"(not {Silent aim})"
+],
+"Reset angle": [
+"(not {Silent aim})"
+],
+"Reset angle delay": [
+"(not {Silent aim}) and {Reset angle}"
+],
+"Return delay": [
+"{Return to last slot}"
+],
+"Max blocks": [
+"{Limit blocks}"
+]
+},
+"KitExtender": {
+"Summon range": [
+"{Kaida summon range}"
+]
+},
+"Scaffold": {
+"Tower mode": [
+"{Tower}"
+],
+"Outline Color": [
+"{Visual}"
+]
+},
+"StaffDetector": {
+"Profile": [
+"{Mode}=='Profile'"
+],
+"Compact": [
+"{Player viewer}"
+]
+},
+"StunDisabler": {
+"Chance": [
+"{Anti lasso}"
+],
+"Only when targeting": [
+"{Anti lasso}"
+],
+"Dizzy": [
+"{Anti effect}"
+],
+"Werewolf fear": [
+"{Anti effect}"
+],
+"Vignettes": [
+"{Anti effect}"
+],
+"Landmines": [
+"{Trap disabler}"
+],
+"Teleport blocks": [
+"{Trap disabler}"
+],
+"Void portals": [
+"{Trap disabler}"
+]
+},
+"AutoTool": {
+"Switch back": [
+"{Mode}=='Look'"
+]
+},
+"BedAssist": {
+"Show aim direction": [
+"{Mode}=='Silent'"
+],
+"Aim direction color": [
+"{Show aim direction} and {Mode}=='Silent'"
+],
+"Aim speed": [
+"{Mode}~='Silent'"
+],
+"View angle": [
+"{Mode}~='Silent'"
+]
+},
+"BedProtector": {
+"Layers": [
+"{Mode}=='Build'and not {Auto Layer}"
+]
+},
+"Block-In": {
+"Auto Patch": [
+"{Mode}=='On bind'"
+],
+"Center": [
+"{Placement mode}=='Blatant'"
+]
+},
+"CrosshairPlace": {
+"Place CPS": [
+"{Hold to place}"
+]
+},
+"Nuker": {
+"Sort by": [
+"not {Closest to crosshair}"
+],
+"View angle": [
+"{Legit mode}"
+],
+"Custom healthbar": [
+"{Healthbar & effects}"
+]
+},
+"Abaddon": {
+"Background Color": [
+"{Delay}"
+]
+},
+"Davey": {
+"Auto Switch": [
+"{Place Cannon}"
+]
+}
+}

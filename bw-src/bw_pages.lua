@@ -3285,6 +3285,109 @@
 				end
 			end)
 		end
+		-- ── Option rows that only show while another option allows it (a slider under its toggle, a row that
+		-- belongs to one mode). The conditions are in the table below, by module and option name; v(name) is the
+		-- value of another option of the same module. A row with no condition, or whose condition names an option
+		-- this menu does not have, is always shown. ──
+		local SHOWN_WHEN = {
+			--@VIS_BEGIN@
+			["Abaddon"] = { ["background color"] = function(v) return v("delay") end },
+			["AimAssist"] = { ["aim direction color"] = function(v) return v("show aim direction") end, ["projectile range"] = function(v) return v("projectiles") end },
+			["AutoClicker"] = { ["blacklist"] = function(v) return v("shop clicker") end, ["buy cps"] = function(v) return v("shop clicker") end, ["delay"] = function(v) return v("shop clicker") end, ["place cps"] = function(v) return v("place blocks") end, ["swing cps"] = function(v) return v("swing sword") end, ["touch place"] = function(v) return v("place blocks") end, ["wool only"] = function(v) return v("place blocks") end },
+			["AutoConsume"] = { ["animation"] = function(v) return v("mushrooms") end, ["delay"] = function(v) return v("mushrooms") end, ["dizzy"] = function(v) return v("mushrooms") end, ["heal"] = function(v) return v("mushrooms") end, ["range"] = function(v) return v("mushrooms") end, ["shield"] = function(v) return v("mushrooms") end, ["speed"] = function(v) return v("mushrooms") end },
+			["AutoFish"] = { ["cast delay"] = function(v) return v("auto cast") end, ["clicks"] = function(v) return v("auto minigame") and v("minigame mode")=='Legit' end, ["complete delay"] = function(v) return v("auto minigame") and v("minigame mode")=='Instant' end, ["minigame mode"] = function(v) return v("auto minigame") end, ["reaction"] = function(v) return v("auto minigame") and v("minigame mode")=='Legit' end },
+			["AutoMatchDodge"] = { ["load timeout"] = function(v) return (v("mode")=='Auto') end, ["player check"] = function(v) return (v("mode")=='Auto') end, ["players whitelist"] = function(v) return v("mode")=='Auto'and v("player check") end, ["rank check"] = function(v) return (v("mode")=='Auto') end, ["skill check"] = function(v) return (v("mode")=='Auto') end },
+			["AutoPearl"] = { ["switch back delay"] = function(v) return v("switch back") end, ["wait for landing"] = function(v) return v("switch back") end },
+			["AutoPearlAggro"] = { ["switch back delay"] = function(v) return v("switch back") end, ["wait for landing"] = function(v) return v("switch back") end },
+			["AutoTool"] = { ["switch back"] = function(v) return v("mode")=='Look' end },
+			["BedAssist"] = { ["aim direction color"] = function(v) return v("show aim direction") and v("mode")=='Silent' end, ["aim speed"] = function(v) return v("mode")~='Silent' end, ["show aim direction"] = function(v) return v("mode")=='Silent' end, ["view angle"] = function(v) return v("mode")~='Silent' end },
+			["BedESP"] = { ["box thickness"] = function(v) return (v("bounding box")) end, ["color"] = function(v) return not (v("team color")) end, ["distance color"] = function(v) return v("distance") end, ["health bar width"] = function(v) return v("health bar") end, ["health scale"] = function(v) return v("health text") end, ["max distance"] = function(v) return v("distance check") end, ["name scale"] = function(v) return (v("name")) end },
+			["BedPlates"] = { ["counter text color"] = function(v) return v("layer counter") end },
+			["BedProtector"] = { ["layers"] = function(v) return v("mode")=='Build'and not v("auto layer") end },
+			["Block-In"] = { ["auto patch"] = function(v) return v("mode")=='On bind' end, ["center"] = function(v) return v("placement mode")=='Blatant' end },
+			["Chams"] = { ["model distance"] = function(v) return v("style")=='Model'or v("style")=='X-Ray' end, ["model players"] = function(v) return v("style")=='Model' end, ["model transparency"] = function(v) return v("style")=='Model' end, ["visible fill color"] = function(v) return v("visible color") end },
+			["Clock"] = { ["background color"] = function(v) return v("render background") end, ["show date"] = function(v) return (v("clock type")=='Digital') end },
+			["Clutch"] = { ["blocks"] = function(v) return v("on more than x blocks") end, ["max blocks"] = function(v) return v("limit blocks") end, ["reset angle"] = function(v) return (not v("silent aim")) end, ["reset angle delay"] = function(v) return (not v("silent aim")) and v("reset angle") end, ["return delay"] = function(v) return v("return to last slot") end, ["speed"] = function(v) return (not v("silent aim")) end },
+			["Compass"] = { ["background color"] = function(v) return v("render background") end },
+			["Coords"] = { ["background color"] = function(v) return v("render background") end },
+			["CrossHair"] = { ["dot"] = function(v) return v("mode")=='Custom' end, ["gap"] = function(v) return v("mode")=='Custom' end, ["image"] = function(v) return v("mode") =='Image' end, ["image id"] = function(v) return v("mode")=='Image'and v("image")=='Image ID' end, ["length"] = function(v) return v("mode")=='Custom' end, ["mouse"] = function(v) return v("mode")=='Custom' end, ["outline"] = function(v) return v("mode")=='Custom' end, ["outline color"] = function(v) return v("outline") and v("mode")== 'Custom' end, ["rotation"] = function(v) return v("mode")=='Custom' end, ["t style"] = function(v) return v("mode")=='Custom' end },
+			["CrosshairPlace"] = { ["place cps"] = function(v) return v("hold to place") end },
+			["Davey"] = { ["auto switch"] = function(v) return v("place cannon") end },
+			["ESP"] = { ["bounding box"] = function(v) return (not (v("style")=='Legacy') or v("mode")=='2D') end, ["box color"] = function(v) return (v("style")=='Legacy') or (v("bounding box")) end, ["box name"] = function(v) return (v("style")=='Legacy') and (not (v("style")=='Legacy') or v("mode")=='2D') end, ["box style"] = function(v) return not (v("style")=='Legacy') and (v("bounding box")) end, ["box thickness"] = function(v) return (not (v("style")=='Legacy') or v("mode")=='2D') and (v("bounding box")) end, ["device"] = function(v) return (v("name")) end, ["distance color"] = function(v) return v("distance") end, ["distance scale"] = function(v) return v("distance") end, ["drawing"] = function(v) return (v("style")=='Legacy') end, ["equipment"] = function(v) return (v("style")=='Legacy') end, ["filled"] = function(v) return (v("style")=='Legacy') and (not (v("style")=='Legacy') or v("mode")=='2D') end, ["font"] = function(v) return (v("style")=='Legacy') end, ["health bar"] = function(v) return (not (v("style")=='Legacy') or v("mode")=='2D') end, ["health bar width"] = function(v) return (not (v("style")=='Legacy') or v("mode")=='2D') and v("health bar") end, ["health scale"] = function(v) return v("health text") end, ["held item"] = function(v) return not (v("style")=='Legacy') end, ["icon scale"] = function(v) return ((v("style")=='Legacy')) end, ["inline tag"] = function(v) return not (v("style")=='Legacy') and (v("name")) end, ["inventory"] = function(v) return (v("style")=='Legacy') end, ["inventory items"] = function(v) return (v("style")=='Legacy') and v("inventory") end, ["max distance"] = function(v) return v("distance check") end, ["mode"] = function(v) return (v("style")=='Legacy') end, ["name color"] = function(v) return (v("name")) end, ["name scale"] = function(v) return (v("name")) end, ["show background"] = function(v) return (v("style")=='Legacy') and (not (v("style")=='Legacy') or v("mode")=='2D') and (v("box name")) end, ["transparency"] = function(v) return (v("style")=='Legacy') end, ["use displayname"] = function(v) return (v("name")) or((v("style")=='Legacy') and (not (v("style")=='Legacy') or v("mode")=='2D') and (v("box name"))) end },
+			["FastBreak"] = { ["blocks"] = function(v) return v("use blacklist") end },
+			["ItemESP"] = { ["amount scale"] = function(v) return (v("amount")) end, ["background transparency"] = function(v) return v("text background") end, ["box color"] = function(v) return (v("boxes")) end, ["box style"] = function(v) return (v("boxes")) end, ["box thickness"] = function(v) return (v("boxes")) end, ["distance color"] = function(v) return (v("distance")) end, ["icon scale"] = function(v) return v("icons") end, ["name scale"] = function(v) return (v("name")) end, ["text color"] = function(v) return (v("name")) end, ["trap list"] = function(v) return (v("traps")) end, ["your traps"] = function(v) return (v("traps")) end },
+			["KitESP"] = { ["box color"] = function(v) return (v("boxes")) end, ["box style"] = function(v) return (v("boxes")) end, ["box thickness"] = function(v) return (v("boxes")) end, ["distance color"] = function(v) return (v("distance")) end, ["distance scale"] = function(v) return (v("distance")) end },
+			["KitExtender"] = { ["summon range"] = function(v) return v("kaida summon range") end },
+			["Nuker"] = { ["custom healthbar"] = function(v) return v("healthbar & effects") end, ["sort by"] = function(v) return not v("closest to crosshair") end, ["view angle"] = function(v) return v("legit mode") end },
+			["PotionStatus"] = { ["background color"] = function(v) return v("render background") end },
+			["ProjectileAimbot"] = { ["fov color"] = function(v) return v("show fov") end, ["fov filled"] = function(v) return v("show fov") end, ["fov thickness"] = function(v) return v("show fov") end },
+			["Reach"] = { ["air reach hit chance"] = function(v) return v("sword reach") end, ["attack range"] = function(v) return v("sword reach") end, ["break range"] = function(v) return v("break reach") end, ["place range"] = function(v) return v("placement reach") end },
+			["Scaffold"] = { ["outline color"] = function(v) return v("visual") end, ["tower mode"] = function(v) return v("tower") end },
+			["SilentAim"] = { ["fov color"] = function(v) return v("show fov") end, ["fov filled"] = function(v) return v("show fov") end, ["fov thickness"] = function(v) return v("show fov") end },
+			["SilentAura"] = { ["show aim direction"] = function(v) return v("silent aim") end },
+			["Speed"] = { ["always jump"] = function(v) return v("autojump") end, ["extra speed"] = function(v) return v("damage boost") and not v("auto calculate") end, ["wall check"] = function(v) return v("mode")=='Blatant' end },
+			["Spider"] = { ["climb state"] = function(v) return (v("mode")~='Part') end },
+			["StaffDetector"] = { ["compact"] = function(v) return v("player viewer") end, ["profile"] = function(v) return v("mode")=='Profile' end },
+			["StorageESP"] = { ["background color"] = function(v) return v("background") end },
+			["StunDisabler"] = { ["chance"] = function(v) return v("anti lasso") end, ["dizzy"] = function(v) return v("anti effect") end, ["landmines"] = function(v) return v("trap disabler") end, ["only when targeting"] = function(v) return v("anti lasso") end, ["teleport blocks"] = function(v) return v("trap disabler") end, ["vignettes"] = function(v) return v("anti effect") end, ["void portals"] = function(v) return v("trap disabler") end, ["werewolf fear"] = function(v) return v("anti effect") end },
+			["TexturePacks"] = { ["hotbar scale"] = function(v) return v("hotbar") end, ["texture pack"] = function(v) return v("sword packs") end },
+			["TriggerBot"] = { ["animation speed"] = function(v) return v("show target") end, ["box animation"] = function(v) return v("show target") end, ["continue time"] = function(v) return v("continue after kill") end, ["target color"] = function(v) return v("show target") end },
+			["Velocity"] = { ["afk time"] = function(v) return v("afk check") end },
+			["ViewModel"] = { ["fill color"] = function(v) return v("visuals") end, ["outline color"] = function(v) return v("visuals") end },
+			--@VIS_END@
+		}
+		local watched = {}
+		local function watchRow(entry, row, frame)
+			local rules = SHOWN_WHEN[entry.name]
+			local rule = rules and row.label and rules[row.label:lower()]
+			if not rule or not frame then
+				return
+			end
+			local function value(name)
+				for _, other in ipairs(entry.rows) do
+					local text = other.label and other.label:lower()
+					if other.key and (text == name or text == name .. " from") then
+						return Config[other.key]
+					end
+				end
+				error("no such option")
+			end
+			table.insert(watched, { frame = frame, holder = frame.Parent, check = function()
+				local ok, shown = pcall(rule, value)
+				return (not ok) or (shown and true or false)
+			end })
+			local ok, shown = pcall(rule, value)
+			frame.Visible = (not ok) or (shown and true or false)
+		end
+		--- Builds one option row and hands back the frame the builder made for it.
+		local function buildWatched(entry, holder, row, index, refreshers)
+			local before = {}
+			for _, child in ipairs(holder:GetChildren()) do
+				before[child] = true
+			end
+			BUILDERS[row.kind](holder, row, index, refreshers)
+			for _, child in ipairs(holder:GetChildren()) do
+				if not before[child] and child:IsA("GuiObject") then
+					watchRow(entry, row, child)
+					return
+				end
+			end
+		end
+		task.spawn(function()
+			while token == v4Token and screen.Parent do
+				task.wait(0.15)
+				if screen.Enabled then
+					for _, item in ipairs(watched) do
+						if item.frame.Parent and item.holder.Visible then
+							local shown = item.check()
+							if item.frame.Visible ~= shown then
+								item.frame.Visible = shown
+							end
+						end
+					end
+				end
+			end
+		end)
 		local function openOptions(entry)
 			if not entry.holder then
 				entry.refreshers = {}
@@ -3294,7 +3397,7 @@
 				for index, row in ipairs(shapeRows(entry.rows)) do
 					local build = BUILDERS[row.kind]
 					if build then
-						build(entry.holder, row, index, entry.refreshers)
+						buildWatched(entry, entry.holder, row, index, entry.refreshers)
 						count += 1
 					end
 				end
@@ -3924,7 +4027,7 @@
 					for index, row in ipairs(shapeRows(entry.rows)) do
 						local build = BUILDERS[row.kind]
 						if build then
-							build(entry.legitHolder, row, index, entry.legitRefreshers)
+							buildWatched(entry, entry.legitHolder, row, index, entry.legitRefreshers)
 							count += 1
 						end
 					end
