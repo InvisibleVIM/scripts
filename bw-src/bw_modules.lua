@@ -130,6 +130,10 @@
 			if name:match("^Bw%u") or name == "PotentAimArrow" or name == "PotentEsp" or name == "BedWarsWorld" or name == "BedWarsV4Hud" then
 				child:Destroy()
 			end
+			-- boxes, wires and highlights that older copies put straight into this place without a name of their own
+			if name == child.ClassName and (child:IsA("PVAdornment") or child:IsA("SelectionBox") or child:IsA("Highlight")) then
+				child:Destroy()
+			end
 		end
 	end)
 	local Features = { list = {}, order = {} }

@@ -3732,15 +3732,18 @@
 			local frame, body = window("Favorites", FIRST + PITCH * 2, TOP + 420, "Favorites", {})
 			frame.Visible = Config.V4FavWindow == true
 			local made, key = {}, nil
-			local empty = label({ Size = UDim2.new(1, 0, 0, ROW), Text = "No favorites yet", TextSize = s(12), TextColor3 = P.Muted, TextXAlignment = Enum.TextXAlignment.Center, LayoutOrder = 9999 }, body)
+			local empty = label({ Size = UDim2.new(1, 0, 0, ROW), Text = "No favorites yet", TextSize = s(12), TextColor3 = P.Muted, TextXAlignment = Enum.TextXAlignment.Center, LayoutOrder = 99999 }, body)
 			local function rebuild()
 				for _, item in ipairs(made) do
 					item.row:Destroy()
+					if item.holder then
+						item.holder:Destroy()
+					end
 				end
 				table.clear(made)
 				for position, entry in ipairs(rows) do
 					if favorites[entry.name] == true then
-						local row = label({ Name = entry.name, Size = UDim2.new(1, 0, 0, ROW), Text = "", BackgroundTransparency = 0, BackgroundColor3 = P.Main, LayoutOrder = position }, body, "TextButton")
+						local row = label({ Name = entry.name, Size = UDim2.new(1, 0, 0, ROW), Text = "", BackgroundTransparency = 0, BackgroundColor3 = P.Main, LayoutOrder = position * 2 }, body, "TextButton")
 						local text = label({ Position = UDim2.fromOffset(PAD, 0), Size = UDim2.new(1, -PAD - s(80), 1, 0), Text = entry.name, TextColor3 = P.Dim, TextTruncate = Enum.TextTruncate.AtEnd }, row)
 						local where = label({ AnchorPoint = Vector2.new(1, 0), Position = UDim2.new(1, -PAD, 0, 0), Size = UDim2.fromOffset(s(70), ROW), Text = NAMES[entry.category] or entry.category, TextSize = s(11), TextColor3 = P.Muted, TextXAlignment = Enum.TextXAlignment.Right }, row)
 						row.MouseButton1Click:Connect(function()
@@ -3754,12 +3757,30 @@
 							end
 							pcall(UI.refreshAll)
 						end)
+						-- right click: the module's settings open under its row here, the same as in its own window
+						local item = { row = row, text = text, where = where, entry = entry }
 						row.MouseButton2Click:Connect(function()
-							favorites[entry.name] = nil
-							Config.V4Favorites = httpService:JSONEncode(favorites)
-							paintRow(entry)
+							if not item.holder then
+								item.refreshers = {}
+								item.holder = make("Frame", { Name = entry.name .. " options", Size = UDim2.new(1, 0, 0, 0), AutomaticSize = Enum.AutomaticSize.Y, BackgroundColor3 = C.options, BorderSizePixel = 0, LayoutOrder = position * 2 + 1, Visible = false }, body)
+								make("UIListLayout", { SortOrder = Enum.SortOrder.LayoutOrder }, item.holder)
+								local count = 0
+								for index, option in ipairs(shapeRows(entry.rows)) do
+									if BUILDERS[option.kind] then
+										buildWatched(entry, item.holder, option, index, item.refreshers)
+										count += 1
+									end
+								end
+								if count == 0 then
+									label({ Size = UDim2.new(1, 0, 0, s(30)), Text = "   No options", TextSize = s(11), TextColor3 = P.Muted }, item.holder)
+								end
+							end
+							item.holder.Visible = not item.holder.Visible
+							if item.holder.Visible then
+								fire(item.refreshers)
+							end
 						end)
-						table.insert(made, { row = row, text = text, where = where, entry = entry })
+						table.insert(made, item)
 					end
 				end
 				empty.Visible = #made == 0
