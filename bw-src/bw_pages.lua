@@ -2157,6 +2157,7 @@
 		heading(page, "Keystrokes", "left")
 		toggle(page, "Keystrokes", "BwKeystrokes", "Your movement keys and clicks per second.")
 		UI.segmented(page, "Key Style", "BwKeystrokesStyle", { "Keyboard", "Arrow" })
+		UI.segmented(page, "Mouse Style", "BwKeystrokesMouse", { "Button", "Icon" })
 		toggle(page, "Show Spacebar", "BwKeystrokesSpace")
 		toggle(page, "Show CPS Only", "BwKeystrokesCpsOnly")
 		heading(page, "Memory", "right")
@@ -2492,8 +2493,52 @@
 			end
 		end
 		--- A small arrow head drawn from two bars. Text = "v" points down, "^" up, ">" right.
-		local function arrowHead(holder, color)
+		--- One of the owner's menu pictures at its own pixel size (scaled with the menu), centred in its parent.
+		local function art(parent, name, props)
+			local image, wide, high = UI.logo("ui_" .. name)
+			if not image then
+				return nil
+			end
+			local picture = make("ImageLabel", { Name = "Art", AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5), Size = UDim2.fromOffset(s(wide), s(high)), BackgroundTransparency = 1, Image = image }, parent)
+			for key, value in pairs(props or {}) do
+				picture[key] = value
+			end
+			return picture
+		end
+		--- The same, for a button that used a text sign: the picture takes over the sign and keeps following the
+		-- button's text colour and transparency, so its hover and state colours go on working.
+		local function artFollow(holder, name, props)
+			local picture = art(holder, name, props)
+			if picture then
+				holder.Text = ""
+				local function follow()
+					picture.ImageColor3, picture.ImageTransparency = holder.TextColor3, holder.TextTransparency
+				end
+				holder:GetPropertyChangedSignal("TextColor3"):Connect(follow)
+				holder:GetPropertyChangedSignal("TextTransparency"):Connect(follow)
+				follow()
+			end
+			return picture
+		end
+		local function arrowHead(holder, color, kind)
 			holder.TextTransparency = 1
+			do
+				-- the side arrow turns to point down or up; the two down arrows flip when open
+				local name = kind or "expandarrow"
+				local picture = art(holder, name, { ImageColor3 = color or P.Arrow })
+				if picture then
+					local function turn()
+						if name == "expandarrow" then
+							picture.Rotation = holder.Text == "v" and 90 or holder.Text == "^" and -90 or 0
+						else
+							picture.Rotation = holder.Text == "^" and 180 or 0
+						end
+					end
+					holder:GetPropertyChangedSignal("Text"):Connect(turn)
+					turn()
+					return { picture }
+				end
+			end
 			local box = make("Frame", { Name = "Arrow", AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5), Size = UDim2.fromOffset(s(9), s(9)), BackgroundTransparency = 1 }, holder)
 			local bars = {}
 			for index = 1, 2 do
@@ -2662,7 +2707,7 @@
 			end
 			local caption = label({ Name = "Caption", AnchorPoint = Vector2.new(0, 0.5), Position = UDim2.fromOffset(paintGlyph and s(options.titleX or 33) or PAD, middle), Size = UDim2.new(1, -s(70), 0, s(20)), Text = title or name, TextSize = s(13) }, header)
 			local chevron = label({ Name = "Fold", AnchorPoint = Vector2.new(0, 0.5), Position = UDim2.fromOffset(s(191), middle), Size = UDim2.fromOffset(s(27), s(36)), Text = "v", TextXAlignment = Enum.TextXAlignment.Center }, header, "TextButton")
-			arrowHead(chevron)
+			arrowHead(chevron, nil, "downexpand")
 			local body = make("ScrollingFrame", { Name = "List", Size = UDim2.new(1, 0, 0, 0), BackgroundTransparency = 1, BorderSizePixel = 0, ScrollBarThickness = math.max(1, s(2)), ScrollBarImageColor3 = Color3.new(1, 1, 1), ScrollBarImageTransparency = 0.75, CanvasSize = UDim2.new(), AutomaticCanvasSize = Enum.AutomaticSize.Y, ScrollingDirection = Enum.ScrollingDirection.Y, LayoutOrder = 1 }, frame)
 			local layout = make("UIListLayout", { SortOrder = Enum.SortOrder.LayoutOrder, Padding = UDim.new(0, s(options.padding or 0)) }, body)
 			local foot = make("Frame", { Name = "Foot", Size = UDim2.new(1, 0, 0, s(options.foot or 4)), BackgroundTransparency = 1, LayoutOrder = 2 }, frame)
@@ -3015,10 +3060,12 @@
 			end, typed(row.high.key))
 			-- the small double arrow between the two numbers
 			local between = make("Frame", { Position = UDim2.fromOffset(s(164), s(10)), Size = UDim2.fromOffset(s(12), s(6)), BackgroundTransparency = 1 }, frame)
-			make("Frame", { AnchorPoint = Vector2.new(0, 0.5), Position = UDim2.fromScale(0, 0.5), Size = UDim2.new(1, 0, 0, 1), BackgroundColor3 = C.off, BorderSizePixel = 0 }, between)
-			for _, side in ipairs({ 0, 1 }) do
-				for _, turn in ipairs({ 45, -45 }) do
-					make("Frame", { AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.new(side, side == 0 and s(2) or -s(2), 0.5, (turn == 45) == (side == 0) and -s(1) or s(1)), Size = UDim2.fromOffset(s(4), 1), Rotation = turn, BackgroundColor3 = C.off, BorderSizePixel = 0 }, between)
+			if not art(between, "rangeindicator", { ImageColor3 = Color3.fromHex("3E3B3E") }) then
+				make("Frame", { AnchorPoint = Vector2.new(0, 0.5), Position = UDim2.fromScale(0, 0.5), Size = UDim2.new(1, 0, 0, 1), BackgroundColor3 = C.off, BorderSizePixel = 0 }, between)
+				for _, side in ipairs({ 0, 1 }) do
+					for _, turn in ipairs({ 45, -45 }) do
+						make("Frame", { AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.new(side, side == 0 and s(2) or -s(2), 0.5, (turn == 45) == (side == 0) and -s(1) or s(1)), Size = UDim2.fromOffset(s(4), 1), Rotation = turn, BackgroundColor3 = C.off, BorderSizePixel = 0 }, between)
+					end
 				end
 			end
 			local track = label({ Position = UDim2.fromOffset(s(10), s(29)), Size = UDim2.fromOffset(s(200), s(18)), Text = "" }, frame, "TextButton")
@@ -3028,6 +3075,7 @@
 			for index = 1, 2 do
 				local gap = make("Frame", { AnchorPoint = Vector2.new(0.5, 0.5), Size = UDim2.fromOffset(s(16), s(4)), BorderSizePixel = 0, BackgroundColor3 = C.options }, track)
 				handles[index] = { gap = gap, head = label({ AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5), Size = UDim2.fromOffset(s(12), s(18)), Text = index == 1 and "\u{25B6}" or "\u{25C0}", TextSize = s(15), TextXAlignment = Enum.TextXAlignment.Center, FontFace = Font.fromEnum(Enum.Font.SourceSans) }, gap) }
+				artFollow(handles[index].head, "range", { Rotation = index == 1 and 0 or 180 })
 			end
 			local function share(key)
 				return high > low and math.clamp(((tonumber(Config[key]) or low) - low) / (high - low), 0, 1) or 0
@@ -3143,7 +3191,7 @@
 			local more = make("Frame", { Size = UDim2.new(1, 0, 0, 0), AutomaticSize = Enum.AutomaticSize.Y, BackgroundTransparency = 1, Visible = false, LayoutOrder = 1 }, frame)
 			make("UIListLayout", { SortOrder = Enum.SortOrder.LayoutOrder }, more)
 			local expand = label({ Position = UDim2.fromOffset(s(14) + math.min(name.TextBounds.X, s(110)), s(9)), Size = UDim2.fromOffset(s(17), s(13)), Text = "v" }, top, "TextButton")
-			arrowHead(expand, P.Muted)
+			arrowHead(expand, P.Muted, "downexpandslider")
 			name:GetPropertyChangedSignal("TextBounds"):Connect(function()
 				expand.Position = UDim2.fromOffset(s(14) + math.min(name.TextBounds.X, s(110)), s(9))
 			end)
@@ -3238,7 +3286,7 @@
 			entry.label.TextColor3 = on and P.OnAccent or ((entry.hover or (entry.holder and entry.holder.Visible)) and P.Text or P.Dim)
 			entry.divider.Visible = on
 			for _, dot in ipairs(entry.dotMarks) do
-				dot.BackgroundColor3 = on and P.OnAccent or P.Icon
+				dot.ImageColor3 = on and P.OnAccent or P.Icon
 			end
 			local open = entry.hover or (entry.holder ~= nil and entry.holder.Visible)
 			local capturing = binding == entry
@@ -3530,9 +3578,8 @@
 					entry.divider = make("Frame", { Name = "Divider", AnchorPoint = Vector2.new(0, 1), Position = UDim2.fromScale(0, 1), Size = UDim2.new(1, 0, 0, 1), BackgroundColor3 = P.Lift, BackgroundTransparency = 0.52, BorderSizePixel = 0, Visible = false }, row)
 					entry.dots = label({ Name = "Dots", Position = UDim2.fromOffset(s(195), 0), Size = UDim2.fromOffset(s(25), ROW), Text = "" }, row, "TextButton")
 					entry.dotMarks = {}
-					for dot = -1, 1 do
-						local mark = make("Frame", { AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.new(0, s(6), 0.5, math.floor(dot * 6.5 * scale + 0.5)), Size = UDim2.fromOffset(math.max(2, s(3)), math.max(2, s(3))), BorderSizePixel = 0, BackgroundColor3 = P.Icon }, entry.dots)
-						make("UICorner", { CornerRadius = UDim.new(1, 0) }, mark)
+					local mark = art(entry.dots, "settingdots", { Position = UDim2.new(0, s(6), 0.5, 0), ImageColor3 = P.Icon })
+					if mark then
 						table.insert(entry.dotMarks, mark)
 					end
 					-- right side, from the dots leftward: bind button, then the pill and the star
@@ -3540,16 +3587,16 @@
 					make("UICorner", { CornerRadius = UDim.new(0, s(4)) }, entry.bind)
 					entry.bindText = label({ Size = UDim2.fromScale(1, 1), Text = "", TextSize = s(12), TextXAlignment = Enum.TextXAlignment.Center }, entry.bind)
 					do
-						local image = UI.logo("icon_Bind")
+						local image = UI.logo("ui_bind") or UI.logo("icon_Bind")
 						if image then
-							entry.bindMark = make("ImageLabel", { AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5), Size = UDim2.fromOffset(s(15), s(15)), BackgroundTransparency = 1, Image = image, ScaleType = Enum.ScaleType.Fit }, entry.bind)
+							entry.bindMark = make("ImageLabel", { AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5), Size = UDim2.fromOffset(s(10), s(10)), BackgroundTransparency = 1, Image = image, ScaleType = Enum.ScaleType.Fit }, entry.bind)
 						else
 							entry.bindMark = make("Frame", { AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5), Size = UDim2.fromOffset(s(8), s(8)), BorderSizePixel = 0 }, entry.bind)
 							make("UICorner", { CornerRadius = UDim.new(0, s(2)) }, entry.bindMark)
 						end
 					end
 					do
-						local image = UI.logo("icon_Pencil")
+						local image = UI.logo("ui_edit") or UI.logo("icon_Pencil")
 						entry.bindPencil = make("ImageLabel", { AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5), Size = UDim2.fromOffset(s(12), s(12)), BackgroundTransparency = 1, Image = image or "", ScaleType = Enum.ScaleType.Fit, Visible = false }, entry.bind)
 						entry.bindCross = label({ Size = UDim2.fromScale(1, 1), Text = "\u{00D7}", TextSize = s(17), TextXAlignment = Enum.TextXAlignment.Center, Visible = false }, entry.bind)
 					end
@@ -3562,6 +3609,17 @@
 						paintRow(entry)
 					end)
 					entry.bindPrompt = label({ Name = "BindPrompt", Size = UDim2.fromOffset(s(127), ROW), Text = "PRESS A KEY TO BIND", TextSize = s(11), TextXAlignment = Enum.TextXAlignment.Center, BackgroundTransparency = 0, BackgroundColor3 = P.Panel, Visible = false, ZIndex = 3 }, row)
+					do
+						local slab = art(entry.bindPrompt, "bindbkg", { Size = UDim2.fromScale(1, 1), ScaleType = Enum.ScaleType.Slice, SliceCenter = Rect.new(12, 12, 143, 28), ZIndex = 3 })
+						if slab then
+							-- the words go on a label of their own above the slab (a child always draws over its parent's text)
+							local words = label({ Size = UDim2.fromScale(1, 1), Text = entry.bindPrompt.Text, TextSize = s(11), TextColor3 = entry.bindPrompt.TextColor3, TextXAlignment = Enum.TextXAlignment.Center, ZIndex = 4 }, entry.bindPrompt)
+							entry.bindPrompt.BackgroundTransparency, entry.bindPrompt.TextTransparency = 1, 1
+							entry.bindPrompt:GetPropertyChangedSignal("Text"):Connect(function()
+								words.Text = entry.bindPrompt.Text
+							end)
+						end
+					end
 					entry.extras = make("Frame", { Name = "Indicators", AnchorPoint = Vector2.new(1, 0.5), Position = UDim2.new(0, s(187), 0.5, 0), Size = UDim2.fromOffset(0, s(21)), AutomaticSize = Enum.AutomaticSize.X, BackgroundTransparency = 1 }, row)
 					make("UIListLayout", { FillDirection = Enum.FillDirection.Horizontal, HorizontalAlignment = Enum.HorizontalAlignment.Right, VerticalAlignment = Enum.VerticalAlignment.Center, SortOrder = Enum.SortOrder.LayoutOrder, Padding = UDim.new(0, s(5)) }, entry.extras)
 					entry.star = label({ Name = "Favorite", Size = UDim2.fromOffset(s(21), s(21)), Text = "", LayoutOrder = 1, Visible = false }, entry.extras, "TextButton")
@@ -3850,15 +3908,21 @@
 			make("UIListLayout", { SortOrder = Enum.SortOrder.LayoutOrder }, keys)
 			label({ Size = UDim2.new(1, 0, 0, s(24)), Text = "   Keybinds", TextSize = s(13), TextColor3 = P.Text, LayoutOrder = 0 }, keys)
 			local keyLines, keyKey = {}, nil
-			local SWITCHES = { { "Text GUI", "V4TextGui" }, { "Target Info", "V4TargetInfo" }, { "Keybinds", "V4KeybindList" } }
+			local SWITCHES = { { "Text GUI", "V4TextGui", "textgui" }, { "Target Info", "V4TargetInfo", "targetinfo" }, { "Keybinds", "V4KeybindList", "legit_keybinds" } }
 			local paints = {}
 			for position, spec in ipairs(SWITCHES) do
 				local row = label({ Name = spec[1], Size = UDim2.new(1, 0, 0, ROW), Text = "", BackgroundTransparency = 0, BackgroundColor3 = P.Main, LayoutOrder = position }, body, "TextButton")
-				local text = label({ Position = UDim2.fromOffset(PAD, 0), Size = UDim2.new(1, -PAD * 2, 1, 0), Text = spec[1], TextColor3 = P.Dim }, row)
+				local text = label({ Position = UDim2.fromOffset(s(33), 0), Size = UDim2.new(1, -s(70), 1, 0), Text = spec[1], TextColor3 = P.Dim }, row)
+				art(row, spec[3], { AnchorPoint = Vector2.new(0, 0.5), Position = UDim2.new(0, s(12), 0.5, 0), ImageColor3 = P.Text })
+				local pill = make("Frame", { AnchorPoint = Vector2.new(0, 0.5), Position = UDim2.new(0, s(190), 0.5, 0), Size = UDim2.fromOffset(s(22), s(12)), BackgroundColor3 = P.Off, BorderSizePixel = 0 }, row)
+				make("UICorner", { CornerRadius = UDim.new(1, 0) }, pill)
+				local knob = make("Frame", { AnchorPoint = Vector2.new(0, 0.5), Position = UDim2.new(0, s(2), 0.5, 0), Size = UDim2.fromOffset(s(8), s(8)), BackgroundColor3 = P.Main, BorderSizePixel = 0 }, pill)
+				make("UICorner", { CornerRadius = UDim.new(1, 0) }, knob)
 				local function paint()
 					local on = Config[spec[2]] == true
-					row.BackgroundColor3 = on and accent() or P.Main
-					text.TextColor3 = on and P.OnAccent or P.Dim
+					pill.BackgroundColor3 = on and accent() or P.Off
+					knob.Position = UDim2.new(0, on and s(12) or s(2), 0.5, 0)
+					text.TextColor3 = on and P.Text or P.Dim
 				end
 				row.MouseButton1Click:Connect(function()
 					if dragging then
@@ -4008,6 +4072,10 @@
 		local newName = make("TextBox", { Position = UDim2.fromOffset(s(10), 0), Size = UDim2.fromOffset(s(165), s(31)), Text = "", PlaceholderText = "Type name", PlaceholderColor3 = P.Text, ClearTextOnFocus = false, FontFace = SANS, TextSize = s(15), TextColor3 = Color3.new(1, 1, 1), BackgroundTransparency = 1, BorderSizePixel = 0, TextXAlignment = Enum.TextXAlignment.Left }, newBox)
 		local plus = label({ Position = UDim2.fromOffset(s(174), s(8)), Size = UDim2.fromOffset(s(16), s(16)), Text = "+", TextSize = s(15), TextColor3 = P.Panel, FontFace = SANS_BOLD, TextXAlignment = Enum.TextXAlignment.Center, BackgroundTransparency = 0.3 }, newBox, "TextButton")
 		make("UICorner", { CornerRadius = UDim.new(1, 0) }, plus)
+		local plusArt = art(plus, "add", { ImageTransparency = 0.3 })
+		if plusArt then
+			plus.Text, plus.BackgroundTransparency = "", 1
+		end
 		local profileRows = {}
 		local drawProfiles
 		local function loadProfile(name)
@@ -4055,10 +4123,7 @@
 				make("UICorner", { CornerRadius = UDim.new(0, s(5)) }, row)
 				local title = label({ Name = "Title", Position = UDim2.fromOffset(s(10), 0), Size = UDim2.new(1, -s(36), 1, 0), Text = name, TextSize = s(15), TextColor3 = isActive and P.OnAccent or P.Quiet, TextTruncate = Enum.TextTruncate.AtEnd }, row)
 				local dots = label({ Name = "Dots", Position = UDim2.fromOffset(s(175), 0), Size = UDim2.fromOffset(s(25), s(32)), Text = "" }, row, "TextButton")
-				for dot = -1, 1 do
-					local mark = make("Frame", { AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.new(0.5, 0, 0.5, math.floor(dot * 6.5 * scale + 0.5)), Size = UDim2.fromOffset(math.max(2, s(3)), math.max(2, s(3))), BorderSizePixel = 0, BackgroundColor3 = isActive and P.OnAccent or P.Icon }, dots)
-					make("UICorner", { CornerRadius = UDim.new(1, 0) }, mark)
-				end
+				art(dots, "settingdots", { ImageColor3 = isActive and P.OnAccent or P.Icon })
 				if not isActive then
 					row.MouseEnter:Connect(function()
 						title.TextColor3 = P.Text
@@ -4195,6 +4260,7 @@
 				end
 			end
 			local close = label({ Name = "Close", Position = UDim2.fromOffset(s(665), s(7)), Size = UDim2.fromOffset(s(24), s(24)), Text = "\u{00D7}", TextSize = s(20), TextColor3 = Color3.fromHex("5A5A5A"), TextXAlignment = Enum.TextXAlignment.Center }, frame, "TextButton")
+			artFollow(close, "close")
 			-- search box
 			local box = make("Frame", { Name = "Search", Position = UDim2.fromOffset(s(447), s(42)), Size = UDim2.fromOffset(s(242), s(29)), BackgroundColor3 = P.Panel, BorderSizePixel = 0 }, frame)
 			make("UICorner", { CornerRadius = UDim.new(0, s(4)) }, box)
@@ -4245,7 +4311,7 @@
 			local bindButton = label({ Name = "Bind", Position = UDim2.fromOffset(s(186), s(8)), Size = UDim2.fromOffset(s(22), s(26)), Text = "", TextSize = s(12), TextColor3 = P.Text, TextXAlignment = Enum.TextXAlignment.Center }, panel, "TextButton")
 			local bindMark
 			do
-				local image = UI.logo("icon_Bind")
+				local image = UI.logo("ui_bind") or UI.logo("icon_Bind")
 				if image then
 					bindMark = make("ImageLabel", { AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5), Size = UDim2.fromOffset(s(16), s(15)), BackgroundTransparency = 1, Image = image, ImageColor3 = P.Icon, ScaleType = Enum.ScaleType.Fit }, bindButton)
 				end
@@ -4321,10 +4387,7 @@
 				local knob = make("Frame", { Position = UDim2.fromOffset(s(2), s(2)), Size = UDim2.fromOffset(s(8), s(8)), BackgroundColor3 = P.Main, BorderSizePixel = 0 }, pill)
 				make("UICorner", { CornerRadius = UDim.new(1, 0) }, knob)
 				local dots = label({ Name = "Dots", Position = UDim2.fromOffset(s(132), s(9)), Size = UDim2.fromOffset(s(22), s(24)), Text = "" }, card, "TextButton")
-				for dot = -1, 1 do
-					local mark = make("Frame", { AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.new(0.5, 0, 0.5, dot * math.max(5, s(5))), Size = UDim2.fromOffset(math.max(2, s(2)), math.max(2, s(2))), BackgroundColor3 = Color3.fromHex("787378"), BorderSizePixel = 0 }, dots)
-					make("UICorner", { CornerRadius = UDim.new(1, 0) }, mark)
-				end
+				art(dots, "overlaydots", { ImageColor3 = Color3.fromHex("787378") })
 				local record = { entry = entry, card = card, shown = nil }
 				function record.paint(animate)
 					local on = Config[entry.key] == true
@@ -4498,6 +4561,7 @@
 		paintBack(P.Icon)
 		local backArrow = label({ Size = UDim2.fromScale(1, 1), Text = "<", TextSize = s(11), TextColor3 = P.Panel, FontFace = SANS_BOLD, TextXAlignment = Enum.TextXAlignment.Center, ZIndex = 2 }, backBox, "TextButton")
 		local closeButton = label({ Name = "Close", Position = UDim2.fromOffset(s(192), s(11)), Size = UDim2.fromOffset(s(20), s(20)), Text = "\u{00D7}", TextSize = s(17), TextColor3 = Color3.fromRGB(251, 251, 251), TextTransparency = 0.5, TextXAlignment = Enum.TextXAlignment.Center, Visible = false }, mainHeader, "TextButton")
+		artFollow(closeButton, "closemini")
 		backBox.Visible = false
 		local PARENT = { Settings = "Home", General = "Settings", GUI = "Settings", Notifications = "Settings" }
 		local homeHeight = 0
@@ -4637,20 +4701,36 @@
 			local themeRow = optionRow(frame, 50, 4)
 			label({ Position = UDim2.fromOffset(s(10), s(2)), Size = UDim2.fromOffset(s(52), s(30)), Text = "GUI Theme", TextSize = s(11), TextColor3 = P.Dim }, themeRow)
 			local expand = label({ Position = UDim2.fromOffset(s(62), s(9)), Size = UDim2.fromOffset(s(17), s(13)), Text = "v" }, themeRow, "TextButton")
-			arrowHead(expand, P.Muted)
+			arrowHead(expand, P.Muted, "downexpandslider")
 			local themeHex = label({ AnchorPoint = Vector2.new(1, 0), Position = UDim2.fromOffset(s(172), s(9)), Size = UDim2.fromOffset(s(62), s(13)), Text = "", TextSize = s(11), TextColor3 = P.Muted, TextXAlignment = Enum.TextXAlignment.Right }, themeRow)
 			local rainbowButton = label({ Position = UDim2.fromOffset(s(178), s(10)), Size = UDim2.fromOffset(s(12), s(12)), Text = "" }, themeRow, "TextButton")
 			local rainbowRing = make("Frame", { AnchorPoint = Vector2.new(0.5, 1), Position = UDim2.fromScale(0.5, 1), Size = UDim2.fromOffset(s(10), s(10)), BackgroundTransparency = 1 }, rainbowButton)
 			make("UICorner", { CornerRadius = UDim.new(1, 0) }, rainbowRing)
 			local rainbowLine = make("UIStroke", { Thickness = math.max(1, s(2)), Color = P.Icon }, rainbowRing)
+			-- the owner's four arcs in place of the drawn ring
+			local rainbowArcs = {}
+			for arc = 1, 4 do
+				rainbowArcs[arc] = art(rainbowButton, "rainbow_" .. arc, { ImageColor3 = P.Icon })
+			end
+			if rainbowArcs[1] then
+				rainbowLine.Enabled = false
+			end
 			local themeDot = make("Frame", { Position = UDim2.fromOffset(s(198), s(10)), Size = UDim2.fromOffset(s(12), s(12)), BorderSizePixel = 0 }, themeRow)
 			make("UICorner", { CornerRadius = UDim.new(0, s(3)) }, themeDot)
+			local themeDotArt = art(themeDot, "colorpreview")
+			if themeDotArt then
+				themeDot.BackgroundTransparency = 1
+			end
 			local segments = label({ Position = UDim2.fromOffset(s(10), s(29)), Size = UDim2.fromOffset(s(200), s(18)), Text = "" }, themeRow, "TextButton")
 			for index, hex in ipairs(ACCENTS) do
 				make("Frame", { AnchorPoint = Vector2.new(0, 0.5), Position = UDim2.new((index - 1) / 7, 0, 0.5, 0), Size = UDim2.new(1 / 7, -1, 0, s(2)), BackgroundColor3 = Color3.fromHex(hex), BorderSizePixel = 0 }, segments)
 			end
 			local themeKnob = make("Frame", { AnchorPoint = Vector2.new(0.5, 0.5), Size = UDim2.fromOffset(s(26), s(12)), BorderSizePixel = 0 }, segments)
 			make("UICorner", { CornerRadius = UDim.new(1, 0) }, themeKnob)
+			local themeKnobArt = art(themeKnob, "theme")
+			if themeKnobArt then
+				themeKnob.BackgroundTransparency = 1
+			end
 			local custom = make("Frame", { Name = "Custom", Size = UDim2.new(1, 0, 0, 0), AutomaticSize = Enum.AutomaticSize.Y, BackgroundColor3 = P.Panel, BorderSizePixel = 0, Visible = Config.V4ThemeOpen == true, LayoutOrder = 5 }, frame)
 			make("UIListLayout", { SortOrder = Enum.SortOrder.LayoutOrder }, custom)
 			local hueRow = colorLine(custom, "Custom color", 1, "V4Hue", 0.46, function()
@@ -4726,6 +4806,15 @@
 				themeKnob.BackgroundColor3, themeDot.BackgroundColor3 = accent(), accent()
 				themeHex.Text = "#" .. accent():ToHex():upper()
 				rainbowLine.Color = Config.V4Rainbow == true and accent() or P.Icon
+				for _, arc in pairs(rainbowArcs) do
+					arc.ImageColor3 = rainbowLine.Color
+				end
+				if themeDotArt then
+					themeDotArt.ImageColor3 = accent()
+				end
+				if themeKnobArt then
+					themeKnobArt.ImageColor3 = accent()
+				end
 				if not rebinding then
 					bindChip.Text = tostring(Config.MenuKey):upper()
 				end
@@ -4820,11 +4909,38 @@
 			optionToggle(frame, { label = "Notifications", key = "V4Notify" }, 1, refresh)
 			optionToggle(frame, { label = "Toggle alert", key = "V4ToggleAlert" }, 2, refresh)
 		end
+		--- A card at the bottom right: the owner's icon for its kind (info, warning, alert), a title, a line of
+		-- text and a bar that runs out with the time. Cards stack upward and slide out when done.
+		local noteHolder
+		function BW.v4Notify(title, text, seconds, kind)
+			local hud = guiParent:FindFirstChild("BedWarsV4Hud")
+			if not hud then
+				return
+			end
+			if not noteHolder or noteHolder.Parent ~= hud then
+				noteHolder = make("Frame", { Name = "Notes", AnchorPoint = Vector2.new(1, 1), Position = UDim2.new(1, -s(12), 1, -s(40)), Size = UDim2.fromOffset(s(266), 0), AutomaticSize = Enum.AutomaticSize.Y, BackgroundTransparency = 1 }, hud)
+				make("UIListLayout", { SortOrder = Enum.SortOrder.LayoutOrder, VerticalAlignment = Enum.VerticalAlignment.Bottom, Padding = UDim.new(0, s(6)) }, noteHolder)
+			end
+			seconds = seconds or 3
+			local card = make("Frame", { Name = "Note", Size = UDim2.fromOffset(s(266), s(62)), BackgroundColor3 = P.Main, BorderSizePixel = 0, ClipsDescendants = true, LayoutOrder = math.floor(os.clock() * 100) % 1000000 }, noteHolder)
+			make("UICorner", { CornerRadius = UDim.new(0, s(5)) }, card)
+			make("UIStroke", { Color = Color3.fromHex("555555"), Thickness = 1, Transparency = 0.8 }, card)
+			local icon = art(card, "noti_" .. (kind or "info"), { AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.new(0, s(30), 0.5, -s(1)), Size = UDim2.fromOffset(s(60), s(60)) })
+			label({ Position = UDim2.fromOffset(icon and s(58) or s(12), s(12)), Size = UDim2.new(1, -s(70), 0, s(18)), Text = title, TextSize = s(14), TextColor3 = P.Text, FontFace = SANS_BOLD, TextTruncate = Enum.TextTruncate.AtEnd }, card)
+			label({ Position = UDim2.fromOffset(icon and s(58) or s(12), s(31)), Size = UDim2.new(1, -s(70), 0, s(16)), Text = text, TextSize = s(12), TextColor3 = P.Dim, TextTruncate = Enum.TextTruncate.AtEnd }, card)
+			local bar = make("Frame", { AnchorPoint = Vector2.new(0, 1), Position = UDim2.fromScale(0, 1), Size = UDim2.new(1, 0, 0, math.max(1, s(2))), BackgroundColor3 = accent(), BorderSizePixel = 0 }, card)
+			pcall(function()
+				tweenService:Create(bar, TweenInfo.new(seconds, Enum.EasingStyle.Linear), { Size = UDim2.new(0, 0, 0, math.max(1, s(2))) }):Play()
+			end)
+			task.delay(seconds, function()
+				pcall(function()
+					card:Destroy()
+				end)
+			end)
+		end
 		function alertToggle(entry)
 			if Config.V4Notify == true and Config.V4ToggleAlert ~= false then
-				pcall(function()
-					game:GetService("StarterGui"):SetCore("SendNotification", { Title = "Potent Hub", Text = entry.name .. (Config[entry.key] == true and " enabled" or " disabled"), Duration = 2 })
-				end)
+				BW.v4Notify("Module Toggled", entry.name .. (Config[entry.key] == true and " enabled" or " disabled"), 2, Config[entry.key] == true and "info" or "warning")
 			end
 		end
 		local function showColumnSorted(category, shown)
@@ -4859,6 +4975,9 @@
 			paintCategories()
 			paintProfileRow()
 			plus.BackgroundColor3 = accent()
+			if plusArt then
+				plusArt.ImageColor3 = accent()
+			end
 			paintOverlay(P.Icon)
 			overlayButton.Visible = Config.V4Legit ~= false
 			if viewRefresh[currentView] then

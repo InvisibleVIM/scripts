@@ -9074,37 +9074,199 @@
 			return ("%.1f studs/s"):format(total / #samples)
 		end)
 	end)
+	-- Keystrokes: a small pad on the screen, like the reference: W over A S D, the space bar, the two mouse
+	-- buttons (as keys, or as the owner's mouse picture) and the clicks per second of each. A key lights up while
+	-- it is held. "Arrow" shows the owner's arrow pictures on W A S D; "Show CPS Only" leaves just the counter.
+	-- The pad can be dragged while the menu is open; its place is kept.
 	feature("BwKeystrokes", "Keystrokes", function(undo)
 		local userInput = game:GetService("UserInputService")
-		local clicks = { {}, {} }
-		undo(userInput.InputBegan:Connect(function(input)
-			local index = input.UserInputType == Enum.UserInputType.MouseButton1 and 1 or input.UserInputType == Enum.UserInputType.MouseButton2 and 2 or nil
-			if index then
-				table.insert(clicks[index], os.clock())
+		local tweens = game:GetService("TweenService")
+		local LIT, DARK, INK = Color3.fromRGB(255, 255, 255), Color3.fromRGB(20, 20, 20), Color3.fromRGB(20, 20, 20)
+		local QUICK = TweenInfo.new(0.05, Enum.EasingStyle.Linear)
+		local gui = Instance.new("ScreenGui")
+		gui.Name, gui.ResetOnSpawn, gui.IgnoreGuiInset, gui.DisplayOrder = "BwKeystrokes", false, true, 6
+		gui.Parent = guiRoot
+		undo(gui)
+		local pad = Instance.new("Frame")
+		pad.BackgroundTransparency = 1
+		pad.Position = UDim2.fromOffset(tonumber(Config.BwKeystrokesX) or 24, tonumber(Config.BwKeystrokesY) or 320)
+		pad.Active = true
+		pad.Parent = gui
+		local function make(class, props, parent)
+			local object = Instance.new(class)
+			for key, value in pairs(props) do
+				object[key] = value
+			end
+			object.Parent = parent
+			return object
+		end
+		local ARROWS = { W = "key_up", A = "key_left", S = "key_down", D = "key_right" }
+		local keys = {}
+		for _, name in ipairs({ "W", "A", "S", "D", "Space", "LMB", "RMB" }) do
+			local box = make("Frame", { Name = name, BackgroundColor3 = DARK, BackgroundTransparency = 0.294, BorderSizePixel = 0 }, pad)
+			make("UICorner", { CornerRadius = UDim.new(0, 5) }, box)
+			local text = make("TextLabel", { Name = "Label", BackgroundTransparency = 1, Size = UDim2.fromOffset(200, 20), Font = Enum.Font.GothamMedium, Text = name == "Space" and "" or name, TextColor3 = LIT, TextSize = 14 }, box)
+			local bar = make("Frame", { Name = "Bar", AnchorPoint = Vector2.new(0.5, 0), Position = UDim2.new(0.5, 0, 0, 4), Size = UDim2.fromOffset(60, 3), BackgroundColor3 = LIT, BorderSizePixel = 0, Visible = name == "Space" }, box)
+			local key = { box = box, text = text, bar = bar, down = false }
+			if ARROWS[name] then
+				key.icon = make("ImageLabel", { Name = "Icon", BackgroundTransparency = 1, Size = UDim2.fromOffset(8.8, 8.8), Image = UI.logo("ui_" .. ARROWS[name]) or "", ImageColor3 = LIT, Visible = false }, box)
+			end
+			keys[name] = key
+		end
+		-- the mouse picture: two halves and the wheel
+		local mouse = make("Frame", { Name = "MouseIcons", BackgroundTransparency = 1, Size = UDim2.fromOffset(96, 48), Visible = false }, pad)
+		for _, name in ipairs({ "LMB", "RMB" }) do
+			keys[name].mouse = make("ImageLabel", { Name = name, BackgroundTransparency = 1, Image = UI.logo(name == "RMB" and "ui_key_rmb" or "ui_key_lmb") or "", ImageColor3 = DARK, ImageTransparency = 0.294, Position = UDim2.fromOffset(name == "RMB" and 40 or 0, 0), Size = UDim2.fromOffset(50.2, 48) }, mouse)
+		end
+		make("ImageLabel", { Name = "MMB", BackgroundTransparency = 1, Image = UI.logo("ui_key_mmb") or "", ImageColor3 = Color3.fromRGB(225, 225, 225), Position = UDim2.fromOffset(43, 14), Size = UDim2.fromOffset(3.9, 13.8), ZIndex = 2 }, mouse)
+		-- the counter
+		local cps = make("Frame", { Name = "CPS", BackgroundTransparency = 1, Size = UDim2.fromOffset(110, 20) }, pad)
+		local cpsBack = make("Frame", { Name = "Background", BackgroundColor3 = DARK, BackgroundTransparency = 0.294, BorderSizePixel = 0, ZIndex = 0 }, cps)
+		make("UICorner", { CornerRadius = UDim.new(0, 5) }, cpsBack)
+		local divider = make("Frame", { Name = "Divider", BackgroundColor3 = Color3.fromRGB(209, 209, 209), BorderSizePixel = 0, Size = UDim2.fromOffset(2, 18) }, cps)
+		local function word(name, text)
+			return make("TextLabel", { Name = name, BackgroundTransparency = 1, Size = UDim2.fromOffset(0, 22), Font = Enum.Font.GothamMedium, Text = text, TextColor3 = Color3.fromRGB(209, 209, 209), TextSize = 13.5 }, cps)
+		end
+		local leftWord, rightWord, cpsWord = word("Left", "0"), word("Right", "0"), word("Label", "CPS")
+		local function press(key, down)
+			if key.down == down then
+				return
+			end
+			key.down = down
+			tweens:Create(key.box, QUICK, down and { BackgroundColor3 = LIT, BackgroundTransparency = 0 } or { BackgroundColor3 = DARK, BackgroundTransparency = 0.294 }):Play()
+			tweens:Create(key.bar, QUICK, { BackgroundColor3 = down and INK or LIT }):Play()
+			tweens:Create(key.text, QUICK, { TextColor3 = down and INK or LIT }):Play()
+			if key.icon then
+				tweens:Create(key.icon, QUICK, { ImageColor3 = down and INK or LIT }):Play()
+			end
+			if key.mouse then
+				tweens:Create(key.mouse, QUICK, down and { ImageColor3 = LIT, ImageTransparency = 0 } or { ImageColor3 = DARK, ImageTransparency = 0.294 }):Play()
+			end
+		end
+		--- Whether one of Potent's own menus is on the screen.
+		local function ownMenuOpen()
+			local base = gethui and gethui() or game:GetService("CoreGui")
+			for _, name in ipairs({ "BedWarsV4", "BedWarsUI" }) do
+				local screen = base:FindFirstChild(name, true)
+				if screen and screen:IsA("ScreenGui") and screen.Enabled then
+					if name == "BedWarsV4" then
+						return true
+					end
+					local first = screen:FindFirstChildWhichIsA("GuiObject")
+					if first and first.Visible then
+						return true
+					end
+				end
+			end
+			return false
+		end
+		local shape
+		local function layout()
+			local icons = Config.BwKeystrokesMouse == "Icon"
+			local arrows = Config.BwKeystrokesStyle == "Arrow"
+			local space = Config.BwKeystrokesSpace ~= false
+			local only = Config.BwKeystrokesCpsOnly == true
+			local now = table.concat({ tostring(icons), tostring(arrows), tostring(space), tostring(only) }, "|")
+			if now == shape then
+				return
+			end
+			shape = now
+			for name, key in pairs(keys) do
+				key.box.Visible = not only and (name ~= "Space" or space) and not (icons and (name == "LMB" or name == "RMB"))
+				key.text.Visible = not arrows or name == "LMB" or name == "RMB" or name == "Space"
+				if key.icon then
+					key.icon.Visible = arrows
+				end
+			end
+			mouse.Visible = icons and not only
+			divider.Visible, cpsWord.Visible, rightWord.Visible = not only, only, not only
+			local words
+			if only then
+				pad.Size = UDim2.fromOffset(150, 40)
+				cps.Position, cps.Size = UDim2.fromOffset(0, 0), UDim2.fromOffset(110, 20)
+				cpsBack.Position, cpsBack.Size = UDim2.fromOffset(0, 0), UDim2.fromOffset(70, 24)
+				words = { { leftWord, 22, 14, Enum.TextXAlignment.Right }, { cpsWord, 25, 14, Enum.TextXAlignment.Left } }
+			else
+				local top = icons and 8 or 4
+				local side = icons and 122 or 0
+				local low = (icons and top - 12 or top + 80) + (space and 28 or 0)
+				local wide = icons and 80 or 110
+				pad.Size = UDim2.fromOffset(108 + (icons and 96 or 0), (icons and 80 or 144) + (space and 28 or 0))
+				mouse.Position = UDim2.fromOffset(side - 4, low)
+				cps.Position, cps.Size = UDim2.fromOffset(side, low + (icons and 44 or 34)), UDim2.fromOffset(wide, 20)
+				cpsBack.Position, cpsBack.Size = UDim2.fromOffset(0, 4), UDim2.fromOffset(wide, 24)
+				divider.Position = UDim2.fromOffset(wide / 2, 8)
+				words = { { leftWord, 10, 16, Enum.TextXAlignment.Left }, { rightWord, wide - 10, 16, Enum.TextXAlignment.Right } }
+				for _, spot in ipairs({ { "W", 38, top - 4, 34, 34 }, { "A", 0, top + 38, 34, 34 }, { "S", 38, top + 38, 34, 34 }, { "D", 76, top + 38, 34, 34 }, { "Space", 0, top + 79, 110.5, 22 }, { "LMB", side, low, 52.7, 32 }, { "RMB", side + 56.7, low, 52.7, 32 } }) do
+					local key = keys[spot[1]]
+					key.box.Position, key.box.Size = UDim2.fromOffset(spot[2], spot[3] - 1), UDim2.fromOffset(spot[4], spot[5] + 1)
+					key.text.Position = UDim2.fromOffset(spot[4] / 2 - 100, 5.75)
+					if key.icon then
+						key.icon.Position = UDim2.fromOffset(spot[4] / 2 - 4.4, 6)
+					end
+				end
+			end
+			for _, item in ipairs(words) do
+				item[1].AnchorPoint = Vector2.new(item[4] == Enum.TextXAlignment.Right and 1 or 0, 0.5)
+				item[1].Position, item[1].TextXAlignment = UDim2.fromOffset(item[2], item[3]), item[4]
+			end
+		end
+		layout()
+		local NAMES = { [Enum.KeyCode.W] = "W", [Enum.KeyCode.A] = "A", [Enum.KeyCode.S] = "S", [Enum.KeyCode.D] = "D", [Enum.KeyCode.Space] = "Space" }
+		local clicks = { LMB = {}, RMB = {} }
+		local dragFrom, padFrom
+		local function input(event, down)
+			local name = NAMES[event.KeyCode]
+			if event.UserInputType == Enum.UserInputType.MouseButton1 then
+				name = "LMB"
+			elseif event.UserInputType == Enum.UserInputType.MouseButton2 then
+				name = "RMB"
+			end
+			if name and clicks[name] and down then
+				table.insert(clicks[name], os.clock() + 1)
+			end
+			if name and keys[name] then
+				press(keys[name], down)
+			end
+			if event.UserInputType == Enum.UserInputType.MouseButton1 and not down and dragFrom then
+				dragFrom = nil
+				Config.BwKeystrokesX, Config.BwKeystrokesY = pad.Position.X.Offset, pad.Position.Y.Offset
+			end
+		end
+		undo(userInput.InputBegan:Connect(function(event)
+			input(event, true)
+		end))
+		undo(userInput.InputEnded:Connect(function(event)
+			input(event, false)
+		end))
+		-- moving it: only while the menu is open, so a click in a fight never grabs it
+		undo(pad.InputBegan:Connect(function(event)
+			if event.UserInputType == Enum.UserInputType.MouseButton1 and ownMenuOpen() then
+				dragFrom, padFrom = userInput:GetMouseLocation(), Vector2.new(pad.Position.X.Offset, pad.Position.Y.Offset)
 			end
 		end))
-		local function cps(list)
+		local shownLeft, shownRight = -1, -1
+		undo(runService.RenderStepped:Connect(function()
+			layout()
+			if dragFrom then
+				local moved = userInput:GetMouseLocation() - dragFrom
+				pad.Position = UDim2.fromOffset(padFrom.X + moved.X, padFrom.Y + moved.Y)
+			end
 			local now = os.clock()
-			while list[1] and now - list[1] > 1 do
-				table.remove(list, 1)
+			for _, list in pairs(clicks) do
+				while list[1] and list[1] < now do
+					table.remove(list, 1)
+				end
 			end
-			return #list
-		end
-		hudLine(undo, 8, function()
-			local left, right = cps(clicks[1]), cps(clicks[2])
-			if Config.BwKeystrokesCpsOnly then
-				return ("LMB %d  RMB %d"):format(left, right)
+			if #clicks.LMB ~= shownLeft then
+				shownLeft = #clicks.LMB
+				leftWord.Text = tostring(shownLeft)
 			end
-			local function key(code, text)
-				return userInput:IsKeyDown(code) and ("[" .. text .. "]") or (" " .. text .. " ")
+			if #clicks.RMB ~= shownRight then
+				shownRight = #clicks.RMB
+				rightWord.Text = tostring(shownRight)
 			end
-			local arrows = Config.BwKeystrokesStyle == "Arrow"
-			local line = key(Enum.KeyCode.W, arrows and "^" or "W") .. key(Enum.KeyCode.A, arrows and "<" or "A") .. key(Enum.KeyCode.S, arrows and "v" or "S") .. key(Enum.KeyCode.D, arrows and ">" or "D")
-			if Config.BwKeystrokesSpace then
-				line = line .. key(Enum.KeyCode.Space, "SPACE")
-			end
-			return ("%s  LMB %d  RMB %d"):format(line, left, right)
-		end)
+		end))
 	end)
 
 	-- ── Legit: FPSUnlocker, FOV, TimeChanger, CrossHair, NoClickDelay ──
@@ -9284,17 +9446,22 @@
 				fallLook = lookKey
 				fall.Enabled = amount > 0
 				if sky.snow then
-					fall.Texture = UI.logo("ui_streak") or UI.logo("fx_Rain") or ""
+					fall.Texture = UI.logo("fx_Glow") or "rbxasset://textures/particles/sparkles_main.dds"
 					fall.Size, fall.Squash = NumberSequence.new(0.28), NumberSequence.new(0)
 					fall.Speed, fall.Lifetime, fall.Rate = NumberRange.new(9, 14), NumberRange.new(5, 7), 380 * amount
 					fall.Rotation, fall.RotSpeed = NumberRange.new(0, 360), NumberRange.new(-40, 40)
 					fall.Orientation, fall.Transparency, fall.Color = Enum.ParticleOrientation.FacingCamera, NumberSequence.new(0.15), ColorSequence.new(Color3.new(1, 1, 1))
 				else
-					fall.Texture = "rbxasset://textures/particles/sparkles_main.dds"
-					fall.Size, fall.Squash = NumberSequence.new(0.16), NumberSequence.new(2.6)
+					-- rain: the owner's streak picture, a thin line that already has its length, laid along the fall
+					local streak = UI.logo("ui_streak")
+					fall.Texture = streak or "rbxasset://textures/particles/sparkles_main.dds"
+					fall.Size, fall.Squash = NumberSequence.new(streak and 3 or 0.16), NumberSequence.new(streak and 0 or 2.6)
 					fall.Speed, fall.Lifetime, fall.Rate = NumberRange.new(95, 120), NumberRange.new(0.6, 0.8), 900 * amount
 					fall.Rotation, fall.RotSpeed = NumberRange.new(0), NumberRange.new(0)
-					fall.Orientation, fall.Transparency, fall.Color = Enum.ParticleOrientation.VelocityParallel, NumberSequence.new(0.45), ColorSequence.new(rgb(196, 210, 224))
+					-- the streak stands upright in its picture: kept upright toward the camera (laid along the velocity it showed sideways)
+					fall.Orientation = streak and Enum.ParticleOrientation.FacingCameraWorldUp or Enum.ParticleOrientation.VelocityParallel
+					fall.Transparency, fall.Color = NumberSequence.new(streak and 0.2 or 0.45), ColorSequence.new(rgb(196, 210, 224))
+					fall.LightEmission = streak and 0.3 or 0
 				end
 				fall.Acceleration = Vector3.new((sky.wind or 0) * (sky.snow and 1 or 2.5), 0, 0)
 				nextBolt = nowClock + (sky.bolts and math.random(sky.bolts[1], sky.bolts[2]) or math.huge)
