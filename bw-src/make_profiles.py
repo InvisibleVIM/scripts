@@ -24,11 +24,50 @@ def on(mod,**opts):
         if v=='min': v=r['min']
         bl[r['key']]=v
 T=dict(players=True,npcs=True,ignoreinvisible=False,ignorebehindwalls=False)
-on('Killaura',**T,swingrange='max',attackrange='max',maxangle='max',airhitchancefrom=100,airhitchanceto=100,swingtimefrom='min',swingtimeto='min',requiremousedown=False,afkcheck=False,limittoitems=False,swingonly=False,fasthits=True)
-on('Reach'); on('Sprint'); on('HitBoxes'); on('SilentAim',**T); on('ProjectileAimbot',**T); on('ProjectileAura',**T)
+# Blatant = as blatant as it goes (owner, 2026-12-20): every reach and range at its top, no delays, no legit
+# switches, no checks that hold a module back, every always-on helper and every kit module on.
+# Left off on purpose: modules that are an action you start yourself (Fly, InfiniteFly, HighJump, LongJump,
+# Scaffold, Block-In, BedProtector, Freecam, FakeLag), look-only ones, and anything that spends or queues by itself.
+on('Killaura',**T,swingrange='max',attackrange='max',maxangle='max',airhitchancefrom=100,airhitchanceto=100,swingtimefrom='min',swingtimeto='min',
+   requiremousedown=False,afkcheck=False,limittoitems=False,swingonly=False,fasthits=True,legitswitch=False,firerate='min',guicheck=False,
+   usesophia=True,usewhim=True,usenazar=True,useumeko=True,uselasso=True,targetmode='Health',continueswingfrom=0,continueswingto=0)
+on('Reach',swordreach=True,attackrange='max',airreachhitchancefrom=100,airreachhitchanceto=100,breakreach=True,breakrange='max',placementreach=True,placerange='max')
+on('HitBoxes',mode='Sword',expand='max'); on('Sprint'); on('HitregAdjuster',hitreg='max')
+on('SilentAim',**T,fov='max',range='max',hitchancefrom=100,hitchanceto=100,headshotchancefrom=100,headshotchanceto=100,usekititems=True,otherprojectiles=True,shootpots=True,targetmode='Distance')
+on('ProjectileAimbot',**T,fov='max',range='max',autocharge=True,usekititems=True,otherprojectiles=True,shootpots=True,horizontalprediction=1,verticalprediction=1,targetmode='Distance')
+on('ProjectileAura',**T,range='max',usekititems=True,fireratefrom='min',firerateto='min',afkcheck=False)
+on('AutoShoot',**T,fov='max',usekititems=True,fireratefrom='min',firerateto='min',chargedelayfrom='min',chargedelayto='min',switchdelayfrom='min',switchdelayto='min')
 on('Velocity',horizontal=0,vertical=0,chancefrom=100,chanceto=100,onlywhentargeting=False,afkcheck=False)
-for m in ['AntiFall','AntiVoidFlag','FastBreak','InfiniteJump','KeepSprint','NoFall','NoSlow','Speed','Spider','AntiSuffocate','AutoPearl','Clutch','StunDisabler','PickUpRange','StaffDetector','Anti-AFK','AutoTool','ChestSteal','Nuker','FastProxPrompt','AutoConsume','FastConsume','BedESP','ESP','ItemESP','KitESP','StorageESP','Chams','BedAlarm','NoClickDelay','HitFix']:
+on('Speed',mode='Blatant',speed='max',wallcheck=True,damageboost=True,autocalculate=True)
+on('NoFall',mode='Blatant',falldamage=0)
+on('Nuker',beds=True,teslatraps=True,beehives=True,ironore=True,luckyblocks=True,range='max',breakdelay='min',legitmode=False,viewangle='max',limittotools=False,
+   updaterate='max',sortby='Health',playercheck=False,legitswitch=False,switchdelayfrom=0,switchdelayto=0,animation='No Animation',ownblocks=False)
+on('FastBreak',breakspeed='min')
+on('ChestSteal',range='max',teamcheck=True,onlyskywars=False,legitmode=False,animate=False,guicheck=False)
+on('AutoSteal',range='max',guicheck=False,delay='min')
+on('AutoConsume',healthpercent=80,speedpotions=True,apple=True,shieldpotions=True,mushrooms=True,range='max',delay='min')
+on('FastConsume',multiplier='min')
+on('Clutch',onlethalfall=True,onmorethanxblocks=True,blocks=3,onvoid=True,silentaim=True,speed='max',faildelay=0,clutchmovedelay=0)
+on('AutoPearl',pearlcheck=True,limittoitem=False,legitswitch=False,waitforlanding=False,throwdelayfrom=0,throwdelayto=0)
+on('AntiFall',workonflag=True)
+on('PickUpRange',range='max',feetcheck=False)
+on('AutoBuy',buysword=True,buyarmor=True,buyaxe=True,buypickaxe=True,buyupgrades=True,guicheck=False,smartcheck=True,buydamage=True,buyteamgen=True,buybreakspeed=True,buydiamondgen=True,buyprotection=True)
+on('AutoBank',range='max',withdrawatshop=True)
+on('ArmorSwitch',mode='Toggle',range='max',**T)
+on('BedAssist',mode='Silent',range='max',viewangle='max',automine=True,minebed=True,limittotools=False)
+on('KitExtender',jadehammer=True,jadehammermultiplier='max',voidregentdash=True,voidregentdashmultiplier='max',yaminipounce=True,yaminipouncemultiplier='max',
+   yaminiwallkick=True,yaminiwallkickmultiplier='max',yuzidash=True,yuzidashmultiplier='max',xurotwingflap=True,xurotwingflapmultiplier='max',kaidasummonrange=True,summonrange='max')
+on('PromptExtender',extraactivationrange='max'); on('CannonSpeed',speed='max')
+on('AutoTool',mode='Break')
+on('StunDisabler',antilasso=True,chance=100,onlywhentargeting=False,antieffect=True,dizzy=True,werewolffear=True,vignettes=True,trapdisabler=True,landmines=True)
+on('StaffDetector',users=True,group=True,clan=True,chat=True)
+on('CheatDetector',strictness='Strict')
+for m in ['AntiVoidFlag','InfiniteJump','KeepSprint','NoSlow','Spider','AntiSuffocate','Anti-AFK','FastProxPrompt','PhaseMine','PhasePlace','InfiniteKrystal',
+          'BedESP','ESP','ItemESP','KitESP','StorageESP','Chams','CropESP','HeadBlockESP','BedPlates','KitDisplay','KitSpy','BedAlarm','NoClickDelay','HitFix','FPS','Ping','DaveyAim']:
     on(m)
+# every kit module: each only does anything while you have its kit
+for m in R:
+    if m.get('category')=='Kits' and m.get('key') and not bl.get(m['key']): on(m['name'])
 print('blatant misses',miss)
 out={'Legit':clean(legit),'SS':clean(ss),'Blatant':bl}
 p='/home/claude/scripts/bw-src/bw_pages.lua'; s=open(p).read()

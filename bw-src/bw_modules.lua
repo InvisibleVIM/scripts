@@ -4594,6 +4594,13 @@
 			if not ok or result == false then
 				return nil, "tool switch refused: " .. tostring(result)
 			end
+			-- as the reference does: my own copy of "what is in my hand" follows, so the tool shows in the hand and
+			-- the next hit does not ask for the same switch again
+			pcall(function()
+				if holder.Parent then
+					holder.Value = tool
+				end
+			end)
 			BW.state.nukerSwaps = (BW.state.nukerSwaps or 0) + 1
 		end
 		local ok, result = pcall(function()
@@ -4700,6 +4707,7 @@
 		fill.Parent = back
 		bar.Parent = overlay
 		local barUntil, nextHit = 0, 0
+		local handChanged, lastHitAt = false, 0
 		local function show(target, bed)
 			local on = Config.BwNukerBox ~= false
 			targetBox.Adornee = on and target or nil
@@ -4810,6 +4818,32 @@
 				end
 				if not best then
 					show(nil, nil)
+					-- nothing left to break: the hand goes back to what the hotbar says I hold (a sword stays a sword)
+					if handChanged and os.clock() - lastHitAt > 0.5 then
+						handChanged = false
+						pcall(function()
+							local _, observed = inventoryState()
+							local slot = observed and observed.hotbar and observed.hotbar[(observed.hotbarSlot or 0) + 1]
+							local mine = slot and slot.item and slot.item.tool
+							local holder = character:FindFirstChild("HandInvItem")
+							if holder and holder.Value ~= mine then
+								local ok, result = pcall(function()
+									return Game.remotes():Get("SetInvItem"):CallServerAsync({ hand = mine }):expect()
+								end)
+								setthreadidentity(8)
+								if ok and result ~= false and holder.Parent then
+									holder.Value = mine
+								end
+							end
+						end)
+						setthreadidentity(8)
+					end
+					continue
+				end
+				-- never in the middle of a fight: not within 0.4 s of my last sword hit (the reference's rule)
+				local swords = Game.controller("SwordController")
+				setthreadidentity(8)
+				if swords and workspace:GetServerTimeNow() - (tonumber(swords.lastAttack) or 0) <= 0.4 then
 					continue
 				end
 				local target = best
@@ -4852,9 +4886,23 @@
 						task.wait(pause)
 					end
 					if Config.BwNukerLegitSwitch then
-						selectOnHotbar(tool)
+						-- on my own screen too: the hotbar slot with the tool, and a tool that is not on the hotbar is
+						-- brought onto it first, the way a player would
+						if not selectOnHotbar(tool) then
+							pcall(BW.toHotbar, tool.Name)
+							setthreadidentity(8)
+							task.wait(0.15)
+							selectOnHotbar(tool)
+						end
+						local waited = os.clock() + 0.4
+						while holder.Value ~= tool and os.clock() < waited do
+							task.wait()
+						end
+					else
+						handChanged = true
 					end
 				end
+				lastHitAt = os.clock()
 				local healthBefore = tonumber(target:GetAttribute("Health"))
 				-- the Health attribute only moves when the game's own breaker hits; for hits sent from here the
 				-- damage is the game's own figure for this tool and block, added up per block
