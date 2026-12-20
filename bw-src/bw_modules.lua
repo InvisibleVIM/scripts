@@ -994,7 +994,9 @@
 		-- BW.testNpcs is a test switch only: lets every targeting feature see the game's creatures too
 		if npcs or BW.testNpcs then
 			for _, model in ipairs(game:GetService("CollectionService"):GetTagged("entity")) do
-				if model:IsA("Model") and not players:GetPlayerFromCharacter(model) and model ~= me.Character then
+				-- only what stands in the world: Chams' own copies of players (in its viewport) carry the same tag
+				-- and were being picked as targets, so every hit went to a copy (found in the log, 2026-12-20)
+				if model:IsA("Model") and model:IsDescendantOf(workspace) and not players:GetPlayerFromCharacter(model) and model ~= me.Character then
 					add(model, nil)
 				end
 			end
@@ -7767,7 +7769,7 @@
 			end
 			if BW.testNpcs or Config.BwEspNpcs == true then
 				for _, model in ipairs(game:GetService("CollectionService"):GetTagged("entity")) do
-					if model:IsA("Model") and model.PrimaryPart and not players:GetPlayerFromCharacter(model) and not BW.targetHidden(model, model.PrimaryPart, Config.BwEspInvisible == true, Config.BwEspWalls == true) then
+					if model:IsA("Model") and model:IsDescendantOf(workspace) and model.PrimaryPart and not players:GetPlayerFromCharacter(model) and not BW.targetHidden(model, model.PrimaryPart, Config.BwEspInvisible == true, Config.BwEspWalls == true) then
 						table.insert(list, { key = model, character = model, root = model.PrimaryPart })
 					end
 				end
@@ -8306,7 +8308,7 @@
 				local liveNpcs = {}
 				if Config.BwChamsNpcs == true or BW.testNpcs then
 					for _, model in ipairs(game:GetService("CollectionService"):GetTagged("entity")) do
-						if model:IsA("Model") and model.PrimaryPart and not players:GetPlayerFromCharacter(model) and not BW.targetHidden(model, model.PrimaryPart, Config.BwChamsInvisible == true, Config.BwChamsHideWalled == true) then
+						if model:IsA("Model") and model:IsDescendantOf(workspace) and model.PrimaryPart and not players:GetPlayerFromCharacter(model) and not BW.targetHidden(model, model.PrimaryPart, Config.BwChamsInvisible == true, Config.BwChamsHideWalled == true) then
 							liveNpcs[model] = true
 							local light = npcLights[model]
 							if not light then
@@ -12447,6 +12449,7 @@ float4 main(Corner In) : SV_TARGET
 			local serverHand
 			while entry.on and B.alive do
 				runService.Heartbeat:Wait()
+				BW.state.kaLoop = (BW.state.kaLoop or 0) + 1
 				local now = os.clock()
 				local tool, meta, kind = hand()
 				local _, root, life = body()
@@ -12462,6 +12465,8 @@ float4 main(Corner In) : SV_TARGET
 					end
 				end
 				if not root or not (swordMeta and swordMeta.sword) or (Config.BwKillauraMouse and not mouseDown) or (Config.BwKillauraAfk and now - lastInput > 30) then
+					local why = (not root and "noBody") or (not (swordMeta and swordMeta.sword) and "noSword") or (Config.BwKillauraMouse and not mouseDown and "mouseUp") or "afk"
+					BW.state["kaSkip_" .. why] = (BW.state["kaSkip_" .. why] or 0) + 1
 					mark(nil)
 					continue
 				end
@@ -12494,14 +12499,30 @@ float4 main(Corner In) : SV_TARGET
 						table.remove(list, index)
 					end
 				end
-				local target = pick(list, Config.BwKillauraTarget or "Distance")
-				-- in reach = the distance the server will measure, capped at what it allows past the sword's own reach
+				-- in reach = the distance the server will measure, capped at what it allows past the sword's own reach.
+				-- The target mode chooses among the targets that can be hit now; only when none can is one further
+				-- away shown (as the reference does: its mode sorts the hittable list).
 				local swordReach = swordMeta.sword.attackRange or 14.4
+				local reachLimit = math.min(attackRange, swordReach + SERVER_REACH)
+				local hittable = {}
+				for _, candidate in ipairs(list) do
+					if swordClaim(root, candidate.part, swordReach) <= reachLimit then
+						hittable[#hittable + 1] = candidate
+					end
+				end
+				local target = pick(#hittable > 0 and hittable or list, Config.BwKillauraTarget or "Distance")
 				local measured, claimSelf, claimTarget, claimDirection
 				if target then
 					measured, claimSelf, claimTarget, claimDirection = swordClaim(root, target.part, swordReach)
 				end
-				local inReach = target and measured <= math.min(attackRange, swordReach + SERVER_REACH)
+				local inReach = target and measured <= reachLimit
+				BW.state.kaFrames = (BW.state.kaFrames or 0) + 1
+				if not target then
+					BW.state.kaSkip_noTarget = (BW.state.kaSkip_noTarget or 0) + 1
+				elseif not inReach then
+					BW.state.kaSkip_outOfReach = (BW.state.kaSkip_outOfReach or 0) + 1
+					BW.state.kaLastFar = math.floor(measured * 10) / 10
+				end
 				mark(Config.BwKillauraShow and target and target.model or nil, inReach and colour("BwKillauraAttackColor", 0) or colour("BwKillauraTargetColor", 0.6))
 				particles(target and target.part or nil)
 				if not (target and inReach and Config.BwKillauraFace and Config.BwKillauraShowAim) then
@@ -12543,21 +12564,27 @@ float4 main(Corner In) : SV_TARGET
 					end
 				end
 				if not inReach or now < nextHit then
+					if inReach then
+						BW.state.kaWaitCooldown = (BW.state.kaWaitCooldown or 0) + 1
+					end
 					continue
 				end
 				nextHit = now + math.max(tonumber(Config.BwKillauraSpeed) or 0, 0.29)
 				if target.life.FloorMaterial == Enum.Material.Air and random:NextNumber(0, 100) > between("BwKillauraAirMin", "BwKillauraAirMax") then
+					BW.state.kaSkip_airRoll = (BW.state.kaSkip_airRoll or 0) + 1
 					continue
 				end
 				-- The server only takes a hit from the item it believes is in your hand: with something else held,
 				-- the sword is put in hand on the server first (your own screen keeps what you hold).
 				if not swordInServerHand(swordTool) then
+					BW.state.kaSkip_handSwitch = (BW.state.kaSkip_handSwitch or 0) + 1
 					continue
 				end
 				serverHand = swordTool
 				-- positions measured again at the moment of sending (the switch above can take a round trip)
 				measured, claimSelf, claimTarget, claimDirection = swordClaim(root, target.part, swordReach)
-				if measured > math.min(attackRange, swordReach + SERVER_REACH) then
+				if measured > reachLimit then
+					BW.state.kaSkip_movedOut = (BW.state.kaSkip_movedOut or 0) + 1
 					continue
 				end
 				local mine, theirs = claimSelf, claimTarget
