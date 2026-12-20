@@ -3673,12 +3673,29 @@
 			end))
 		end
 		local categoryButtons, homeParts = {}, {}
+		--- A category row in the main window is in the accent colour only while its window is open.
+		local function paintCategories()
+			for category, parts in pairs(categoryButtons) do
+				local open = columns[category] and columns[category].frame.Visible
+				parts.caption.TextColor3 = open and accent() or P.Text
+				parts.glyph(open and accent() or P.Text)
+			end
+		end
+		task.spawn(function()
+			while token == v4Token and screen.Parent do
+				task.wait(0.3)
+				if screen.Enabled then
+					paintCategories()
+				end
+			end
+		end)
 		local function showColumn(category, shown)
 			local column = columns[category]
 			if column then
 				column.frame.Visible = shown
 				remember(category, "hidden", not shown)
 			end
+			paintCategories()
 		end
 		for index, category in ipairs(order) do
 			if not LEGIT[category] then
@@ -3705,21 +3722,216 @@
 		table.insert(homeParts, profileRow)
 		local strip = make("Frame", { Name = "Overlays", Size = UDim2.new(1, 0, 0, s(36)), BackgroundColor3 = P.Main, BorderSizePixel = 0, LayoutOrder = 300 }, mainBody)
 		make("Frame", { Size = UDim2.new(1, 0, 0, 1), BackgroundColor3 = P.Hover, BorderSizePixel = 0 }, strip)
-		local favOnly = false
 		local applyFilter
 		local overlayButton = label({ Name = "OverlaysButton", Position = UDim2.fromOffset(s(186), s(7)), Size = UDim2.fromOffset(s(24), s(24)), Text = "" }, strip, "TextButton")
 		local paintOverlay = glyph(overlayButton, "Overlays", s(5))
 		local starButton = label({ Name = "Favorites", Position = UDim2.fromOffset(s(162), s(7)), Size = UDim2.fromOffset(s(24), s(24)), Text = "" }, strip, "TextButton")
 		local paintStar = glyph(starButton, "StarB", s(4))
-		overlayButton.MouseButton1Click:Connect(function()
-			if columns.Legit then
-				showColumn("Legit", not columns.Legit.frame.Visible)
+		-- ── Favorites window: the starred modules in one list. The star in the main window opens and closes it. ──
+		do
+			local frame, body = window("Favorites", FIRST + PITCH * 2, TOP + 420, "Favorites", {})
+			frame.Visible = Config.V4FavWindow == true
+			local made, key = {}, nil
+			local empty = label({ Size = UDim2.new(1, 0, 0, ROW), Text = "No favorites yet", TextSize = s(12), TextColor3 = P.Muted, TextXAlignment = Enum.TextXAlignment.Center, LayoutOrder = 9999 }, body)
+			local function rebuild()
+				for _, item in ipairs(made) do
+					item.row:Destroy()
+				end
+				table.clear(made)
+				for position, entry in ipairs(rows) do
+					if favorites[entry.name] == true then
+						local row = label({ Name = entry.name, Size = UDim2.new(1, 0, 0, ROW), Text = "", BackgroundTransparency = 0, BackgroundColor3 = P.Main, LayoutOrder = position }, body, "TextButton")
+						local text = label({ Position = UDim2.fromOffset(PAD, 0), Size = UDim2.new(1, -PAD - s(80), 1, 0), Text = entry.name, TextColor3 = P.Dim, TextTruncate = Enum.TextTruncate.AtEnd }, row)
+						local where = label({ AnchorPoint = Vector2.new(1, 0), Position = UDim2.new(1, -PAD, 0, 0), Size = UDim2.fromOffset(s(70), ROW), Text = NAMES[entry.category] or entry.category, TextSize = s(11), TextColor3 = P.Muted, TextXAlignment = Enum.TextXAlignment.Right }, row)
+						row.MouseButton1Click:Connect(function()
+							if dragging then
+								return
+							end
+							Config[entry.key] = not (Config[entry.key] == true)
+							paintRow(entry)
+							if alertToggle then
+								alertToggle(entry)
+							end
+							pcall(UI.refreshAll)
+						end)
+						row.MouseButton2Click:Connect(function()
+							favorites[entry.name] = nil
+							Config.V4Favorites = httpService:JSONEncode(favorites)
+							paintRow(entry)
+						end)
+						table.insert(made, { row = row, text = text, where = where, entry = entry })
+					end
+				end
+				empty.Visible = #made == 0
 			end
-		end)
-		starButton.MouseButton1Click:Connect(function()
-			favOnly = not favOnly
-			applyFilter()
-		end)
+			task.spawn(function()
+				while token == v4Token and screen.Parent do
+					if frame.Visible and screen.Enabled then
+						local now = tostring(Config.V4Favorites)
+						if now ~= key then
+							key = now
+							rebuild()
+						end
+						for _, item in ipairs(made) do
+							local on = Config[item.entry.key] == true
+							item.row.BackgroundColor3 = on and accent() or P.Main
+							item.text.TextColor3 = on and P.OnAccent or P.Dim
+							item.where.TextColor3 = on and P.OnAccent or P.Muted
+						end
+					end
+					task.wait(0.2)
+				end
+			end)
+			starButton.MouseButton1Click:Connect(function()
+				Config.V4FavWindow = not (Config.V4FavWindow == true)
+				frame.Visible = Config.V4FavWindow == true
+				key = nil
+			end)
+			table.insert(repaint, function()
+				paintStar(Config.V4FavWindow == true and accent() or P.Star)
+			end)
+		end
+		-- ── Overlays: Text GUI, Target Info and Keybinds. They sit on the screen whether the menu is open or not;
+		-- the overlays button in the main window opens the window that switches them. ──
+		do
+			local frame, body = window("Overlays", FIRST + PITCH * 3, TOP + 420, "Overlays", {})
+			frame.Visible = false
+			local old = guiParent:FindFirstChild("BedWarsV4Hud")
+			if old then
+				old:Destroy()
+			end
+			local hud = Instance.new("ScreenGui")
+			hud.Name, hud.ResetOnSpawn, hud.IgnoreGuiInset, hud.DisplayOrder = "BedWarsV4Hud", false, true, 55
+			hud.Parent = guiParent
+			local function panel(name, anchor, position, width)
+				local box = make("Frame", { Name = name, AnchorPoint = anchor, Position = position, Size = UDim2.fromOffset(width, 0), AutomaticSize = Enum.AutomaticSize.Y, BackgroundColor3 = P.Main, BackgroundTransparency = 0.25, BorderSizePixel = 0, Visible = false }, hud)
+				make("UICorner", { CornerRadius = UDim.new(0, s(5)) }, box)
+				make("UIStroke", { Color = Color3.fromHex("555555"), Thickness = 1, Transparency = 0.8 }, box)
+				return box
+			end
+			-- Text GUI: every module that is on, longest name first, top right
+			local textGui = make("Frame", { Name = "TextGui", AnchorPoint = Vector2.new(1, 0), Position = UDim2.new(1, -s(8), 0, s(70)), Size = UDim2.fromOffset(s(220), 0), AutomaticSize = Enum.AutomaticSize.Y, BackgroundTransparency = 1, Visible = false }, hud)
+			make("UIListLayout", { SortOrder = Enum.SortOrder.LayoutOrder, HorizontalAlignment = Enum.HorizontalAlignment.Right }, textGui)
+			local textLines, textKey = {}, nil
+			-- Target Info: the nearest target, its health as a bar
+			local target = panel("TargetInfo", Vector2.new(0.5, 0), UDim2.new(0.5, 0, 0.62, 0), s(220))
+			make("UIPadding", { PaddingLeft = UDim.new(0, s(10)), PaddingRight = UDim.new(0, s(10)), PaddingTop = UDim.new(0, s(8)), PaddingBottom = UDim.new(0, s(10)) }, target)
+			local targetName = label({ Size = UDim2.new(1, 0, 0, s(18)), Text = "", TextSize = s(14), TextColor3 = P.Text, TextTruncate = Enum.TextTruncate.AtEnd }, target)
+			local targetNote = label({ Position = UDim2.fromOffset(0, s(18)), Size = UDim2.new(1, 0, 0, s(14)), Text = "", TextSize = s(11), TextColor3 = P.Dim }, target)
+			local track = make("Frame", { Position = UDim2.fromOffset(0, s(38)), Size = UDim2.new(1, 0, 0, s(6)), BackgroundColor3 = P.Off, BorderSizePixel = 0 }, target)
+			make("UICorner", { CornerRadius = UDim.new(1, 0) }, track)
+			local fill = make("Frame", { Size = UDim2.fromScale(1, 1), BackgroundColor3 = accent(), BorderSizePixel = 0 }, track)
+			make("UICorner", { CornerRadius = UDim.new(1, 0) }, fill)
+			-- Keybinds: every bound module with its key
+			local keys = panel("Keybinds", Vector2.new(0, 0), UDim2.new(0, s(8), 0.45, 0), s(170))
+			make("UIListLayout", { SortOrder = Enum.SortOrder.LayoutOrder }, keys)
+			label({ Size = UDim2.new(1, 0, 0, s(24)), Text = "   Keybinds", TextSize = s(13), TextColor3 = P.Text, LayoutOrder = 0 }, keys)
+			local keyLines, keyKey = {}, nil
+			local SWITCHES = { { "Text GUI", "V4TextGui" }, { "Target Info", "V4TargetInfo" }, { "Keybinds", "V4KeybindList" } }
+			local paints = {}
+			for position, spec in ipairs(SWITCHES) do
+				local row = label({ Name = spec[1], Size = UDim2.new(1, 0, 0, ROW), Text = "", BackgroundTransparency = 0, BackgroundColor3 = P.Main, LayoutOrder = position }, body, "TextButton")
+				local text = label({ Position = UDim2.fromOffset(PAD, 0), Size = UDim2.new(1, -PAD * 2, 1, 0), Text = spec[1], TextColor3 = P.Dim }, row)
+				local function paint()
+					local on = Config[spec[2]] == true
+					row.BackgroundColor3 = on and accent() or P.Main
+					text.TextColor3 = on and P.OnAccent or P.Dim
+				end
+				row.MouseButton1Click:Connect(function()
+					if dragging then
+						return
+					end
+					Config[spec[2]] = not (Config[spec[2]] == true)
+					paint()
+				end)
+				table.insert(paints, paint)
+			end
+			overlayButton.MouseButton1Click:Connect(function()
+				frame.Visible = not frame.Visible
+			end)
+			task.spawn(function()
+				local textService = game:GetService("TextService")
+				while token == v4Token and screen.Parent do
+					for _, paint in ipairs(paints) do
+						paint()
+					end
+					textGui.Visible = Config.V4TextGui == true
+					if textGui.Visible then
+						local names = {}
+						for _, entry in ipairs(rows) do
+							if Config[entry.key] == true then
+								table.insert(names, entry.name)
+							end
+						end
+						table.sort(names, function(a, b)
+							if #a ~= #b then
+								return #a > #b
+							end
+							return a < b
+						end)
+						local joined = table.concat(names, "|") .. tostring(accent())
+						if joined ~= textKey then
+							textKey = joined
+							for _, line in ipairs(textLines) do
+								line:Destroy()
+							end
+							table.clear(textLines)
+							for position, name in ipairs(names) do
+								local line = label({ Size = UDim2.fromOffset(0, s(17)), AutomaticSize = Enum.AutomaticSize.X, Text = name .. " ", TextSize = s(14), TextColor3 = accent(), TextXAlignment = Enum.TextXAlignment.Right, BackgroundTransparency = 0.55, BackgroundColor3 = Color3.new(0, 0, 0), LayoutOrder = position }, textGui)
+								make("UIPadding", { PaddingLeft = UDim.new(0, s(5)), PaddingRight = UDim.new(0, s(3)) }, line)
+								table.insert(textLines, line)
+							end
+						end
+					end
+					target.Visible = false
+					if Config.V4TargetInfo == true then
+						local best
+						pcall(function()
+							for _, found in ipairs(BW.targets(30, true)) do
+								if not best or found.distance < best.distance then
+									best = found
+								end
+							end
+						end)
+						if best and best.life then
+							local most = math.max(best.life.MaxHealth, 1)
+							target.Visible = true
+							targetName.Text = best.player and best.player.DisplayName or best.model.Name
+							targetNote.Text = ("%d / %d health   %d studs"):format(best.life.Health, most, best.distance)
+							fill.Size = UDim2.fromScale(math.clamp(best.life.Health / most, 0, 1), 1)
+							fill.BackgroundColor3 = accent()
+						end
+					end
+					keys.Visible = Config.V4KeybindList == true
+					if keys.Visible then
+						local list = {}
+						for name, key in pairs(binds) do
+							table.insert(list, name .. "\0" .. tostring(key))
+						end
+						table.sort(list)
+						local joined = table.concat(list, "|")
+						if joined ~= keyKey then
+							keyKey = joined
+							for _, line in ipairs(keyLines) do
+								line:Destroy()
+							end
+							table.clear(keyLines)
+							for position, item in ipairs(list) do
+								local name, key = item:match("^(.-)%z(.*)$")
+								local line = label({ Size = UDim2.new(1, 0, 0, s(20)), Text = "   " .. tostring(name), TextSize = s(12), TextColor3 = P.Dim, LayoutOrder = position }, keys)
+								label({ AnchorPoint = Vector2.new(1, 0), Position = UDim2.new(1, -s(10), 0, 0), Size = UDim2.fromOffset(s(60), s(20)), Text = tostring(key), TextSize = s(12), TextColor3 = P.Text, TextXAlignment = Enum.TextXAlignment.Right }, line)
+								table.insert(keyLines, line)
+							end
+							if #list == 0 then
+								table.insert(keyLines, label({ Size = UDim2.new(1, 0, 0, s(20)), Text = "   none bound", TextSize = s(12), TextColor3 = P.Muted, LayoutOrder = 1 }, keys))
+							end
+						end
+					end
+					task.wait(0.2)
+				end
+				hud:Destroy()
+			end)
+		end
 		-- ── profiles: named copies of every setting ──
 		local PROFILE_FOLDER = "BedWars/profiles"
 		local function profilePath(name)
@@ -3905,9 +4117,22 @@
 			end)
 		end
 		drawProfiles()
+		--- Like the category rows: the Profiles row is in the accent colour only while its window is open.
+		local function paintProfileRow()
+			profileCaption.TextColor3 = profiles.Visible and accent() or P.Text
+		end
 		profileRow.MouseButton1Click:Connect(function()
 			profiles.Visible = not profiles.Visible
 			remember("Profiles", "hidden", not profiles.Visible)
+			paintProfileRow()
+		end)
+		task.spawn(function()
+			while token == v4Token and screen.Parent do
+				task.wait(0.3)
+				if screen.Enabled then
+					paintProfileRow()
+				end
+			end
 		end)
 		-- ── search: a bar of its own at the top; matches are listed under it ──
 		local searchBar = make("Frame", { Name = "Search", AnchorPoint = Vector2.new(0.5, 0), Position = UDim2.new(0.5, 0, 0, s(13)), Size = UDim2.fromOffset(WIDTH, 0), AutomaticSize = Enum.AutomaticSize.Y, BackgroundColor3 = P.Panel, BorderSizePixel = 0, Visible = Config.V4SearchStyle ~= "None" }, screen)
@@ -4065,7 +4290,7 @@
 			for position, entry in ipairs(byCategory.Legit or {}) do
 				local card = label({ Name = entry.name, Text = "", BackgroundTransparency = 0, BackgroundColor3 = P.Hover, AutoButtonColor = false, LayoutOrder = (HUD[entry.name] and 0 or 100) + position }, grid, "TextButton")
 				make("UICorner", { CornerRadius = UDim.new(0, s(5)) }, card)
-				local picture = UI.logo(HUD[entry.name] and "icon_Render" or "icon_Utility")
+				local picture = UI.logo("card_" .. entry.name) or UI.logo(HUD[entry.name] and "icon_Render" or "icon_Utility")
 				local icon = picture and make("ImageLabel", { Position = UDim2.fromOffset(s(18), s(12)), Size = UDim2.fromOffset(s(16), s(16)), BackgroundTransparency = 1, Image = picture, ImageColor3 = P.Star, ScaleType = Enum.ScaleType.Fit }, card)
 				local name = label({ Position = UDim2.fromOffset(s(16), s(81)), Size = UDim2.fromOffset(s(140), s(20)), Text = entry.name, TextSize = s(13), TextColor3 = Color3.fromHex("787878"), TextTruncate = Enum.TextTruncate.AtEnd }, card)
 				local pill = make("Frame", { Position = UDim2.fromOffset(s(106), s(15)), Size = UDim2.fromOffset(s(22), s(12)), BackgroundColor3 = P.Off, BorderSizePixel = 0 }, card)
@@ -4220,7 +4445,7 @@
 			end
 			local count = 0
 			for _, entry in ipairs(rows) do
-				local favorite = not favOnly or favorites[entry.name] == true
+				local favorite = true
 				entry.row.Visible = favorite
 				if entry.holder and not favorite then
 					entry.holder.Visible = false
@@ -4608,14 +4833,10 @@
 					fire(entry.refreshers)
 				end
 			end
-			for _, parts in pairs(categoryButtons) do
-				parts.caption.TextColor3 = accent()
-				parts.glyph(accent())
-			end
-			profileCaption.TextColor3 = accent()
+			paintCategories()
+			paintProfileRow()
 			plus.BackgroundColor3 = accent()
-			paintStar(favOnly and accent() or P.Star)
-			paintOverlay(columns.Legit and columns.Legit.frame.Visible and accent() or P.Icon)
+			paintOverlay(P.Icon)
 			overlayButton.Visible = Config.V4Legit ~= false
 			if viewRefresh[currentView] then
 				fire(viewRefresh[currentView])

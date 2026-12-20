@@ -121,6 +121,17 @@
 	end
 
 	-- ── Features ──
+	-- Anything an earlier copy of this script left on the screen goes before this copy draws its own
+	-- (an unloaded copy does not always get to run its clean-up, and two copies of a read-out overlap).
+	pcall(function()
+		local base = gethui and gethui() or game:GetService("CoreGui")
+		for _, child in ipairs(base:GetChildren()) do
+			local name = child.Name
+			if name:match("^Bw%u") or name == "PotentAimArrow" or name == "PotentEsp" or name == "BedWarsWorld" or name == "BedWarsV4Hud" then
+				child:Destroy()
+			end
+		end
+	end)
 	local Features = { list = {}, order = {} }
 	BW.features = Features
 	--- A feature: `start(undo)` runs when its switch goes on. Whatever it hands to `undo` is run when the
@@ -6987,7 +6998,26 @@
 	end)
 
 	-- ── Utility: StaffDetector · Render: ESP, Chams, BedESP, ItemESP, StorageESP ──
-	local guiRoot = gethui and gethui() or game:GetService("CoreGui")
+	-- Everything this script draws in the world (name tags, boxes, highlights) lives in one folder of its own:
+	-- a newer copy of the script removes the older copy's folder, so nothing is ever drawn twice.
+	local guiRoot
+	do
+		local base = gethui and gethui() or game:GetService("CoreGui")
+		for _, child in ipairs(base:GetChildren()) do
+			if child.Name == "BedWarsWorld" or child.Name == "BwTag" then
+				child:Destroy()
+			end
+		end
+		guiRoot = Instance.new("Folder")
+		guiRoot.Name = "BedWarsWorld"
+		guiRoot.Parent = base
+		task.spawn(function()
+			while B.alive do
+				task.wait(0.5)
+			end
+			guiRoot:Destroy()
+		end)
+	end
 	--- A text tag floating over `part`; `update()` returns the text (and optionally a colour) every 0.2 s.
 	local function tag(undo, part, offset, size)
 		local billboard = Instance.new("BillboardGui")
@@ -7007,6 +7037,9 @@
 		label.Text = ""
 		label.Parent = billboard
 		billboard.Parent = guiRoot
+		if type(undo) == "function" then
+			undo(billboard)
+		end
 		return billboard, label
 	end
 	local function teamColor(player)
@@ -7911,23 +7944,59 @@
 
 	-- BedESP: a box, the team name, health and distance on every bed (your own hidden by default).
 	feature("BwBedEsp", "BedESP", function(undo, entry)
+		-- Drawn flat on the screen, like the reference: a box around the bed (corner brackets or a full frame, in
+		-- the team colour with a dark edge), a thin health bar on its left, the name above and the distance below.
+		local gui = Instance.new("ScreenGui")
+		gui.Name, gui.ResetOnSpawn, gui.IgnoreGuiInset, gui.DisplayOrder = "BwBedEsp", false, true, 4
+		gui.Parent = guiRoot
+		undo(gui)
 		local shown = {}
+		local function bar(parent, z)
+			local frame = Instance.new("Frame")
+			frame.BorderSizePixel, frame.ZIndex = 0, z
+			frame.Parent = parent
+			return frame
+		end
+		local function text(parent)
+			local label = Instance.new("TextLabel")
+			label.AutomaticSize, label.Size = Enum.AutomaticSize.XY, UDim2.fromOffset(0, 0)
+			label.BackgroundColor3, label.BorderSizePixel = Color3.new(0, 0, 0), 0
+			label.Font, label.RichText, label.TextStrokeTransparency = Enum.Font.GothamMedium, true, 0.5
+			label.ZIndex = 3
+			local pad = Instance.new("UIPadding")
+			pad.PaddingLeft, pad.PaddingRight, pad.PaddingTop, pad.PaddingBottom = UDim.new(0, 4), UDim.new(0, 4), UDim.new(0, 1), UDim.new(0, 2)
+			pad.Parent = label
+			label.Parent = parent
+			return label
+		end
+		local function make(bed)
+			local holder = Instance.new("Frame")
+			holder.BackgroundTransparency, holder.Size = 1, UDim2.fromScale(1, 1)
+			holder.Parent = gui
+			local record = { holder = holder, edges = {}, backs = {} }
+			-- 8 pieces: with "Corners" they are the two arms of each corner, with a full box the four sides
+			for index = 1, 8 do
+				record.backs[index] = bar(holder, 1)
+				record.backs[index].BackgroundColor3 = Color3.new(0, 0, 0)
+				record.edges[index] = bar(holder, 2)
+			end
+			record.healthBack = bar(holder, 1)
+			record.healthBack.BackgroundColor3 = Color3.new(0, 0, 0)
+			record.healthFill = bar(holder, 2)
+			record.name = text(holder)
+			record.name.AnchorPoint = Vector2.new(0.5, 1)
+			record.distance = text(holder)
+			record.distance.AnchorPoint = Vector2.new(0.5, 0)
+			shown[bed] = record
+			return record
+		end
 		local function clear(bed)
-			local record = shown[bed]
-			if record then
-				record.billboard:Destroy()
-				record.box:Destroy()
-				if record.wire then
-					record.wire:Destroy()
-				end
+			if shown[bed] then
+				shown[bed].holder:Destroy()
 				shown[bed] = nil
 			end
 		end
-		undo(function()
-			for bed in pairs(shown) do
-				clear(bed)
-			end
-		end)
+		-- slow part: which beds, their team, colour and texts
 		task.spawn(function()
 			while entry.on and B.alive do
 				local _, root = body()
@@ -7938,54 +8007,19 @@
 					local show = bed:IsA("BasePart") and not (Config.BwBedEspHideOwn and bed:GetAttribute(mine)) and not (Config.BwBedEspDistanceCheck and distance > (tonumber(Config.BwBedEspMaxDistance) or 250))
 					if show then
 						live[bed] = true
-						local record = shown[bed]
-						if not record then
-							local billboard, label = tag(undo, bed, Vector3.new(0, 3.5, 0), 13)
-							label.AutomaticSize, label.Size, label.BackgroundColor3 = Enum.AutomaticSize.XY, UDim2.fromOffset(0, 0), Color3.new(0, 0, 0)
-							label.AnchorPoint, label.Position = Vector2.new(0.5, 0.5), UDim2.fromScale(0.5, 0.5)
-							local barBack = Instance.new("Frame")
-							barBack.BorderSizePixel, barBack.BackgroundColor3, barBack.AnchorPoint = 0, Color3.new(0, 0, 0), Vector2.new(0.5, 0)
-							barBack.Position = UDim2.new(0.5, 0, 1, 2)
-							local barFill = Instance.new("Frame")
-							barFill.BorderSizePixel = 0
-							barFill.Parent = barBack
-							barBack.Parent = label
-							local box = Instance.new("SelectionBox")
-							box.Adornee = bed
-							box.Parent = guiRoot
-							record = { billboard = billboard, label = label, box = box, barBack = barBack, barFill = barFill }
-							shown[bed] = record
-						end
-						local color = Color3.new(1, 1, 1)
-						local teamId = bed:GetAttribute("TeamId")
-						local name = "Bed"
+						local record = shown[bed] or make(bed)
+						local color, name = Color3.new(1, 1, 1), "Bed"
 						-- Team name from the game's TeamController, colour from the Roblox team of that name.
 						local okTeam, info = pcall(function()
-							return Game.controller("TeamController"):getTeamById(tostring(teamId))
+							return Game.controller("TeamController"):getTeamById(tostring(bed:GetAttribute("TeamId")))
 						end)
 						setthreadidentity(8)
 						if okTeam and info and info.name then
-							name = info.name .. " bed"
+							name = info.name .. " Bed"
 							local side = game:GetService("Teams"):FindFirstChild(info.name)
 							if side and Config.BwBedEspTeamColor then
 								color = side.TeamColor.Color
 							end
-						end
-						local parts = {}
-						local whole = tonumber(Config.BwBedEspScale) or 1
-						local function sized(text, scaleKey, tint)
-							local size = math.max(math.floor(13 * whole * (tonumber(Config[scaleKey]) or 1)), 5)
-							return tint and ('<font size="%d" color="rgb(%d,%d,%d)">%s</font>'):format(size, tint.R * 255, tint.G * 255, tint.B * 255, text) or ('<font size="%d">%s</font>'):format(size, text)
-						end
-						local health, most = tonumber(bed:GetAttribute("Health")), tonumber(bed:GetAttribute("MaxHealth"))
-						if Config.BwBedEspName then
-							table.insert(parts, sized(name, "BwBedEspNameScale"))
-						end
-						if Config.BwBedEspHealth then
-							table.insert(parts, sized(("%s/%s"):format(tostring(health), tostring(most)), "BwBedEspHealthScale"))
-						end
-						if Config.BwBedEspDistance then
-							table.insert(parts, sized(("%dm"):format(distance), "BwBedEspDistanceScale", Color3.fromHSV(tonumber(Config.BwBedEspDistanceHue) or 0, tonumber(Config.BwBedEspDistanceSat) or 0, tonumber(Config.BwBedEspDistanceVal) or 1)))
 						end
 						local nameTint = color
 						if not Config.BwBedEspTeamColor then
@@ -7993,48 +8027,26 @@
 							color = Color3.fromHSV(tonumber(Config.BwBedESPColorHue) or 0, tonumber(Config.BwBedESPColorSat) or 0, tonumber(Config.BwBedESPColorVal) or 1)
 							nameTint = Color3.fromHSV(tonumber(Config.BwBedESPNameColorHue) or 0, tonumber(Config.BwBedESPNameColorSat) or 0, tonumber(Config.BwBedESPNameColorVal) or 1)
 						end
-						record.label.Text = table.concat(parts, "  ")
-						record.label.TextColor3 = nameTint
-						record.label.BackgroundTransparency = Config.BwBedEspBackground ~= false and (tonumber(Config.BwBedESPBackgroundTransparency) or 0.6) or 1
-						record.barBack.Visible = Config.BwBedEspBar ~= false and health ~= nil and most ~= nil and most > 0
-						if record.barBack.Visible then
-							record.barBack.Size = UDim2.fromOffset(60 * whole, math.clamp(tonumber(Config.BwBedEspBarWidth) or 2, 1, 6) * 2)
-							record.barFill.Size = UDim2.fromScale(math.clamp(health / most, 0, 1), 1)
-							record.barFill.BackgroundColor3 = Color3.fromHSV(math.clamp(health / most, 0, 1) * 0.33, 0.8, 0.9)
+						local whole = tonumber(Config.BwBedEspScale) or 1
+						local health, most = tonumber(bed:GetAttribute("Health")), tonumber(bed:GetAttribute("MaxHealth"))
+						record.color, record.part = color, (health and most and most > 0) and math.clamp(health / most, 0, 1) or nil
+						local top = {}
+						if Config.BwBedEspName then
+							table.insert(top, name)
 						end
-						local corners = Config.BwBedESPBoxStyle ~= "Full" and Config.BwBedESPBoxStyle ~= "Rounded"
-						record.box.Visible = Config.BwBedEspBox == true and not (corners and record.wire)
-						record.box.Color3 = color
-						record.box.LineThickness = 0.03 * (tonumber(Config.BwBedEspThickness) or 1)
-						-- Box style "Corners": only the eight corners of the box, a quarter of each edge
-						if corners and Config.BwBedEspBox == true and record.wire == nil then
-							local ok, wire = pcall(function()
-								local adornment = Instance.new("WireframeHandleAdornment")
-								adornment.Adornee, adornment.AlwaysOnTop, adornment.ZIndex = bed, true, 5
-								local half = bed.Size / 2
-								for _, x in ipairs({ -1, 1 }) do
-									for _, y in ipairs({ -1, 1 }) do
-										for _, z in ipairs({ -1, 1 }) do
-											local corner = Vector3.new(half.X * x, half.Y * y, half.Z * z)
-											adornment:AddLine(corner, corner - Vector3.new(half.X * x * 0.5, 0, 0))
-											adornment:AddLine(corner, corner - Vector3.new(0, half.Y * y * 0.5, 0))
-											adornment:AddLine(corner, corner - Vector3.new(0, 0, half.Z * z * 0.5))
-										end
-									end
-								end
-								adornment.Parent = guiRoot
-								return adornment
-							end)
-							record.wire = ok and wire or false
-							record.box.Visible = not record.wire
+						if Config.BwBedEspHealth and health and most then
+							table.insert(top, ('<font size="%d">%d/%d</font>'):format(math.max(math.floor(13 * whole * (tonumber(Config.BwBedEspHealthScale) or 1)), 5), health, most))
 						end
-						if record.wire then
-							record.wire.Visible = corners and Config.BwBedEspBox == true
-							record.wire.Color3 = color
-							pcall(function()
-								record.wire.Thickness = tonumber(Config.BwBedEspThickness) or 1
-							end)
-						end
+						record.name.Text = table.concat(top, "  ")
+						record.name.Visible = #top > 0
+						record.name.TextSize = math.max(math.floor(13 * whole * (tonumber(Config.BwBedEspNameScale) or 1)), 5)
+						record.name.TextColor3 = nameTint
+						record.distance.Visible = Config.BwBedEspDistance == true
+						record.distance.Text = ("%dm"):format(distance)
+						record.distance.TextSize = math.max(math.floor(12 * whole * (tonumber(Config.BwBedEspDistanceScale) or 1)), 5)
+						record.distance.TextColor3 = Color3.fromHSV(tonumber(Config.BwBedEspDistanceHue) or 0, tonumber(Config.BwBedEspDistanceSat) or 0, tonumber(Config.BwBedEspDistanceVal) or 0.85)
+						local plate = Config.BwBedEspBackground ~= false and (tonumber(Config.BwBedESPBackgroundTransparency) or 0.6) or 1
+						record.name.BackgroundTransparency, record.distance.BackgroundTransparency = plate, plate
 					end
 				end
 				BW.state.bedEsp = 0
@@ -8048,6 +8060,82 @@
 				task.wait(0.3)
 			end
 		end)
+		-- fast part: where the box is on the screen
+		local SIGNS = { -1, 1 }
+		undo(runService.RenderStepped:Connect(function()
+			local camera = workspace.CurrentCamera
+			if not camera then
+				return
+			end
+			local thick = math.clamp(tonumber(Config.BwBedEspThickness) or 1, 1, 4)
+			local corners = Config.BwBedESPBoxStyle ~= "Full" and Config.BwBedESPBoxStyle ~= "Rounded"
+			local wantBox, wantBar = Config.BwBedEspBox == true, Config.BwBedEspBar ~= false
+			local barWide = math.clamp(tonumber(Config.BwBedEspBarWidth) or 2, 1, 6)
+			for bed, record in pairs(shown) do
+				local left, top, right, bottom, behind = math.huge, math.huge, -math.huge, -math.huge, false
+				if bed.Parent then
+					local half, frame = bed.Size / 2, bed.CFrame
+					for _, x in ipairs(SIGNS) do
+						for _, y in ipairs(SIGNS) do
+							for _, z in ipairs(SIGNS) do
+								-- a bed is two blocks long: the tagged part is one block, the other lies one block further along its Z
+								local point = camera:WorldToViewportPoint(frame * Vector3.new(half.X * x, half.Y * y, z < 0 and -half.Z or half.Z + 3))
+								if point.Z <= 0 then
+									behind = true
+								end
+								left, right = math.min(left, point.X), math.max(right, point.X)
+								top, bottom = math.min(top, point.Y), math.max(bottom, point.Y)
+							end
+						end
+					end
+				else
+					behind = true
+				end
+				record.holder.Visible = not behind
+				if not behind then
+					local wide, high = math.max(right - left, 4), math.max(bottom - top, 4)
+					local color = record.color or Color3.new(1, 1, 1)
+					local function piece(index, x, y, w, h)
+						local edge, back = record.edges[index], record.backs[index]
+						edge.Visible, back.Visible = wantBox, wantBox
+						if wantBox then
+							edge.Position, edge.Size, edge.BackgroundColor3 = UDim2.fromOffset(x, y), UDim2.fromOffset(w, h), color
+							back.Position, back.Size = UDim2.fromOffset(x - 1, y - 1), UDim2.fromOffset(w + 2, h + 2)
+						end
+					end
+					if corners then
+						local armX, armY = math.max(wide * 0.25, 3), math.max(high * 0.25, 3)
+						piece(1, left, top, armX, thick)
+						piece(2, left, top, thick, armY)
+						piece(3, right - armX, top, armX, thick)
+						piece(4, right - thick, top, thick, armY)
+						piece(5, left, bottom - thick, armX, thick)
+						piece(6, left, bottom - armY, thick, armY)
+						piece(7, right - armX, bottom - thick, armX, thick)
+						piece(8, right - thick, bottom - armY, thick, armY)
+					else
+						piece(1, left, top, wide, thick)
+						piece(2, left, bottom - thick, wide, thick)
+						piece(3, left, top, thick, high)
+						piece(4, right - thick, top, thick, high)
+						for index = 5, 8 do
+							record.edges[index].Visible, record.backs[index].Visible = false, false
+						end
+					end
+					local showBar = wantBar and record.part ~= nil
+					record.healthBack.Visible, record.healthFill.Visible = showBar, showBar
+					if showBar then
+						local x = left - barWide - 4
+						record.healthBack.Position, record.healthBack.Size = UDim2.fromOffset(x - 1, top - 1), UDim2.fromOffset(barWide + 2, high + 2)
+						local filled = high * record.part
+						record.healthFill.Position, record.healthFill.Size = UDim2.fromOffset(x, bottom - filled), UDim2.fromOffset(barWide, filled)
+						record.healthFill.BackgroundColor3 = Color3.fromHSV(record.part * 0.33, 0.8, 0.9)
+					end
+					record.name.Position = UDim2.fromOffset((left + right) / 2, top - 4)
+					record.distance.Position = UDim2.fromOffset((left + right) / 2, bottom + 4)
+				end
+			end
+		end))
 	end)
 
 	-- ItemESP: a tag on every dropped item (icon, name, amount, distance), and on request the things that have
