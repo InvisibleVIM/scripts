@@ -9350,6 +9350,80 @@
 		-- is already inside a block makes none.
 		local GRID, CELL = 6, 15
 		local cells, cellsFor, cellsAt, raining = {}, nil, 0, false
+		local snowing, wetness, covered = false, 0, false
+		-- Rain on the ground and on the lens, drawn with the owner's own pictures: a splash (a 4 by 4 strip of
+		-- frames) and a ring where drops land, a low mist in heavy weather, and drops that run down the screen
+		-- while the camera is out in the rain.
+		local lensGui = Instance.new("ScreenGui")
+		lensGui.Name, lensGui.ResetOnSpawn, lensGui.IgnoreGuiInset, lensGui.DisplayOrder = "BwShaderLens", false, true, 2
+		lensGui.Parent = guiRoot
+		undo(lensGui)
+		local lensNext = 0
+		local function lensDrops(camera)
+			local quality = Config.BwShadersQuality or "High"
+			local image = UI.logo("ui_lens")
+			if not image or not raining or snowing or covered or quality == "Low" or os.clock() < lensNext then
+				return
+			end
+			lensNext = os.clock() + (quality == "Ultra" and 0.35 or (quality == "Balanced" and 1.1 or 0.6)) / math.max(wetness, 0.2)
+			local view = camera.ViewportSize
+			local size = math.random(26, 64)
+			local drop = Instance.new("ImageLabel")
+			drop.BackgroundTransparency, drop.Image, drop.ImageTransparency = 1, image, 1
+			-- the picture holds four drops, two by two
+			drop.ImageRectSize = Vector2.new(128, 128)
+			drop.ImageRectOffset = Vector2.new(math.random(0, 1) * 128, math.random(0, 1) * 128)
+			drop.Size = UDim2.fromOffset(size, size)
+			drop.Position = UDim2.fromOffset(math.random(0, math.floor(view.X)), math.random(0, math.floor(view.Y * 0.8)))
+			drop.Parent = lensGui
+			local tweens = game:GetService("TweenService")
+			local life = 1.6 + math.random() * 2.2
+			tweens:Create(drop, TweenInfo.new(0.2), { ImageTransparency = 0.45 }):Play()
+			tweens:Create(drop, TweenInfo.new(life, Enum.EasingStyle.Quad, Enum.EasingDirection.In), { Position = drop.Position + UDim2.fromOffset(0, size * (1.5 + math.random() * 3)) }):Play()
+			task.delay(life - 0.5, function()
+				pcall(function()
+					tweens:Create(drop, TweenInfo.new(0.5), { ImageTransparency = 1 }):Play()
+				end)
+			end)
+			task.delay(life + 0.1, function()
+				pcall(function()
+					drop:Destroy()
+				end)
+			end)
+		end
+		local function groundEmitters(part)
+			local made = {}
+			local splash = Instance.new("ParticleEmitter")
+			splash.Texture = UI.logo("ui_splash") or ""
+			splash.FlipbookLayout, splash.FlipbookMode, splash.FlipbookFramerate = Enum.ParticleFlipbookLayout.Grid4x4, Enum.ParticleFlipbookMode.OneShot, NumberRange.new(1)
+			splash.Orientation, splash.EmissionDirection = Enum.ParticleOrientation.FacingCameraWorldUp, Enum.NormalId.Top
+			splash.Speed, splash.Lifetime, splash.Size = NumberRange.new(0), NumberRange.new(0.4, 0.5), NumberSequence.new(1.3)
+			splash.Transparency, splash.LightInfluence, splash.Rotation = NumberSequence.new(0.25), 1, NumberRange.new(0)
+			splash.Color = ColorSequence.new(rgb(206, 218, 230))
+			made.splash = splash
+			local ring = Instance.new("ParticleEmitter")
+			ring.Texture = UI.logo("ui_ripple") or ""
+			-- lying flat: across a (tiny) upward velocity
+			ring.Orientation, ring.EmissionDirection = Enum.ParticleOrientation.VelocityPerpendicular, Enum.NormalId.Top
+			ring.Speed, ring.Lifetime = NumberRange.new(0.01), NumberRange.new(0.55, 0.75)
+			ring.Size = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0.2), NumberSequenceKeypoint.new(1, 1.7) })
+			ring.Transparency = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0.35), NumberSequenceKeypoint.new(1, 1) })
+			ring.LightInfluence, ring.Color = 1, ColorSequence.new(rgb(206, 218, 230))
+			made.ring = ring
+			local mist = Instance.new("ParticleEmitter")
+			mist.Texture = UI.logo("ui_mist") or ""
+			mist.Orientation, mist.EmissionDirection = Enum.ParticleOrientation.FacingCamera, Enum.NormalId.Top
+			mist.Speed, mist.Lifetime, mist.Rotation, mist.RotSpeed = NumberRange.new(0.4, 1), NumberRange.new(4, 6), NumberRange.new(0, 360), NumberRange.new(-6, 6)
+			mist.Size = NumberSequence.new({ NumberSequenceKeypoint.new(0, 7), NumberSequenceKeypoint.new(1, 12) })
+			mist.Transparency = NumberSequence.new({ NumberSequenceKeypoint.new(0, 1), NumberSequenceKeypoint.new(0.3, 0.9), NumberSequenceKeypoint.new(1, 1) })
+			mist.LightInfluence, mist.Color = 1, ColorSequence.new(rgb(214, 222, 230))
+			made.mist = mist
+			for _, emitter in pairs(made) do
+				emitter.Enabled, emitter.LockedToPart = false, false
+				emitter.Parent = part
+			end
+			return made
+		end
 		local look = RaycastParams.new()
 		look.FilterType = Enum.RaycastFilterType.Exclude
 		local function rainCells(camera)
@@ -9357,6 +9431,7 @@
 				cellsFor = fallLook
 				for _, cell in ipairs(cells) do
 					cell.part:Destroy()
+					cell.ground:Destroy()
 				end
 				table.clear(cells)
 				if raining then
@@ -9367,7 +9442,17 @@
 						emitter.Rate = fall.Rate / (GRID * GRID)
 						emitter.Parent = part
 						part.Parent = plate
-						cells[index] = { part = part, emitter = emitter }
+						local ground = Instance.new("Part")
+						ground.Name, ground.Anchored, ground.CanCollide, ground.CanQuery, ground.CanTouch, ground.Transparency, ground.Size = "BwShaderGround", true, false, false, false, 1, Vector3.new(CELL, 0.2, CELL)
+						ground.Parent = plate
+						local on = groundEmitters(ground)
+						-- the splash picture stands on the floor, so it comes from a plane half its height up
+						local lifted = ground:Clone()
+						lifted:ClearAllChildren()
+						lifted.Name = "BwShaderSplash"
+						lifted.Parent = ground
+						on.splash.Parent = lifted
+						cells[index] = { part = part, emitter = emitter, ground = ground, lifted = lifted, on = on }
 					end
 				end
 			end
@@ -9391,7 +9476,21 @@
 					local life = math.min(drop / speed, longest)
 					cell.emitter.Lifetime = NumberRange.new(life * 0.9, life)
 				end
+				-- where this cell's rain lands: splashes and rings on a floor (not on a wall or a slope), mist near it
+				local quality = Config.BwShadersQuality or "High"
+				local floor = hit ~= nil and drop > 4 and hit.Normal.Y > 0.8 and not snowing and quality ~= "Low"
+				local share = quality == "Ultra" and 1.5 or (quality == "Balanced" and 0.5 or 1)
+				cell.on.splash.Enabled, cell.on.ring.Enabled = floor, floor
+				cell.on.mist.Enabled = floor and wetness >= 1 and quality ~= "Balanced"
+				if floor then
+					cell.ground.CFrame = CFrame.new(top.X, hit.Position.Y + 0.05, top.Z)
+					cell.lifted.CFrame = CFrame.new(top.X, hit.Position.Y + 0.55, top.Z)
+					cell.on.splash.Rate, cell.on.ring.Rate, cell.on.mist.Rate = 7 * wetness * share, 9 * wetness * share, 0.35 * share
+				end
 			end
+			local above = workspace:Raycast(eye, Vector3.new(0, 60, 0), look)
+			covered = above ~= nil
+			lensDrops(camera)
 		end
 		local FIELDS = { "ClockTime", "Brightness", "ExposureCompensation", "Ambient", "OutdoorAmbient", "ColorShift_Top", "ShadowSoftness", "FogEnd", "FogStart", "FogColor" }
 		local before, hidden = {}, {}
@@ -9405,6 +9504,169 @@
 		local rays = Instance.new("SunRaysEffect")
 		rays.Name = "BwShaderRays"
 		local ours = { [color] = true, [bloom] = true, [rays] = true }
+		-- Mode "Drawing": a full-screen pass drawn by the executor's own shader support, written for Potent: a glow
+		-- around the bright parts of the picture, a soft halo and a thin streak around the sun (or the moon at
+		-- night) while it is in view and not behind anything, and a slight darkening toward the corners. Where
+		-- the executor has no shader support the mode says so and goes back to "Roblox".
+		local pass, passFailed, sunShown = nil, false, 0
+		local PASS_VERTEX = [[
+struct Corner
+{
+    float4 Place : SV_POSITION;
+    float2 At : TEXCOORD0;
+};
+Corner main(uint Index : SV_VertexID)
+{
+    Corner Out;
+    Out.At = float2((Index << 1) & 2, Index & 2);
+    Out.Place = float4(Out.At * float2(2.0, -2.0) + float2(-1.0, 1.0), 0.0, 1.0);
+    return Out;
+}
+]]
+		local PASS_PIXEL = [[
+cbuffer Params : register(b0)
+{
+    float time;
+    float2 resolution;
+    float2 mouse;
+};
+cbuffer User : register(b1)
+{
+    float4 Glow;
+    float4 Sun;
+    float4 SunTint;
+};
+Texture2D Scene : register(t0);
+SamplerState Linear : register(s0);
+struct Corner
+{
+    float4 Place : SV_POSITION;
+    float2 At : TEXCOORD0;
+};
+float3 Take(float2 at, float2 fit)
+{
+    return Scene.SampleLevel(Linear, saturate(at) * fit, 0).rgb;
+}
+float3 Bright(float2 at, float2 fit, float cut)
+{
+    float3 c = Take(at, fit);
+    float l = dot(c, float3(0.2126, 0.7152, 0.0722));
+    return c * saturate((l - cut) / max(1.0 - cut, 0.001));
+}
+float4 main(Corner In) : SV_TARGET
+{
+    uint wide = 0, high = 0;
+    Scene.GetDimensions(wide, high);
+    float2 size = float2(max(wide, 1), max(high, 1));
+    // The place on the screen comes from the pixel being drawn, not from the corner values: with display
+    // scaling the pass covers more than the window, and the corner values would show the picture enlarged.
+    float2 fit = float2(1.0, 1.0);
+    float2 at = In.Place.xy / size;
+    float2 texel = 1.0 / size;
+    float3 base = Take(at, fit);
+    float3 glow = float3(0.0, 0.0, 0.0);
+    float weight = 0.0;
+    for (int ring = 1; ring <= 3; ring++)
+    {
+        float reach = Glow.y * ring;
+        float share = 1.0 / ring;
+        for (int tap = 0; tap < 8; tap++)
+        {
+            float turn = 6.2831853 * (tap + 0.5 * ring) / 8.0;
+            glow += Bright(at + float2(cos(turn), sin(turn)) * texel * reach, fit, Glow.z) * share;
+            weight += share;
+        }
+    }
+    float3 color = base + glow / max(weight, 0.001) * Glow.x;
+    if (Sun.z > 0.001)
+    {
+        float2 away = (at - Sun.xy) * float2(resolution.x / max(resolution.y, 1.0), 1.0);
+        float span = length(away);
+        float halo = exp(-span * span / max(Sun.w * Sun.w, 0.0001));
+        float streak = exp(-abs(away.y) * 70.0) * exp(-abs(away.x) * 2.2);
+        color += SunTint.rgb * (halo * 0.5 + streak * 0.22) * Sun.z;
+    }
+    float2 mid = at - 0.5;
+    color *= 1.0 - dot(mid, mid) * Glow.w;
+    return float4(color, 1.0);
+}
+]]
+		local function passStop()
+			if pass then
+				pcall(function()
+					pass.Visible = false
+				end)
+				pcall(function()
+					pass:Remove()
+				end)
+				pass = nil
+			end
+		end
+		local function passStart()
+			local ok, problem = pcall(function()
+				assert(type(Drawing) == "table" and type(Drawing.new) == "function", "no Drawing library")
+				local made = Drawing.new("Shader")
+				assert(made, "no shader object")
+				made.Visible = false
+				made.Vertex, made.Pixel = PASS_VERTEX, PASS_PIXEL
+				assert(made:Create() ~= false, "the shader did not compile")
+				made.ZIndex = 1
+				pass = made
+			end)
+			if not ok then
+				passFailed = true
+				passStop()
+				BW.state.shaderPass = tostring(problem)
+				pcall(function()
+					UI.toast("Shaders", "Drawing mode is not available here; using Roblox mode", 6)
+				end)
+				Config.BwShadersMode = "Roblox"
+			end
+		end
+		undo(passStop)
+		local passLook = RaycastParams.new()
+		passLook.FilterType = Enum.RaycastFilterType.Exclude
+		undo(runService.RenderStepped:Connect(function(step)
+			local want = Config.BwShadersMode == "Drawing"
+			if not want then
+				passFailed = false
+				if pass then
+					passStop()
+				end
+				return
+			end
+			if not pass and not passFailed then
+				passStart()
+			end
+			local camera = workspace.CurrentCamera
+			if not pass or not camera then
+				return
+			end
+			local quality = Config.BwShadersQuality or "High"
+			local strength = quality == "Low" and 0.3 or (quality == "Balanced" and 0.45 or (quality == "Ultra" and 0.75 or 0.6))
+			local toward, power = lighting:GetSunDirection(), 1
+			if toward.Y < -0.04 then
+				toward, power = lighting:GetMoonDirection(), 0.35
+			end
+			local eye = camera.CFrame.Position
+			local point = camera:WorldToViewportPoint(eye + toward * 2000)
+			local view = camera.ViewportSize
+			local seen = point.Z > 0 and point.X > -view.X * 0.2 and point.X < view.X * 1.2 and point.Y > -view.Y * 0.2 and point.Y < view.Y * 1.2
+			if seen then
+				passLook.FilterDescendantsInstances = { camera, me.Character }
+				seen = workspace:Raycast(eye, toward * 700, passLook) == nil
+			end
+			-- overcast skies and rain take the glare away
+			local clear = 1 - math.clamp(wetness, 0, 1) * 0.85
+			sunShown += ((seen and power * clear or 0) - sunShown) * math.clamp(step * 6, 0, 1)
+			pcall(function()
+				pass:Set("Glow", { strength, quality == "Low" and 4 or 7, 0.7, 0.35 })
+				pass:Set("Sun", { point.X / math.max(view.X, 1), point.Y / math.max(view.Y, 1), sunShown, 0.16 })
+				pass:Set("SunTint", { 1, 0.93, 0.78, 0 })
+				pass.Visible = true
+			end)
+			BW.state.shaderPass = "on"
+		end))
 		-- the map's own post effects would stack on ours: switch them off and remember which
 		for _, child in ipairs(lighting:GetChildren()) do
 			if (child:IsA("PostEffect") or child:IsA("Atmosphere")) and not ours[child] then
@@ -9494,6 +9756,7 @@
 			if fallLook ~= lookKey then
 				fallLook = lookKey
 				raining = amount > 0
+				snowing, wetness = sky.snow == true, sky.rain or 0
 				fall.Enabled = false
 				if sky.snow then
 					fall.Texture = UI.logo("fx_Glow") or "rbxasset://textures/particles/sparkles_main.dds"

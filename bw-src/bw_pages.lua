@@ -905,7 +905,7 @@
 		UI.segmented(page, "Time", "BwShadersTime", { "Day", "Midday", "Afternoon", "Evening", "Night" })
 		choice(page, "Weather", "BwShadersWeather", { "Clear", "Cloudy", "Overcast", "Fog", "Rain", "Thunderstorm", "Superstorm", "Snow" })
 		UI.segmented(page, "Quality", "BwShadersQuality", { "Low", "Balanced", "High", "Ultra" })
-		choice(page, "Mode", "BwShadersMode", { "Roblox", "Drawing" }, "Kept for profiles. Drawing (extra bloom and lens glare through executor shaders) is not built; both choices give the Roblox look.")
+		choice(page, "Mode", "BwShadersMode", { "Roblox", "Drawing" }, "Drawing adds a glow and sun glare drawn by the executor's shader support, where it has it.")
 		choice(page, "Moon cycle", "BwShadersMoonCycle", { "Auto", "New", "Waxing Crescent", "First Quarter", "Waxing Gibbous", "Full", "Waning Gibbous", "Last Quarter", "Waning Crescent" }, "Night only. Auto follows the real lunar phase.")
 		heading(page, "StorageESP", "right")
 		toggle(page, "StorageESP", "BwStorageEsp", "Shows what is inside chests.")
