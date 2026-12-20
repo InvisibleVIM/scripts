@@ -83,7 +83,7 @@ if not shared then
 end
 loadstring("getfenv().LPH_NO_VIRTUALIZE = function(...) return ... end")()
 
-local BeyRivals = { connections = {}, toggleRefreshers = {}, segmentRefreshers = {}, VERSION = "bw-158", alive = true }
+local BeyRivals = { connections = {}, toggleRefreshers = {}, segmentRefreshers = {}, VERSION = "bw-159", alive = true }
 if shared.BedWars then
 	pcall(shared.BedWars.detach)
 end
@@ -5732,7 +5732,7 @@ local create, statusLabel, panel, nextOrder, makePage, rowBase, rowLabel, headin
 -- Ice fishing spots carry a "Catch Fish" prompt (range 10): pressing it when you stand in range is optional.
 ;(function()
 	local B = BeyRivals
-	B.VERSION = "bw-158"
+	B.VERSION = "bw-159"
 	B.errors = B.errors or {}
 	local BW = { log = {}, state = { rounds = 0, won = 0, lost = 0, presses = 0, insideFrames = 0, frames = 0 } }
 	B.bw = BW
@@ -6729,12 +6729,154 @@ end)()
 	BW.features = Features
 	--- A feature: `start(undo)` runs when its switch goes on. Whatever it hands to `undo` is run when the
 	--- switch goes off. A start that fails switches itself off and says why once.
+	-- ── Activity log (owner, 2026-12-20: "use logs for everything to ensure they work") ──
+	-- BedWars/activity_log.jsonl, one JSON line per event:
+	--   on / off / failed  a module starting, stopping or failing to start (with the reason)
+	--   counters           every 5 s, what each module counted since the last line (attempts, sends, things that
+	--                      landed: the BW.state numbers every module already keeps), with ping and pull-backs
+	--   life               deaths and respawns
+	--   anything a module writes itself with BW.note(module, event, fields)
+	-- The file is cut over to activity_log.old.jsonl at 3 MB. BW.logSummary() adds the current file up.
+	do
+		local http = game:GetService("HttpService")
+		local FILE, OLD = "BedWars/activity_log.jsonl", "BedWars/activity_log.old.jsonl"
+		local waiting = {}
+		function BW.note(module, event, fields)
+			local record = type(fields) == "table" and fields or {}
+			record.m, record.e, record.t, record.b = module, event, os.time(), B.VERSION
+			record.c = math.floor((os.clock() % 100000) * 1000)
+			waiting[#waiting + 1] = record
+		end
+		local function flush()
+			if #waiting == 0 then
+				return
+			end
+			local lines = {}
+			for index, record in ipairs(waiting) do
+				local ok, line = pcall(http.JSONEncode, http, record)
+				lines[index] = ok and line or ('{"m":"log","e":"unwritable"}')
+			end
+			table.clear(waiting)
+			pcall(function()
+				local text = table.concat(lines, "\n") .. "\n"
+				if isfile and isfile(FILE) then
+					if #readfile(FILE) > 3000000 then
+						writefile(OLD, readfile(FILE))
+						writefile(FILE, text)
+					else
+						appendfile(FILE, text)
+					end
+				else
+					writefile(FILE, text)
+				end
+			end)
+		end
+		BW.flushLog = flush
+		task.spawn(function()
+			local seen = {}
+			for key, value in pairs(BW.state) do
+				if type(value) == "number" then
+					seen[key] = value
+				end
+			end
+			BW.note("log", "loaded", { place = game.PlaceId, profile = Config.Profile })
+			local tick5 = 0
+			while B.alive do
+				task.wait(1)
+				tick5 += 1
+				if tick5 >= 5 then
+					tick5 = 0
+					local changed, any = {}, false
+					for key, value in pairs(BW.state) do
+						if type(value) == "number" and key ~= "lastPullBack" and key ~= "speedBoostUntil" then
+							local before = seen[key] or 0
+							-- counters only go up; a value that jumps around (a distance, a time) is written as it is
+							if value ~= before then
+								changed[key] = (value > before and value - before == math.floor(value - before)) and value - before or value
+								seen[key] = value
+								any = true
+							end
+						end
+					end
+					if any then
+						local running = {}
+						for _, entry in ipairs(Features.order) do
+							if entry.on then
+								running[#running + 1] = entry.name
+							end
+						end
+						BW.note("log", "counters", { d = changed, ping = math.floor((me:GetNetworkPing() or 0) * 1000), profile = Config.Profile, on = table.concat(running, ",") })
+					end
+				end
+				flush()
+			end
+			flush()
+		end)
+		local function watchLife(character)
+			local life = character and character:WaitForChild("Humanoid", 10)
+			if not life then
+				return
+			end
+			BW.note("life", "spawned", {})
+			life.Died:Connect(function()
+				if B.alive then
+					local root = character:FindFirstChild("HumanoidRootPart")
+					BW.note("life", "died", { y = root and math.floor(root.Position.Y) or nil, lastDamage = character:GetAttribute("LastDamageTakenTime") })
+				end
+			end)
+		end
+		local lifeWatch = me.CharacterAdded:Connect(function(character)
+			if B.alive then
+				task.spawn(watchLife, character)
+			end
+		end)
+		if me.Character then
+			task.spawn(watchLife, me.Character)
+		end
+		task.spawn(function()
+			while B.alive do
+				task.wait(1)
+			end
+			lifeWatch:Disconnect()
+		end)
+		--- Adds the current log file up: per module how often it went on / failed, and the total of every counter.
+		function BW.logSummary(build)
+			local out = { modules = {}, counters = {}, failed = {}, lines = 0, deaths = 0 }
+			if not (isfile and isfile(FILE)) then
+				return out
+			end
+			for _, line in ipairs(readfile(FILE):split("\n")) do
+				local ok, record = pcall(http.JSONDecode, http, line)
+				if ok and type(record) == "table" and (not build or record.b == build) then
+					out.lines += 1
+					if record.e == "on" or record.e == "off" then
+						local row = out.modules[record.m] or { on = 0, off = 0, seconds = 0 }
+						row[record.e] += 1
+						row.seconds += tonumber(record.ran) or 0
+						out.modules[record.m] = row
+					elseif record.e == "failed" then
+						out.failed[record.m] = record.why
+					elseif record.e == "counters" and type(record.d) == "table" then
+						for key, value in pairs(record.d) do
+							out.counters[key] = (out.counters[key] or 0) + (tonumber(value) or 0)
+						end
+					elseif record.e == "died" then
+						out.deaths += 1
+					end
+				end
+			end
+			return out
+		end
+	end
 	local function feature(key, name, start)
 		local entry = { key = key, name = name, start = start, on = false, undo = {}, failed = nil }
 		Features.list[key] = entry
 		table.insert(Features.order, entry)
 	end
 	local function stop(entry)
+		if entry.on and BW.note then
+			BW.note(entry.name, "off", { ran = entry.since and math.floor(os.clock() - entry.since) or nil })
+		end
 		entry.on = false
 		for index = #entry.undo, 1, -1 do
 			-- An undo item is a function, a connection (disconnected) or an Instance (destroyed).
@@ -6765,6 +6907,10 @@ end)()
 			table.insert(entry.undo, fn)
 		end, entry)
 		pcall(setthreadidentity, 8)
+		entry.since = os.clock()
+		if BW.note then
+			BW.note(entry.name, ok and "on" or "failed", { why = not ok and tostring(problem):sub(1, 300) or nil, profile = Config.Profile })
+		end
 		if not ok then
 			entry.failed = tostring(problem)
 			B.errors[entry.name] = entry.failed
@@ -6777,7 +6923,14 @@ end)()
 	local function swap(undo, object, field, make)
 		local original = object[field]
 		assert(type(original) == "function", field .. " is not a function here")
-		local ours = make(original)
+		local inner = make(original)
+		-- every call through one of our hooks is counted ("hook:<name>" in the activity log), so a module whose
+		-- whole work is a hook (Sprint, NoSlow, KeepSprint, FastBreak ...) still shows whether it is being used
+		local counter = "hook:" .. field
+		local ours = function(...)
+			BW.state[counter] = (BW.state[counter] or 0) + 1
+			return inner(...)
+		end
 		object[field] = ours
 		undo(function()
 			if rawget(object, field) == ours then

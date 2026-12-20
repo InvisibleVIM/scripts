@@ -3075,3 +3075,10 @@ The bar for everything: the same as CatVape or better. Where ours is better, kee
 - Tools: `bw-src/tools/settings_compare*.py`; result and what is left in `bw-src/SETTINGS_PARITY.md`. After changing DEFAULTS run make_profiles again (Blatant is built from DEFAULTS).
 - Mistake: printed whole profile lines / emote lists into the conversation (160 KB). Always `cut -c1-200` anything that greps bw_pages.lua or dumps registry lists.
 - bw-158: AntiFall and AntiVoidFlag are off in the Blatant profile (user flies between islands and was being put back on the ledge). Do not turn rescue/teleport-back modules on in Blatant.
+
+### bw-159 (2026-12-20): activity log for every module
+- User: "use logs for everything to ensure they work as well." Standing rule now: every module must leave evidence in a log, and "works" is claimed from the log, not from "loaded without errors".
+- `BedWars/activity_log.jsonl` (cut over to `.old.jsonl` at 3 MB). Lines: `on` / `off` (with seconds run) / `failed` (with reason) per module; `counters` every 5 s = change of every numeric `BW.state` value (the attempt/landed counters modules already keep) plus `hook:<function>` call counts for every `swap()` hook, with ping, profile and the list of running modules; `life` spawned/died; and anything written with `BW.note(module, event, fields)`.
+- Read it with `shared.BedWars.bw.logSummary(build)` in the client (modules, failed, counters totals, deaths) or copy the file to `TwentyOne/cv/` and stage it. Detailed logs kept as well: `hit_log.jsonl` (sword hits), `ginger_log.jsonl` (pads).
+- New modules: give each an attempt counter and a success counter in `BW.state` (or `BW.note`). Still with on/off only (no counter of their own): HighJump, HitBoxes, InfiniteKrystal, PhaseMine, Warden, StarCollector, VoidRegent, Nyx, Hephaestus, Yuzi, Vanessa, Elektra, Falconer, VoidKnight, Ramil, Silas, Sigrid, BountyHunter, Nazar, Kaliyah, Trixie, Skoll (some are covered by `hook:useAbility`), plus the look-only HUD modules.
+- First minute in a match on Blatant: 144 modules on, 0 failed.
