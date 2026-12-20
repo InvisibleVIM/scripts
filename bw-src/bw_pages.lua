@@ -2965,6 +2965,140 @@
 				end
 			end)
 		end
+		--- A list of entries (item names, player names): the row shows how many there are and what they are; a click
+		-- opens a small panel beside it with a box to add an entry and one line per entry with a remove button.
+		-- Stored as one comma separated text, the same value the plain text box wrote.
+		local LIST_ROWS = { ["AutoBank"] = { ["whitelist"] = true }, ["AutoBuilder"] = { ["blacklist"] = true }, ["AutoBuy"] = { ["item"] = true }, ["AutoChestSplit"] = { ["items"] = true }, ["AutoClicker"] = { ["blacklist"] = true }, ["AutoCyber"] = { ["whitelist"] = true }, ["AutoFish"] = { ["blacklisted loot"] = true }, ["AutoMatchDodge"] = { ["players whitelist"] = true }, ["AutoShoot"] = { ["projectiles"] = true }, ["AutoTrap"] = { ["list"] = true }, ["BedProtector"] = { ["blacklist"] = true, ["whitelist"] = true }, ["Block-In"] = { ["blacklist"] = true }, ["Clutch"] = { ["blacklist"] = true }, ["ESP"] = { ["inventory items"] = true, ["highlighted players"] = true }, ["FastBreak"] = { ["blocks"] = true }, ["ItemESP"] = { ["trap list"] = true, ["allowed items"] = true }, ["Killaura"] = { ["projectiles"] = true }, ["Nuker"] = { ["custom blocks"] = true }, ["ProjectileAimbot"] = { ["blacklist"] = true }, ["ProjectileAura"] = { ["projectiles"] = true }, ["SilentAim"] = { ["blacklist"] = true }, ["StorageESP"] = { ["item"] = true } }
+		local listPanel
+		local function optionList(parent, row, order, refreshers)
+			local frame = optionRow(parent, 50, order)
+			local inner = plate(frame, 10, 4, 200, 41, 4)
+			art(inner, "allowediconmini", { AnchorPoint = Vector2.new(0, 0), Position = UDim2.fromOffset(s(10), s(14)) })
+			label({ Position = UDim2.fromOffset(s(35), s(6)), Size = UDim2.fromOffset(s(130), s(15)), Text = row.label, TextSize = s(15), TextColor3 = C.soft, TextTruncate = Enum.TextTruncate.AtEnd }, inner)
+			local count = label({ Position = UDim2.fromOffset(0, s(6)), Size = UDim2.fromOffset(s(185), s(15)), Text = "0", TextSize = s(15), TextColor3 = C.soft, TextXAlignment = Enum.TextXAlignment.Right }, inner)
+			local summary = label({ Position = UDim2.fromOffset(s(35), s(21)), Size = UDim2.fromOffset(s(155), s(15)), Text = "None", TextSize = s(11), TextColor3 = Color3.fromHex("5A5A5A"), TextTruncate = Enum.TextTruncate.AtEnd }, inner)
+			local function values()
+				local out = {}
+				for piece in tostring(Config[row.key] or ""):gmatch("[^,]+") do
+					piece = piece:match("^%s*(.-)%s*$")
+					if piece ~= "" then
+						table.insert(out, piece)
+					end
+				end
+				return out
+			end
+			local redraw
+			local function paint()
+				local list = values()
+				count.Text = tostring(#list)
+				summary.Text = #list > 0 and table.concat(list, ", ") or "None"
+				if redraw then
+					redraw(list)
+				end
+			end
+			local function store(list)
+				Config[row.key] = table.concat(list, ", ")
+				paint()
+				pcall(UI.refreshAll)
+			end
+			local function close()
+				if listPanel then
+					listPanel.frame:Destroy()
+					listPanel = nil
+				end
+				redraw = nil
+			end
+			local function open()
+				local mine = listPanel and listPanel.row == row
+				if listPanel then
+					listPanel.frame:Destroy()
+					listPanel = nil
+				end
+				if mine then
+					redraw = nil
+					return
+				end
+				local panel = rounded(label({ Name = "ListPanel", Size = UDim2.fromOffset(s(220), s(85)), Text = "", BackgroundTransparency = 0, BackgroundColor3 = P.Main, ZIndex = 20, Active = true }, screen, "TextButton"), 5)
+				panel.AutoButtonColor = false
+				make("UIStroke", { Color = Color3.fromHex("555555"), Thickness = 1, Transparency = 0.8 }, panel)
+				local x = frame.AbsolutePosition.X + frame.AbsoluteSize.X + s(6)
+				if x + s(220) > screen.AbsoluteSize.X then
+					x = frame.AbsolutePosition.X - s(226)
+				end
+				panel.Position = UDim2.fromOffset(x, math.max(frame.AbsolutePosition.Y + game:GetService("GuiService"):GetGuiInset().Y, 0))
+				listPanel = { frame = panel, row = row }
+				art(panel, "allowedicon", { AnchorPoint = Vector2.new(0, 0), Position = UDim2.fromOffset(s(10), s(13)) })
+				label({ Position = UDim2.fromOffset(s(36), s(11)), Size = UDim2.fromOffset(s(145), s(20)), Text = row.label, TextSize = s(13), TextColor3 = P.Text, TextTruncate = Enum.TextTruncate.AtEnd }, panel)
+				local shut = label({ Name = "Close", Position = UDim2.fromOffset(s(185), s(9)), Size = UDim2.fromOffset(s(24), s(24)), Text = "\u{00D7}", TextSize = s(18), TextColor3 = Color3.fromRGB(251, 251, 251), TextTransparency = 0.5, TextXAlignment = Enum.TextXAlignment.Center }, panel, "TextButton")
+				artFollow(shut, "close")
+				shut.MouseEnter:Connect(function()
+					shut.TextTransparency = 0
+				end)
+				shut.MouseLeave:Connect(function()
+					shut.TextTransparency = 0.5
+				end)
+				shut.MouseButton1Click:Connect(close)
+				local entryOuter = rounded(make("Frame", { Position = UDim2.fromOffset(s(10), s(45)), Size = UDim2.fromOffset(s(200), s(31)), BackgroundColor3 = Color3.fromHex("1F1E1F"), BorderSizePixel = 0 }, panel), 5)
+				rounded(make("Frame", { Position = UDim2.fromOffset(1, 1), Size = UDim2.new(1, -2, 1, -2), BackgroundColor3 = P.Panel, BorderSizePixel = 0 }, entryOuter), 5)
+				local box = make("TextBox", { Position = UDim2.fromOffset(s(10), 0), Size = UDim2.fromOffset(s(160), s(31)), Text = "", PlaceholderText = "Add entry...", PlaceholderColor3 = C.misc, ClearTextOnFocus = false, FontFace = SANS, TextSize = s(13), TextColor3 = Color3.new(1, 1, 1), TextXAlignment = Enum.TextXAlignment.Left, BackgroundTransparency = 1 }, entryOuter)
+				local plus = label({ Name = "Add", Position = UDim2.fromOffset(s(174), s(8)), Size = UDim2.fromOffset(s(16), s(16)), Text = "+", TextSize = s(15), TextColor3 = accent(), TextTransparency = 0.3, TextXAlignment = Enum.TextXAlignment.Center }, entryOuter, "TextButton")
+				artFollow(plus, "add")
+				local function add()
+					local text = box.Text:match("^%s*(.-)%s*$")
+					if text == "" then
+						return
+					end
+					local list = values()
+					for _, have in ipairs(list) do
+						if have:lower() == text:lower() then
+							box.Text = ""
+							return
+						end
+					end
+					table.insert(list, text)
+					box.Text = ""
+					store(list)
+				end
+				plus.MouseButton1Click:Connect(add)
+				box.FocusLost:Connect(function(enter)
+					if enter then
+						add()
+					end
+				end)
+				local lines = {}
+				function redraw(list)
+					for _, line in ipairs(lines) do
+						line:Destroy()
+					end
+					table.clear(lines)
+					for index, text in ipairs(list) do
+						local line = rounded(make("Frame", { Name = "Entry", Position = UDim2.fromOffset(s(10), s(82) + (index - 1) * s(35)), Size = UDim2.fromOffset(s(200), s(31)), BackgroundColor3 = Color3.fromHex("1F1E1F"), BorderSizePixel = 0 }, panel), 5)
+						local dot = make("Frame", { Position = UDim2.fromOffset(s(10), s(11)), Size = UDim2.fromOffset(s(10), s(10)), BackgroundColor3 = accent(), BorderSizePixel = 0 }, line)
+						make("UICorner", { CornerRadius = UDim.new(1, 0) }, dot)
+						label({ Position = UDim2.fromOffset(s(30), 0), Size = UDim2.fromOffset(s(140), s(31)), Text = text, TextSize = s(15), TextColor3 = C.soft, TextTruncate = Enum.TextTruncate.AtEnd }, line)
+						local remove = label({ Name = "Remove", Position = UDim2.fromOffset(s(173), s(7)), Size = UDim2.fromOffset(s(18), s(17)), Text = "\u{00D7}", TextSize = s(14), TextColor3 = Color3.fromRGB(251, 251, 251), TextTransparency = 0.5, TextXAlignment = Enum.TextXAlignment.Center }, line, "TextButton")
+						artFollow(remove, "closetiny")
+						remove.MouseEnter:Connect(function()
+							remove.TextTransparency = 0
+						end)
+						remove.MouseLeave:Connect(function()
+							remove.TextTransparency = 0.5
+						end)
+						remove.MouseButton1Click:Connect(function()
+							local now = values()
+							table.remove(now, index)
+							store(now)
+						end)
+						table.insert(lines, line)
+					end
+					panel.Size = UDim2.fromOffset(s(220), s(85) + #list * s(35))
+				end
+				redraw(values())
+			end
+			inner.MouseButton1Click:Connect(open)
+			table.insert(refreshers, paint)
+			paint()
+		end
 		local function optionButton(parent, row, order, refreshers)
 			local frame = optionRow(parent, 31, order)
 			local button = plate(frame, 10, 2, 200, 27, 5, C.edge)
@@ -3225,8 +3359,9 @@
 		--- Puts the rows of a module in the shape the options list draws: target switches become one box,
 		-- "X from" + "X to" become one range, the four lines of a color become one color.
 		local TARGET_LABELS = { Players = true, NPCs = true, ["Ignore invisible"] = true, ["Ignore behind walls"] = true, Priority = true }
-		local function shapeRows(rows)
+		local function shapeRows(rows, module)
 			local out, index = {}, 1
+			local lists = module and LIST_ROWS[module]
 			while index <= #rows do
 				local row, nextRow = rows[index], rows[index + 1]
 				if row.kind == "toggle" and row.label == "Players" and nextRow and nextRow.label == "NPCs" then
@@ -3249,6 +3384,9 @@
 				elseif row.kind == "slider" and nextRow and nextRow.kind == "slider" and row.label:sub(-5) == " from" and nextRow.label == row.label:sub(1, -6) .. " to" then
 					table.insert(out, { kind = "range", label = row.label:sub(1, -6), low = row, high = nextRow })
 					index += 2
+				elseif lists and row.kind == "text" and row.label and lists[row.label:lower()] then
+					table.insert(out, setmetatable({ kind = "list" }, { __index = row }))
+					index += 1
 				else
 					table.insert(out, row)
 					index += 1
@@ -3256,7 +3394,7 @@
 			end
 			return out
 		end
-		local BUILDERS = { toggle = optionToggle, slider = optionSlider, dropdown = optionDropdown, text = optionText, button = optionButton, targets = optionTargets, range = optionRange, color = optionColor }
+		local BUILDERS = { toggle = optionToggle, slider = optionSlider, dropdown = optionDropdown, text = optionText, button = optionButton, targets = optionTargets, range = optionRange, color = optionColor, list = optionList }
 		-- ── the columns ──
 		local rows, columns = {}, {}
 		local alertToggle
@@ -3444,7 +3582,7 @@
 				entry.holder = make("Frame", { Name = entry.name .. " options", Size = UDim2.new(1, 0, 0, 0), AutomaticSize = Enum.AutomaticSize.Y, BackgroundColor3 = C.options, BorderSizePixel = 0, LayoutOrder = entry.position * 2 + 1, Visible = false }, columns[entry.category].body)
 				make("UIListLayout", { SortOrder = Enum.SortOrder.LayoutOrder }, entry.holder)
 				local count = 0
-				for index, row in ipairs(shapeRows(entry.rows)) do
+				for index, row in ipairs(shapeRows(entry.rows, entry.name)) do
 					local build = BUILDERS[row.kind]
 					if build then
 						buildWatched(entry, entry.holder, row, index, entry.refreshers)
@@ -3599,6 +3737,7 @@
 						local image = UI.logo("ui_edit") or UI.logo("icon_Pencil")
 						entry.bindPencil = make("ImageLabel", { AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5), Size = UDim2.fromOffset(s(12), s(12)), BackgroundTransparency = 1, Image = image or "", ScaleType = Enum.ScaleType.Fit, Visible = false }, entry.bind)
 						entry.bindCross = label({ Size = UDim2.fromScale(1, 1), Text = "\u{00D7}", TextSize = s(17), TextXAlignment = Enum.TextXAlignment.Center, Visible = false }, entry.bind)
+						artFollow(entry.bindCross, "close", { Size = UDim2.fromOffset(s(14), s(14)) })
 					end
 					entry.bind.MouseEnter:Connect(function()
 						entry.bindHover = true
@@ -3825,7 +3964,7 @@
 								item.holder = make("Frame", { Name = entry.name .. " options", Size = UDim2.new(1, 0, 0, 0), AutomaticSize = Enum.AutomaticSize.Y, BackgroundColor3 = C.options, BorderSizePixel = 0, LayoutOrder = position * 2 + 1, Visible = false }, body)
 								make("UIListLayout", { SortOrder = Enum.SortOrder.LayoutOrder }, item.holder)
 								local count = 0
-								for index, option in ipairs(shapeRows(entry.rows)) do
+								for index, option in ipairs(shapeRows(entry.rows, entry.name)) do
 									if BUILDERS[option.kind] then
 										buildWatched(entry, item.holder, option, index, item.refreshers)
 										count += 1
@@ -3936,13 +4075,103 @@
 			overlayButton.MouseButton1Click:Connect(function()
 				frame.Visible = not frame.Visible
 			end)
+			-- Each overlay has a bar of its own above it while the menu is open: its sign and name, and a pin. The
+			-- bar drags the overlay to a new place (kept). With the menu closed an overlay stays on the screen only
+			-- when it is pinned, as in the reference.
+			local pins, places = {}, {}
+			pcall(function()
+				pins = httpService:JSONDecode(Config.V4OverlayPins ~= "" and Config.V4OverlayPins or "{}")
+				places = httpService:JSONDecode(Config.V4OverlayPlaces ~= "" and Config.V4OverlayPlaces or "{}")
+			end)
+			local overlays = {}
+			local userInput = game:GetService("UserInputService")
+			-- this layer ignores the top bar inset, and AbsolutePosition does not: add it back when placing by it
+			local inset = game:GetService("GuiService"):GetGuiInset()
+			for _, spec in ipairs({ { "Text GUI", "V4TextGui", "textgui", textGui }, { "Target Info", "V4TargetInfo", "targetinfo", target }, { "Keybinds", "V4KeybindList", "legit_keybinds", keys } }) do
+				local name, panel = spec[1], spec[4]
+				if type(places[name]) == "table" and tonumber(places[name][1]) and tonumber(places[name][2]) then
+					panel.AnchorPoint, panel.Position = Vector2.new(0, 0), UDim2.fromOffset(places[name][1], places[name][2])
+				end
+				local bar = label({ Name = name .. " bar", Size = UDim2.fromOffset(s(220), s(41)), Text = "", BackgroundTransparency = 0, BackgroundColor3 = P.Main, Visible = false, ZIndex = 30 }, screen, "TextButton")
+				bar.AutoButtonColor = false
+				make("UICorner", { CornerRadius = UDim.new(0, s(5)) }, bar)
+				make("UIStroke", { Color = Color3.fromHex("555555"), Thickness = 1, Transparency = 0.8 }, bar)
+				art(bar, spec[3], { AnchorPoint = Vector2.new(0, 0.5), Position = UDim2.new(0, s(12), 0.5, 0), ImageColor3 = P.Text, ZIndex = 31 })
+				label({ Position = UDim2.fromOffset(s(36), 0), Size = UDim2.new(1, -s(80), 1, 0), Text = name, TextSize = s(13), TextColor3 = P.Text, ZIndex = 31 }, bar)
+				local pin = label({ Name = "Pin", AnchorPoint = Vector2.new(1, 0), Position = UDim2.new(1, -s(17), 0, s(9)), Size = UDim2.fromOffset(s(24), s(24)), Text = "", ZIndex = 31 }, bar, "TextButton")
+				local pinArt = art(pin, "pin", { ZIndex = 31 })
+				local record = { name = name, key = spec[2], panel = panel, bar = bar }
+				local function paintPin()
+					if pinArt then
+						pinArt.ImageColor3 = pins[name] == true and P.Text or (record.pinHover and P.Dim or P.Muted)
+					end
+				end
+				pin.MouseEnter:Connect(function()
+					record.pinHover = true
+					paintPin()
+				end)
+				pin.MouseLeave:Connect(function()
+					record.pinHover = false
+					paintPin()
+				end)
+				pin.MouseButton1Click:Connect(function()
+					pins[name] = not (pins[name] == true) or nil
+					Config.V4OverlayPins = httpService:JSONEncode(pins)
+					paintPin()
+				end)
+				paintPin()
+				bar.InputBegan:Connect(function(input)
+					if input.UserInputType == Enum.UserInputType.MouseButton1 then
+						local at = panel.AbsolutePosition + inset
+						panel.AnchorPoint, panel.Position = Vector2.new(0, 0), UDim2.fromOffset(at.X, at.Y)
+						record.dragFrom, record.panelFrom = userInput:GetMouseLocation(), at
+					end
+				end)
+				table.insert(overlays, record)
+			end
+			own(userInput.InputEnded:Connect(function(input)
+				if input.UserInputType == Enum.UserInputType.MouseButton1 then
+					for _, record in ipairs(overlays) do
+						if record.dragFrom then
+							record.dragFrom = nil
+							places[record.name] = { record.panel.Position.X.Offset, record.panel.Position.Y.Offset }
+							Config.V4OverlayPlaces = httpService:JSONEncode(places)
+						end
+					end
+				end
+			end))
+			own(game:GetService("RunService").RenderStepped:Connect(function()
+				for _, record in ipairs(overlays) do
+					if record.dragFrom then
+						local moved = userInput:GetMouseLocation() - record.dragFrom
+						record.panel.Position = UDim2.fromOffset(record.panelFrom.X + moved.X, record.panelFrom.Y + moved.Y)
+					end
+					if record.bar.Visible then
+						local at, size, bar = record.panel.AbsolutePosition + inset, record.panel.AbsoluteSize, record.bar.AbsoluteSize
+						-- right edges together, the bar above the overlay; kept on the screen, and under the overlay when there is no room above
+						local x = math.clamp(at.X + size.X - bar.X, 0, math.max(hud.AbsoluteSize.X - bar.X, 0))
+						local y = at.Y - bar.Y - s(3)
+						if y < 0 then
+							y = at.Y + size.Y + s(3)
+						end
+						record.bar.Position = UDim2.fromOffset(x, y)
+					end
+				end
+			end))
+			--- Whether an overlay is to be on the screen now, and its bar with it.
+			local function overlayShown(index)
+				local record = overlays[index]
+				local on = Config[record.key] == true
+				record.bar.Visible = on and screen.Enabled
+				return on and (screen.Enabled or pins[record.name] == true)
+			end
 			task.spawn(function()
 				local textService = game:GetService("TextService")
 				while token == v4Token and screen.Parent do
 					for _, paint in ipairs(paints) do
 						paint()
 					end
-					textGui.Visible = Config.V4TextGui == true
+					textGui.Visible = overlayShown(1)
 					if textGui.Visible then
 						local names = {}
 						for _, entry in ipairs(rows) do
@@ -3971,7 +4200,7 @@
 						end
 					end
 					target.Visible = false
-					if Config.V4TargetInfo == true then
+					if overlayShown(2) then
 						local best
 						pcall(function()
 							for _, found in ipairs(BW.targets(30, true)) do
@@ -3989,7 +4218,7 @@
 							fill.BackgroundColor3 = accent()
 						end
 					end
-					keys.Visible = Config.V4KeybindList == true
+					keys.Visible = overlayShown(3)
 					if keys.Visible then
 						local list = {}
 						for name, key in pairs(binds) do
@@ -4338,7 +4567,7 @@
 					entry.legitHolder = make("Frame", { Name = entry.name, Size = UDim2.new(1, 0, 0, 0), AutomaticSize = Enum.AutomaticSize.Y, BackgroundColor3 = C.options, BorderSizePixel = 0 }, children)
 					make("UIListLayout", { SortOrder = Enum.SortOrder.LayoutOrder }, entry.legitHolder)
 					local count = 0
-					for index, row in ipairs(shapeRows(entry.rows)) do
+					for index, row in ipairs(shapeRows(entry.rows, entry.name)) do
 						local build = BUILDERS[row.kind]
 						if build then
 							buildWatched(entry, entry.legitHolder, row, index, entry.legitRefreshers)
@@ -4801,8 +5030,12 @@
 			make("UIPadding", { PaddingRight = UDim.new(0, s(4)) }, foot)
 			table.insert(refresh, function()
 				local index = math.clamp(tonumber(Config.V4Accent) or 4, 1, 7)
-				themeKnob.Position = UDim2.fromScale((index - 0.5) / 7, 0.5)
-				themeKnob.Visible = Config.V4Custom ~= true and Config.V4Rainbow ~= true
+				local free = Config.V4Custom == true or Config.V4Rainbow == true
+				themeKnob.Position = UDim2.fromScale(((free and 4 or index) - 0.5) / 7, 0.5)
+				themeKnob.Visible = themeKnobArt ~= nil or not free
+				if themeKnobArt then
+					themeKnobArt.Image = UI.logo(free and "ui_customtheme" or "ui_theme") or themeKnobArt.Image
+				end
 				themeKnob.BackgroundColor3, themeDot.BackgroundColor3 = accent(), accent()
 				themeHex.Text = "#" .. accent():ToHex():upper()
 				rainbowLine.Color = Config.V4Rainbow == true and accent() or P.Icon
@@ -4813,7 +5046,7 @@
 					themeDotArt.ImageColor3 = accent()
 				end
 				if themeKnobArt then
-					themeKnobArt.ImageColor3 = accent()
+					themeKnobArt.ImageColor3 = (Config.V4Custom == true or Config.V4Rainbow == true) and Color3.new(1, 1, 1) or accent()
 				end
 				if not rebinding then
 					bindChip.Text = tostring(Config.MenuKey):upper()
@@ -4909,33 +5142,68 @@
 			optionToggle(frame, { label = "Notifications", key = "V4Notify" }, 1, refresh)
 			optionToggle(frame, { label = "Toggle alert", key = "V4ToggleAlert" }, 2, refresh)
 		end
-		--- A card at the bottom right: the owner's icon for its kind (info, warning, alert), a title, a line of
-		-- text and a bar that runs out with the time. Cards stack upward and slide out when done.
-		local noteHolder
+		--- Notification cards, built like the reference's: the owner's card picture with its soft shadow behind,
+		-- the icon for the kind (info, warning, alert) with a dark copy under it, a title, a line of text and a thin
+		-- line along the bottom that runs out with the time. A card slides in from the right edge, the cards stack
+		-- upward from the bottom right corner, and a card slides out again when its time is up.
+		local notes = {}
+		local NOTE_COLORS = { alert = Color3.fromRGB(250, 50, 56), warning = Color3.fromRGB(236, 129, 44) }
+		local NOTE_SLIDE = TweenInfo.new(0.25, Enum.EasingStyle.Quint, Enum.EasingDirection.Out)
+		local function noteReflow()
+			local up = 32
+			for _, note in ipairs(notes) do
+				up += note.height
+				local goal = UDim2.new(1, 0, 1, -s(up))
+				if note.card.Position.Y.Offset ~= 0 then
+					tweenService:Create(note.card, NOTE_SLIDE, { Position = goal }):Play()
+				else
+					note.card.Position = goal
+				end
+				up += 3
+			end
+		end
 		function BW.v4Notify(title, text, seconds, kind)
 			local hud = guiParent:FindFirstChild("BedWarsV4Hud")
 			if not hud then
 				return
 			end
-			if not noteHolder or noteHolder.Parent ~= hud then
-				noteHolder = make("Frame", { Name = "Notes", AnchorPoint = Vector2.new(1, 1), Position = UDim2.new(1, -s(12), 1, -s(40)), Size = UDim2.fromOffset(s(266), 0), AutomaticSize = Enum.AutomaticSize.Y, BackgroundTransparency = 1 }, hud)
-				make("UIListLayout", { SortOrder = Enum.SortOrder.LayoutOrder, VerticalAlignment = Enum.VerticalAlignment.Bottom, Padding = UDim.new(0, s(6)) }, noteHolder)
+			seconds, kind, text = seconds or 4, kind or "info", tostring(text or "")
+			local tint = NOTE_COLORS[kind] or Color3.new(1, 1, 1)
+			local textService = game:GetService("TextService")
+			local okText, textSize = pcall(textService.GetTextSize, textService, text, s(14), Enum.Font.Gotham, Vector2.new(s(200), 1000))
+			local okTitle, titleSize = pcall(textService.GetTextSize, textService, tostring(title), s(14), Enum.Font.GothamMedium, Vector2.new(1000, 1000))
+			local lines = okText and math.max(math.floor(textSize.Y / s(16.8) + 0.5), 1) or 1
+			local height = 75 + (lines - 1) * 16.8
+			local wide = math.max((okText and textSize.X or 0) / math.max(scale, 0.01) + 80, (okTitle and titleSize.X or 0) / math.max(scale, 0.01) + 66, 266)
+			local backImage, shadowImage, iconImage = UI.logo("ui_notification"), UI.logo("ui_blurnoti"), UI.logo("ui_noti_" .. kind) or UI.logo("ui_noti_info")
+			local card = make("ImageLabel", { Name = "Note", BackgroundTransparency = backImage and 1 or 0, BackgroundColor3 = P.Main, Image = backImage or "", ScaleType = Enum.ScaleType.Slice, SliceCenter = Rect.new(7, 7, 9, 9), Position = UDim2.new(1, 0, 1, 0), Size = UDim2.fromOffset(s(wide), s(height)), ZIndex = 5 }, hud)
+			if shadowImage then
+				make("ImageLabel", { BackgroundTransparency = 1, Image = shadowImage, Position = UDim2.fromOffset(-s(48), -s(31)), Size = UDim2.new(1, s(89), 1, s(52)), ScaleType = Enum.ScaleType.Slice, SliceCenter = Rect.new(52, 31, 261, 502), SliceScale = scale }, card)
 			end
-			seconds = seconds or 3
-			local card = make("Frame", { Name = "Note", Size = UDim2.fromOffset(s(266), s(62)), BackgroundColor3 = P.Main, BorderSizePixel = 0, ClipsDescendants = true, LayoutOrder = math.floor(os.clock() * 100) % 1000000 }, noteHolder)
-			make("UICorner", { CornerRadius = UDim.new(0, s(5)) }, card)
-			make("UIStroke", { Color = Color3.fromHex("555555"), Thickness = 1, Transparency = 0.8 }, card)
-			local icon = art(card, "noti_" .. (kind or "info"), { AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.new(0, s(30), 0.5, -s(1)), Size = UDim2.fromOffset(s(60), s(60)) })
-			label({ Position = UDim2.fromOffset(icon and s(58) or s(12), s(12)), Size = UDim2.new(1, -s(70), 0, s(18)), Text = title, TextSize = s(14), TextColor3 = P.Text, FontFace = SANS_BOLD, TextTruncate = Enum.TextTruncate.AtEnd }, card)
-			label({ Position = UDim2.fromOffset(icon and s(58) or s(12), s(31)), Size = UDim2.new(1, -s(70), 0, s(16)), Text = text, TextSize = s(12), TextColor3 = P.Dim, TextTruncate = Enum.TextTruncate.AtEnd }, card)
-			local bar = make("Frame", { AnchorPoint = Vector2.new(0, 1), Position = UDim2.fromScale(0, 1), Size = UDim2.new(1, 0, 0, math.max(1, s(2))), BackgroundColor3 = accent(), BorderSizePixel = 0 }, card)
-			pcall(function()
-				tweenService:Create(bar, TweenInfo.new(seconds, Enum.EasingStyle.Linear), { Size = UDim2.new(0, 0, 0, math.max(1, s(2))) }):Play()
-			end)
+			local under = make("ImageLabel", { BackgroundTransparency = 1, Image = iconImage or "", ImageColor3 = Color3.new(0, 0, 0), ImageTransparency = 0.5, Position = UDim2.fromOffset(-s(5), -s(8)), Size = UDim2.fromOffset(s(60), s(60)), ZIndex = 5 }, card)
+			make("ImageLabel", { BackgroundTransparency = 1, Image = iconImage or "", Position = UDim2.fromOffset(-s(1), -s(1)), Size = UDim2.fromOffset(s(60), s(60)), ZIndex = 5 }, under)
+			label({ Position = UDim2.fromOffset(s(46), s(16)), Size = UDim2.new(1, -s(56), 0, s(20)), Text = tostring(title), TextSize = s(14), TextColor3 = kind == "alert" and tint or Color3.new(1, 1, 1), FontFace = SANS_BOLD, TextYAlignment = Enum.TextYAlignment.Top, ZIndex = 5 }, card)
+			local back = label({ Position = UDim2.fromOffset(s(47), s(44)), Size = UDim2.fromOffset(s(200), s(lines * 16.8)), Text = text, TextSize = s(14), TextColor3 = Color3.new(0, 0, 0), TextTransparency = 0.5, TextWrapped = true, TextYAlignment = Enum.TextYAlignment.Top, ZIndex = 5 }, card)
+			label({ Position = UDim2.fromOffset(-1, -1), Size = UDim2.fromScale(1, 1), Text = text, TextSize = s(14), TextColor3 = Color3.fromRGB(170, 170, 170), TextWrapped = true, TextYAlignment = Enum.TextYAlignment.Top, ZIndex = 5 }, back)
+			local progress = make("Frame", { Position = UDim2.new(0, s(3), 1, -s(4)), Size = UDim2.new(1, -s(13), 0, 1), BackgroundColor3 = tint, BorderSizePixel = 0, ZIndex = 5 }, card)
+			local note = { card = card, height = height }
+			table.insert(notes, note)
+			noteReflow()
+			tweenService:Create(card, NOTE_SLIDE, { AnchorPoint = Vector2.new(1, 0) }):Play()
+			tweenService:Create(progress, TweenInfo.new(seconds, Enum.EasingStyle.Linear), { Size = UDim2.new(0, 0, 0, 1) }):Play()
 			task.delay(seconds, function()
+				pcall(function()
+					tweenService:Create(card, NOTE_SLIDE, { AnchorPoint = Vector2.new(0, 0) }):Play()
+				end)
+				task.wait(0.25)
+				local at = table.find(notes, note)
+				if at then
+					table.remove(notes, at)
+				end
 				pcall(function()
 					card:Destroy()
 				end)
+				noteReflow()
 			end)
 		end
 		function alertToggle(entry)

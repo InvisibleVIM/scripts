@@ -9344,6 +9344,55 @@
 		fall.Parent = plate
 		plate.Parent = workspace.CurrentCamera
 		local fallLook, flashUntil, nextBolt = nil, 0, 0
+		-- The fall is not one sheet over the camera: the plate holds a grid of cells, each with a copy of the
+		-- emitter, and each cell looks straight down for the first surface under it. Its drops live just long
+		-- enough to reach that surface, so rain ends on a roof instead of coming through it, and a cell whose top
+		-- is already inside a block makes none.
+		local GRID, CELL = 6, 15
+		local cells, cellsFor, cellsAt, raining = {}, nil, 0, false
+		local look = RaycastParams.new()
+		look.FilterType = Enum.RaycastFilterType.Exclude
+		local function rainCells(camera)
+			if cellsFor ~= fallLook then
+				cellsFor = fallLook
+				for _, cell in ipairs(cells) do
+					cell.part:Destroy()
+				end
+				table.clear(cells)
+				if raining then
+					for index = 1, GRID * GRID do
+						local part = Instance.new("Part")
+						part.Name, part.Anchored, part.CanCollide, part.CanQuery, part.CanTouch, part.Transparency, part.Size = "BwShaderCell", true, false, false, false, 1, Vector3.new(CELL, 1, CELL)
+						local emitter = fall:Clone()
+						emitter.Rate = fall.Rate / (GRID * GRID)
+						emitter.Parent = part
+						part.Parent = plate
+						cells[index] = { part = part, emitter = emitter }
+					end
+				end
+			end
+			if #cells == 0 or os.clock() - cellsAt < 0.2 then
+				return
+			end
+			cellsAt = os.clock()
+			look.FilterDescendantsInstances = { camera, me.Character }
+			local eye = camera.CFrame.Position
+			local speed = (fall.Speed.Min + fall.Speed.Max) / 2
+			local longest = fall.Lifetime.Max
+			local baseX, baseZ = math.floor(eye.X / CELL), math.floor(eye.Z / CELL)
+			for index, cell in ipairs(cells) do
+				local column, line = (index - 1) % GRID, math.floor((index - 1) / GRID)
+				local top = Vector3.new((baseX + column - GRID / 2 + 0.5) * CELL, eye.Y + 45, (baseZ + line - GRID / 2 + 0.5) * CELL)
+				cell.part.CFrame = CFrame.new(top)
+				local hit = workspace:Raycast(top, Vector3.new(0, -speed * longest, 0), look)
+				local drop = hit and (top.Y - hit.Position.Y) or speed * longest
+				cell.emitter.Enabled = drop > 4
+				if drop > 4 then
+					local life = math.min(drop / speed, longest)
+					cell.emitter.Lifetime = NumberRange.new(life * 0.9, life)
+				end
+			end
+		end
 		local FIELDS = { "ClockTime", "Brightness", "ExposureCompensation", "Ambient", "OutdoorAmbient", "ColorShift_Top", "ShadowSoftness", "FogEnd", "FogStart", "FogColor" }
 		local before, hidden = {}, {}
 		for _, field in ipairs(FIELDS) do
@@ -9444,7 +9493,8 @@
 			local lookKey = tostring(Config.BwShadersWeather) .. quality
 			if fallLook ~= lookKey then
 				fallLook = lookKey
-				fall.Enabled = amount > 0
+				raining = amount > 0
+				fall.Enabled = false
 				if sky.snow then
 					fall.Texture = UI.logo("fx_Glow") or "rbxasset://textures/particles/sparkles_main.dds"
 					fall.Size, fall.Squash = NumberSequence.new(0.28), NumberSequence.new(0)
@@ -9471,7 +9521,10 @@
 				nextBolt = nowClock + math.random(sky.bolts[1], sky.bolts[2])
 				BW.state.shaderBolts = (BW.state.shaderBolts or 0) + 1
 			end
-			BW.state.shaderRain = fall.Enabled and fall.Rate or 0
+			if camera then
+				rainCells(camera)
+			end
+			BW.state.shaderRain = raining and fall.Rate or 0
 			local wanted = {
 				ClockTime = look.clock,
 				Brightness = look.brightness * sky.direct,
