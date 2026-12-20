@@ -83,7 +83,7 @@ if not shared then
 end
 loadstring("getfenv().LPH_NO_VIRTUALIZE = function(...) return ... end")()
 
-local BeyRivals = { connections = {}, toggleRefreshers = {}, segmentRefreshers = {}, VERSION = "bw-152", alive = true }
+local BeyRivals = { connections = {}, toggleRefreshers = {}, segmentRefreshers = {}, VERSION = "bw-153", alive = true }
 if shared.BedWars then
 	pcall(shared.BedWars.detach)
 end
@@ -5732,7 +5732,7 @@ local create, statusLabel, panel, nextOrder, makePage, rowBase, rowLabel, headin
 -- Ice fishing spots carry a "Catch Fish" prompt (range 10): pressing it when you stand in range is optional.
 ;(function()
 	local B = BeyRivals
-	B.VERSION = "bw-152"
+	B.VERSION = "bw-153"
 	B.errors = B.errors or {}
 	local BW = { log = {}, state = { rounds = 0, won = 0, lost = 0, presses = 0, insideFrames = 0, frames = 0 } }
 	B.bw = BW
@@ -21324,6 +21324,18 @@ float4 main(Corner In) : SV_TARGET
 		-- is taken into the hand shortly before landing, placed from the hand right before the feet touch down,
 		-- and the slot that was held before comes back once you are on your way again.
 		local SWITCH_AT, PLACE_AT = 0.45, 0.14
+		--- The game only launches from a pad once the server's copy of it has come back, about one round trip
+		-- after placing (logged: 105 ms at 55 ping; at 152 ping a pad 1 stud ahead was walked over before it
+		-- counted). Everything below leads by this much.
+		local function confirmTime()
+			return math.clamp((me:GetNetworkPing() or 0.05) * 2 + 0.03, 0.1, 0.45)
+		end
+		local function placeAt()
+			return math.clamp(confirmTime(), PLACE_AT, 0.3)
+		end
+		local function leadPast(flatSpeed, untilLanding)
+			return math.max(-0.8, flatSpeed * math.max(0, confirmTime() - (untilLanding or 0)) - 0.9)
+		end
 		-- A record of every pad: what was pressed and when, where I was and how fast, which cell was picked, and
 		-- what happened in the 2.5 s after (did the block appear, how close I came to it, where I touched down,
 		-- did it launch me). One line per event in BedWars/ginger_log.jsonl, read back to tune the timing.
@@ -21425,13 +21437,13 @@ float4 main(Corner In) : SV_TARGET
 		local function cellOnPath(origin, direction, least, free)
 			local baseX, baseZ = math.round(origin.X / 3), math.round(origin.Z / 3)
 			local best, bestAlong
-			for dx = -2, 2 do
-				for dz = -2, 2 do
+			for dx = -4, 4 do
+				for dz = -4, 4 do
 					local centre = Vector3.new((baseX + dx) * 3, origin.Y, (baseZ + dz) * 3)
 					local rel = Vector3.new(centre.X - origin.X, 0, centre.Z - origin.Z)
 					local along = rel:Dot(direction)
 					local side = (rel - direction * along).Magnitude
-					if along >= least and along <= 7 and side <= REACH and (not bestAlong or along < bestAlong) then
+					if along >= least and along <= 11 and side <= REACH and (not bestAlong or along < bestAlong) then
 						local cell = free(centre)
 						if cell then
 							best, bestAlong = cell, along
@@ -21554,10 +21566,10 @@ float4 main(Corner In) : SV_TARGET
 								local gravity = math.max(workspace.Gravity, 1)
 								local drop = math.max(feet - under.Position.Y, 0)
 								local untilLanding = (speed.Y + math.sqrt(speed.Y * speed.Y + 2 * gravity * drop)) / gravity
-								if not inHand and untilLanding <= SWITCH_AT then
+								if not inHand and untilLanding <= placeAt() + 0.31 then
 									inHand = true
 									takeInHand()
-								elseif untilLanding <= PLACE_AT then
+								elseif untilLanding <= placeAt() then
 									-- the cell under you; when you will have left it before you touch down (you are far
 									-- forward in it), the next cell on in the direction you are moving, never further
 									local flat = Vector3.new(speed.X, 0, speed.Z)
@@ -21565,7 +21577,7 @@ float4 main(Corner In) : SV_TARGET
 									if flat.Magnitude > 2 then
 										-- the first cell your path reaches from the landing spot (one a little behind
 										-- the spot still counts: you come down inside its reach)
-										cell = cellOnPath(land, flat.Unit, -0.8, function(centre)
+										cell = cellOnPath(land, flat.Unit, leadPast(flat.Magnitude, untilLanding), function(centre)
 											return freeCell(centre, feet)
 										end)
 									end
@@ -21586,7 +21598,7 @@ float4 main(Corner In) : SV_TARGET
 						if flat.Magnitude > 2 then
 							pressedMode = "walk"
 							-- the nearest cell ahead that your path runs through the middle of
-							cell = cellOnPath(at, flat.Unit, 0.6, function(centre)
+							cell = cellOnPath(at, flat.Unit, math.max(0.6, leadPast(flat.Magnitude, 0)), function(centre)
 								return freeCell(centre, feet)
 							end) or freeCell(at + flat.Unit * 3, feet) or freeCell(at, feet)
 						else
@@ -21660,7 +21672,7 @@ float4 main(Corner In) : SV_TARGET
 			local drop = math.max(feet - under.Position.Y, 0)
 			local untilLanding = (speed.Y + math.sqrt(speed.Y * speed.Y + 2 * gravity * drop)) / gravity
 			local legit = Config.BwKitGingerLegit == true
-			if untilLanding > (legit and SWITCH_AT or PLACE_AT) then
+			if untilLanding > (legit and placeAt() + 0.31 or placeAt()) then
 				return
 			end
 			local landX, landZ = at.X + speed.X * untilLanding, at.Z + speed.Z * untilLanding
@@ -21669,7 +21681,7 @@ float4 main(Corner In) : SV_TARGET
 			local flatSpeed = Vector3.new(speed.X, 0, speed.Z)
 			if flatSpeed.Magnitude > 2 then
 				-- moving: the first cell along the path from the landing spot whose middle you pass within reach
-				local onPath = cellOnPath(Vector3.new(landX, at.Y, landZ), flatSpeed.Unit, -0.8, function(centre)
+				local onPath = cellOnPath(Vector3.new(landX, at.Y, landZ), flatSpeed.Unit, leadPast(flatSpeed.Magnitude, math.min(untilLanding, placeAt())), function(centre)
 					local ground = workspace:Raycast(Vector3.new(centre.X, feet + 1, centre.Z), Vector3.new(0, -40, 0), padLook)
 					return ground and Vector3.new(centre.X, math.round((ground.Position.Y + 1.5) / 3) * 3, centre.Z) or nil
 				end)
@@ -21704,7 +21716,7 @@ float4 main(Corner In) : SV_TARGET
 					end
 					return
 				end
-				if untilLanding > PLACE_AT then
+				if untilLanding > placeAt() then
 					return
 				end
 			end
