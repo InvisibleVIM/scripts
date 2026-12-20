@@ -3066,8 +3066,15 @@
 						add()
 					end
 				end)
-				local lines = {}
+				local lines, drawn = {}, nil
 				function redraw(list)
+					-- only when the entries changed: this is called on every refresh, and rebuilding the lines
+					-- between a press and its release would swallow the click on a remove button
+					local now = table.concat(list, "\0")
+					if now == drawn then
+						return
+					end
+					drawn = now
 					for _, line in ipairs(lines) do
 						line:Destroy()
 					end
