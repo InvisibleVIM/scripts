@@ -4234,7 +4234,7 @@
 								-- the pickup animation: a punch, and the first-person use-item swing
 								pcall(function()
 									local types = gameRequire(replicatedStorage.TS.animation["animation-type"]).AnimationType
-									gameRequire(replicatedStorage.TS.animation["animation-util"]).GameAnimationUtil:playAnimation(me.Character, types.PUNCH)
+									gameRequire(replicatedStorage.rbxts_include.node_modules["@easy-games"]["game-core"].out.shared.util["animation-util"]).AnimationUtil:playAnimation(me.Character, types.PUNCH)
 									local viewmodel = Game.controller("ViewmodelController")
 									if viewmodel then
 										viewmodel:playAnimation(types.FP_USE_ITEM)
@@ -5385,7 +5385,7 @@
 					if animation == "Minimal" or animation == "Full" then
 						-- the game's own block-hit swing; Minimal cuts it off right after it starts
 						pcall(function()
-							local util = gameRequire(replicatedStorage.TS.animation["animation-util"]).GameAnimationUtil
+							local util = gameRequire(replicatedStorage.rbxts_include.node_modules["@easy-games"]["game-core"].out.shared.util["animation-util"]).AnimationUtil
 							setthreadidentity(2)
 							local track = util:playAnimation(me, engine:getAnimationController():getAssetId(1))
 							setthreadidentity(8)
@@ -5555,7 +5555,7 @@
 		-- dropped while a patch is being placed.
 		local patching = 0
 		pcall(function()
-			local util = gameRequire(replicatedStorage.TS.animation["animation-util"]).GameAnimationUtil
+			local util = gameRequire(replicatedStorage.rbxts_include.node_modules["@easy-games"]["game-core"].out.shared.util["animation-util"]).AnimationUtil
 			local animations = Game.blockEngine() and Game.blockEngine():getAnimationController()
 			local placeId = animations and animations:getAssetId(0)
 			if placeId ~= nil and type(util.playAnimation) == "function" then
@@ -6121,7 +6121,7 @@
 		end
 		local digAnimation
 		pcall(function()
-			local animationUtil = gameRequire(replicatedStorage.TS.animation["animation-util"]).GameAnimationUtil
+			local animationUtil = gameRequire(replicatedStorage.rbxts_include.node_modules["@easy-games"]["game-core"].out.shared.util["animation-util"]).AnimationUtil
 			local types = gameRequire(replicatedStorage.TS.animation["animation-type"]).AnimationType
 			setthreadidentity(2)
 			digAnimation = animationUtil:getAssetId(types.SHOVEL_DIG)
@@ -7414,7 +7414,7 @@
 				end
 				local track, billboard
 				if animation and animation.type then
-					local util = gameRequire(replicatedStorage.TS.animation["animation-util"]).GameAnimationUtil
+					local util = gameRequire(replicatedStorage.rbxts_include.node_modules["@easy-games"]["game-core"].out.shared.util["animation-util"]).AnimationUtil
 					setthreadidentity(2)
 					local object = util:getAnimation(animation.type)
 					setthreadidentity(8)
@@ -12911,6 +12911,61 @@ float4 main(Corner In) : SV_TARGET
 				return false
 			end
 			BW.state.daveyHits = (BW.state.daveyHits or 0) + 1
+			-- the hit is shown like one made by hand (the reference passes "show" for both): the block's health
+			-- bar and hit/break effect, the arm's block-hit swing and the first-person swing
+			local shownPlace, shownName = cannon.Position, cannon.Name
+			local shownMost, shownHealth = tonumber(cannon:GetAttribute("MaxHealth")) or 0, tonumber(cannon:GetAttribute("Health"))
+			task.spawn(function()
+				local shown, problem = pcall(function()
+					local engine = Game.blockEngine()
+					local cell = engine:getBlockPosition(shownPlace)
+					local breakers = Game.controller("BlockBreakController")
+					local breaker = breakers and breakers.blockBreaker
+					local metas = Game.items()
+					local toolMeta = tool and metas[tool.Name]
+					local kind = metas[shownName] and metas[shownName].block and metas[shownName].block.breakType
+					local took = kind and toolMeta and toolMeta.breakBlock and toolMeta.breakBlock[kind] or 2
+					local most = shownMost
+					local before = shownHealth or most
+					setthreadidentity(2)
+					if breaker and type(breaker.updateHealthbar) == "function" and result ~= "destroyed" then
+						pcall(breaker.updateHealthbar, breaker, { blockPosition = cell }, before, math.max(most, before), took, cannon)
+					end
+					local effect = breaker and breaker.breakEffect
+					if effect then
+						pcall(function()
+							if result == "destroyed" then
+								effect:playBreak(shownName, cell, me)
+								if breaker.blockHealthbar then
+									breaker.blockHealthbar:destroy()
+								end
+							else
+								effect:playHit(shownName, cell, me)
+							end
+						end)
+					end
+					setthreadidentity(8)
+					local util = gameRequire(replicatedStorage.rbxts_include.node_modules["@easy-games"]["game-core"].out.shared.util["animation-util"]).AnimationUtil
+					setthreadidentity(2)
+					local track = util:playAnimation(me, engine:getAnimationController():getAssetId(1))
+					local view = Game.controller("ViewmodelController")
+					if view and type(view.playAnimation) == "function" then
+						pcall(view.playAnimation, view, 15)
+					end
+					setthreadidentity(8)
+					BW.state.daveyShown = (BW.state.daveyShown or 0) + 1
+					task.wait(0.3)
+					if track then
+						track:Stop()
+						track:Destroy()
+					end
+				end)
+				pcall(setthreadidentity, 8)
+				if not shown then
+					BW.state.daveyShowError = tostring(problem)
+					BW.note("AutoDavey", "showFailed", { why = tostring(problem):sub(1, 200) })
+				end
+			end)
 			return true
 		end
 		--- keepLast: stop while one hit is still needed. Without it: hit until it is gone.
@@ -15787,7 +15842,7 @@ float4 main(Corner In) : SV_TARGET
 	local function kitUmaShow()
 		pcall(function()
 			local animations = gameRequire(replicatedStorage.TS.animation["animation-type"]).AnimationType
-			gameRequire(replicatedStorage.TS.animation["animation-util"]).GameAnimationUtil:playAnimation(me.Character, animations.WIZARD_BALL_CAST)
+			gameRequire(replicatedStorage.rbxts_include.node_modules["@easy-games"]["game-core"].out.shared.util["animation-util"]).AnimationUtil:playAnimation(me.Character, animations.WIZARD_BALL_CAST)
 			local sounds = gameRequire(replicatedStorage.TS.sound["game-sound"]).GameSound
 			local sample = Instance.new("Sound")
 			sample.SoundId, sample.Volume, sample.PlayOnRemove = sounds.SPIRIT_SUMMONER_CHANGE_AFFINITY, 0.6, true
@@ -15885,7 +15940,7 @@ float4 main(Corner In) : SV_TARGET
 	local function kitCollectShow(animation, sound)
 		pcall(function()
 			local animations = gameRequire(replicatedStorage.TS.animation["animation-type"]).AnimationType
-			gameRequire(replicatedStorage.TS.animation["animation-util"]).GameAnimationUtil:playAnimation(me.Character, animations[animation])
+			gameRequire(replicatedStorage.rbxts_include.node_modules["@easy-games"]["game-core"].out.shared.util["animation-util"]).AnimationUtil:playAnimation(me.Character, animations[animation])
 			if sound then
 				local sounds = gameRequire(replicatedStorage.TS.sound["game-sound"]).GameSound
 				local sample = Instance.new("Sound")
