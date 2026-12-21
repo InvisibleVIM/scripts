@@ -83,7 +83,7 @@ if not shared then
 end
 loadstring("getfenv().LPH_NO_VIRTUALIZE = function(...) return ... end")()
 
-local BeyRivals = { connections = {}, toggleRefreshers = {}, segmentRefreshers = {}, VERSION = "bw-161", alive = true }
+local BeyRivals = { connections = {}, toggleRefreshers = {}, segmentRefreshers = {}, VERSION = "bw-162", alive = true }
 if shared.BedWars then
 	pcall(shared.BedWars.detach)
 end
@@ -5732,7 +5732,7 @@ local create, statusLabel, panel, nextOrder, makePage, rowBase, rowLabel, headin
 -- Ice fishing spots carry a "Catch Fish" prompt (range 10): pressing it when you stand in range is optional.
 ;(function()
 	local B = BeyRivals
-	B.VERSION = "bw-161"
+	B.VERSION = "bw-162"
 	B.errors = B.errors or {}
 	local BW = { log = {}, state = { rounds = 0, won = 0, lost = 0, presses = 0, insideFrames = 0, frames = 0 } }
 	B.bw = BW
@@ -19437,41 +19437,197 @@ float4 main(Corner In) : SV_TARGET
 	-- AutoDavey: when you launch yourself from a cannon it is broken as you leave, so it is back in your hands
 	-- for the next jump (hit down to its last hit first, finished off the moment you fly), and you can jump on
 	-- launch.
+	-- AutoDavey, as the reference does it (kit handler "Davey", 19f6dfc67b):
+	--   * the moment you start aiming a cannon it is hit down until ONE hit is left (wood pickaxe: one hit);
+	--   * at the launch the same is done again in case that was not finished, then the game's own launch runs,
+	--     then (Jump on impact) a jump, then, once the launch has really moved you, the last hit breaks it;
+	--   * Legit switch: the pickaxe is picked on the hotbar like a player would and the hit waits until it is
+	--     in the hand; without it the hand is only changed on the server's side;
+	--   * Limit to items: only while a tool is in the hand; never within 0.4 s of a sword swing.
+	-- Hits left = the block's health / what one hit of my best tool for it takes off; hits already sent but not
+	-- yet shown in the health are counted, so the "one left" stop does not overshoot and break it early.
 	feature("BwAutoDavey", "AutoDavey", function(undo, entry)
-		local controller = assert(Game.controller("CannonHandController"), "no CannonHandController")
-		swap(undo, controller, "launchSelf", function(original)
+		local hands = assert(Game.controller("CannonHandController"), "no CannonHandController")
+		local cannons = Game.controller("CannonController")
+		local runs, records = {}, {}
+		local function ping()
+			return me:GetNetworkPing() or 0.05
+		end
+		local function hitsLeft(cannon)
+			local metas = Game.items()
+			local meta = metas[cannon.Name]
+			local kind = meta and meta.block and meta.block.breakType
+			local tool = breakTool(cannon.Name)
+			local toolMeta = tool and metas[tool.Name]
+			local perHit = kind and toolMeta and toolMeta.breakBlock and toolMeta.breakBlock[kind] or 2
+			local health
+			pcall(function()
+				local engine = Game.blockEngine()
+				local data = engine:getStore():getBlockData(engine:getBlockPosition(cannon.Position))
+				health = data and (data:GetAttribute("1") or data:GetAttribute("Health"))
+			end)
+			pcall(setthreadidentity, 8)
+			health = tonumber(health) or tonumber(cannon:GetAttribute("Health")) or 0
+			return health / perHit, tool
+		end
+		local function canBreak()
+			if not Config.BwAutoDaveyItems then
+				return true
+			end
+			local held = hand()
+			local meta = held and Game.items()[held.Name]
+			return meta ~= nil and meta.breakBlock ~= nil
+		end
+		--- One hit on the cannon with the right tool. True when the hit went out.
+		local function hitOnce(cannon, tool)
+			local swords = Game.controller("SwordController")
+			if swords and workspace:GetServerTimeNow() - (tonumber(swords.lastAttack) or 0) <= 0.4 then
+				return false
+			end
+			if tool and Config.BwAutoDaveyLegit and hand() ~= tool and selectOnHotbar(tool) then
+				-- wait until the pickaxe really is the held item (the reference waits for the inventory to change)
+				local limit = os.clock() + math.max(0.5, ping() * 4)
+				while hand() ~= tool and os.clock() < limit and entry.on do
+					task.wait()
+				end
+				BW.state.daveyLegitSwitches = (BW.state.daveyLegitSwitches or 0) + 1
+			end
+			local result, why = hitBlock(cannon)
+			pcall(setthreadidentity, 8)
+			if why or not result or result == "cancelled" then
+				BW.state.daveyHitRefused = (BW.state.daveyHitRefused or 0) + 1
+				BW.state.daveyLastRefusal = tostring(why or result)
+				return false
+			end
+			BW.state.daveyHits = (BW.state.daveyHits or 0) + 1
+			return true
+		end
+		--- keepLast: stop while one hit is still needed. Without it: hit until it is gone.
+		local function breakCannon(cannon, keepLast)
+			local run = (runs[cannon] or 0) + 1
+			runs[cannon] = run
+			local deadline = os.clock() + 0.6 + ping()
+			local record = records[cannon]
+			if not record then
+				record = { baseline = hitsLeft(cannon), sent = 0 }
+				records[cannon] = record
+			end
+			local function pending(left)
+				return left - math.max(record.sent - math.max(record.baseline - left, 0), 0)
+			end
+			local sentNow = 0
+			repeat
+				local _, root, life = body()
+				if not entry.on or not B.alive or not root or not life or life.Health <= 0 or not canBreak() or runs[cannon] ~= run then
+					return sentNow
+				end
+				local offset = cannon.Position - root.Position
+				if offset:Dot(offset) > 900 then
+					return sentNow
+				end
+				local left, tool = hitsLeft(cannon)
+				if keepLast and pending(left) <= 1.001 then
+					return sentNow
+				end
+				if hitOnce(cannon, tool) then
+					record.sent += 1
+					sentNow += 1
+					if keepLast and pending(left) <= 1.001 then
+						return sentNow
+					end
+					task.wait(0.1)
+				else
+					task.wait(0.03)
+				end
+			until not cannon.Parent or os.clock() > deadline
+			return sentNow
+		end
+		if cannons and type(cannons.startAiming) == "function" then
+			swap(undo, cannons, "startAiming", function(original)
+				return function(self, cannon, ...)
+					local results = table.pack(original(self, cannon, ...))
+					pcall(setthreadidentity, 8)
+					if entry.on and Config.BwAutoDaveyBreak and typeof(cannon) == "Instance" and cannon.Parent and canBreak() then
+						local left = hitsLeft(cannon)
+						if left > 1 then
+							task.spawn(function()
+								local sent = breakCannon(cannon, true)
+								BW.note("AutoDavey", "aim", { hitsLeft = math.floor(left * 100) / 100, sent = sent, legit = Config.BwAutoDaveyLegit == true, held = hand() and hand().Name })
+							end)
+						end
+					end
+					return table.unpack(results, 1, results.n)
+				end
+			end)
+		end
+		swap(undo, hands, "launchSelf", function(original)
 			return function(self, cannon, ...)
 				if not entry.on or typeof(cannon) ~= "Instance" then
 					return original(self, cannon, ...)
 				end
-				local character, root = body()
-				local held = hand()
-				local near = root and (cannon.Position - root.Position).Magnitude <= 20
-				local ready = false
-				if Config.BwAutoDaveyBreak and near and not (Config.BwAutoDaveyItems and not held) then
-					ready = weakenCannon(cannon)
+				local _, root, life = body()
+				local near = false
+				if Config.BwAutoDaveyBreak and cannon.Parent and root and canBreak() then
+					local offset = cannon.Position - root.Position
+					near = offset:Dot(offset) <= 900
 				end
+				local leftBefore = cannon.Parent and hitsLeft(cannon) or nil
+				local sentBefore = 0
+				if near then
+					local ok, sent = pcall(breakCannon, cannon, true)
+					sentBefore = ok and sent or 0
+				else
+					runs[cannon] = (runs[cannon] or 0) + 1
+				end
+				pcall(setthreadidentity, 8)
+				local speedBefore = root and root.AssemblyLinearVelocity or Vector3.zero
+				local started = os.clock()
+				local aimFlight = BW.state.daveyAimFlight == true
 				local results = table.pack(pcall(original, self, cannon, ...))
-				setthreadidentity(8)
+				pcall(setthreadidentity, 8)
 				BW.state.daveyLaunches = (BW.state.daveyLaunches or 0) + 1
-				if Config.BwAutoDaveyJump and character then
-					local humanoid = character:FindFirstChildOfClass("Humanoid")
-					if humanoid then
-						humanoid:ChangeState(Enum.HumanoidStateType.Jumping)
-					end
+				local jumped = false
+				if Config.BwAutoDaveyJump and life and life.Health > 0 and not aimFlight then
+					life:ChangeState(Enum.HumanoidStateType.Jumping)
+					jumped = true
+					BW.state.daveyJumps = (BW.state.daveyJumps or 0) + 1
 				end
-				if ready then
+				local record = { hitsLeft = leftBefore and math.floor(leftBefore * 100) / 100, sentBefore = sentBefore, near = near, jumped = jumped, legit = Config.BwAutoDaveyLegit == true, ok = results[1], ping = math.floor(ping() * 1000) }
+				if near and cannon.Parent then
 					task.spawn(function()
-						for _ = 1, 3 do
-							if not cannon.Parent then
-								break
-							end
-							hitBlock(cannon)
+						local answer = results[2]
+						if results[1] and type(answer) == "table" and type(answer.await) == "function" then
+							pcall(answer.await, answer)
+							pcall(setthreadidentity, 8)
+						elseif os.clock() - started < 0.02 then
+							-- the launch has to have moved me before the last hit, or the cannon is gone under me
+							local limit = os.clock() + 0.05
+							repeat
+								runService.Heartbeat:Wait()
+								local _, nowRoot = body()
+								if not cannon.Parent or not nowRoot then
+									break
+								end
+								local change = nowRoot.AssemblyLinearVelocity - speedBefore
+							until change:Dot(change) > 1600 or os.clock() >= limit
 						end
-						if not cannon.Parent then
+						local sentAfter = 0
+						if cannon.Parent then
+							sentAfter = breakCannon(cannon)
+						end
+						task.wait(0.25)
+						record.sentAfter, record.broken = sentAfter, cannon.Parent == nil
+						record.afterMs = math.floor((os.clock() - started) * 1000)
+						record.held = hand() and hand().Name
+						if record.broken then
 							BW.state.daveyBroken = (BW.state.daveyBroken or 0) + 1
 						end
+						BW.note("AutoDavey", "launch", record)
+						records[cannon], runs[cannon] = nil, nil
 					end)
+				else
+					BW.note("AutoDavey", "launch", record)
+					records[cannon], runs[cannon] = nil, nil
 				end
 				if not results[1] then
 					error(results[2], 0)
@@ -19677,7 +19833,10 @@ float4 main(Corner In) : SV_TARGET
 				return finish("aimed, launch it yourself")
 			end
 			local started = os.clock()
+			-- AutoDavey does not jump during an aimed flight (as the reference)
+			BW.state.daveyAimFlight = true
 			pcall(controller.launchSelf, controller, cannon)
+			BW.state.daveyAimFlight = false
 			setthreadidentity(8)
 			BW.state.daveyAim = ("flying %.0f studs, %.1f s"):format(distance, flight)
 			if Config.BwDaveyAimAssist then
