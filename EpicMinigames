@@ -15,7 +15,7 @@ if not shared then
 end
 loadstring("getfenv().LPH_NO_VIRTUALIZE = function(...) return ... end")()
 
-local BeyRivals = { connections = {}, toggleRefreshers = {}, segmentRefreshers = {}, VERSION = "em-184", alive = true }
+local BeyRivals = { connections = {}, toggleRefreshers = {}, segmentRefreshers = {}, VERSION = "em-185", alive = true }
 if shared.EpicMinigames then
 	pcall(shared.EpicMinigames.detach)
 end
@@ -5788,8 +5788,28 @@ local create, statusLabel, panel, nextOrder, makePage, rowBase, rowLabel, headin
 				local last = trail.crumbs[#trail.crumbs]
 				local state = human:GetState()
 				local airborne = state == Enum.HumanoidStateType.Jumping or state == Enum.HumanoidStateType.Freefall
-				local jumped = airborne and not trail.airborne and part.AssemblyLinearVelocity.Y > 8
-				trail.airborne = airborne
+				-- (By the speed as well: another player's humanoid state arrives late or not at all.)
+				local rising = part.AssemblyLinearVelocity.Y
+				local jumped = (airborne and not trail.airborne and rising > 8) or (rising > 30 and (trail.rising or 0) < 20)
+				if jumped and now - (trail.jumpedAt or 0) < 0.3 then
+					jumped = false
+				end
+				trail.airborne, trail.rising = airborne, rising
+				if jumped then
+					trail.jumpedAt = now
+					-- The takeoff was where they last stood, not where they are now, part way up.
+					if trail.stood and (trail.stood - part.Position).Magnitude < 9 then
+						if last and (last.pos - trail.stood).Magnitude < 0.3 then
+							last.jump = true
+						else
+							table.insert(trail.crumbs, { pos = trail.stood, t = now, jump = true })
+						end
+						jumped = false
+						last = trail.crumbs[#trail.crumbs]
+					end
+				elseif math.abs(rising) < 14 then
+					trail.stood = part.Position
+				end
 				if not last or (part.Position - last.pos).Magnitude > 1.5 or jumped then
 					table.insert(trail.crumbs, { pos = part.Position, t = now, jump = jumped or nil })
 					if #trail.crumbs > 1500 then
@@ -17312,6 +17332,182 @@ local create, statusLabel, panel, nextOrder, makePage, rowBase, rowLabel, headin
 		log(("Rowing Rush: answered %d sequences (%d keys %s), left %d to you"):format(right, typed, viaListener and "through the game's listener" or "as key presses", skipped))
 	end
 
+	-- Bombs Away (controller). USER 22 Dec 02:43: "make a handler for this avoiding the bombs".
+	-- One player stands at the top and drops bombs from six slots down a wall of pegs (the chute is
+	-- the plane of `pegs`, about 47 wide and 27 high); everyone else is on a narrow strip at its
+	-- foot. The bombs are the children of `bombs` (all but `mkeep`). Where one comes out is known
+	-- only roughly while it is high up and well once it is low, so every spot on the strip is priced
+	-- by the bombs that could reach it: each bomb by where it is heading, how sure that is, and where
+	-- I would be standing by the time it is down. Then the cheapest spot is walked to. No jumps.
+	-- How far a blast reaches is not known from the recordings: 11 studs until an Explosion is seen
+	-- (its BlastRadius is then used and kept in EpicMinigames/bombsaway.json), and the log says how
+	-- far off others were when they were blown up.
+	EM.handlers["Bombs Away"] = function(round)
+		local model = round.model
+		local bombs, pegs = model:WaitForChild("bombs", 10), model:WaitForChild("pegs", 10)
+		if not bombs or not pegs then
+			log("Bombs Away: no bombs or pegs folder, left to you")
+			return
+		end
+		local FILE = "EpicMinigames/bombsaway.json"
+		local known = {}
+		pcall(function()
+			local saved = httpService:JSONDecode(readfile(FILE))
+			if type(saved) == "table" then
+				known = saved
+			end
+		end)
+		local blast = tonumber(known.blast) or 11
+		local boxAt, boxSize = pegs:GetBoundingBox()
+		local reach = boxAt:VectorToWorldSpace(boxSize)
+		local low, high = boxAt.Position.Z - math.abs(reach.Z) / 2 + 1.5, boxAt.Position.Z + math.abs(reach.Z) / 2 - 1.5
+		local chuteX, bottom = boxAt.Position.X, boxAt.Position.Y - math.abs(reach.Y) / 2
+		local links, live = {}, {}
+		local seen, nearest, killedFar, sparedNear, moved = 0, nil, 0, nil, 0
+		local ends = {}
+		local function placeOf(object)
+			local part = object:IsA("BasePart") and object or object:FindFirstChildWhichIsA("BasePart", true)
+			return part and part.Position, part and part.AssemblyLinearVelocity
+		end
+		local function follow(object)
+			if object.Name == "mkeep" or live[object] or object:IsA("Explosion") then
+				return
+			end
+			local at = placeOf(object)
+			if at and at.Y < 220 then
+				live[object] = { born = os.clock(), at = at, vel = Vector3.zero }
+				seen += 1
+			end
+		end
+		---A bomb is gone: who stood how far off, and who of them was out a moment later.
+		local function ended(bomb)
+			local part = root()
+			if part then
+				local gap = (part.Position - bomb.at).Magnitude
+				nearest = math.min(nearest or gap, gap)
+			end
+			if #ends < 6 then
+				table.insert(ends, ("(%d,%d,%d) after %.1fs"):format(bomb.at.X, bomb.at.Y, bomb.at.Z, os.clock() - bomb.born))
+			end
+			local stood = {}
+			for _, player in ipairs(playersService:GetPlayers()) do
+				local body = player.Character and player.Character:FindFirstChild("HumanoidRootPart")
+				if body and Trails.alive(player) and body.Position.Y < bottom + 12 then
+					stood[player] = (body.Position - bomb.at).Magnitude
+				end
+			end
+			task.delay(0.35, function()
+				for player, gap in pairs(stood) do
+					if not Trails.alive(player) then
+						if gap < 30 then
+							killedFar = math.max(killedFar, gap)
+						end
+					else
+						sparedNear = math.min(sparedNear or gap, gap)
+					end
+				end
+			end)
+		end
+		table.insert(links, workspace.DescendantAdded:Connect(function(object)
+			if object:IsA("Explosion") and math.abs(object.Position.X - chuteX) < 25 and object.Position.Z > low - 15 and object.Position.Z < high + 15 then
+				if object.BlastRadius > 0 and object.BlastRadius < 40 and object.BlastRadius ~= known.blast then
+					blast, known.blast = object.BlastRadius, object.BlastRadius
+					log(("Bombs Away: a blast reaches %.1f studs"):format(object.BlastRadius))
+					pcall(function()
+						writefile(FILE, httpService:JSONEncode(known))
+					end)
+				end
+			end
+		end))
+		local goal
+		while round.live() do
+			local part, human = root(), humanoid()
+			for _, object in ipairs(bombs:GetChildren()) do
+				follow(object)
+			end
+			for object, bomb in pairs(live) do
+				local at, vel = nil, nil
+				if object.Parent then
+					at, vel = placeOf(object)
+				end
+				if at then
+					bomb.at, bomb.vel = at, vel
+				else
+					live[object] = nil
+					ended(bomb)
+				end
+			end
+			if part and human then
+				if part.Position.Y > bottom + 14 then
+					round.detail = "you are the one dropping them: left to you"
+				else
+					local here, pace = part.Position, math.max(human.WalkSpeed, 8)
+					-- As far from the chute as the strip lets me stand.
+					local awayX = here.X
+					for step = 0, 6 do
+						local x = here.X + (here.X >= chuteX and 1 or -1) * step
+						if math.abs(x - chuteX) > 13 or not Move.ground(Vector3.new(x, here.Y, here.Z)) or workspace:Raycast(here, Vector3.new(x - here.X + (here.X >= chuteX and 1.2 or -1.2), 0, 0), (function()
+							local params = RaycastParams.new()
+							params.FilterType = Enum.RaycastFilterType.Include
+							params.FilterDescendantsInstances = { model }
+							params.RespectCanCollide = true
+							return params
+						end)()) then
+							break
+						end
+						awayX = x
+					end
+					local offX = math.abs(awayX - chuteX)
+					local list = {}
+					for _, bomb in pairs(live) do
+						local height = math.max(bomb.at.Y - bottom, 0)
+						local down = math.max(-bomb.vel.Y, 12)
+						local eta = height > 0.5 and height / math.clamp(down, 12, 45) or 0
+						local toward = math.clamp(bomb.at.Z + bomb.vel.Z * math.min(eta, 0.25), low - 2, high + 2)
+						local across = height > 4 and offX or math.abs(awayX - bomb.at.X)
+						table.insert(list, { z = toward, eta = eta, unsure = 0.8 + 0.85 * math.sqrt(height), span = math.sqrt(math.max(blast * blast - across * across, 9)) + 1.5 })
+					end
+					local best, bestPrice, stay
+					for z = low, high, 1 do
+						local price = math.abs(z - here.Z) * 0.004 + math.max(0, 4 - math.min(z - low, high - z)) * 0.02
+						for _, bomb in ipairs(list) do
+							local there = here.Z + math.clamp(z - here.Z, -pace * bomb.eta, pace * bomb.eta)
+							local clearBy = math.abs(there - bomb.z) - bomb.span
+							price += (1 / (0.4 + bomb.eta)) / (1 + math.exp(math.clamp(clearBy / bomb.unsure * 1.7, -30, 30)))
+						end
+						if goal and math.abs(z - goal) < 0.6 then
+							stay = price
+						end
+						if not bestPrice or price < bestPrice then
+							best, bestPrice = z, price
+						end
+					end
+					-- (Only change your mind for a spot that is clearly better: no dithering between two.)
+					if not goal or not stay or stay > bestPrice + 0.06 then
+						if goal and math.abs(best - goal) > 2 then
+							moved += 1
+						end
+						goal = best
+					end
+					if #list == 0 and not (round.detail or ""):find("bombs", 1, true) then
+						goal = (low + high) / 2
+					end
+					local spot = Vector3.new(awayX, here.Y, goal)
+					if flat(spot - here).Magnitude > 0.7 and Move.ground(Vector3.new(here.X, here.Y, here.Z + math.clamp(goal - here.Z, -3, 3))) then
+						Move.to(spot)
+					end
+					round.detail = ("%d bombs coming down, going to %d (I am at %d), blast taken as %.0f"):format(#list, goal, here.Z, blast)
+				end
+			end
+			task.wait(0.04)
+		end
+		for _, link in ipairs(links) do
+			link:Disconnect()
+		end
+		task.wait(0.4)
+		log(("Bombs Away: %d bombs, changed spot %d times, nearest one went off %s studs from me; others were blown up at up to %.1f studs and spared as near as %s; blast taken as %.1f; bombs ended at: %s"):format(seen, moved, nearest and ("%.1f"):format(nearest) or "?", killedFar, sparedNear and ("%.1f"):format(sparedNear) or "?", blast, table.concat(ends, ", ")))
+	end
+
 	-- The Crusher. USER: "for this one pathfind to the open squares and go through them. make
 	-- it a toggle tho"; "crusher handler should work for this too. for all maps."; "at the
 	-- start the first drop is covered and says "Start" over it. it should stand on top of
@@ -17625,6 +17821,7 @@ local create, statusLabel, panel, nextOrder, makePage, rowBase, rowLabel, headin
 			return grid, start, found, down, side, #dangers
 		end
 		local dropped, landedY = 0, nil
+		local followed, pathed = 0, 0
 		local watched, lastFall = nil, 0
 		local links = {}
 		local trail, trailAt = {}, 0
@@ -17689,6 +17886,263 @@ local create, statusLabel, panel, nextOrder, makePage, rowBase, rowLabel, headin
 				reached, reachedAt = true, os.clock()
 			end
 		end
+		-- ── Copying the other players (em-185) ──
+		-- USER 22 Dec 02:42: "make the crusher handler better/actually work? if you don't know which
+		-- way to go through just regular pathfinding. see what other plays do and copy that exactly".
+		-- What failed: Christmas Trial, "no safe way down found from here" for 8 s, then crushed. That
+		-- map lands you at height 301 and the way on CLIMBS to 330 before the next drop; the planner
+		-- below only ever looks for a hole in the floor you are standing on. Order now:
+		--   1. the exact trail of a player who is further on (walked, jumped and dropped where they did);
+		--   2. a round that reached the goal on this map (yours, or another player's seen since em-185);
+		--   3. the planner; 4. the game's pathfinder toward whoever is ahead, the nearest hole, the goal.
+		--FOLLOWER-BEGIN
+		local Follow = { bad = {}, done = {}, cursor = nil, guide = nil, why = "nobody to follow", jumps = 0, switches = 0, held = 0, used = {} }
+		function Follow.finished(points)
+			local last = points[#points]
+			return last ~= nil and goalY ~= nil and last.pos.Y < goalY + 22
+		end
+		---Where to step onto a trail: the last point about as near as the nearest one (the last, so a
+		---wrong turn they came back from is skipped).
+		function Follow.join(points, here, falling)
+			local tall = falling and 12 or 4.5
+			local least
+			for index = 1, #points do
+				local rise = math.abs(points[index].pos.Y - here.Y)
+				if rise < tall then
+					local gap = flat(points[index].pos - here).Magnitude + rise * 0.5
+					if not least or gap < least then
+						least = gap
+					end
+				end
+			end
+			if not least then
+				return nil
+			end
+			for index = #points, 1, -1 do
+				local rise = math.abs(points[index].pos.Y - here.Y)
+				if rise < tall and flat(points[index].pos - here).Magnitude + rise * 0.5 <= least + 1.5 then
+					return index, least
+				end
+			end
+		end
+		function Follow.ahead(points, index)
+			local total = 0
+			for at = index + 1, #points do
+				total += (points[at].pos - points[at - 1].pos).Magnitude
+				if total > 160 then
+					break
+				end
+			end
+			return total
+		end
+		---Who to copy from here: whoever's trail passes me and goes furthest on.
+		function Follow.choose(here, falling)
+			local now = os.clock()
+			local best, bestScore, bestIndex, bestPoints
+			local function consider(key, points, extra)
+				if #points < 4 or (Follow.bad[key] or 0) > now then
+					return
+				end
+				local index, gap = Follow.join(points, here, falling)
+				if not index or gap > 30 then
+					return
+				end
+				local on = Follow.ahead(points, index)
+				-- (The one being copied is kept while I am right behind them.)
+				if on < 6 and Follow.guide ~= key then
+					return
+				end
+				local score = on - gap * 3 + extra + (Follow.finished(points) and 60 or 0) + (Follow.guide == key and 40 or 0)
+				-- something solid between me and their trail: only if there is nothing better
+				if gap > 5 and workspace:Raycast(here, points[index].pos - here, solid) then
+					score -= 80
+				end
+				if not bestScore or score > bestScore then
+					best, bestScore, bestIndex, bestPoints = key, score, index, points
+				end
+			end
+			for player, trail in pairs(Trails.of) do
+				if playerAlive(player) or Follow.finished(trail.crumbs) then
+					consider(player, trail.crumbs, 0)
+				end
+			end
+			if Follow.recorded then
+				consider("recorded", Follow.recorded, -60)
+			end
+			return best, bestIndex, bestPoints
+		end
+		---One step along the trail. False when there is nobody to copy (the planner takes over).
+		function Follow.step(part, human, above)
+			local now = os.clock()
+			local here = part.Position
+			local falling = part.AssemblyLinearVelocity.Y < -14
+			local standing = human.FloorMaterial ~= Enum.Material.Air
+			if not Follow.guide or now - (Follow.choseAt or 0) > 0.5 or (Follow.bad[Follow.guide] or 0) > now then
+				Follow.choseAt = now
+				local guide, index, points = Follow.choose(here, falling)
+				if guide ~= Follow.guide and (standing or not Follow.guide) then
+					Follow.guide, Follow.points, Follow.cursor = guide, points, index
+					Follow.done, Follow.shift = {}, guide and guide ~= "recorded" and Trails.of[guide] and Trails.of[guide].shift or 0
+					Follow.spot, Follow.movedAt, Follow.endAt = here, now, nil
+					if guide then
+						Follow.switches += 1
+						Follow.used[guide == "recorded" and "a saved round" or guide.Name] = true
+					end
+				end
+			end
+			local points = Follow.points
+			if not Follow.guide or not points or not Follow.cursor then
+				return false
+			end
+			-- (A very long trail loses points at its front.)
+			local trail = Follow.guide ~= "recorded" and Trails.of[Follow.guide]
+			if trail and (trail.shift or 0) ~= Follow.shift then
+				Follow.cursor = math.max(1, Follow.cursor - ((trail.shift or 0) - Follow.shift))
+				Follow.shift, Follow.done = trail.shift or 0, {}
+			end
+			local name = Follow.guide == "recorded" and "a saved round" or Follow.guide.Name
+			local cursor = math.min(Follow.cursor, #points)
+			if falling then
+				-- In a drop: be over the point they were over at this height.
+				while cursor < #points and points[cursor].pos.Y > here.Y - 3 do
+					cursor += 1
+				end
+				Follow.cursor = cursor
+				local aim = cursor
+				while aim < #points and points[aim].pos.Y > here.Y - 12 and points[aim + 1].pos.Y < points[aim].pos.Y do
+					aim += 1
+				end
+				Follow.spot, Follow.movedAt = here, now
+				Move.to(Vector3.new(points[aim].pos.X, here.Y, points[aim].pos.Z))
+				round.detail = ("dropping where %s dropped, crusher %d above"):format(name, above)
+				return true
+			end
+			-- Tick off what has been passed, but never past a jump not yet made.
+			local furthest
+			for index = cursor, math.min(cursor + 14, #points) do
+				local point = points[index]
+				if flat(point.pos - here).Magnitude < 2.4 and math.abs(point.pos.Y - here.Y) < (standing and 4.5 or 8) then
+					furthest = index
+				end
+				if point.jump and not Follow.done[index] then
+					break
+				end
+			end
+			if furthest then
+				cursor = furthest
+			end
+			local point = points[cursor]
+			if point.jump and not Follow.done[cursor] and flat(point.pos - here).Magnitude < 2.4 then
+				if not standing then
+					-- in the air already (stepped off, or still in my own last jump): past it
+					Follow.done[cursor] = true
+				elseif Move.canLeap(human) then
+					local onward = points[math.min(cursor + 3, #points)].pos - here
+					if flat(onward).Magnitude > 0.5 then
+						Move.to(here + flat(onward).Unit * 8)
+					end
+					if not Move.yours() and not Move.held() and Move.leap(human) then
+						Follow.done[cursor] = true
+						Follow.jumps += 1
+					end
+				end
+			end
+			if (not point.jump or Follow.done[cursor]) and cursor < #points and flat(point.pos - here).Magnitude < 2.4 then
+				cursor += 1
+			end
+			Follow.cursor = cursor
+			-- Aim a few studs along the trail so the walk does not stop at every point, but not past a
+			-- jump, and not round a corner.
+			local aim = cursor
+			while aim < #points and not (points[aim].jump and not Follow.done[aim]) and flat(points[aim + 1].pos - here).Magnitude < 5.5 and math.abs(points[aim + 1].pos.Y - here.Y) < 6 do
+				aim += 1
+			end
+			local target = points[aim].pos
+			local to = flat(target - here)
+			if cursor >= #points and to.Magnitude < 3 then
+				if Follow.finished(points) and goalPart then
+					Move.to(goalPart.Position)
+					round.detail = "at the end of the way, going to the goal"
+					return true
+				end
+				Follow.endAt = Follow.endAt or now
+				Follow.spot, Follow.movedAt = here, now -- waiting is not being stuck
+				round.detail = ("right behind %s, crusher %d above"):format(name, above)
+				-- they are standing still: find my own way on
+				return now - Follow.endAt < 1.2 and above > 25
+			end
+			Follow.endAt = nil
+			-- Something deadly that moves is on the next step this instant: wait for it, unless the
+			-- crusher leaves no time.
+			if standing and above > 22 and #sure > 0 and to.Magnitude > 0.5 then
+				local next = here + to.Unit * math.min(to.Magnitude, 4)
+				local hits = workspace:GetPartBoundsInBox(CFrame.new(next.X, here.Y - 0.5, next.Z), Vector3.new(3, 5, 3), rising)
+				if #hits > 0 then
+					Follow.heldAt = Follow.heldAt or now
+					if now - Follow.heldAt < 1.5 then
+						Follow.held += 1
+						Move.to(here)
+						Follow.spot, Follow.movedAt = here, now
+						round.detail = ("waiting for %s to clear, behind %s"):format(hits[1].Name, name)
+						return true
+					end
+				else
+					Follow.heldAt = nil
+				end
+			end
+			-- (Past the point, not at it: a humanoid stops dead on the place it is sent to.)
+			Move.to(to.Magnitude > 0.3 and here + to.Unit * math.max(to.Magnitude, 4) or target)
+			if (here - Follow.spot).Magnitude > 1.8 or Move.yours() then
+				Follow.spot, Follow.movedAt = here, now
+			elseif now - Follow.movedAt > 2.4 then
+				-- this one cannot be followed from here
+				Follow.bad[Follow.guide] = now + 6
+				Follow.spot, Follow.movedAt = here, now
+			elseif now - Follow.movedAt > 0.45 then
+				Move.jump()
+			end
+			round.detail = ("copying %s, %d steps behind, crusher %d above"):format(name, #points - cursor, above)
+			return true
+		end
+		--FOLLOWER-END
+		if saved then
+			Follow.recorded = {}
+			for index, point in ipairs(saved.points) do
+				Follow.recorded[index] = { pos = Vector3.new(point[1], point[2], point[3]), jump = point[4] and true or nil }
+			end
+		end
+		-- Every player who reaches the goal teaches this map, also after I am out: their trail is
+		-- kept as the map's saved round when it is the quickest.
+		local taughtBy = {}
+		task.spawn(function()
+			local ends = os.clock() + 150
+			while EM.alive and model.Parent and os.clock() < ends and (EM.round == nil or EM.round == round) do
+				Trails.step()
+				for player, trail in pairs(Trails.of) do
+					local crumbs = trail.crumbs
+					if not taughtBy[player] and #crumbs > 60 and Follow.finished(crumbs) then
+						taughtBy[player] = true
+						local points, sound = {}, true
+						for index, crumb in ipairs(crumbs) do
+							points[index] = { math.floor(crumb.pos.X * 10) / 10, math.floor(crumb.pos.Y * 10) / 10, math.floor(crumb.pos.Z * 10) / 10, crumb.jump and 1 or nil }
+							if index > 1 and flat(crumb.pos - crumbs[index - 1].pos).Magnitude > 14 then
+								sound = false -- teleported, or seen in pieces
+							end
+						end
+						local took = crumbs[#crumbs].t - crumbs[1].t
+						local kept = routes[mapName]
+						if sound and whole(points) and (not kept or type(kept.took) ~= "number" or took < kept.took) then
+							routes[mapName] = { took = math.floor(took * 10) / 10, points = points, at = os.time(), by = player.Name }
+							pcall(function()
+								writefile(ROUTES_FILE, httpService:JSONEncode(routes))
+							end)
+							log(("The Crusher: learned %s from %s (%.1fs, %d points)"):format(mapName, player.Name, took, #points))
+						end
+					end
+				end
+				task.wait(0.05)
+			end
+		end)
 		---Walk the recorded round again. False when there is none, or it has been lost.
 		local function follow(part, human)
 			if not saved or type(saved.points) ~= "table" or #saved.points < 10 then
@@ -17859,6 +18313,8 @@ local create, statusLabel, panel, nextOrder, makePage, rowBase, rowLabel, headin
 					round.detail = "left to you (the toggle is off)"
 				elseif REPLAY and follow(part, human) then
 					round.detail = ("walking your recorded round, point %d of %d, crusher %d above"):format(replayIndex, #saved.points, above)
+				elseif Follow.step(part, human, above) then
+					followed += 1
 				elseif grounded then
 					-- On the ground: look, plan, walk.
 					if not nodes or os.clock() - builtAt > 0.5 or math.abs(builtFeet - feet) > 4 then
@@ -17909,12 +18365,37 @@ local create, statusLabel, panel, nextOrder, makePage, rowBase, rowLabel, headin
 							end
 							round.detail = away > 1.5 and ("walking onto the Start cover, %d studs"):format(away) or "standing on the Start cover"
 						else
-							local safe = nodes and footing(nodes, part.Position, 9)
-							local mineKey = nodes and keyAt(part.Position)
-							if safe and nodes[mineKey] and nodes[mineKey].kind ~= "floor" then
-								Move.to(Vector3.new(nodes[safe].x, part.Position.Y, nodes[safe].z))
+							-- The game's own pathfinder: toward whoever is furthest on, else the nearest
+							-- hole, else the goal.
+							local aim, tag, bestGap
+							for player, trail in pairs(Trails.of) do
+								if playerAlive(player) and trail.pos then
+									local gap = (trail.pos - part.Position).Magnitude
+									if gap > 8 and trail.first and (not bestGap or #trail.crumbs > bestGap) then
+										aim, tag, bestGap = trail.pos, player.Name, #trail.crumbs
+									end
+								end
 							end
-							round.detail = ("no safe way down found from here: yours to steer (crusher %d above)"):format(above)
+							if not aim and nodes then
+								for _, node in pairs(nodes) do
+									if node.way then
+										local gap = flat(node.way - part.Position).Magnitude
+										if not bestGap or gap < bestGap then
+											aim, tag, bestGap = Vector3.new(node.way.X, part.Position.Y, node.way.Z), "a hole", gap
+										end
+									end
+								end
+							end
+							if not aim and goalPart then
+								aim, tag = goalPart.Position, "the goal"
+							end
+							if aim then
+								pathed += 1
+								Move.path(round, aim, "crusher " .. tag, 3)
+								round.detail = ("pathfinding toward %s, crusher %d above"):format(tag, above)
+							else
+								round.detail = ("nothing to go toward (crusher %d above)"):format(above)
+							end
 						end
 					end
 				else
@@ -17966,6 +18447,11 @@ local create, statusLabel, panel, nextOrder, makePage, rowBase, rowLabel, headin
 				kept = (", reached the goal in %.1fs (the kept round took %.1fs)"):format(took, saved.took)
 			end
 		end
+		local names = {}
+		for name in pairs(Follow.used) do
+			table.insert(names, name)
+		end
+		log(("The Crusher: copied players for %d looks (%s; %d changes, %d jumps, waited %d looks for spikes), pathfinding %d looks, last doing: %s"):format(followed, #names > 0 and table.concat(names, ", ") or "nobody", Follow.switches, Follow.jumps, Follow.held, pathed, tostring(round.detail)))
 		log(("The Crusher: went down %d floors (map %s, %d dangers known%s)%s"):format(dropped, mapName, #dangers, REPLAY and saved and (", copied your recorded round up to point %d of %d"):format(replayed, #saved.points) or "", kept))
 	end
 
