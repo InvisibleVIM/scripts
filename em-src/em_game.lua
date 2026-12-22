@@ -11983,7 +11983,8 @@
 				local keep, me = {}, root()
 				opts.each(function(part, name)
 					if me and part:IsA("BasePart") and (part.Position - me.Position).Magnitude < (opts.reach or 60) then
-						keep[part] = D.all[part] or { frame = part.CFrame, at = now, name = name or part.Name, vel = Vector3.zero }
+						local said = part:GetAttribute("Velocity") or part:GetAttribute("velocity")
+						keep[part] = D.all[part] or { frame = part.CFrame, at = now, name = name or part.Name, vel = typeof(said) == "Vector3" and said or Vector3.zero, falls = part:GetAttribute("gravity") }
 					end
 				end)
 				D.all = keep
@@ -12582,8 +12583,11 @@
 	--    what runs along the ground (`buster`, `Wave`, `Saw`). Your own movement keys win.
 	EM.handlers["Monster Melee"] = function(round)
 		local model = round.model
-		local LANDS = { bolt = 9, CrystalBomb = 14, missile = 11, spitPool = 8, Spiderweb = 8, IceStalag = 10, Flame = 8, AtkCrystal = 9, NodeLevl = 7, NodeDiag = 7 }
-		local RUNS = { buster = true, Wave = true, Saw = true }
+		-- em-189, from the round's own script: a bolt hits within 7 studs of where it lands (its
+		-- `velocity` and `gravity` are written on it), a CrystalBomb within 6, a `saw` runs on with its
+		-- `Velocity` and hits by touch. `buster`s come in three volleys, one aimed at each player.
+		local LANDS = { bolt = 9.5, CrystalBomb = 9.5, missile = 11, spitPool = 8, Spiderweb = 8, IceStalag = 10, Flame = 8, AtkCrystal = 9, NodeLevl = 7, NodeDiag = 7 }
+		local RUNS = { buster = true, Wave = true, Saw = true, saw = true }
 		local folders = { "bolts", "pillars", "Projectiles", "minions", "eggs" }
 		local things = EM.makeDangers({
 			reach = 160,
@@ -12608,6 +12612,28 @@
 				end
 			end,
 		})
+		-- USER 22 Dec 03:18: "it doesn't show me actually firing bullets at it?". The gun draws its own
+		-- shots while the LEFT button is held; counted here, with how long each button was held.
+		local shotsOut, leftHeld, rightHeld, lastLook = 0, 0, 0, os.clock()
+		-- (A shot is on me in half a second: known the moment it appears, not at the next listing.)
+		local news = {}
+		for _, name in ipairs({ "bolts", "Projectiles", "pillars" }) do
+			local folder = model:FindFirstChild(name)
+			if folder then
+				table.insert(news, folder.ChildAdded:Connect(function(thing)
+					if thing.Name == "Bullet" and thing:IsA("BasePart") then
+						local tool = character() and character():FindFirstChildOfClass("Tool")
+						local handle = tool and tool:FindFirstChild("Handle")
+						if handle and (thing.Position - handle.Position).Magnitude < 14 then
+							shotsOut += 1
+						end
+					end
+					if LANDS[thing.Name] or RUNS[thing.Name] or name == "pillars" then
+						things.listedAt = 0
+					end
+				end))
+			end
+		end
 		local walls = RaycastParams.new()
 		walls.FilterType = Enum.RaycastFilterType.Include
 		walls.FilterDescendantsInstances = { model:FindFirstChild("Map") or model }
@@ -12619,6 +12645,10 @@
 			if part and human then
 				local here = part.Position
 				things.look(now)
+				local since = math.min(now - lastLook, 0.2)
+				lastLook = now
+				leftHeld += userInputService:IsMouseButtonPressed(Enum.UserInputType.MouseButton1) and since or 0
+				rightHeld += userInputService:IsMouseButtonPressed(Enum.UserInputType.MouseButton2) and since or 0
 				if human ~= watched then
 					watched, lastHealth = human, human.Health
 				end
@@ -12630,7 +12660,7 @@
 							table.insert(close, near.Parent.Name .. "/" .. near.Name)
 						end
 					end
-					log(("Monster Melee: hit, %d -> %d at (%d, %d), %s; near: %s"):format(lastHealth, human.Health, here.X, here.Z, tostring(round.detail), table.concat(close, ", ")))
+					log(("Monster Melee: hit, %d -> %d at (%d, %d), %s; near: %s"):format(lastHealth, human.Health, here.X, here.Z, tostring(round.detail) .. (goal and ("; going to (%d, %d), speed %d"):format(goal.X, goal.Z, flat(part.AssemblyLinearVelocity).Magnitude) or ""), table.concat(close, ", ")))
 				end
 				lastHealth = human.Health
 				local boss = model:FindFirstChild("boss")
@@ -12647,7 +12677,14 @@
 							table.insert(runs, { at = at, vel = Vector3.new(vel.X, 0, vel.Z), size = math.max(thing.Size.X, thing.Size.Z) / 2, thing = thing, danger = danger })
 						else
 							local ground = at
-							if vel.Y < -8 and at.Y > here.Y then
+							local pull = tonumber(danger.falls)
+							if pull and at.Y > here.Y - 3 then
+								-- Its whole flight is known: where it is at my feet's height.
+								pull = math.max(math.abs(pull), 0.01)
+								local high = at.Y - here.Y + 3
+								local time = (vel.Y + math.sqrt(math.max(vel.Y * vel.Y + 2 * pull * high, 0))) / pull
+								ground = at + Vector3.new(vel.X, 0, vel.Z) * math.min(time, 4)
+							elseif vel.Y < -8 and at.Y > here.Y then
 								ground = at + vel * math.min((at.Y - here.Y + 3) / -vel.Y, 2)
 							end
 							if at.Y < here.Y + 60 or vel.Y < -8 then
@@ -12695,7 +12732,9 @@
 				end
 				local herePrice = price(here)
 				if not goal or now - goalAt > 0.35 or price(goal) > 4 then
-					local best, bestPrice = here, herePrice - 0.2
+					-- Everything is aimed at where I am when it is fired, so standing still is what gets hit:
+					-- always on round the boss, and only the price decides where.
+					local best, bestPrice, onward = here, herePrice + 1.5, false
 					local around = bossPart and flat(here - bossPart.Position) or Vector3.xAxis
 					local side = around.Magnitude > 1 and Vector3.new(-around.Unit.Z, 0, around.Unit.X) * spin or Vector3.xAxis
 					for step = 0, 15 do
@@ -12703,13 +12742,13 @@
 						local way = Vector3.new(math.cos(angle), 0, math.sin(angle))
 						for _, reach in ipairs({ 9, 18 }) do
 							local place = here + way * reach
-							local cost = price(place) + price(here + way * reach / 2) * 0.5 - math.max(way:Dot(side), 0) * 0.6
+							local cost = price(place) + price(here + way * reach / 2) * 0.5 - way:Dot(side) * 2
 							if cost < bestPrice and Move.ground(place, 9) and not workspace:Raycast(here, way * (reach + 2), walls) then
-								best, bestPrice = place, cost
+								best, bestPrice, onward = place, cost, way:Dot(side) > 0.2
 							end
 						end
 					end
-					if best == here then
+					if not onward then
 						spin = -spin -- nothing better this way round: circle the other way
 					elseif not goal or flat(best - goal).Magnitude > 4 then
 						moves += 1
@@ -12741,7 +12780,10 @@
 			end
 			task.wait(0.03)
 		end
-		log(("Monster Melee (%s): hit %d times, moved off %d times, %d hops"):format(tostring(val("mapname", "?")), hits, moves, hops))
+		for _, link in ipairs(news) do
+			link:Disconnect()
+		end
+		log(("Monster Melee (%s): hit %d times, moved off %d times, %d hops; left button held %.1fs, right %.1fs, about %d shots of yours seen"):format(tostring(val("mapname", "?")), hits, moves, hops, leftHeld, rightHeld, shotsOut))
 	end
 
 	-- Copying another player's way exactly (em-185 for The Crusher, shared since em-187). opts:
@@ -12866,6 +12908,18 @@
 			end
 			local name = Follow.guide == "recorded" and "a saved round" or Follow.guide.Name
 			local cursor = math.min(Follow.cursor, #points)
+			-- They walked a loop and came by here again later: leave the loop out.
+			if standing and now - (Follow.cutAt or 0) > 0.4 then
+				Follow.cutAt = now
+				for index = #points, cursor + 6, -1 do
+					local gap = points[index].pos - here
+					if flat(gap).Magnitude < 2.2 and math.abs(gap.Y) < 1.5 then
+						cursor, Follow.cursor = index, index
+						Follow.cuts = (Follow.cuts or 0) + 1
+						break
+					end
+				end
+			end
 			-- Carried elsewhere (a portal, a respawn), or thrown off: pick the trail up again here.
 			if flat(points[cursor].pos - here).Magnitude > 12 and now - (Follow.rejoinAt or 0) > 0.3 then
 				Follow.rejoinAt = now
@@ -13978,6 +14032,10 @@
 		--   1. the exact trail of a player who is further on (walked, jumped and dropped where they did);
 		--   2. a round that reached the goal on this map (yours, or another player's seen since em-185);
 		--   3. the planner; 4. the game's pathfinder toward whoever is ahead, the nearest hole, the goal.
+		local function onCover(feet)
+			local door = model:FindFirstChild("Door")
+			return door ~= nil and door:IsA("BasePart") and door.CanCollide and math.abs(door.Position.Y - feet) < 8
+		end
 		local Follow = EM.makeFollower(round, {
 			finished = function(place)
 				return goalY ~= nil and place.Y < goalY + 22
@@ -14209,6 +14267,16 @@
 					round.detail = "left to you (the toggle is off)"
 				elseif REPLAY and follow(part, human) then
 					round.detail = ("walking your recorded round, point %d of %d, crusher %d above"):format(replayIndex, #saved.points, above)
+				elseif onCover(feet) then
+					-- em-189. USER 03:19: "yea i just died still": before the start everybody wanders about
+					-- the top and I copied that wandering, so I was 3 seconds late through the hole and
+					-- the crusher had me on the climb. Until the cover opens: on it, nothing else.
+					local cover = model.Door.Position
+					if flat(cover - part.Position).Magnitude > 1.5 then
+						Move.to(Vector3.new(cover.X, part.Position.Y, cover.Z))
+					end
+					Follow.guide = nil
+					round.detail = "on the Start cover until it opens"
 				elseif Follow.step(part, human, above) then
 					followed += 1
 				elseif grounded then
@@ -15297,7 +15365,7 @@
 						stats.frames += 1
 						if exact or viewAngle <= width then
 							stats.onTarget += 1
-							if Config.EmAimFire and mouse1click and now - lastClick > 0.14 then
+							if (Config.EmAimFire or (Config.EmMeleeFire and round and round.name == "Monster Melee")) and mouse1click and now - lastClick > 0.14 then
 								lastClick = now
 								noteShot(tool.Name, muzzleNow, want.Unit)
 								stats.shots += 1
