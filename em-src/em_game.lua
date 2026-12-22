@@ -11973,6 +11973,677 @@
 		log(("Rowing Rush: answered %d sequences (%d keys %s), left %d to you"):format(right, typed, viaListener and "through the game's listener" or "as key presses", skipped))
 	end
 
+	-- Copying another player's way exactly (em-185 for The Crusher, shared since em-187). opts:
+	-- finished(place), solid (raycast filter), goal() -> place, tail(above) -> text, wait(seconds,
+	-- above) -> keep waiting behind a guide who stands still?, hold(here, to, above) -> name of
+	-- something deadly on the next step, holdMax, maxDrop (a guide who dropped further than this
+	-- fell off), floorOnly (join a trail only over floor).
+	--FOLLOWER-BEGIN
+	function EM.makeFollower(round, opts)
+		local Follow = { bad = {}, done = {}, cursor = nil, guide = nil, why = "nobody to follow", jumps = 0, switches = 0, held = 0, used = {} }
+		function Follow.finished(points)
+			local last = points[#points]
+			return last ~= nil and opts.finished(last.pos) or false
+		end
+		---Where to step onto a trail: the last point about as near as the nearest one (the last, so a
+		---wrong turn they came back from is skipped).
+		function Follow.join(points, here, falling)
+			local tall = falling and 12 or 4.5
+			local least
+			for index = 1, #points do
+				local rise = math.abs(points[index].pos.Y - here.Y)
+				if rise < tall then
+					local gap = flat(points[index].pos - here).Magnitude + rise * 0.5
+					if not least or gap < least then
+						least = gap
+					end
+				end
+			end
+			if not least then
+				return nil
+			end
+			for index = #points, 1, -1 do
+				local rise = math.abs(points[index].pos.Y - here.Y)
+				if rise < tall and flat(points[index].pos - here).Magnitude + rise * 0.5 <= least + 1.5 then
+					return index, least
+				end
+			end
+		end
+		function Follow.ahead(points, index)
+			local total = 0
+			for at = index + 1, #points do
+				total += (points[at].pos - points[at - 1].pos).Magnitude
+				if total > 160 then
+					break
+				end
+			end
+			return total
+		end
+		---Who to copy from here: whoever's trail passes me and goes furthest on.
+		function Follow.choose(here, falling)
+			local now = os.clock()
+			local best, bestScore, bestIndex, bestPoints
+			local function consider(key, points, extra)
+				if #points < 4 or (Follow.bad[key] or 0) > now then
+					return
+				end
+				local index, gap = Follow.join(points, here, falling)
+				if not index or gap > 30 then
+					return
+				end
+				local on = Follow.ahead(points, index)
+				-- (The one being copied is kept while I am right behind them.)
+				if on < 6 and Follow.guide ~= key then
+					return
+				end
+				local score = on - gap * 3 + extra + (Follow.finished(points) and 60 or 0) + (Follow.guide == key and 40 or 0)
+				-- something solid between me and their trail: only if there is nothing better
+				if gap > 5 and opts.solid and workspace:Raycast(here, points[index].pos - here, opts.solid) then
+					score -= 80
+				end
+				-- (Where a missing floor is death: only join over floor.)
+				if opts.floorOnly and gap > 4 then
+					local to = points[index].pos - here
+					for at = 2.5, to.Magnitude, 2.5 do
+						if not Move.ground(here + to.Unit * at, 12) then
+							return
+						end
+					end
+				end
+				if not bestScore or score > bestScore then
+					best, bestScore, bestIndex, bestPoints = key, score, index, points
+				end
+			end
+			for player, trail in pairs(Trails.of) do
+				if playerAlive(player) or Follow.finished(trail.crumbs) then
+					consider(player, trail.crumbs, 0)
+				end
+			end
+			if Follow.recorded then
+				consider("recorded", Follow.recorded, -60)
+			end
+			return best, bestIndex, bestPoints
+		end
+		---One step along the trail. False when there is nobody to copy (the planner takes over).
+		function Follow.step(part, human, above)
+			local now = os.clock()
+			local here = part.Position
+			local falling = part.AssemblyLinearVelocity.Y < -14
+			local standing = human.FloorMaterial ~= Enum.Material.Air
+			if not Follow.guide or now - (Follow.choseAt or 0) > 0.5 or (Follow.bad[Follow.guide] or 0) > now then
+				Follow.choseAt = now
+				local guide, index, points = Follow.choose(here, falling)
+				if guide ~= Follow.guide and (standing or not Follow.guide) then
+					Follow.guide, Follow.points, Follow.cursor = guide, points, index
+					Follow.done, Follow.shift = {}, guide and guide ~= "recorded" and Trails.of[guide] and Trails.of[guide].shift or 0
+					Follow.spot, Follow.movedAt, Follow.endAt = here, now, nil
+					if guide then
+						Follow.switches += 1
+						Follow.used[guide == "recorded" and "a saved round" or guide.Name] = true
+					end
+				end
+			end
+			local points = Follow.points
+			if not Follow.guide or not points or not Follow.cursor then
+				return false
+			end
+			-- (A very long trail loses points at its front.)
+			local trail = Follow.guide ~= "recorded" and Trails.of[Follow.guide]
+			if trail and (trail.shift or 0) ~= Follow.shift then
+				Follow.cursor = math.max(1, Follow.cursor - ((trail.shift or 0) - Follow.shift))
+				Follow.shift, Follow.done = trail.shift or 0, {}
+			end
+			local name = Follow.guide == "recorded" and "a saved round" or Follow.guide.Name
+			local cursor = math.min(Follow.cursor, #points)
+			-- Carried elsewhere (a portal, a respawn), or thrown off: pick the trail up again here.
+			if flat(points[cursor].pos - here).Magnitude > 12 and now - (Follow.rejoinAt or 0) > 0.3 then
+				Follow.rejoinAt = now
+				local index = Follow.join(points, here, falling)
+				if index then
+					cursor, Follow.cursor = index, index
+				end
+			end
+			-- Is their way going down from here? (Coming down from a jump is falling too: taking that
+			-- for a drop ran the place on the trail far ahead of me, em-185.)
+			local drop = false
+			for index = cursor, math.min(cursor + 14, #points) do
+				if points[index].pos.Y < here.Y - 7 then
+					drop = true
+					break
+				end
+			end
+			if opts.maxDrop and standing then
+				for index = cursor, math.min(cursor + 7, #points) do
+					if points[index].pos.Y < here.Y - opts.maxDrop then
+						-- they fell off here: not the way
+						Follow.bad[Follow.guide] = now + 5
+						Move.to(here)
+						round.detail = name .. " fell off here: looking for somebody else"
+						return true
+					end
+				end
+			end
+			if falling and drop then
+				-- In a drop: be over the point they were over at this height.
+				while cursor < #points and points[cursor].pos.Y > here.Y - 3 do
+					cursor += 1
+				end
+				Follow.cursor = cursor
+				local aim = cursor
+				while aim < #points and points[aim].pos.Y > here.Y - 12 and points[aim + 1].pos.Y < points[aim].pos.Y do
+					aim += 1
+				end
+				Follow.spot, Follow.movedAt = here, now
+				Move.to(Vector3.new(points[aim].pos.X, here.Y, points[aim].pos.Z))
+				round.detail = ("dropping where %s dropped%s"):format(name, opts.tail(above))
+				return true
+			end
+			-- Tick off what has been passed, but never past a jump not yet made.
+			local furthest
+			for index = cursor, math.min(cursor + 14, #points) do
+				local point = points[index]
+				if flat(point.pos - here).Magnitude < 2.4 and math.abs(point.pos.Y - here.Y) < (standing and 4.5 or 8) then
+					furthest = index
+				end
+				if point.jump and not Follow.done[index] then
+					break
+				end
+			end
+			if furthest then
+				cursor = furthest
+			end
+			local point = points[cursor]
+			if point.jump and not Follow.done[cursor] and flat(point.pos - here).Magnitude < 2.4 then
+				if not standing then
+					-- Still coming down from the last jump: land on the takeoff spot first, then jump.
+					-- (Below it already: it was stepped off, and is past.)
+					if here.Y < point.pos.Y - 3 then
+						Follow.done[cursor] = true
+					end
+				elseif Follow.nearing ~= cursor then
+					Follow.nearing, Follow.nearGap = cursor, flat(point.pos - here).Magnitude
+				elseif flat(point.pos - here).Magnitude > 0.9 and flat(point.pos - here).Magnitude < Follow.nearGap - 0.01 then
+					-- Still closing in on the exact spot they took off from: 2 studs early misses a ledge.
+					Follow.nearGap = flat(point.pos - here).Magnitude
+				elseif Move.canLeap(human) then
+					local onward = points[math.min(cursor + 3, #points)].pos - here
+					if flat(onward).Magnitude > 0.5 then
+						Move.to(here + flat(onward).Unit * 8)
+					end
+					if not Move.yours() and not Move.held() and Move.leap(human) then
+						Follow.done[cursor] = true
+						Follow.jumps += 1
+					end
+				end
+			end
+			if (not point.jump or Follow.done[cursor]) and cursor < #points and flat(point.pos - here).Magnitude < 2.4 then
+				cursor += 1
+			end
+			Follow.cursor = cursor
+			-- Aim a few studs along the trail so the walk does not stop at every point, but not past a
+			-- jump, and not round a corner.
+			local aim = cursor
+			while aim < #points and not (points[aim].jump and not Follow.done[aim]) and flat(points[aim + 1].pos - here).Magnitude < 5.5 and math.abs(points[aim + 1].pos.Y - here.Y) < 6 do
+				aim += 1
+			end
+			local target = points[aim].pos
+			local to = flat(target - here)
+			if cursor >= #points and to.Magnitude < 3 then
+				if Follow.finished(points) and opts.goal and opts.goal() then
+					Move.to(opts.goal())
+					round.detail = "at the end of the way, going to the goal"
+					return true
+				end
+				Follow.endAt = Follow.endAt or now
+				Follow.spot, Follow.movedAt = here, now -- waiting is not being stuck
+				round.detail = ("right behind %s%s"):format(name, opts.tail(above))
+				-- they are standing still: find my own way on
+				return opts.wait(now - Follow.endAt, above)
+			end
+			Follow.endAt = nil
+			-- Something deadly is on the next step this instant: wait for it to clear.
+			if standing and opts.hold and to.Magnitude > 0.5 then
+				local what = opts.hold(here, to, above)
+				if what then
+					Follow.heldAt = Follow.heldAt or now
+					if now - Follow.heldAt < (opts.holdMax or 1.5) then
+						Follow.held += 1
+						Move.to(here)
+						Follow.spot, Follow.movedAt = here, now
+						round.detail = ("waiting for %s to clear, behind %s"):format(what, name)
+						return true
+					end
+				else
+					Follow.heldAt = nil
+				end
+			end
+			-- (Past the point, not at it: a humanoid stops dead on the place it is sent to.)
+			Move.to(to.Magnitude > 0.3 and here + to.Unit * math.max(to.Magnitude, 4) or target)
+			if (here - Follow.spot).Magnitude > 1.8 or Move.yours() then
+				Follow.spot, Follow.movedAt = here, now
+			elseif now - Follow.movedAt > 2.4 then
+				-- this one cannot be followed from here
+				Follow.bad[Follow.guide] = now + 6
+				Follow.spot, Follow.movedAt = here, now
+			elseif now - Follow.movedAt > 0.45 then
+				Move.jump()
+			end
+			round.detail = ("copying %s, %d steps behind%s"):format(name, #points - cursor, opts.tail(above))
+			return true
+		end
+		return Follow
+	end
+	--FOLLOWER-END
+
+	-- The Block Chain (racing). USER 22 Dec 02:57: "make a handler for this". A course of 7-stud
+	-- blocks, different every round, that ends at `Finish`; falling off is out. What hurts all hangs
+	-- in `Debris` and answers to touch: Spinner hitboxes (bars 2 high turning over the blocks) and
+	-- bullets (low: jump them), LaserGun Sparks and electric fences (only while they carry a
+	-- TouchInterest: wait). Portals carry you on. So: copy the way of whoever is furthest on, jump
+	-- what is low, wait for what is not. With nobody ahead: the game's pathfinder to the finish.
+	EM.handlers["The Block Chain"] = function(round)
+		local model = round.model
+		local debris = model:WaitForChild("Debris", 6)
+		local finish = model:FindFirstChild("Finish")
+		local finishLow, finishAt = math.huge, nil
+		local function findFinish()
+			finish = finish or model:FindFirstChild("Finish")
+			if finish and not finishAt then
+				local sum, count = Vector3.zero, 0
+				for _, part in ipairs(finish:GetDescendants()) do
+					if part:IsA("BasePart") and part.CanCollide then
+						finishLow = math.min(finishLow, part.Position.Z)
+						sum += part.Position
+						count += 1
+					end
+				end
+				if count > 0 then
+					finishAt = sum / count
+				end
+			end
+		end
+		findFinish()
+		local solid = RaycastParams.new()
+		solid.FilterType = Enum.RaycastFilterType.Include
+		solid.FilterDescendantsInstances = { model }
+		solid.RespectCanCollide = true
+		-- Dangers, each with how it moved since the last look.
+		local dangers, listedAt = {}, 0
+		local function list(now)
+			if now - listedAt < 0.35 then
+				return
+			end
+			listedAt = now
+			local keep = {}
+			local me = root()
+			for _, touch in ipairs(debris and debris:GetDescendants() or {}) do
+				local part = touch:IsA("TouchTransmitter") and touch.Parent
+				if part and part:IsA("BasePart") and part.Name ~= "Teleport" and not part:FindFirstAncestor("Portal") and me and (part.Position - me.Position).Magnitude < 60 then
+					keep[part] = dangers[part] or { frame = part.CFrame, at = now, name = part.Parent and part.Parent.Name == "Hitboxes" and "Spinner" or part.Name }
+				end
+			end
+			dangers = keep
+		end
+		---Does this danger cover a place `ahead` seconds from now? (Turned and moved on as it has been.)
+		local function covers(part, danger, place, ahead, room)
+			local frame = part.CFrame
+			if danger.turn and ahead > 0 then
+				local steps = math.min(ahead / danger.span, 12)
+				local whole = math.floor(steps)
+				for _ = 1, whole do
+					frame = danger.move * frame
+				end
+				frame = frame:Lerp(danger.move * frame, steps - whole)
+			end
+			local inside = frame:PointToObjectSpace(place)
+			local half = part.Size / 2
+			return math.abs(inside.X) < half.X + room and math.abs(inside.Y) < half.Y + 2.6 and math.abs(inside.Z) < half.Z + room
+		end
+		local hops, pathed, followed, out = 0, 0, 0, nil
+		local Follow = EM.makeFollower(round, {
+			finished = function(place)
+				return finishAt ~= nil and place.Z > finishLow - 3 and math.abs(place.X - finishAt.X) < 40
+			end,
+			solid = solid,
+			goal = function()
+				return finishAt
+			end,
+			tail = function()
+				return ""
+			end,
+			wait = function(seconds)
+				return seconds < 1.5
+			end,
+			hold = function(here, to)
+				local next = here + to.Unit * math.min(to.Magnitude, 4)
+				for part, danger in pairs(dangers) do
+					if part.Parent and not danger.turn and part.Size.Y > 2.4 and part:FindFirstChildOfClass("TouchTransmitter") and covers(part, danger, next, 0, 1.4) and not covers(part, danger, here, 0, 1.4) then
+						return danger.name
+					end
+				end
+			end,
+			holdMax = 5,
+			maxDrop = 11,
+			floorOnly = true,
+		})
+		while round.live() do
+			local now = os.clock()
+			local part, human = root(), humanoid()
+			if part and human then
+				list(now)
+				if not finishAt then
+					findFinish()
+				end
+				for thing, danger in pairs(dangers) do
+					if thing.Parent then
+						local span = now - danger.at
+						if span >= 0.045 then
+							local moved = thing.CFrame * danger.frame:Inverse()
+							local far = (thing.Position - danger.frame.Position).Magnitude
+							danger.turn = far > 0.03 and far < 14
+							danger.move, danger.span = moved, span
+							danger.frame, danger.at = thing.CFrame, now
+						end
+					else
+						dangers[thing] = nil
+					end
+				end
+				if Follow.step(part, human, 99) then
+					followed += 1
+				elseif finishAt then
+					-- Nobody ahead to copy.
+					local way = flat(human.MoveDirection)
+					local path = round.route and round.route.points
+					if not path and way.Magnitude > 0.1 and not Move.ground(part.Position + way.Unit * 3, 14) then
+						Move.to(part.Position)
+						round.detail = "nobody ahead and no way found: waiting on the block"
+						if round.route and now - round.route.at > 1.5 then
+							round.route = nil
+						end
+					else
+						pathed += 1
+						Move.path(round, finishAt, "finish", 4)
+						round.detail = "nobody ahead: pathfinding to the finish"
+						if not (round.route and round.route.points) then
+							Move.to(part.Position)
+							round.detail = "nobody ahead and no way found: waiting on the block"
+						end
+					end
+				end
+				-- Low and about to reach me: hop.
+				local lag = math.clamp(localPlayer:GetNetworkPing() * 2, 0.03, 0.2)
+				if human.FloorMaterial ~= Enum.Material.Air then
+					for thing, danger in pairs(dangers) do
+						if thing.Parent and danger.turn and thing.Position.Y + thing.Size.Y / 2 < part.Position.Y + 1.5 then
+							local soon = false
+							for _, ahead in ipairs({ 0.06, 0.12, 0.18 }) do
+								local mine = part.Position + part.AssemblyLinearVelocity * (ahead + lag)
+								if covers(thing, danger, Vector3.new(mine.X, part.Position.Y, mine.Z), ahead + lag, 1.3) then
+									soon = true
+									break
+								end
+							end
+							if soon then
+								if Move.leap(human) then
+									hops += 1
+								end
+								break
+							end
+						end
+					end
+				end
+				out = ("(%d, %d, %d) %s"):format(part.Position.X, part.Position.Y, part.Position.Z, tostring(round.detail))
+			end
+			runService.Heartbeat:Wait()
+		end
+		local names = {}
+		for name in pairs(Follow.used) do
+			table.insert(names, name)
+		end
+		log(("The Block Chain (%s): copied %s (%d changes, %d jumps of theirs), %d hops over dangers, waited %d looks for lasers, pathfinding %d looks of %d; ended at %s, finish at %s"):format(tostring(val("mapname", "?")), #names > 0 and table.concat(names, ", ") or "nobody", Follow.switches, Follow.jumps, hops, Follow.held, pathed, pathed + followed, tostring(out), finishAt and ("(%d, %d, %d)"):format(finishAt.X, finishAt.Y, finishAt.Z) or "not found"))
+	end
+
+	-- Colossal Assault (a boss on one side of a strip that runs along z). USER 22 Dec 02:53: "make a
+	-- handler for this". Measured through a whole Obseruvos round (em-187):
+	--  * Runners (`missiles.missile`): cross the strip along z at 230 studs a second from z +69 or
+	--    -71. `mode` 0 is low (its box is 38..46 high, over the full width: jump it), 1 is high
+	--    (45..53: stay down). Far too fast to answer on sight, but each is announced: the `warn`
+	--    sound of catSpawn<Bot|Top><A|B> plays 3.64 s before it starts, in the same order.
+	--  * Waves (`missiles.wave`): two start in the middle (z -2) and run outward at about 150 a
+	--    second, knee high: jump. No warning known, so the middle is not stood in without need.
+	--  * `Targets.Target` (8 x 8): where something lands in the next two seconds; `cyl` (9 wide): a
+	--    column of light. Stay off both. `ShadowPos` while `fistshadow` is on: a fist, 17 wide.
+	--  * Pads (`WeakSpot<X>`): lit while Transparency is 0 (7 s): stand on one and jump, which fires
+	--    the ballistas. Other bosses have weak spots of the same name to touch.
+	-- A hit is 35 health. What was near at every hit goes to the log, to learn the rest from.
+	EM.handlers["Colossal Assault"] = function(round)
+		local model = round.model
+		local missiles, targets = model:WaitForChild("missiles", 4), model:FindFirstChild("Targets")
+		local links = {}
+		local RUN, WAVE, DELAY = 230, 150, 3.64
+		local due = {} -- announced runners: { at = when it starts, z = where, high = bool, kind }
+		local lowEnd, highEnd, sumX, starts = math.huge, -math.huge, 0, 0
+		for _, spot in ipairs(model:WaitForChild("starting"):GetDescendants()) do
+			if spot:IsA("BasePart") then
+				lowEnd, highEnd = math.min(lowEnd, spot.Position.Z), math.max(highEnd, spot.Position.Z)
+				sumX += spot.Position.X
+				starts += 1
+			end
+		end
+		if starts == 0 then
+			lowEnd, highEnd = (root() and root().Position.Z or 0) - 40, (root() and root().Position.Z or 0) + 40
+		end
+		local jumps, runners, waves, padTicks, padJumps, hits, spotsLeft = 0, 0, 0, 0, 0, 0, 0
+		local function lag()
+			return math.clamp(localPlayer:GetNetworkPing() * 2, 0.03, 0.25)
+		end
+		for _, spawnAt in ipairs(model:GetChildren()) do
+			local side = spawnAt.Name:match("^catSpawn(%a%a%a)")
+			local warn = side and spawnAt:FindFirstChild("warn")
+			if warn and warn:IsA("Sound") then
+				table.insert(links, warn:GetPropertyChangedSignal("Playing"):Connect(function()
+					if warn.Playing then
+						table.insert(due, { warned = os.clock(), at = os.clock() + DELAY, z = spawnAt.Position.Z, high = side == "Top" })
+					end
+				end))
+			end
+		end
+		if missiles then
+			table.insert(links, missiles.ChildAdded:Connect(function(thing)
+				local now = os.clock()
+				if thing.Name == "missile" then
+					runners += 1
+					-- The announced one this is: from now on its real start is known.
+					for _, one in ipairs(due) do
+						if not one.started and now - one.warned > 2 then
+							one.started = true
+							local took = now - one.warned
+							if took > 2.5 and took < 5 then
+								DELAY = DELAY * 0.5 + took * 0.5
+								for _, later in ipairs(due) do
+									if not later.started then
+										later.at = later.warned + DELAY
+									end
+								end
+							end
+							one.at = now
+							return
+						end
+					end
+					-- (Not announced: taken from the thing itself.)
+					task.defer(function()
+						local box = thing:FindFirstChild("hitbox") or thing:FindFirstChildWhichIsA("BasePart")
+						if box then
+							local mode = thing:FindFirstChild("mode")
+							table.insert(due, { warned = now, at = now, started = true, z = box.Position.Z, high = mode and mode.Value == 1 or false })
+						end
+					end)
+				elseif thing.Name == "wave" and thing:IsA("BasePart") then
+					waves += 1
+					table.insert(due, { warned = now, at = now, started = true, wave = thing, z = thing.Position.Z })
+				end
+			end))
+		end
+		local goal, lastHealth, watched, padAt = nil, nil, nil, 0
+		local pads, padsAt = {}, -9
+		while round.live() do
+			local part, human = root(), humanoid()
+			local now = os.clock()
+			if part and human then
+				local here = part.Position
+				if human ~= watched then
+					watched, lastHealth = human, human.Health
+				end
+				if human.Health < lastHealth - 1 then
+					hits += 1
+					local close = {}
+					for _, near in ipairs(workspace:GetPartBoundsInRadius(here, 14)) do
+						if near:IsDescendantOf(model) and not near:FindFirstAncestor("Map") and not near:FindFirstAncestor("ballistas") and #close < 9 then
+							table.insert(close, near.Parent.Name .. "/" .. near.Name)
+						end
+					end
+					local nextOne = due[1]
+					log(("Colossal Assault: hit, %d -> %d at z %.0f, %s, doing: %s; next announced: %s; near: %s"):format(lastHealth, human.Health, here.Z, human:GetState().Name, tostring(round.detail), nextOne and ("%s in %.2fs"):format(nextOne.wave and "wave" or nextOne.high and "high" or "low", nextOne.at - now) or "none", table.concat(close, ", ")))
+				end
+				lastHealth = human.Health
+				-- 1. What has to be jumped, and when.
+				local rise = human.UseJumpPower and human.JumpPower / workspace.Gravity or math.sqrt(2 * human.JumpHeight / workspace.Gravity)
+				local soon, soonHigh
+				for index = #due, 1, -1 do
+					local one = due[index]
+					local reach
+					if one.wave then
+						if not one.wave.Parent then
+							reach = -9
+						else
+							local gap = here.Z - one.wave.Position.Z
+							-- each wave runs away from the middle; one that has gone by is no matter
+							one.way = one.way or (math.abs(one.wave.Position.Z - one.z) > 1 and math.sign(one.wave.Position.Z - one.z) or nil)
+							if one.way then
+								reach = (gap * one.way - 4) / WAVE
+							else
+								reach = (math.abs(gap) - 4) / WAVE
+							end
+							if reach < -0.08 then
+								reach = -9
+							end
+						end
+					else
+						reach = one.at + (math.abs(here.Z - one.z) - 3.5) / RUN - now
+					end
+					if reach < -0.4 then
+						table.remove(due, index)
+					elseif one.high then
+						soonHigh = math.min(soonHigh or reach, reach)
+					elseif not one.jumped and (not soon or reach < soon.reach) then
+						soon = { reach = reach, one = one }
+					end
+				end
+				local leapLead = lag() + (soon and soon.one.wave and math.min(rise, 0.2) or rise - 0.03)
+				local underHigh = soonHigh and soonHigh < 0.62 + lag() and soonHigh > -0.2
+				if soon and soon.reach <= leapLead then
+					if soon.reach < -0.12 then
+						soon.one.jumped = true
+					elseif Move.leap(human) then
+						soon.one.jumped = true
+						jumps += 1
+					end
+				end
+				-- 2. Where not to stand.
+				local bad = {}
+				local function block(z, half, fire)
+					table.insert(bad, { z = z, half = half + 2.2, fire = fire })
+				end
+				if targets then
+					for _, mark in ipairs(targets:GetChildren()) do
+						if mark:IsA("BasePart") then
+							block(mark.Position.Z, mark.Size.Z / 2)
+						end
+					end
+				end
+				for _, thing in ipairs(model:GetChildren()) do
+					if thing.Name == "cyl" and thing:IsA("BasePart") then
+						block(thing.Position.Z, thing.Size.Z / 2, true)
+					end
+				end
+				local shadow, fist = model:FindFirstChild("ShadowPos"), model:FindFirstChild("fistshadow")
+				if shadow and fist and fist.Value then
+					block(shadow.Position.Z, shadow.Size.Z / 2)
+				end
+				-- 3. A lit pad near enough to get to.
+				local pad, padGap
+				if now - padsAt > 1.5 then
+					padsAt, pads = now, {}
+					for _, thing in ipairs(model:GetDescendants()) do
+						if thing:IsA("BasePart") and thing.Name:match("^WeakSpot%w?$") then
+							table.insert(pads, thing)
+						end
+					end
+				end
+				for _, thing in ipairs(pads) do
+					if thing.Parent and thing.Transparency < 0.5 then
+						local to = thing.Position - here
+						if math.abs(to.X) < 14 and math.abs(to.Y) < 12 and (not padGap or math.abs(to.Z) < padGap) then
+							pad, padGap = thing, math.abs(to.Z)
+						end
+					end
+				end
+				-- 4. The cheapest place.
+				local best, bestPrice, stay
+				for z = lowEnd - 3, highEnd + 3, 1.5 do
+					local price = math.abs(z - here.Z) * 0.05
+					for _, spot in ipairs(bad) do
+						local inside = spot.half - math.abs(z - spot.z)
+						if inside > 0 then
+							price += 40 + inside
+						elseif spot.fire and (z - spot.z) * (here.Z - spot.z) < 0 then
+							price += 60 -- through a column of light
+						end
+					end
+					if pad then
+						price += math.min(math.abs(z - pad.Position.Z), 60) * 0.4
+					else
+						-- away from where the waves start, and not in the ends where runners start
+						price += math.max(0, 24 - math.abs(z + 2)) * 0.12 + math.max(0, 6 - math.min(z - lowEnd, highEnd - z)) * 0.1
+					end
+					if goal and math.abs(z - goal) < 0.8 then
+						stay = price
+					end
+					if not bestPrice or price < bestPrice then
+						best, bestPrice = z, price
+					end
+				end
+				if not goal or not stay or stay > bestPrice + 1 then
+					goal = best
+				end
+				local spotX = pad and pad.Position.X or (starts > 0 and math.clamp(here.X, sumX / starts, sumX / starts + 12) or here.X)
+				local spot = Vector3.new(spotX, here.Y, goal)
+				local gone = flat(spot - here)
+				if gone.Magnitude > 1 then
+					Move.to(gone.Magnitude > 3 and here + gone.Unit * math.min(gone.Magnitude, 6) or spot)
+				end
+				if #bad > 0 then
+					spotsLeft += 1
+				end
+				if pad then
+					padTicks += 1
+					if flat(pad.Position - here).Magnitude < 3.6 and now - padAt > 0.65 and not underHigh and not (soon and soon.reach < 0.9) then
+						padAt = now
+						if Move.leap(human) then
+							padJumps += 1
+						end
+					end
+				end
+				round.detail = ("%s, %d marks to stay off, %s, %d jumps"):format(pad and ("going to the lit pad, %d studs"):format(padGap) or ("standing at %d"):format(goal), #bad, soon and ("%s in %.1fs"):format(soon.one.wave and "wave" or "low runner", soon.reach) or soonHigh and ("high runner in %.1fs: staying down"):format(soonHigh) or "nothing coming", jumps)
+			end
+			runService.Heartbeat:Wait()
+		end
+		for _, link in ipairs(links) do
+			link:Disconnect()
+		end
+		log(("Colossal Assault (%s): %d runners, %d waves, %d jumps over them, %d hits taken, %d jumps on pads, warning to start %.2fs"):format(tostring(val("mapname", "?")), runners, waves, jumps, hits, padJumps, DELAY))
+	end
+
 	-- Bombs Away (controller). USER 22 Dec 02:43: "make a handler for this avoiding the bombs".
 	-- One player stands at the top and drops bombs from six slots down a wall of pegs (the chute is
 	-- the plane of `pegs`, about 47 wide and 27 high); everyone else is on a narrow strip at its
@@ -12536,216 +13207,29 @@
 		--   1. the exact trail of a player who is further on (walked, jumped and dropped where they did);
 		--   2. a round that reached the goal on this map (yours, or another player's seen since em-185);
 		--   3. the planner; 4. the game's pathfinder toward whoever is ahead, the nearest hole, the goal.
-		--FOLLOWER-BEGIN
-		local Follow = { bad = {}, done = {}, cursor = nil, guide = nil, why = "nobody to follow", jumps = 0, switches = 0, held = 0, used = {} }
-		function Follow.finished(points)
-			local last = points[#points]
-			return last ~= nil and goalY ~= nil and last.pos.Y < goalY + 22
-		end
-		---Where to step onto a trail: the last point about as near as the nearest one (the last, so a
-		---wrong turn they came back from is skipped).
-		function Follow.join(points, here, falling)
-			local tall = falling and 12 or 4.5
-			local least
-			for index = 1, #points do
-				local rise = math.abs(points[index].pos.Y - here.Y)
-				if rise < tall then
-					local gap = flat(points[index].pos - here).Magnitude + rise * 0.5
-					if not least or gap < least then
-						least = gap
-					end
+		local Follow = EM.makeFollower(round, {
+			finished = function(place)
+				return goalY ~= nil and place.Y < goalY + 22
+			end,
+			solid = solid,
+			goal = function()
+				return goalPart and goalPart.Position
+			end,
+			tail = function(above)
+				return (", crusher %d above"):format(above)
+			end,
+			wait = function(seconds, above)
+				return seconds < 1.2 and above > 25
+			end,
+			hold = function(here, to, above)
+				-- (Unless the crusher leaves no time.)
+				if above > 22 and #sure > 0 then
+					local next = here + to.Unit * math.min(to.Magnitude, 4)
+					local hits = workspace:GetPartBoundsInBox(CFrame.new(next.X, here.Y - 0.5, next.Z), Vector3.new(3, 5, 3), rising)
+					return hits[1] and hits[1].Name
 				end
-			end
-			if not least then
-				return nil
-			end
-			for index = #points, 1, -1 do
-				local rise = math.abs(points[index].pos.Y - here.Y)
-				if rise < tall and flat(points[index].pos - here).Magnitude + rise * 0.5 <= least + 1.5 then
-					return index, least
-				end
-			end
-		end
-		function Follow.ahead(points, index)
-			local total = 0
-			for at = index + 1, #points do
-				total += (points[at].pos - points[at - 1].pos).Magnitude
-				if total > 160 then
-					break
-				end
-			end
-			return total
-		end
-		---Who to copy from here: whoever's trail passes me and goes furthest on.
-		function Follow.choose(here, falling)
-			local now = os.clock()
-			local best, bestScore, bestIndex, bestPoints
-			local function consider(key, points, extra)
-				if #points < 4 or (Follow.bad[key] or 0) > now then
-					return
-				end
-				local index, gap = Follow.join(points, here, falling)
-				if not index or gap > 30 then
-					return
-				end
-				local on = Follow.ahead(points, index)
-				-- (The one being copied is kept while I am right behind them.)
-				if on < 6 and Follow.guide ~= key then
-					return
-				end
-				local score = on - gap * 3 + extra + (Follow.finished(points) and 60 or 0) + (Follow.guide == key and 40 or 0)
-				-- something solid between me and their trail: only if there is nothing better
-				if gap > 5 and workspace:Raycast(here, points[index].pos - here, solid) then
-					score -= 80
-				end
-				if not bestScore or score > bestScore then
-					best, bestScore, bestIndex, bestPoints = key, score, index, points
-				end
-			end
-			for player, trail in pairs(Trails.of) do
-				if playerAlive(player) or Follow.finished(trail.crumbs) then
-					consider(player, trail.crumbs, 0)
-				end
-			end
-			if Follow.recorded then
-				consider("recorded", Follow.recorded, -60)
-			end
-			return best, bestIndex, bestPoints
-		end
-		---One step along the trail. False when there is nobody to copy (the planner takes over).
-		function Follow.step(part, human, above)
-			local now = os.clock()
-			local here = part.Position
-			local falling = part.AssemblyLinearVelocity.Y < -14
-			local standing = human.FloorMaterial ~= Enum.Material.Air
-			if not Follow.guide or now - (Follow.choseAt or 0) > 0.5 or (Follow.bad[Follow.guide] or 0) > now then
-				Follow.choseAt = now
-				local guide, index, points = Follow.choose(here, falling)
-				if guide ~= Follow.guide and (standing or not Follow.guide) then
-					Follow.guide, Follow.points, Follow.cursor = guide, points, index
-					Follow.done, Follow.shift = {}, guide and guide ~= "recorded" and Trails.of[guide] and Trails.of[guide].shift or 0
-					Follow.spot, Follow.movedAt, Follow.endAt = here, now, nil
-					if guide then
-						Follow.switches += 1
-						Follow.used[guide == "recorded" and "a saved round" or guide.Name] = true
-					end
-				end
-			end
-			local points = Follow.points
-			if not Follow.guide or not points or not Follow.cursor then
-				return false
-			end
-			-- (A very long trail loses points at its front.)
-			local trail = Follow.guide ~= "recorded" and Trails.of[Follow.guide]
-			if trail and (trail.shift or 0) ~= Follow.shift then
-				Follow.cursor = math.max(1, Follow.cursor - ((trail.shift or 0) - Follow.shift))
-				Follow.shift, Follow.done = trail.shift or 0, {}
-			end
-			local name = Follow.guide == "recorded" and "a saved round" or Follow.guide.Name
-			local cursor = math.min(Follow.cursor, #points)
-			if falling then
-				-- In a drop: be over the point they were over at this height.
-				while cursor < #points and points[cursor].pos.Y > here.Y - 3 do
-					cursor += 1
-				end
-				Follow.cursor = cursor
-				local aim = cursor
-				while aim < #points and points[aim].pos.Y > here.Y - 12 and points[aim + 1].pos.Y < points[aim].pos.Y do
-					aim += 1
-				end
-				Follow.spot, Follow.movedAt = here, now
-				Move.to(Vector3.new(points[aim].pos.X, here.Y, points[aim].pos.Z))
-				round.detail = ("dropping where %s dropped, crusher %d above"):format(name, above)
-				return true
-			end
-			-- Tick off what has been passed, but never past a jump not yet made.
-			local furthest
-			for index = cursor, math.min(cursor + 14, #points) do
-				local point = points[index]
-				if flat(point.pos - here).Magnitude < 2.4 and math.abs(point.pos.Y - here.Y) < (standing and 4.5 or 8) then
-					furthest = index
-				end
-				if point.jump and not Follow.done[index] then
-					break
-				end
-			end
-			if furthest then
-				cursor = furthest
-			end
-			local point = points[cursor]
-			if point.jump and not Follow.done[cursor] and flat(point.pos - here).Magnitude < 2.4 then
-				if not standing then
-					-- in the air already (stepped off, or still in my own last jump): past it
-					Follow.done[cursor] = true
-				elseif Move.canLeap(human) then
-					local onward = points[math.min(cursor + 3, #points)].pos - here
-					if flat(onward).Magnitude > 0.5 then
-						Move.to(here + flat(onward).Unit * 8)
-					end
-					if not Move.yours() and not Move.held() and Move.leap(human) then
-						Follow.done[cursor] = true
-						Follow.jumps += 1
-					end
-				end
-			end
-			if (not point.jump or Follow.done[cursor]) and cursor < #points and flat(point.pos - here).Magnitude < 2.4 then
-				cursor += 1
-			end
-			Follow.cursor = cursor
-			-- Aim a few studs along the trail so the walk does not stop at every point, but not past a
-			-- jump, and not round a corner.
-			local aim = cursor
-			while aim < #points and not (points[aim].jump and not Follow.done[aim]) and flat(points[aim + 1].pos - here).Magnitude < 5.5 and math.abs(points[aim + 1].pos.Y - here.Y) < 6 do
-				aim += 1
-			end
-			local target = points[aim].pos
-			local to = flat(target - here)
-			if cursor >= #points and to.Magnitude < 3 then
-				if Follow.finished(points) and goalPart then
-					Move.to(goalPart.Position)
-					round.detail = "at the end of the way, going to the goal"
-					return true
-				end
-				Follow.endAt = Follow.endAt or now
-				Follow.spot, Follow.movedAt = here, now -- waiting is not being stuck
-				round.detail = ("right behind %s, crusher %d above"):format(name, above)
-				-- they are standing still: find my own way on
-				return now - Follow.endAt < 1.2 and above > 25
-			end
-			Follow.endAt = nil
-			-- Something deadly that moves is on the next step this instant: wait for it, unless the
-			-- crusher leaves no time.
-			if standing and above > 22 and #sure > 0 and to.Magnitude > 0.5 then
-				local next = here + to.Unit * math.min(to.Magnitude, 4)
-				local hits = workspace:GetPartBoundsInBox(CFrame.new(next.X, here.Y - 0.5, next.Z), Vector3.new(3, 5, 3), rising)
-				if #hits > 0 then
-					Follow.heldAt = Follow.heldAt or now
-					if now - Follow.heldAt < 1.5 then
-						Follow.held += 1
-						Move.to(here)
-						Follow.spot, Follow.movedAt = here, now
-						round.detail = ("waiting for %s to clear, behind %s"):format(hits[1].Name, name)
-						return true
-					end
-				else
-					Follow.heldAt = nil
-				end
-			end
-			-- (Past the point, not at it: a humanoid stops dead on the place it is sent to.)
-			Move.to(to.Magnitude > 0.3 and here + to.Unit * math.max(to.Magnitude, 4) or target)
-			if (here - Follow.spot).Magnitude > 1.8 or Move.yours() then
-				Follow.spot, Follow.movedAt = here, now
-			elseif now - Follow.movedAt > 2.4 then
-				-- this one cannot be followed from here
-				Follow.bad[Follow.guide] = now + 6
-				Follow.spot, Follow.movedAt = here, now
-			elseif now - Follow.movedAt > 0.45 then
-				Move.jump()
-			end
-			round.detail = ("copying %s, %d steps behind, crusher %d above"):format(name, #points - cursor, above)
-			return true
-		end
-		--FOLLOWER-END
+			end,
+		})
 		if saved then
 			Follow.recorded = {}
 			for index, point in ipairs(saved.points) do
