@@ -12027,6 +12027,882 @@
 		return D
 	end
 
+	-- Colour Run (USER 22 Dec 03:25: "make a handler for this minigame"). The game runs you down a
+	-- 2000-stud course by itself (32 studs/s, always forward); you steer left and right, jump and
+	-- slide. Everything of your own colour is solid for you, everything of another colour is not, or
+	-- is a closed door. So colours need no reading: what is solid on this client is the course.
+	--  * Ten times a second the next ~90 studs are searched for the cheapest way over solid floor:
+	--    steering, jumps (their arc is worked out against walls, spikes and floor), steps down, the
+	--    ladder, my cannon and zipline.
+	--  * What turns or slides (Helix, SemiHelix, SpinningCircle, MovingDoors) is looked at where it
+	--    will be when I get there; the speeds are the game's own.
+	--  * Fences are slid under (`slideignore`), low spikes too.
+	-- It steers with the ARROW keys as real key presses (the game listens to them); any W A S D or
+	-- Space of yours takes over at once, for 0.8 s after the last one. No teleports, no remotes.
+	function Move.holdKey(key, down)
+		Move.keysHeld = Move.keysHeld or {}
+		if (Move.keysHeld[key] or false) == down then
+			return
+		end
+		Move.keysHeld[key] = down
+		pcall(function()
+			game:GetService("VirtualInputManager"):SendKeyEvent(down, key, false, game)
+		end)
+	end
+	EM.handlers["Colour Run"] = function(round)
+		local model = round.model
+		local map = model:WaitForChild("map", 10)
+		if not map then
+			log("Colour Run: no map found; left to you")
+			return
+		end
+		local bonus = workspace:FindFirstChild("WorkspaceVals") and workspace.WorkspaceVals:FindFirstChild("isbonus") and workspace.WorkspaceVals.isbonus.Value
+		local HELIX, CIRCLE, SEMI, DOOR = bonus and 0.3 or 0.2, bonus and 0.3927 or 0.31416, 0.15, bonus and 12 or 8
+		local fences, spikes, turning, triggers, trusses = {}, {}, {}, {}, 0
+		local rays = RaycastParams.new()
+		rays.FilterType = Enum.RaycastFilterType.Exclude
+		rays.RespectCanCollide = true
+		local boxes = OverlapParams.new()
+		boxes.FilterType = Enum.RaycastFilterType.Exclude
+		boxes.RespectCanCollide = true
+		local listedAt, colour = -9, nil
+		local function list(now)
+			listedAt = now
+			local mineColour = localPlayer:FindFirstChild("ColourRunColour")
+			colour = mineColour and tostring(mineColour.Value) or mine("team", nil)
+			fences, spikes, turning, triggers = {}, {}, {}, {}
+			local out = {}
+			for _, player in ipairs(playersService:GetPlayers()) do
+				if player.Character then
+					table.insert(out, player.Character)
+				end
+			end
+			for _, thing in ipairs(map:GetDescendants()) do
+				local name = thing.Name
+				if name == "slideignore" and thing:IsA("BasePart") then
+					table.insert(out, thing)
+					fences[math.floor(thing.Position.Z + 0.5)] = true
+				elseif (name == "spikehit" or name == "spikelow") and thing:IsA("BasePart") then
+					local half = thing.CFrame:VectorToWorldSpace(thing.Size) / 2
+					table.insert(spikes, { at = thing.Position, x = math.abs(half.X) + 1.1, y = math.abs(half.Y), z = math.abs(half.Z) + 1.1, low = name == "spikelow" })
+					if name == "spikelow" then
+						fences[math.floor(thing.Position.Z + 0.5)] = true
+					end
+				elseif thing:IsA("BasePart") and colour and (name == "cannonhb" .. colour or name == "zipActivate" .. colour or name == "boost" .. colour) then
+					table.insert(triggers, { at = thing.Position, x = thing.Size.X / 2, z = math.max(thing.Size.Z / 2, 1), carry = not name:find("^boost") })
+				elseif thing:IsA("Model") and (name == "Helix" or name == "Helix2" or name == "SemiHelix" or name == "SemiHelix2" or name == "SpinningCircle") then
+					local low, high = math.huge, -math.huge
+					for _, part in ipairs(thing:GetDescendants()) do
+						if part:IsA("BasePart") then
+							local reach = part.CFrame:VectorToWorldSpace(part.Size) / 2
+							local deep = name == "SpinningCircle" and part.Size.Magnitude / 2 or math.abs(reach.Z)
+							low, high = math.min(low, part.Position.Z - deep), math.max(high, part.Position.Z + deep)
+						end
+					end
+					table.insert(turning, { thing = thing, low = low, high = high, roll = name == "SpinningCircle" and 0 or (name == "SemiHelix" and -SEMI or name == "SemiHelix2" and SEMI or HELIX), pitch = name == "SpinningCircle" and CIRCLE or 0 })
+				elseif name == "MovingDoors" then
+					local door = thing:FindFirstChildWhichIsA("BasePart", true)
+					if door then
+						table.insert(turning, { doors = true, low = door.Position.Z - 1.3, high = door.Position.Z + 1.3 })
+					end
+				end
+			end
+			rays.FilterDescendantsInstances = out
+			boxes.FilterDescendantsInstances = out
+		end
+		---How the thing at this distance will have moved `ahead` seconds from now (nil: it stands).
+		local function moved(z, ahead)
+			for _, one in ipairs(turning) do
+				if z >= one.low and z <= one.high then
+					if one.doors then
+						return CFrame.new(-DOOR * ahead, 0, 0)
+					end
+					local pivot = one.thing:GetPivot()
+					return pivot * CFrame.Angles(one.pitch * ahead, 0, one.roll * ahead) * pivot:Inverse()
+				end
+			end
+		end
+		local DOWN = Vector3.new(0, -1, 0)
+		---The floor under a place: its height, or nil.
+		local function floorAt(x, z, from, deep, ahead)
+			local place = Vector3.new(x, from, z)
+			local shift = moved(z, ahead)
+			if shift then
+				local back = shift:Inverse()
+				local hit = workspace:Raycast(back * place, back:VectorToWorldSpace(DOWN * deep), rays)
+				if hit and shift:VectorToWorldSpace(hit.Normal).Y > 0.6 then
+					return (shift * hit.Position).Y
+				end
+				return nil
+			end
+			local hit = workspace:Raycast(place, DOWN * deep, rays)
+			if hit and hit.Normal.Y > 0.3 then
+				return hit.Position.Y, hit.Instance
+			end
+		end
+		---Is a body with its feet at `feet` in something here? ("ladder": in my ladder.)
+		local BODY = Vector3.new(2, 2.6, 1.8)
+		local function blocked(x, z, feet, ahead)
+			for _, spike in ipairs(spikes) do
+				if not spike.low and math.abs(z - spike.at.Z) < spike.z and math.abs(x - spike.at.X) < spike.x and feet < spike.at.Y + spike.y + 0.3 and feet > spike.at.Y - 6 then
+					return true
+				end
+			end
+			local frame = CFrame.new(x, feet + 3.4, z)
+			local shift = moved(z, ahead)
+			if shift then
+				frame = shift:Inverse() * frame
+			end
+			local hits = workspace:GetPartBoundsInBox(frame, BODY, boxes)
+			if #hits == 0 then
+				return false
+			end
+			for _, hit in ipairs(hits) do
+				if hit:IsA("TrussPart") then
+					return "ladder", hit.Position.Y + hit.Size.Y / 2
+				end
+			end
+			return true
+		end
+		local STEP = 2 -- studs forward per layer; steering full moves one column (2 studs) per layer
+		local LAYERS = 46
+		local looks, slow = 0, 0
+		---The way on from here. Returns the first thing to do, how far the way was found, its places.
+		local function plan(here, feet, rise, grounded, speed, jumpSpeed, gravity)
+			local started = os.clock()
+			local dt = STEP / speed
+			local floors, solids = {}, {}
+			local function floorOf(column, layer, feetNow)
+				local key = column * 1000 + layer + math.floor(feetNow / 4 + 0.5) * 1000000
+				local known = floors[key]
+				if known == nil then
+					local x, z = here.X + column * STEP, here.Z + layer * STEP
+					-- (Measured on a real round: the body stands and takes off up to 1.5 studs past an edge.)
+					known = floorAt(x, z, feetNow + 3, 7, layer * dt) or floorAt(x, z - 1.2, feetNow + 3, 7, layer * dt) or floorAt(x, z + 1.2, feetNow + 3, 7, layer * dt) or false
+					floors[key] = known
+				end
+				return known
+			end
+			local function solidOf(column, layer, feetNow)
+				local key = column * 1000 + layer + math.floor(feetNow / 1.5 + 0.5) * 1000000
+				local known = solids[key]
+				if known == nil then
+					local what, top = blocked(here.X + column * STEP, here.Z + layer * STEP, feetNow, layer * dt)
+					known = { what, top }
+					solids[key] = known
+				end
+				return known[1], known[2]
+			end
+			local layers = {}
+			for layer = 0, LAYERS + 24 do
+				layers[layer] = {}
+			end
+			local best
+			local function reach(layer, column, height, cost, from, act, lands)
+				if layer > LAYERS + 20 then
+					return
+				end
+				for _, trigger in ipairs(triggers) do
+					local x, z = here.X + column * STEP, here.Z + layer * STEP
+					if math.abs(z - trigger.at.Z) <= trigger.z + 1 and math.abs(x - trigger.at.X) < trigger.x - 0.8 then
+						if trigger.carry then
+							local state = { layer = LAYERS + 15, column = column, height = height, cost = cost, from = from, act = act, z = layer }
+							if not best or best.layer < state.layer or best.cost > cost then
+								best = state
+							end
+							return
+						end
+						cost -= 5
+					end
+				end
+				local old = layers[layer][column]
+				if not old or cost < old.cost then
+					layers[layer][column] = { layer = layer, column = column, height = height, cost = cost, from = from, act = act, lands = lands }
+				end
+			end
+			---Through the air: from a place with an upward speed, holding `lean`, to the first floor.
+			local function fly(state, lean, up, cost, act)
+				local x, height = state.column, state.height
+				for step = 1, 24 do
+					local layer = state.layer + step
+					local time = step * dt
+					local now = height + up * time - gravity * time * time / 2
+					x += lean
+					local column = math.floor(x + 0.5)
+					if now < height - 26 then
+						return
+					end
+					local solid, top = solidOf(column, layer, now)
+					if solid == "ladder" then
+						reach(layer + 2, column, top, cost + 6, state, act, true)
+						return
+					elseif solid then
+						return
+					end
+					local falling = up - gravity * time
+					if falling < 0 then
+						local before = height + up * (time - dt) - gravity * (time - dt) ^ 2 / 2
+						local floor = floorAt(here.X + x * STEP, here.Z + layer * STEP, before + 1.5, before - now + 1.7, layer * dt)
+							or floorAt(here.X + x * STEP, here.Z + layer * STEP + 1.2, before + 1.5, before - now + 1.7, layer * dt)
+						if floor and floor >= now - 0.2 then
+							-- (Coming down on a rim is a last resort: a studs' room on every side costs less.)
+							local price = cost + math.abs(lean) * step * 0.2
+							for _, side in ipairs({ -1.6, 1.6 }) do
+								if not floorAt(here.X + x * STEP + side, here.Z + layer * STEP, floor + 2, 4, layer * dt) then
+									price += 1.5
+								end
+							end
+							if not floorAt(here.X + x * STEP, here.Z + layer * STEP - 1.5, floor + 2, 4, layer * dt) then
+								price += 1
+							end
+							reach(layer, column, floor, price, state, act, true)
+							return
+						end
+					end
+				end
+			end
+			local start = { layer = 0, column = 0, height = feet, cost = 0 }
+			if grounded then
+				layers[0][0] = start
+			else
+				for _, lean in ipairs({ 0, -0.5, 0.5, -1, 1 }) do
+					fly(start, lean, rise, 0, { lean = lean })
+				end
+			end
+			for layer = 0, LAYERS - 1 do
+				if os.clock() - started > 0.012 then
+					slow += 1
+					break
+				end
+				for column, state in pairs(layers[layer]) do
+					if not best or state.layer > best.layer or (state.layer == best.layer and state.cost < best.cost) then
+						best = state
+					end
+					local ends = false
+					for lean = -1, 1 do
+						local to = column + lean
+						local solid, top = solidOf(to, layer + 1, state.height)
+						if solid == "ladder" then
+							reach(layer + 3, to, top, state.cost + 6 + math.abs(lean) * 0.2, state, { lean = lean })
+						elseif not solid then
+							local floor = floorOf(to, layer + 1, state.height)
+							if floor and floor <= state.height + 2.6 then
+								local cost = state.cost + math.abs(lean) * 0.2
+								-- (Not along an edge, if the middle is as good.)
+								if not floorOf(to - 1, layer + 1, state.height) then
+									cost += 0.35
+								end
+								if not floorOf(to + 1, layer + 1, state.height) then
+									cost += 0.35
+								end
+								if state.act and state.act.lean ~= lean then
+									cost += 0.15
+								end
+								reach(layer + 1, to, floor, cost, state, { lean = lean })
+							elseif not floor then
+								fly(state, lean, 0, state.cost + 2, { lean = lean })
+								ends = true
+							end
+						end
+						if solid then
+							ends = true
+						end
+					end
+					-- A jump, where the way ahead is broken or shut.
+					if not ends then
+						for ahead = 2, 7 do
+							if not floorOf(column, layer + ahead, state.height) or solidOf(column, layer + ahead, state.height) then
+								ends = true
+								break
+							end
+						end
+					end
+					if ends and (layer > 0 or grounded) then
+						for _, lean in ipairs({ 0, -0.5, 0.5, -1, 1 }) do
+							fly(state, lean, jumpSpeed, state.cost + 3, { lean = lean, jump = true })
+						end
+					end
+				end
+			end
+			for layer = LAYERS + 14, math.max(best and best.layer or 0, 1), -1 do
+				for _, state in pairs(layers[layer]) do
+					if not best or state.layer > best.layer or (state.layer == best.layer and state.cost < best.cost) then
+						best = state
+					end
+				end
+			end
+			looks += 1
+			if not best or not best.from then
+				return nil, 0
+			end
+			local far, first = best.layer, best
+			local soon = false
+			while first.from and first.from.from do
+				if first.act.jump and first.from.layer < 5 then
+					soon = true
+				end
+				first = first.from
+			end
+			return first.act, far * STEP, soon or first.act.jump, first.lands and here.X + first.column * STEP or nil
+		end
+		local LEFT, RIGHT, SLIDE = Enum.KeyCode.Left, Enum.KeyCode.Right, Enum.KeyCode.Down
+		local function letGo()
+			Move.holdKey(LEFT, false)
+			Move.holdKey(RIGHT, false)
+			Move.holdKey(SLIDE, false)
+		end
+		local yoursAt = -9
+		local jumps, slides, resets, none, lastZ, act, far, plannedAt, sliding = 0, 0, 0, 0, nil, nil, 0, -9, false
+		local before, soon, landing
+		while round.live() do
+			local part, human = root(), humanoid()
+			local now = os.clock()
+			if part and human and human.Health > 0 then
+				local here, pace = part.Position, part.AssemblyLinearVelocity
+				if userInputService:GetFocusedTextBox() == nil then
+					for _, key in ipairs({ Enum.KeyCode.W, Enum.KeyCode.A, Enum.KeyCode.S, Enum.KeyCode.D, Enum.KeyCode.Space }) do
+						if userInputService:IsKeyDown(key) then
+							yoursAt = now
+						end
+					end
+				end
+				if now - listedAt > 1 then
+					list(now)
+				end
+				if lastZ and here.Z < lastZ - 12 then
+					resets += 1
+					log(("Colour Run: put back from (%d, %d, %d) to z %d, doing: %s"):format(before.X, before.Y, before.Z, here.Z, tostring(round.detail)))
+				end
+				lastZ, before = here.Z, here
+				if now - yoursAt < 0.8 then
+					letGo()
+					round.detail = "you are steering"
+				elseif human.PlatformStand or not colour or human:GetState() == Enum.HumanoidStateType.Climbing then
+					Move.holdKey(LEFT, false)
+					Move.holdKey(RIGHT, false)
+					round.detail = colour and "being carried, or climbing" or "waiting for my colour"
+				else
+					local feet = here.Y - human.HipHeight - part.Size.Y / 2
+					local grounded = human.FloorMaterial ~= Enum.Material.Air
+					local gravity = workspace.Gravity
+					local jumpSpeed = human.UseJumpPower and human.JumpPower * 1.045 or math.sqrt(2 * gravity * human.JumpHeight)
+					if now - plannedAt > (soon and 0.025 or 0.07) then
+						plannedAt = now
+						local lands
+						act, far, soon, lands = plan(here, feet, pace.Y, grounded, math.clamp(pace.Z, 30, 60), jumpSpeed, gravity)
+						if act then
+							landing = lands
+						else
+							none += 1
+							-- In the air with nothing found (a near miss by the numbers): on to where I
+							-- meant to come down.
+							if not grounded and landing then
+								local off = landing - here.X
+								act = { lean = math.abs(off) > 0.6 and math.sign(off) or 0 }
+							end
+						end
+						if act and act.jump and grounded and Move.leap(human) then
+							jumps += 1
+						end
+					end
+					-- (Half steering in the air: the key half of the time. On screen right is lower x.)
+					local lean = act and act.lean or 0
+					if math.abs(lean) == 0.5 and now * 15 % 1 > 0.5 then
+						lean = 0
+					end
+					Move.holdKey(LEFT, lean > 0)
+					Move.holdKey(RIGHT, lean < 0)
+					local under = false
+					for z in pairs(fences) do
+						if z > here.Z - 4 and z < here.Z + 24 then
+							under = true
+						end
+					end
+					if under and not sliding then
+						slides += 1
+					end
+					sliding = under
+					Move.holdKey(SLIDE, under)
+					round.detail = ("%s: %s%s%s, way found for %d studs"):format(colour, act and (act.lean > 0 and "left" or act.lean < 0 and "right" or "straight") or "no way found", act and act.jump and " and jump" or "", under and ", sliding" or "", far)
+				end
+			else
+				letGo()
+				lastZ = nil
+			end
+			runService.Heartbeat:Wait()
+		end
+		letGo()
+		log(("Colour Run (%s): got to z %d, %d jumps, %d fences slid under, put back %d times, no way found in %d of %d looks, %d looks cut short"):format(tostring(colour), before and before.Z or 0, jumps, slides, resets, none, looks, slow))
+	end
+
+	-- Castle Climb. USER 22 Dec 03:28: "make a handler for this. it's the same everytime i believe so
+	-- you can do the same copy fastest player thing". Twelve lanes (S1..S12), all alike: lifts
+	-- (B<n>, going up and down between their markers A and B), turning squares (A<n>) and small fixed
+	-- blocks, one above the other, then over the top of the wall. Two ways up, in this order:
+	--  1. COPY: every player in every lane is recorded from the moment the lifts start to move, in
+	--     lane places and lift time. The fastest three that got over the top are kept in
+	--     EpicMinigames/castleclimb.json. The lifts do the same every round, so being where they
+	--     were WHEN they were there is the same climb.
+	--  2. WORK IT OUT: when there is nothing to copy yet or I am off it: each jump is worked out
+	--     against where the next piece will be when I come down on it.
+	EM.handlers["Castle Climb"] = function(round)
+		local model = round.model
+		local FILE = "EpicMinigames/castleclimb.json"
+		local part = root()
+		local waited = os.clock()
+		while round.live() and not (part and model:FindFirstChild("S1") and flat(part.Position - model.S1:GetPivot().Position).Magnitude < 700 and mine("inround", false)) and os.clock() - waited < 25 do
+			part = root()
+			task.wait(0.1)
+		end
+		local lanes = {}
+		for index = 1, 12 do
+			local folder = model:FindFirstChild("S" .. index)
+			local cam = folder and folder:FindFirstChild("CamPos")
+			if cam then
+				table.insert(lanes, { folder = folder, x = cam.Position.X })
+			end
+		end
+		if #lanes == 0 or not part then
+			log("Castle Climb: no lanes found; left to you")
+			return
+		end
+		local function laneOf(place)
+			local best, gap
+			for _, lane in ipairs(lanes) do
+				local away = math.abs(lane.x - place.X)
+				if not gap or away < gap then
+					best, gap = lane, away
+				end
+			end
+			return best
+		end
+		local lane = laneOf(part.Position)
+		-- The pieces of my lane, from the bottom up.
+		local pieces, first = {}, nil
+		for _, thing in ipairs(lane.folder:GetChildren()) do
+			local kind, number = thing.Name:match("^([AB])(%d+)$")
+			local body = thing:FindFirstChild("Part")
+			if kind == "B" and body and thing:FindFirstChild("A") and thing:FindFirstChild("B") then
+				local low, high = thing.A.Position.Y, thing.B.Position.Y
+				local piece = { name = thing.Name, kind = "lift", body = body, x = body.Position.X, mid = (low + high) / 2, reach = math.abs(high - low) / 2, half = body.Size.X / 2, tall = body.Size.Y / 2, rates = {} }
+				piece.y = piece.mid
+				table.insert(pieces, piece)
+				if tonumber(number) == 1 then
+					first = piece
+				end
+			elseif kind == "A" and body then
+				table.insert(pieces, { name = thing.Name, kind = "square", body = body, x = body.Position.X, mid = body.Position.Y, y = body.Position.Y, half = body.Size.X / 2, rates = {} })
+			elseif thing.Name == "Block" and thing:IsA("BasePart") then
+				table.insert(pieces, { name = "Block", kind = "still", body = thing, x = thing.Position.X, mid = thing.Position.Y, y = thing.Position.Y, half = thing.Size.X / 2, tall = thing.Size.Y / 2 })
+			end
+		end
+		table.sort(pieces, function(a, b)
+			return a.mid < b.mid
+		end)
+		local z = pieces[1] and pieces[1].body.Position.Z or part.Position.Z
+		local depth = z
+		local wallTop = 602.5
+		do
+			local parts = model:FindFirstChild("Parts", true)
+			for _, stone in ipairs(parts and parts:GetChildren() or {}) do
+				if stone:IsA("BasePart") and stone.Size.X > 600 and stone.Size.Y > 200 and stone.CanCollide and stone.Transparency < 0.9 then
+					wallTop = stone.Position.Y + stone.Size.Y / 2
+				end
+			end
+		end
+		---Follow how each piece moves.
+		local function watch(now)
+			for _, piece in ipairs(pieces) do
+				if piece.kind ~= "still" and piece.body.Parent then
+					local value
+					if piece.kind == "lift" then
+						value = piece.body.Position.Y
+					else
+						local right = piece.body.CFrame.RightVector
+						value = math.atan2(right.Y, right.X)
+					end
+					if piece.at and now - piece.at >= 0.08 then
+						local change = value - piece.value
+						if piece.kind == "square" then
+							change = (change + math.pi) % (2 * math.pi) - math.pi
+						end
+						piece.speed = change / (now - piece.at)
+						local rate
+						if piece.kind == "lift" then
+							local off = ((value + piece.value) / 2 - piece.mid) / piece.reach
+							if math.abs(off) < 0.75 then
+								rate = math.abs(piece.speed) / (piece.reach * math.sqrt(1 - off * off))
+							end
+						else
+							rate = piece.speed
+						end
+						if rate and math.abs(rate) > 0.05 then
+							table.insert(piece.rates, rate)
+							if #piece.rates > 15 then
+								table.remove(piece.rates, 1)
+							end
+							local sorted = table.clone(piece.rates)
+							table.sort(sorted)
+							piece.rate = #sorted >= 3 and sorted[math.ceil(#sorted / 2)] or nil
+						end
+						piece.at, piece.value = now, value
+					elseif not piece.at then
+						piece.at, piece.value = now, value
+					end
+					piece.now = value
+				end
+			end
+		end
+		---The top of a piece at a place across, `ahead` seconds from now (nil: not over it).
+		local function topOf(piece, x, ahead, room)
+			local off = x - piece.x
+			if piece.kind == "still" then
+				return math.abs(off) <= piece.half + room and piece.y + piece.tall or nil
+			elseif piece.kind == "lift" then
+				if math.abs(off) > piece.half + room then
+					return nil
+				end
+				local y = piece.now or piece.body.Position.Y
+				if piece.rate and piece.speed then
+					local sine = math.clamp((y - piece.mid) / piece.reach, -1, 1)
+					local cosine = math.clamp(piece.speed / (piece.reach * piece.rate), -1, 1)
+					y = piece.mid + piece.reach * math.sin(math.atan2(sine, cosine) + piece.rate * ahead)
+				end
+				return y + piece.tall
+			end
+			local angle = (piece.now or 0) + (piece.rate or 0) * ahead
+			local best
+			for quarter = 0, 3 do
+				-- one side of the square, as a line; it is on top where its outside looks up
+				local turn = angle + quarter * math.pi / 2
+				local nx, ny = -math.sin(turn), math.cos(turn)
+				if ny > 0.05 then
+					local cx, cy = nx * piece.half, ny * piece.half
+					local along = (off - cx) / math.cos(turn)
+					if math.abs(along) <= piece.half + 0.05 then
+						local height = cy + math.sin(turn) * along
+						if not best or height > best then
+							best = height
+						end
+					end
+				end
+			end
+			return best and piece.y + best or nil
+		end
+		local JUMP, WALK, GRAVITY = 52, 16, workspace.Gravity
+		---Would a jump now from x at `feet` come down on this piece? Waits `hold` s before moving over.
+		local function tryJump(x, feet, piece, wide, later)
+			local best
+			for hold = 0, 0.45, 0.075 do
+				local across, landed = x, nil
+				local side = x < piece.x and 1 or -1
+				for step = 1, 48 do
+					local time = step * 0.025
+					local y = feet + JUMP * time - GRAVITY * time * time / 2
+					if time > hold and (piece.x - across) * side > 0.4 then
+						across += side * WALK * 0.97 * 0.025
+					end
+					local top = topOf(piece, across, time + (later or 0), wide and 0.9 or 0.6)
+					if top then
+						local up = JUMP - GRAVITY * time
+						if y < top - 0.5 then
+							break -- into its side, or under it
+						elseif up < 0 and y <= top + 0.05 then
+							landed = math.abs(across - piece.x)
+							break
+						end
+					end
+					if y < feet - 22 then
+						break
+					end
+				end
+				if landed then
+					-- well onto it is better than onto its rim
+					local rim = piece.half - landed
+					if not best or rim > best.rim then
+						best = { hold = hold, rim = rim }
+					end
+				end
+			end
+			return best
+		end
+		-- ── The recorded climbs ──
+		local runs = {}
+		pcall(function()
+			local saved = httpService:JSONDecode(readfile(FILE))
+			if type(saved) == "table" then
+				for _, run in ipairs(saved) do
+					if type(run) == "table" and type(run.points) == "table" and #run.points > 40 and type(run.took) == "number" then
+						table.insert(runs, run)
+					end
+				end
+			end
+		end)
+		table.sort(runs, function(a, b)
+			return a.took < b.took
+		end)
+		local zero, watching = nil, {}
+		local function record(now)
+			for _, player in ipairs(playersService:GetPlayers()) do
+				local inRound = player:FindFirstChild("inround")
+				local body = player.Character and player.Character:FindFirstChild("HumanoidRootPart")
+				if body and inRound and inRound.Value then
+					local one = watching[player]
+					if not one then
+						one = { lane = laneOf(body.Position), points = {} }
+						watching[player] = one
+					end
+					if not one.done then
+						local place, last = body.Position, one.points[#one.points]
+						local time = now - zero
+						if not last or time - last[1] >= 0.045 then
+							local rising = body.AssemblyLinearVelocity.Y
+							local jumped = rising > 30 and (one.rising or 0) < 25
+							one.rising = rising
+							-- (Seen once it is under way: the takeoff was at the look before.)
+							if jumped and last then
+								last[5], jumped = 1, false
+							end
+							table.insert(one.points, { math.floor(time * 100) / 100, math.floor((place.X - one.lane.x) * 100) / 100, math.floor(place.Y * 100) / 100, math.floor((place.Z - depth) * 100) / 100, jumped and 1 or nil })
+						end
+						if place.Y > wallTop + 2 and place.Z < depth - 6 then
+							one.done = true
+							local run = { took = math.floor(time * 100) / 100, by = player.Name, at = os.time(), points = one.points, rate = first and first.rate and math.floor(first.rate * 1000) / 1000 or nil }
+							log(("Castle Climb: %s got over the top %.1fs after the lifts started (best kept: %s)"):format(player.Name, run.took, runs[1] and ("%.1fs by %s"):format(runs[1].took, tostring(runs[1].by)) or "none"))
+							table.insert(runs, run)
+							table.sort(runs, function(a, b)
+								return a.took < b.took
+							end)
+							while #runs > 3 do
+								table.remove(runs)
+							end
+							pcall(function()
+								writefile(FILE, httpService:JSONEncode(runs))
+							end)
+						end
+					end
+				end
+			end
+		end
+		-- (Goes on after I am over or out: the others are still climbing.)
+		task.spawn(function()
+			local ends = os.clock() + 150
+			local base = first and first.body.Position.Y
+			while EM.alive and model.Parent and os.clock() < ends and (EM.round == nil or EM.round == round) do
+				if not zero and first and first.body.Parent and math.abs(first.body.Position.Y - base) > 0.12 then
+					zero = os.clock()
+				end
+				if zero then
+					record(os.clock())
+				end
+				task.wait()
+			end
+		end)
+		---Where a recorded climb was at this lift time.
+		local function placeOf(run, time)
+			local points = run.points
+			local low, high = 1, #points
+			if time <= points[1][1] or time >= points[high][1] then
+				return nil
+			end
+			while high - low > 1 do
+				local middle = math.floor((low + high) / 2)
+				if points[middle][1] <= time then
+					low = middle
+				else
+					high = middle
+				end
+			end
+			local a, b = points[low], points[high]
+			local share = (time - a[1]) / math.max(b[1] - a[1], 0.001)
+			return Vector3.new(lane.x + a[2] + (b[2] - a[2]) * share, a[3] + (b[3] - a[3]) * share, depth + a[4] + (b[4] - a[4]) * share), low
+		end
+		-- With nothing to copy yet it only watches: the lifts it can work out, but how to get from a
+		-- turning square onto the block beside it is not settled, and a fall there costs the race.
+		local learning = #runs == 0
+		if learning then
+			log("Castle Climb: no climb to copy yet; this round is yours, whoever gets over the top first is learned")
+		end
+		local copying, lastJump, jumps, copied, planned, falls, copyJumps = nil, 0, 0, 0, 0, 0, {}
+		local flight, highest, lastAt, running, waitOn, waitFrom = nil, 0, 1, nil, 0, os.clock()
+		while round.live() do
+			local body, human = root(), humanoid()
+			local now = os.clock()
+			watch(now)
+			if learning then
+				round.detail = "learning this one from whoever gets over the top: yours to climb"
+			elseif body and human and human.Health > 0 and not Move.yours() then
+				local here = body.Position
+				local feet = here.Y - human.HipHeight - body.Size.Y / 2
+				WALK = human.WalkSpeed
+				JUMP = (human.UseJumpPower and human.JumpPower or math.sqrt(2 * GRAVITY * human.JumpHeight))
+				local grounded = human.FloorMaterial ~= Enum.Material.Air
+				highest = math.max(highest, feet)
+				-- 1. The recorded climbs, the fastest first, if I am where it was at this moment.
+				local time = zero and now - zero
+				if time then
+					if copying then
+						local place = placeOf(copying, time)
+						if not place or (place - here).Magnitude > 6 then
+							if place then
+								log(("Castle Climb: lost %s's climb at %.1fs, %.1f studs off, at height %d"):format(tostring(copying.by), time, (place - here).Magnitude, here.Y))
+							end
+							copying = nil
+						end
+					end
+					if not copying and grounded then
+						for _, run in ipairs(runs) do
+							local place = placeOf(run, time)
+							if place and (place - here).Magnitude < 2.6 and (not run.rate or not first or not first.rate or math.abs(run.rate - first.rate) < 0.06) then
+								copying = run
+								break
+							end
+						end
+					end
+				end
+				if here.Y > wallTop + 1.5 then
+					-- On the wall: over it.
+					Move.to(Vector3.new(here.X, here.Y, depth - 40))
+					round.detail = "on top of the wall"
+				elseif copying then
+					copied += 1
+					flight = nil
+					local ahead = placeOf(copying, time + 0.12) or placeOf(copying, time)
+					Move.to(Vector3.new(ahead.X, here.Y, ahead.Z))
+					local _, index = placeOf(copying, time + 0.05)
+					for at = math.max(index - 5, 1), index do
+						if copying.points[at][5] and not copyJumps[copying.points[at]] then
+							if Move.leap(human) then
+								copyJumps[copying.points[at]] = true
+								jumps += 1
+							end
+						end
+					end
+					round.detail = ("copying %s's climb (%.1fs) at %.1fs"):format(tostring(copying.by), copying.took, time)
+				else
+					-- 2. Worked out. Which piece am I on?
+					planned += 1
+					local on = 0
+					for index, piece in ipairs(pieces) do
+						local top = topOf(piece, here.X, 0, 1)
+						if top and math.abs(top - feet) < (piece.kind == "square" and 2.5 or 1.6) and math.abs(here.X - piece.x) < 9 then
+							on = index
+						end
+					end
+					if grounded then
+						if on < lastAt - 1 then
+							falls += 1
+						end
+						lastAt = on
+						flight = flight and now - flight.at < 0.2 and flight or nil
+					end
+					if flight then
+						-- Over it once I have risen enough (or straight away, as worked out).
+						local x = here.X
+						local piece = flight.piece
+						local side = x < piece.x and 1 or -1
+						-- Over it only if I am above its top by the time I reach its side; until then
+						-- beside it.
+						local clear = flight.wide or topOf(piece, x, 0, 0.8) ~= nil
+						if not clear then
+							clear = true
+							local rise = body.AssemblyLinearVelocity.Y
+							for step = 1, 24 do
+								local time = step * 0.025
+								local top = topOf(piece, x + side * WALK * time, time, 0.8)
+								if top then
+									clear = feet + rise * time - GRAVITY * time * time / 2 > top - 0.2
+									break
+								end
+							end
+						end
+						if clear then
+							x = piece.x
+						end
+						Move.to(Vector3.new(x, here.Y, flight.z or z))
+						round.detail = "jumping to " .. flight.piece.name
+					elseif grounded or on > 0 then
+						local mineNow, nextOne = pieces[on], pieces[on + 1]
+						-- (A jump really rises at 1.05 of JumpPower. Counted on in full only from the fixed
+						-- blocks, which stand just that far apart, or after a long wait.)
+						if on ~= waitOn then
+							waitOn, waitFrom = on, now
+						end
+						JUMP *= (mineNow and mineNow.kind == "still" or now - waitFrom > 9) and 1.05 or mineNow and mineNow.kind == "square" and 0.99 or 1.02
+						if not nextOne then
+							-- The last square: up onto the wall behind it.
+							Move.to(Vector3.new(mineNow and mineNow.x or here.X, here.Y, feet > wallTop - 6.3 and depth - 20 or z))
+							if feet > wallTop - 6.3 and Move.leap(human) then
+								jumps += 1
+							end
+							round.detail = "last jump, onto the wall"
+						else
+							-- (B3 to B4 is 10 studs of nothing: from the very edge onto the very edge.)
+							local wide = mineNow and math.abs(nextOne.x - mineNow.x) - mineNow.half - nextOne.half > 5
+							-- That one needs a running start: begun a moment early, for how things will be then.
+							local edge, best = nil, nil
+							if wide then
+								local side = nextOne.x > mineNow.x and 1 or -1
+								edge = mineNow.x + side * (mineNow.half + 0.7)
+								local run = math.max((edge - here.X) * side, 0) / WALK
+								if running and now - running > 0.6 then
+									running = nil
+								end
+								if running then
+									if (edge - here.X) * side < 0.35 then
+										best = { hold = 0, rim = 0 }
+									end
+								elseif (here.X - mineNow.x) * side < 0.2 then
+									run += 0.07
+									local then_ = topOf(mineNow, mineNow.x, run, 0)
+									if then_ and tryJump(edge, then_, nextOne, true, run) then
+										running = now
+									end
+								end
+							else
+								running = nil
+								best = tryJump(here.X, feet, nextOne)
+							end
+							if best and best.rim > (wide and -0.85 or 0.4) and (nextOne.kind == "still" or nextOne.rate) and now - lastJump > 0.3 and Move.leap(human) then
+								lastJump, running = now, nil
+								jumps += 1
+								flight = { piece = nextOne, at = now, hold = best.hold, wide = wide }
+							else
+								-- Ready at the side the next one is on.
+								local x = nextOne.x
+								if mineNow then
+									local side = nextOne.x > mineNow.x and 1 or -1
+									local span = mineNow.kind == "square" and 2.5 or math.max(mineNow.half - 0.5, 0.5)
+									x = mineNow.x + side * math.min(span, math.abs(nextOne.x - mineNow.x))
+									if wide then
+										x = running and edge + side * 3 or mineNow.x - side * 0.6
+									end
+								else
+									local side = here.X > nextOne.x and 1 or -1
+									x = nextOne.x + side * (nextOne.half + 1.6)
+								end
+								Move.to(Vector3.new(x, here.Y, z))
+							end
+							round.detail = ("on %s, waiting to jump to %s"):format(mineNow and mineNow.name or "the ground", nextOne.name)
+						end
+					end
+				end
+			elseif body then
+				copying, flight = nil, nil
+			end
+			task.wait()
+		end
+		log(("Castle Climb: highest %d of %d, %d jumps, fell back %d times, copied for %d looks, worked out for %d; runs kept: %d%s"):format(highest, wallTop, jumps, falls, copied, planned, #runs, (function()
+			local turns = {}
+			for _, piece in ipairs(pieces) do
+				if piece.rate and (piece == first or piece.kind == "square") then
+					table.insert(turns, ("%s %.2f"):format(piece.name, piece.rate))
+				end
+			end
+			return #turns > 0 and "; turning at " .. table.concat(turns, ", ") or ""
+		end)()))
+	end
+
 	-- Backforth Dash. USER 22 Dec 03:03: "make a handler for this too. lots of obstacles to avoid and
 	-- stuff make sure it's done right". Run from one zone (`zone1` / `zone2`, each with a `touchpart`)
 	-- to the other and back as often as time allows, over platforms standing in deadly `water`. The
@@ -12869,11 +13745,33 @@
 			end
 			for player, trail in pairs(Trails.of) do
 				if playerAlive(player) or Follow.finished(trail.crumbs) then
-					consider(player, trail.crumbs, 0)
+					-- Among those here: whoever is through the most floors, and was there first.
+					local lead = 0
+					if opts.race then
+						if (trail.countedTo or 0) > #trail.crumbs then
+							trail.countedTo, trail.floors, trail.level = 0, 0, nil
+						end
+						for at = (trail.countedTo or 0) + 1, #trail.crumbs do
+							local crumb = trail.crumbs[at]
+							trail.level = trail.level or crumb.pos.Y
+							if crumb.pos.Y < trail.level - 20 then
+								trail.floors, trail.level, trail.floorAt = (trail.floors or 0) + 1, crumb.pos.Y, crumb.t
+							end
+						end
+						trail.countedTo = #trail.crumbs
+						for other, rival in pairs(Trails.of) do
+							if other ~= player and ((trail.floors or 0) > (rival.floors or 0) or (trail.floors or 0) == (rival.floors or 0) and (trail.floorAt or math.huge) < (rival.floorAt or math.huge)) then
+								lead += 8
+							end
+						end
+					end
+					consider(player, trail.crumbs, lead)
 				end
 			end
 			if Follow.recorded then
-				consider("recorded", Follow.recorded, -60)
+				-- USER 22 Dec 03:25: "make sure to copy what the player who finishes fastest does for the
+				-- crusher": the fastest timed finish on this map comes before anybody in this round.
+				consider("recorded", Follow.recorded, Follow.fastest and 130 or -60)
 			end
 			return best, bestIndex, bestPoints
 		end
@@ -14000,7 +14898,7 @@
 			end
 		end
 		local saved = routes[mapName]
-		local recording, recordedAt, reached, reachedAt, startedAt = {}, 0, false, nil, nil
+		local recording, recordedAt, reached, reachedAt, startedAt, fellAt = {}, 0, false, nil, nil, nil
 		local replayIndex, replayed = 1, 0
 		local goalPart = goalModel and goalModel:FindFirstChild("Goal")
 		local goalY = goalPart and goalPart:IsA("BasePart") and goalPart.Position.Y or nil
@@ -14018,6 +14916,9 @@
 				if #recording < 4000 then
 					table.insert(recording, { math.floor(position.X * 10) / 10, math.floor(position.Y * 10) / 10, math.floor(position.Z * 10) / 10, jumped and 1 or nil })
 				end
+			end
+			if not fellAt and recording[1] and position.Y < recording[1][2] - 12 then
+				fellAt = os.clock()
 			end
 			if goalY and position.Y < goalY + 22 then
 				reached, reachedAt = true, os.clock()
@@ -14044,6 +14945,7 @@
 			goal = function()
 				return goalPart and goalPart.Position
 			end,
+			race = true,
 			tail = function(above)
 				return (", crusher %d above"):format(above)
 			end,
@@ -14061,6 +14963,7 @@
 		})
 		if saved then
 			Follow.recorded = {}
+			Follow.fastest = type(saved.run) == "number"
 			for index, point in ipairs(saved.points) do
 				Follow.recorded[index] = { pos = Vector3.new(point[1], point[2], point[3]), jump = point[4] and true or nil }
 			end
@@ -14083,10 +14986,18 @@
 								sound = false -- teleported, or seen in pieces
 							end
 						end
-						local took = crumbs[#crumbs].t - crumbs[1].t
+						-- (em-190. Timed from the first drop: before it everybody is waiting for the cover.)
+						local fell = crumbs[1].t
+						for index = 2, #crumbs do
+							if crumbs[index].pos.Y < crumbs[1].pos.Y - 12 then
+								fell = crumbs[index].t
+								break
+							end
+						end
+						local took = crumbs[#crumbs].t - fell
 						local kept = routes[mapName]
-						if sound and whole(points) and (not kept or type(kept.took) ~= "number" or took < kept.took) then
-							routes[mapName] = { took = math.floor(took * 10) / 10, points = points, at = os.time(), by = player.Name }
+						if sound and whole(points) and (not kept or type(kept.run) ~= "number" or took < kept.run) then
+							routes[mapName] = { run = math.floor(took * 10) / 10, took = math.floor(took * 10) / 10, points = points, at = os.time(), by = player.Name }
 							pcall(function()
 								writefile(ROUTES_FILE, httpService:JSONEncode(routes))
 							end)
@@ -14400,9 +15311,10 @@
 		end
 		local kept = ""
 		if reached and startedAt and whole(recording) then
-			local took = reachedAt - startedAt
-			if not saved or type(saved.took) ~= "number" or took < saved.took then
-				routes[mapName] = { took = math.floor(took * 10) / 10, points = recording, at = os.time() }
+			local took = reachedAt - (fellAt or startedAt)
+			local saved = routes[mapName]
+			if not saved or type(saved.run) ~= "number" or took < saved.run then
+				routes[mapName] = { run = math.floor(took * 10) / 10, took = math.floor(took * 10) / 10, points = recording, at = os.time(), by = localPlayer.Name }
 				pcall(function()
 					writefile(ROUTES_FILE, httpService:JSONEncode(routes))
 				end)
