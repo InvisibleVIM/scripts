@@ -15,7 +15,7 @@ if not shared then
 end
 loadstring("getfenv().LPH_NO_VIRTUALIZE = function(...) return ... end")()
 
-local BeyRivals = { connections = {}, toggleRefreshers = {}, segmentRefreshers = {}, VERSION = "em-185", alive = true }
+local BeyRivals = { connections = {}, toggleRefreshers = {}, segmentRefreshers = {}, VERSION = "em-186", alive = true }
 if shared.EpicMinigames then
 	pcall(shared.EpicMinigames.detach)
 end
@@ -15576,8 +15576,20 @@ local create, statusLabel, panel, nextOrder, makePage, rowBase, rowLabel, headin
 	-- the score compares it with Trace.F<i> (local positions, full marks within 0.07 studs,
 	-- none beyond 1.43). So the pointer is put where Mouse.Hit.X = CFrame2.X - Trace.F<i>.X
 	-- for the point about to be dropped, and what v5 really came out as corrects the aim.
-	-- Only the real pointer is moved, and only while the Roblox window is in front.
+	-- em-186. USER 22 Dec 02:48: "make handler for this better. have it just use my mouse the
+	-- same way fishing frenzy does" (the round: aimed 98.1%, scored 44.5%, 3.66 studs off on
+	-- average, 10 at worst, though the pointer was within 0.08 studs of where it was aimed).
+	--  * The game is told where the mouse points (Mouse.Hit, the hook Fishing Frenzy uses): exact,
+	--    the real pointer stays free, the window need not be in front.
+	--  * What was wrong: the lane's middle was taken from the pen, but by the time the handler
+	--    looked the pen had already gone up to 5 studs aside after the pointer. AtchPart is the
+	--    lane's own zero (every drawn point F<i> is at local (v5, 0, -i/2) on it), so that is used.
+	--  * Checked against the drawing itself: each point dropped is compared with what was asked for
+	--    and any steady difference is taken out.
+	-- Moving the real pointer (only while the Roblox window is in front) remains the fallback.
 	EM.handlers["Drawing the Line"] = function(round)
+		local direct = EM.hookMouseHit()
+		local dotted, asked, fix, dots, dotOff, dotWorst = 0, {}, 0, 0, 0, 0
 		local model = round.model
 		local lane, pen, drawn, trace, origin
 		local total = 0
@@ -15623,6 +15635,10 @@ local create, statusLabel, panel, nextOrder, makePage, rowBase, rowLabel, headin
 			end
 			local side = newest and newest:IsA("Attachment") and newest.Position.X or 0
 			origin = pen.CFrame * CFrame.new(-side, 0, count * 0.5)
+			local fromPen = origin.Position
+			origin = CFrame.new(drawn.Position) * origin.Rotation
+			dotted = count
+			log(("Drawing the Line: the lane's middle is at x %.2f; the pen would have said %.2f (that much off before em-186)"):format(origin.Position.X, fromPen.X))
 			log(("Drawing the Line: lane %s, %d points to copy, %d already drawn"):format(lane.Name, total, count))
 			-- Which lines there are in the lane and what colour each is, so "the blue line" can be
 			-- checked against what is being copied.
@@ -15679,7 +15695,32 @@ local create, statusLabel, panel, nextOrder, makePage, rowBase, rowLabel, headin
 				lastStep = step
 				-- Aim for the point about to be dropped, a few frames ahead for the pointer's lag.
 				local target = wanted(math.floor(step) + 1 + math.max(speed, 0) * 3)
-				if target and step < total + 1 then
+				if direct and step < total + 1 then
+					-- The points dropped since the last look, against the line and against what was asked.
+					while true do
+						local dot = drawn:FindFirstChild("F" .. (dotted + 1))
+						local line = wanted(dotted + 1)
+						if not dot or not dot:IsA("Attachment") or not line then
+							break
+						end
+						dotted += 1
+						local gap = math.abs(dot.Position.X - line)
+						dots += 1
+						dotOff += gap
+						dotWorst = math.max(dotWorst, gap)
+						if asked.at and dots > 1 then
+							fix = math.clamp(fix + (asked.at - dot.Position.X) * 0.25, -6, 6)
+						end
+						sway = math.clamp(sway + (wantOff - dotOff / dots) * 0.04, 0, 1.2)
+					end
+					local ahead = wanted(math.max(step, 0) + math.clamp(speed, 0, 1))
+					if ahead then
+						ahead = math.clamp(ahead + sway * (0.7 * math.sin(step * 0.55 + phaseA) + 0.5 * math.sin(step * 1.37 + phaseB)), -5, 5)
+						asked.at = ahead
+						EM.shipAim = Vector3.new(origin.Position.X - ahead - fix, trace.Position.Y, pen.Position.Z + 7)
+					end
+					round.detail = ("point %d of %d, aiming for %.1f%%, %.2f studs off on average"):format(dotted, total, accuracy, dots > 0 and dotOff / dots or 0)
+				elseif target and step < total + 1 then
 					local miss = target - place.X
 					if step > 0.2 then
 						samples += 1
@@ -15745,8 +15786,15 @@ local create, statusLabel, panel, nextOrder, makePage, rowBase, rowLabel, headin
 			end
 			runService.Heartbeat:Wait()
 		end
+		if direct then
+			EM.shipAim = nil
+		end
 		local screen = lane and lane:FindFirstChild("Parts") and lane.Parts:FindFirstChild("Screen")
 		local label = screen and screen:FindFirstChildWhichIsA("TextLabel", true)
+		if direct then
+			local shownScore = screen and screen:FindFirstChildWhichIsA("TextLabel", true)
+			log(("Drawing the Line: told the game where the mouse is; aimed for %.1f%%, %d points dropped, %.3f studs off the line on average (wanted %.2f), %.2f at worst, steady difference taken out %.2f, score %s"):format(accuracy, dots, dots > 0 and dotOff / dots or 0, wantOff, dotWorst, fix, shownScore and shownScore.Text or "?"))
+		end
 		if samples > 0 then
 			log(("Drawing the Line: aimed for %.1f%%; on average %.2f studs off the line to copy (wanted %.2f), at worst %.1f, score %s"):format(accuracy, off / samples, wantOff, worst, label and label.Text or "?"))
 			log(("Drawing the Line: a spot to point at was on screen %d%% of the time; the game put the pointer %.2f studs from where I aimed on average; lane faces %s"):format(frames > 0 and shown / frames * 100 or 0, hitSamples > 0 and hitOff / hitSamples or -1, origin and tostring(origin.LookVector) or "?"))
