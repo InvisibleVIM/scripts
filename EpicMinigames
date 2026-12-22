@@ -15,7 +15,7 @@ if not shared then
 end
 loadstring("getfenv().LPH_NO_VIRTUALIZE = function(...) return ... end")()
 
-local BeyRivals = { connections = {}, toggleRefreshers = {}, segmentRefreshers = {}, VERSION = "em-183", alive = true }
+local BeyRivals = { connections = {}, toggleRefreshers = {}, segmentRefreshers = {}, VERSION = "em-184", alive = true }
 if shared.EpicMinigames then
 	pcall(shared.EpicMinigames.detach)
 end
@@ -784,7 +784,8 @@ function PotentUniversal.install(host)
 				end)
 				U.ragdollOff = nil
 			end
-			if Config.UBhop and human.MoveDirection.Magnitude > 0 and human.FloorMaterial ~= Enum.Material.Air then
+			if Config.UBhop and human.MoveDirection.Magnitude > 0 and human.FloorMaterial ~= Enum.Material.Air and human:GetState() == Enum.HumanoidStateType.Running and os.clock() - (U.lastHop or 0) >= 0.35 then
+				U.lastHop = os.clock()
 				human:ChangeState(Enum.HumanoidStateType.Jumping)
 			end
 		end
@@ -1621,7 +1622,7 @@ function PotentUniversal.install(host)
 		end
 	end)
 	hook(input.JumpRequest, function()
-		if alive() and Config.UInfJump then
+		if false and Config.UInfJump then -- off in this game: the server kills a jump in mid-air
 			local human = humanoid()
 			if human then
 				human:ChangeState(Enum.HumanoidStateType.Jumping)
@@ -1838,7 +1839,7 @@ function PotentUniversal.install(host)
 		UI.keybind(page, "Click teleport key", "ClickTeleportKey")
 		tip(page, "Hold this key and click: you are put where you clicked. Click teleport must be on.")
 		UI.heading(page, "In the air", "left")
-		switch(page, "Infinite jump", "UInfJump", "Jump again in mid-air, as often as you like.")
+		switch(page, "Infinite jump", "UInfJump", "Does nothing in Epic Minigames: the game kills you for jumping in mid-air.")
 		switch(page, "Bunny hop", "UBhop", "Jumps the moment you land while you are moving.")
 		switch(page, "Air walk", "UAirWalk", "A see-through slab under your feet at the height you switch it on.")
 		switch(page, "Float", "UFloat", "Holds your height; you can still move sideways.")
@@ -2031,8 +2032,11 @@ function PotentUniversal.install(host)
 		UI.button(page, "Stand up", function()
 			local human = humanoid()
 			if human then
+				local sitting = human:GetState() == Enum.HumanoidStateType.Seated
 				human.Sit = false
-				human:ChangeState(Enum.HumanoidStateType.Jumping)
+				if sitting then
+					human:ChangeState(Enum.HumanoidStateType.Jumping)
+				end
 			end
 			return "Standing"
 		end)
@@ -5970,16 +5974,71 @@ local create, statusLabel, panel, nextOrder, makePage, rowBase, rowLabel, headin
 	---script writes "not jumping" to it on every frame, and a jump asked for after the physics
 	---step can be wiped before it is read (em-45: Hurdle Hurry "jumped 50" yet ran into
 	---hurdles). Asking for the Jumping state as well takes off at once.
+	---
+	---USER 22 Dec 02:35: "figured out what instantly kills me ... jumping while i'm already mid
+	---jump". The server kills a second takeoff in the air. FloorMaterial still names the floor
+	---for a few frames after a takeoff, so it alone let a second jump through (and Humanoid.Jump
+	---plus ChangeState were two requests for one jump). Every jump now passes Move.canLeap:
+	---standing by floor AND by state, no jump already asked for (yours or mine), and none begun
+	---in the last 0.35 s; and only one request is made.
+	local GROUND_STATES = { [Enum.HumanoidStateType.Running] = true, [Enum.HumanoidStateType.RunningNoPhysics] = true, [Enum.HumanoidStateType.Landed] = true }
+	Move.lastTakeoff = 0
+	Move.refused = 0
+	---Follow this humanoid's real takeoffs, whoever asked for them.
+	function Move.watchJumps(human)
+		if Move.watched == human then
+			return
+		end
+		Move.watched = human
+		if Move.watchLink then
+			Move.watchLink:Disconnect()
+		end
+		local landed = true
+		Move.watchLink = human.StateChanged:Connect(function(_, state)
+			local now = os.clock()
+			if state == Enum.HumanoidStateType.Jumping then
+				if not landed then
+					log(("DOUBLE TAKEOFF: a second jump %.2fs after the last with no landing between (last one asked for by %s)"):format(now - Move.lastTakeoff, now - (Move.lastLeap or 0) < 0.5 and "the script" or "you or the game"))
+				end
+				landed = false
+				Move.lastTakeoff = now
+			elseif GROUND_STATES[state] or state == Enum.HumanoidStateType.Climbing or state == Enum.HumanoidStateType.Seated or state == Enum.HumanoidStateType.Swimming then
+				landed = true
+			end
+		end)
+	end
+	function Move.canLeap(human)
+		Move.watchJumps(human)
+		return human.Health > 0 and human.FloorMaterial ~= Enum.Material.Air and GROUND_STATES[human:GetState()] == true and not human.Jump and os.clock() - math.max(Move.lastTakeoff, Move.lastLeap or 0) >= 0.35
+	end
+	---True when the jump was asked for; false when it would have been a jump in mid-air.
 	function Move.leap(human)
-		human.Jump = true
+		if not Move.canLeap(human) then
+			Move.refused += 1
+			return false
+		end
+		Move.lastLeap = os.clock()
 		pcall(human.ChangeState, human, Enum.HumanoidStateType.Jumping)
+		return true
 	end
 	function Move.jump()
 		local human = humanoid()
-		if human and not Move.yours() and human.FloorMaterial ~= Enum.Material.Air then
+		if human and not Move.yours() and Move.canLeap(human) then
 			Move.leap(human)
 		end
 	end
+	do
+		local human = humanoid()
+		if human then
+			Move.watchJumps(human)
+		end
+	end
+	table.insert(BeyRivals.connections, localPlayer.CharacterAdded:Connect(function(character)
+		local human = character:WaitForChild("Humanoid", 10)
+		if human and BeyRivals.alive then
+			Move.watchJumps(human)
+		end
+	end))
 	---Walk to a place by a route the game's own pathfinder works out (round houses and fences,
 	---jumping where it says to), a step at a time. Returns true once you are there. Call it over
 	---and over; `tag` names the destination so a new one starts a new route.
@@ -10732,7 +10791,7 @@ local create, statusLabel, panel, nextOrder, makePage, rowBase, rowLabel, headin
 							end
 						end
 						local closing = speed + human.WalkSpeed * 0.8
-						if reach / closing <= 0.14 and reach > -1 and human.FloorMaterial ~= Enum.Material.Air and not Move.yours() then
+						if reach / closing <= 0.14 and reach > -1 and Move.canLeap(human) and not Move.yours() then
 							track.jumped = true
 							jumps += 1
 							lastJump = now
@@ -11196,7 +11255,7 @@ local create, statusLabel, panel, nextOrder, makePage, rowBase, rowLabel, headin
 					end
 					goal = place(stand, 2, other > stand and inset or -inset)
 				end
-				if wantJump and grounded then
+				if wantJump and Move.canLeap(human) then
 					-- (Also while you are pressing a movement key: a jump does not fight that.)
 					Move.leap(human)
 					jumps += 1
@@ -12406,7 +12465,7 @@ local create, statusLabel, panel, nextOrder, makePage, rowBase, rowLabel, headin
 					end
 					if plan then
 						lastPlan = ("disc %.2fs away at %.0f studs/s, %.1f studs off its middle line; its top %.1f studs above my feet (a jump reaches %.1f); under me for %.2fs, I am above it for %.2fs"):format(plan.arrives, plan.speed, plan.side, plan.need - 0.4, apex, plan.under, plan.above)
-						if plan.arrives <= rise + 0.035 and plan.arrives > rise - 0.14 and not airborne and not plan.ball.track.jumped then
+						if plan.arrives <= rise + 0.035 and plan.arrives > rise - 0.14 and Move.canLeap(human) and not plan.ball.track.jumped then
 							plan.ball.track.jumped = true
 							Move.leap(human)
 							jumps += 1
@@ -14152,7 +14211,7 @@ local create, statusLabel, panel, nextOrder, makePage, rowBase, rowLabel, headin
 					local lead = 0.255 + 0.05
 					round.detail = ("bar in %.1fs, turning %d degrees a second, you are %d studs out, %d jumps"):format(eta, math.deg(math.abs(turn)), radius, jumps)
 					-- (Any time from the right moment down to almost too late.)
-					if eta <= lead and eta > 0.03 and grounded and now - lastJump > 0.3 then
+					if eta <= lead and eta > 0.03 and Move.canLeap(human) and now - lastJump > 0.3 then
 						Move.leap(human)
 						jumps += 1
 						lastJump = now
@@ -14263,7 +14322,7 @@ local create, statusLabel, panel, nextOrder, makePage, rowBase, rowLabel, headin
 						local eta = ahead / math.abs(turn)
 						local lead = 0.255 + 0.05
 						round.detail = ("rope in %.1fs, one turn every %.1fs, %d jumps"):format(eta, 2 * math.pi / math.abs(turn), jumps)
-						if eta <= lead and eta > lead - 0.18 and human.FloorMaterial ~= Enum.Material.Air and now - lastJump > 0.3 then
+						if eta <= lead and eta > lead - 0.18 and Move.canLeap(human) and now - lastJump > 0.3 then
 							Move.leap(human)
 							jumps += 1
 							lastJump = now
@@ -15858,7 +15917,8 @@ local create, statusLabel, panel, nextOrder, makePage, rowBase, rowLabel, headin
 								params.FilterType = Enum.RaycastFilterType.Exclude
 								params.FilterDescendantsInstances = { mount, character() }
 								local ground = workspace:Raycast(body.Position, Vector3.new(0, -5, 0), params)
-								if ground and ground.Instance.CanCollide then
+								local horseState = horseoid:GetState()
+								if ground and ground.Instance.CanCollide and horseState ~= Enum.HumanoidStateType.Jumping and horseState ~= Enum.HumanoidStateType.Freefall then
 									horseoid:ChangeState(Enum.HumanoidStateType.Jumping)
 									lastJump = now
 									jumps += 1
@@ -18045,7 +18105,7 @@ local create, statusLabel, panel, nextOrder, makePage, rowBase, rowLabel, headin
 					table.sort(ahead)
 					local nearest = ahead[1]
 					round.detail = nearest and ("next hurdle in %d studs, %d jumps"):format(nearest - at, jumps) or (jumps .. " jumps, no hurdle ahead")
-					local grounded = human.FloorMaterial ~= Enum.Material.Air
+					local grounded = Move.canLeap(human)
 					if nearest and grounded and os.clock() - lastJump > 0.1 then
 						if not target or os.clock() - plannedAt > 0.15 then
 							target, plannedAt = plan(at, ahead, speed), os.clock()

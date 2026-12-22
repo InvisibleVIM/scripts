@@ -59,5 +59,10 @@ t='	toggle(page, "Anti-AFK", "AntiAfk", "Answers Roblox\'s 20 minute idle check.
 a=out.index(t); out=out[:a]+out[a+len(t):]
 a=out.index('	table.insert(BeyRivals.connections, localPlayer.Idled:Connect(function()\n		if Config.AntiAfk then')
 b=out.index('	end))\n',a)+len('	end))\n'); out=out[:a]+out[b:]
+# em-184: no jump in mid-air in this game (the server kills it)
+rep('\t\tif alive() and Config.UInfJump then\n\t\t\tlocal human = humanoid()','\t\tif false and Config.UInfJump then -- off in this game: the server kills a jump in mid-air\n\t\t\tlocal human = humanoid()')
+rep('"Jump again in mid-air, as often as you like."','"Does nothing in Epic Minigames: the game kills you for jumping in mid-air."')
+rep('if Config.UBhop and human.MoveDirection.Magnitude > 0 and human.FloorMaterial ~= Enum.Material.Air then','if Config.UBhop and human.MoveDirection.Magnitude > 0 and human.FloorMaterial ~= Enum.Material.Air and human:GetState() == Enum.HumanoidStateType.Running and os.clock() - (U.lastHop or 0) >= 0.35 then\n\t\t\t\tU.lastHop = os.clock()')
+rep('\t\t\t\thuman.Sit = false\n\t\t\t\thuman:ChangeState(Enum.HumanoidStateType.Jumping)','\t\t\t\tlocal sitting = human:GetState() == Enum.HumanoidStateType.Seated\n\t\t\t\thuman.Sit = false\n\t\t\t\tif sitting then\n\t\t\t\t\thuman:ChangeState(Enum.HumanoidStateType.Jumping)\n\t\t\t\tend')
 open('/home/claude/scripts/EpicMinigames','w').write(out)
 print(len(out.split('\n')),'lines')
