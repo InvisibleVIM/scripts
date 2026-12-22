@@ -15,7 +15,7 @@ if not shared then
 end
 loadstring("getfenv().LPH_NO_VIRTUALIZE = function(...) return ... end")()
 
-local BeyRivals = { connections = {}, toggleRefreshers = {}, segmentRefreshers = {}, VERSION = "em-187", alive = true }
+local BeyRivals = { connections = {}, toggleRefreshers = {}, segmentRefreshers = {}, VERSION = "em-188", alive = true }
 if shared.EpicMinigames then
 	pcall(shared.EpicMinigames.detach)
 end
@@ -17380,6 +17380,777 @@ local create, statusLabel, panel, nextOrder, makePage, rowBase, rowLabel, headin
 		log(("Rowing Rush: answered %d sequences (%d keys %s), left %d to you"):format(right, typed, viaListener and "through the game's listener" or "as key presses", skipped))
 	end
 
+	-- What hurts and moves, followed from look to look so that its place a moment ahead can be told
+	-- (turned and carried on as it has been). opts: each(add) hands over the parts, reach.
+	function EM.makeDangers(opts)
+		local D = { all = {}, listedAt = 0 }
+		function D.look(now)
+			if now - D.listedAt > 0.3 then
+				D.listedAt = now
+				local keep, me = {}, root()
+				opts.each(function(part, name)
+					if me and part:IsA("BasePart") and (part.Position - me.Position).Magnitude < (opts.reach or 60) then
+						keep[part] = D.all[part] or { frame = part.CFrame, at = now, name = name or part.Name, vel = Vector3.zero }
+					end
+				end)
+				D.all = keep
+			end
+			for part, danger in pairs(D.all) do
+				if not part.Parent then
+					D.all[part] = nil
+				else
+					local span = now - danger.at
+					if span >= 0.045 then
+						local far = (part.Position - danger.frame.Position).Magnitude
+						local turned = part.CFrame.RightVector:Dot(danger.frame.RightVector) < 0.9999 or part.CFrame.LookVector:Dot(danger.frame.LookVector) < 0.9999
+						danger.turn = (far > 0.03 or turned) and far < 16
+						danger.move, danger.span = part.CFrame * danger.frame:Inverse(), span
+						danger.vel = far < 16 and (part.Position - danger.frame.Position) / span or Vector3.zero
+						danger.frame, danger.at = part.CFrame, now
+					end
+				end
+			end
+		end
+		function D.covers(part, danger, place, ahead, room, tall)
+			local frame = part.CFrame
+			if danger.turn and ahead > 0 then
+				local steps = math.min(ahead / danger.span, 24)
+				local whole = math.floor(steps)
+				for _ = 1, whole do
+					frame = danger.move * frame
+				end
+				frame = frame:Lerp(danger.move * frame, steps - whole)
+			end
+			local inside = frame:PointToObjectSpace(place)
+			local half = part.Size / 2
+			-- (room is measured in the world's level plane as near as makes no matter for boxes)
+			local up = frame:VectorToObjectSpace(Vector3.yAxis)
+			local roomX = room + (tall or 2.6) * math.abs(up.X)
+			local roomY = room + (tall or 2.6) * math.abs(up.Y)
+			local roomZ = room + (tall or 2.6) * math.abs(up.Z)
+			return math.abs(inside.X) < half.X + roomX and math.abs(inside.Y) < half.Y + roomY and math.abs(inside.Z) < half.Z + roomZ
+		end
+		return D
+	end
+
+	-- Backforth Dash. USER 22 Dec 03:03: "make a handler for this too. lots of obstacles to avoid and
+	-- stuff make sure it's done right". Run from one zone (`zone1` / `zone2`, each with a `touchpart`)
+	-- to the other and back as often as time allows, over platforms standing in deadly `water`. The
+	-- platforms change all the time (sinkable ones go down under you, others tip and drop, new ones
+	-- rise, planks fall), and there are a turning sweeper, red bullets, spike towers, cannonballs,
+	-- jumping piranhas and shocking strips. Nothing is known in advance, so nothing is: four times a
+	-- second every level top that is up right now is read, and the shortest chain of jumps over them
+	-- to the zone is worked out, leaving out what is sinking, spiked, or under a cannonball. Then:
+	-- run to the edge, look whether the landing will be clear when I get there, jump at the very
+	-- edge, and steer for the landing as it moves. A low danger coming at me on a platform is hopped.
+	EM.handlers["Backforth Dash"] = function(round)
+		local model = round.model
+		local zones = {}
+		for _, name in ipairs({ "zone1", "zone2" }) do
+			local zone = model:FindFirstChild(name, true) or model:WaitForChild(name, 4)
+			local touch = zone and zone:FindFirstChild("touchpart", true)
+			if touch then
+				local arrow = zone:FindFirstChild("arrow", true)
+				table.insert(zones, { name = name, touch = touch, arrow = arrow and arrow:IsA("BasePart") and arrow or nil })
+			end
+		end
+		if #zones < 2 then
+			log("Backforth Dash: the two zones were not found; left to you")
+			return
+		end
+		local water
+		for _, part in ipairs(model:GetDescendants()) do
+			if part:IsA("BasePart") and part.Name == "water" then
+				water = part
+				break
+			end
+		end
+		local waterTop = water and water.Position.Y + water.Size.Y / 2 or -math.huge
+		local middle = (zones[1].touch.Position + zones[2].touch.Position) / 2
+		local span = flat(zones[1].touch.Position - zones[2].touch.Position).Magnitude
+		local only = RaycastParams.new()
+		only.FilterType = Enum.RaycastFilterType.Include
+		only.FilterDescendantsInstances = { model }
+		only.RespectCanCollide = true
+		local function inZone(place, zone)
+			local inside = zone.touch.CFrame:PointToObjectSpace(place)
+			local half = zone.touch.Size / 2
+			return math.abs(inside.X) < half.X + 1 and math.abs(inside.Y) < half.Y + 4 and math.abs(inside.Z) < half.Z + 1
+		end
+		local dangers = EM.makeDangers({
+			reach = 70,
+			each = function(add)
+				for _, thing in ipairs(model:GetDescendants()) do
+					if thing:IsA("TouchTransmitter") and thing.Parent and thing.Parent:IsA("BasePart") then
+						local part = thing.Parent
+						if part ~= water and part.Name ~= "touchpart" and part.Name ~= "Ro" and not part.Name:find("^water") and part.Size.X * part.Size.Z < 1500 then
+							add(part, part.Name)
+						end
+					elseif thing.Name == "cannonball" and thing:IsA("BasePart") and thing.Transparency < 0.9 then
+						add(thing, "cannonball")
+					end
+				end
+			end,
+		})
+		-- 1. The tops that can be stood on now.
+		local tops, seenTop, fell = {}, {}, {}
+		local function readTops(now, feet)
+			tops = {}
+			for _, part in ipairs(model:GetDescendants()) do
+				if part:IsA("BasePart") and part.CanCollide and flat(part.Position - middle).Magnitude < span * 0.5 + 40 then
+					local size, frame = part.Size, part.CFrame
+					-- Which of its sides is up, and is it level?
+					local upX, upY, upZ = math.abs(frame.RightVector.Y), math.abs(frame.UpVector.Y), math.abs(frame.LookVector.Y)
+					local tall, wideAxis, longAxis, wide, long
+					if upY > 0.97 then
+						tall, wideAxis, longAxis, wide, long = size.Y, frame.RightVector, frame.LookVector, size.X, size.Z
+					elseif upX > 0.97 then
+						tall, wideAxis, longAxis, wide, long = size.X, frame.UpVector, frame.LookVector, size.Y, size.Z
+					elseif upZ > 0.97 then
+						tall, wideAxis, longAxis, wide, long = size.Z, frame.RightVector, frame.UpVector, size.X, size.Y
+					end
+					if tall and wide >= 1.8 and long >= 1.8 and wide * long >= 12 then
+						local top = part.Position.Y + tall / 2
+						if top > waterTop + 4 and math.abs(top - feet) < 14 then
+							local before = seenTop[part]
+							local drop, vel = 0, Vector3.zero
+							if before and now - before.at > 0.05 then
+								drop = (top - before.top) / (now - before.at)
+								vel = flat(part.Position - before.place) / (now - before.at)
+								-- (Put back to its start: how it moves from here is not known yet.)
+								if vel.Magnitude > 60 then
+									vel, before = Vector3.zero, nil
+								end
+							elseif before then
+								drop, vel = before.drop, before.vel
+							end
+							seenTop[part] = { at = now, top = top, drop = drop, vel = vel, place = part.Position }
+							-- One look says nothing about whether it moves: from the second look on.
+							local known = before ~= nil
+							table.insert(tops, { known = known, part = part, top = top, a = wideAxis, b = longAxis, ha = wide / 2, hb = long / 2, at = Vector3.new(part.Position.X, top, part.Position.Z), drop = drop, vel = vel, moving = vel.Magnitude > 2, thin = math.min(wide, long) < 3.5 })
+						end
+					end
+				end
+			end
+			-- Out: spiked or struck tops, and tops hidden under another one.
+			for index = #tops, 1, -1 do
+				local one = tops[index]
+				local bad = not one.known
+				for part, danger in pairs(dangers.all) do
+					local to = part.Position - one.at
+					if not danger.turn or danger.name == "spike" then
+						if danger.name == "spike" and math.abs(to.Y) < 2.5 and math.abs(to:Dot(one.a)) < one.ha and math.abs(to:Dot(one.b)) < one.hb then
+							bad = true
+							break
+						end
+					end
+					if danger.name == "cannonball" and to.Y > 0 and flat(to).Magnitude < 7 + math.min(one.ha, one.hb) and to.Y / math.max(-danger.vel.Y, 20) < 1.4 then
+						bad = true
+						break
+					end
+				end
+				if not bad then
+					local hit = workspace:Raycast(one.at + Vector3.new(0, 3.5, 0), Vector3.new(0, -4.2, 0), only)
+					if hit and hit.Position.Y > one.top + 1.2 then
+						bad = true
+					end
+				end
+				if bad then
+					table.remove(tops, index)
+				end
+			end
+			for part in pairs(seenTop) do
+				if not part.Parent then
+					seenTop[part] = nil
+				end
+			end
+		end
+		---The point of a top nearest to a place, kept `inset` in from its edges.
+		local function nearest(one, place, inset)
+			local to = place - one.at
+			local ha, hb = math.max(one.ha - inset, 0.15), math.max(one.hb - inset, 0.15)
+			local x, z = math.clamp(to:Dot(one.a), -ha, ha), math.clamp(to:Dot(one.b), -hb, hb)
+			return one.at + one.a * x + one.b * z
+		end
+		---The closest pair of places between two tops: where to leave the one, where to land on the other.
+		local function pair(from, to, start)
+			-- (The body may hang over an edge by nearly a stud at both ends: from the very edge, onto the
+			-- very edge. What is aimed at is further in; the gap is what has to be carried.)
+			local leave = nearest(from, start or to.at, 0)
+			local land
+			for _ = 1, 6 do
+				land = nearest(to, leave, 0)
+				leave = nearest(from, land, 0)
+			end
+			-- (They run side by side: leave from beside where I am.)
+			if start then
+				local mine = nearest(from, start, 0)
+				local other = nearest(to, mine, 0)
+				if flat(other - mine).Magnitude < flat(land - leave).Magnitude + 0.15 then
+					leave, land = mine, other
+				end
+			end
+			return leave, nearest(to, leave, 1.3), flat(land - leave).Magnitude
+		end
+		local function under(place)
+			local best, bestGap
+			for _, one in ipairs(tops) do
+				local to = place - one.at
+				if math.abs(to:Dot(one.a)) <= one.ha + 1 and math.abs(to:Dot(one.b)) <= one.hb + 1 and to.Y > 0 and to.Y < 7 then
+					if not bestGap or to.Y < bestGap then
+						best, bestGap = one, to.Y
+					end
+				end
+			end
+			return best
+		end
+		local jumpSpeed, walk, gravity = 50, 16, workspace.Gravity
+		---How far a jump carries onto something `rise` higher (nil: cannot get up there).
+		local function carry(rise)
+			local under2 = jumpSpeed * jumpSpeed - 2 * gravity * rise
+			if under2 < 0 then
+				return nil
+			end
+			local air = (jumpSpeed + math.sqrt(under2)) / gravity
+			return walk * air * 0.97, air
+		end
+		-- 2. The way: cheapest chain of tops from the one I am on to the zone.
+		local function route(from, zone, here)
+			local cost, back, link, done = { [from] = 0 }, {}, {}, {}
+			while true do
+				local current
+				for one, price in pairs(cost) do
+					if not done[one] and (not current or price < cost[current]) then
+						current = one
+					end
+				end
+				if not current then
+					return nil
+				end
+				done[current] = true
+				if inZone(current.at + Vector3.new(0, 3, 0), zone) then
+					local chain = {}
+					while current ~= from do
+						table.insert(chain, 1, link[current])
+						current = back[current]
+					end
+					return chain
+				end
+				local start = current == from and here or link[current].land
+				-- (A top that moves is taken where it will be when I am on it.)
+				local base = current ~= from and link[current].seen or current
+				for _, other in ipairs(tops) do
+					if not done[other] and (other.moving or flat(other.at - base.at).Magnitude < 34 + other.ha + other.hb) then
+						local rise = other.top - current.top
+						local far = carry(rise + 0.1)
+						local leave, land, gap = pair(base, other, start)
+						local seen, patience = nil, 0
+						if other.moving then
+							-- It passes by: the first moment in the next seconds it is near enough.
+							for ahead = 0.3, 5, 0.15 do
+								local there = table.clone(other)
+								there.at = other.at + other.vel * ahead
+								local leaveThen, landThen, gapThen = pair(base, there, start)
+								if gapThen < gap - 0.05 then
+									leave, land, gap, seen, patience = leaveThen, landThen, gapThen, there, ahead
+									if far and gap <= far * 0.8 then
+										break
+									end
+								end
+							end
+						end
+						local step = gap < 1 and math.abs(rise) < 1.6 and not other.moving
+						if (step or (far and gap <= far + 1)) and rise > -9 then
+							local price = cost[current] + flat(leave - start).Magnitude + gap + 3
+							-- Going down already, thin, or a jump near the limit: only if it must be.
+							if other.drop < -0.6 then
+								price += 60
+							elseif other.top < zone.touch.Position.Y - 9 then
+								price += 12
+							end
+							price += other.thin and 9 or 0
+							price += far and not step and gap > far * 0.9 and 8 or 0
+							price += patience * 9 + (other.moving and 6 or 0)
+							price += (fell[other.part] or 0) * 10
+							if not cost[other] or price < cost[other] then
+								cost[other], back[other] = price, current
+								link[other] = { from = current, to = other, leave = leave, land = land, gap = gap, step = step, rise = rise, seen = seen }
+							end
+						end
+					end
+				end
+			end
+		end
+		---Will a place be free of dangers around `ahead` seconds from now?
+		local function free(place, ahead)
+			for part, danger in pairs(dangers.all) do
+				if danger.name ~= "spike" then
+					for _, when in ipairs({ ahead - 0.12, ahead, ahead + 0.15 }) do
+						if dangers.covers(part, danger, place + Vector3.new(0, 3, 0), math.max(when, 0), 1.3) then
+							return false, danger.name
+						end
+					end
+				end
+			end
+			return true
+		end
+		local goal, crossings, jumps, hops, waits, falls, lastDeath = nil, 0, 0, 0, 0, 0, nil
+		local plan, plannedAt, flight, waitSince, stuckAt, stuckSpot = nil, -9, nil, nil, os.clock(), nil
+		local lastTop, hopTo, onGround, wasHealth, wasHuman
+		while round.live() do
+			local part, human = root(), humanoid()
+			local now = os.clock()
+			if part and human and human.Health > 0 then
+				local here = part.Position
+				local feet = here.Y - (human.HipHeight > 0 and human.HipHeight + part.Size.Y / 2 or 3)
+				jumpSpeed = human.UseJumpPower and human.JumpPower or math.sqrt(2 * gravity * human.JumpHeight)
+				walk = human.WalkSpeed
+				local lag = math.clamp(localPlayer:GetNetworkPing() * 2, 0.03, 0.2)
+				dangers.look(now)
+				if wasHealth and human == wasHuman and human.Health < wasHealth - 1 then
+					local close, closest
+					for thing, danger in pairs(dangers.all) do
+						local gap = thing.Parent and (thing.Position - here).Magnitude
+						if gap and (not closest or gap < closest) then
+							close, closest = danger.name, gap
+						end
+					end
+					log(("Backforth Dash: health %d -> %d at (%d, %d, %d), doing: %s; nearest danger %s at %.1f"):format(wasHealth, human.Health, here.X, here.Y, here.Z, tostring(round.detail), tostring(close), closest or 0))
+				end
+				wasHealth, wasHuman = human.Health, human
+				-- Which way now? The lit arrow says; else the other zone than the one last stood in.
+				for index, zone in ipairs(zones) do
+					if inZone(here, zone) then
+						if goal == zone then
+							crossings += 1
+							goal, plan = nil, nil
+						end
+						if not goal then
+							goal = zones[3 - index]
+						end
+					end
+				end
+				local one, two = zones[1].arrow, zones[2].arrow
+				if one and two and (one.Transparency < 0.5) ~= (two.Transparency < 0.5) then
+					local lit = one.Transparency < 0.5 and zones[1] or zones[2]
+					if lit ~= goal and not inZone(here, lit) then
+						goal, plan = lit, nil
+					end
+				end
+				if not goal then
+					goal = flat(zones[1].touch.Position - here).Magnitude > flat(zones[2].touch.Position - here).Magnitude and zones[1] or zones[2]
+				end
+				local standing = human.FloorMaterial ~= Enum.Material.Air
+				if standing then
+					onGround = round.detail
+				end
+				if standing and flight and now - flight.at > 0.25 then
+					flight = nil
+					plan = nil
+				end
+				if hopTo and (standing and now - hopTo.at > 0.25 or now - hopTo.at > 1) then
+					hopTo = nil
+				end
+				if not standing then
+					-- In the air: over the landing, where it is now and is going.
+					if flight then
+						local onto, target = flight.to, flight.land
+						if onto.moving then
+							-- (Its front end was aimed at; keep the same spot of it.)
+							target = flight.land + flat(onto.part.Position - flight.was) - onto.vel * math.min(now - flight.at, flight.air)
+						elseif onto.part.Parent then
+							target = nearest({ at = Vector3.new(onto.part.Position.X, onto.top, onto.part.Position.Z), a = onto.a, b = onto.b, ha = onto.ha, hb = onto.hb }, flight.land, 1.3)
+						end
+						Move.to(Vector3.new(target.X, here.Y, target.Z))
+						round.detail = ("jumping to %s, %d studs"):format(flight.to.part.Name, flat(target - here).Magnitude)
+					elseif hopTo then
+						Move.to(hopTo.place)
+					else
+						-- Stepped or knocked off: the nearest top still under me.
+						readTops(now, feet)
+						local best, bestGap
+						for _, top in ipairs(tops) do
+							if top.top < feet + 1 then
+								local spot = nearest(top, here, 1)
+								local gap = flat(spot - here).Magnitude
+								if not bestGap or gap < bestGap then
+									best, bestGap = spot, gap
+								end
+							end
+						end
+						if best then
+							Move.to(Vector3.new(best.X, here.Y, best.Z))
+						end
+						round.detail = "in the air, steering for the nearest top"
+					end
+				else
+					if not plan or now - plannedAt > 0.25 and now > (plan.sure or 0) then
+						plannedAt = now
+						readTops(now, feet)
+						local mineTop = under(here)
+						lastTop = mineTop or lastTop
+						plan = mineTop and route(mineTop, goal, here) or nil
+						if plan then
+							plan.on = mineTop
+						end
+					end
+					local nextStep = plan and plan[1]
+					if plan and plan.on and plan.on.moving and plan.on.part.Parent then
+						local at = plan.on.part.Position
+						plan.on.at = Vector3.new(at.X, plan.on.top, at.Z)
+					end
+					if inZone(here, goal) then
+						round.detail = "in the zone"
+						plan = nil
+					elseif plan and not nextStep then
+						-- On the zone's own floor already: into its middle.
+						Move.to(Vector3.new(goal.touch.Position.X, here.Y, goal.touch.Position.Z))
+					elseif nextStep then
+						-- The landing as it will be when I come down on it.
+						local onto = nextStep.to
+						local _, airThen = carry(nextStep.rise)
+						if onto.part.Parent then
+							local edgeThen = flat(nextStep.leave - here).Magnitude
+							local live = table.clone(onto)
+							live.at = Vector3.new(onto.part.Position.X, onto.top, onto.part.Position.Z) + onto.vel * ((onto.moving and math.min(edgeThen, 3) / walk or 0) + (airThen or 0.5))
+							if onto.moving then
+								-- (On its front end: it slides on under me while I cross it.)
+								local ahead = onto.vel.Unit
+								local lead = math.abs(ahead:Dot(onto.a)) * onto.ha + math.abs(ahead:Dot(onto.b)) * onto.hb - 0.7
+								local across = nearest(live, here, 0.9) - live.at
+								nextStep.land = live.at + across - ahead * across:Dot(ahead) + ahead * math.max(lead, 0)
+								nextStep.leave = nearest(plan.on, nextStep.land, 0)
+							end
+						end
+						local toLand = flat(nextStep.land - here)
+						local way = toLand.Magnitude > 0.1 and toLand.Unit or Vector3.zAxis
+						local toLeave = flat(nextStep.leave - here)
+						local _, air = carry(nextStep.rise)
+						air = air or 0.5
+						if nextStep.step then
+							Move.to(Vector3.new(nextStep.land.X, here.Y, nextStep.land.Z))
+							if nextStep.rise > 0.9 and toLand.Magnitude < 4 then
+								Move.jump()
+							end
+							round.detail = "walking over to " .. nextStep.to.part.Name
+						else
+							-- How far from here to the edge along the way to the landing?
+							local edge = 0
+							for reach = 0.15, 6, 0.15 do
+								local ahead = here + way * reach
+								local to = ahead - plan.on.at
+								if math.abs(to:Dot(plan.on.a)) <= plan.on.ha and math.abs(to:Dot(plan.on.b)) <= plan.on.hb then
+									edge = reach
+								elseif edge > 0 or reach > 1.6 then
+									-- (Just come down on the near rim I am still outside it: its far edge counts.)
+									break
+								end
+							end
+							local far = carry(nextStep.rise + 0.3) or 0
+							-- (The aim is 1.3 in from the edge; the last of that is a bonus, not needed.)
+							local inReach = toLand.Magnitude <= far + (onto.moving and 1.9 or 2.7)
+							if onto.moving and not inReach and toLand.Magnitude - edge > far + 1.8 then
+								-- Not here yet: stand ready at the edge.
+								waits += 1
+								-- Where its track passes closest to me, a run-up back from the edge: what
+								-- moves nearly as fast as I walk is met, not chased.
+								local ahead = onto.vel.Unit
+								local track = onto.at + ahead * flat(here - onto.at):Dot(ahead)
+								local ready = nearest(plan.on, track, math.min(plan.on.ha, plan.on.hb) > 3 and 3 or 1.2)
+								Move.to(Vector3.new(ready.X, here.Y, ready.Z))
+								round.detail = ("standing ready for the %s, %d studs off"):format(onto.part.Name, toLand.Magnitude)
+							end
+							local held = onto.moving and not inReach and toLand.Magnitude - edge > far + 1.8
+							local clear, what = free(nextStep.land, edge / walk + air * 0.9 + lag)
+							local sinking = plan.on.moving or plan.on.drop < -0.4 or feet < goal.touch.Position.Y - 12
+							if held then
+								waitSince = nil
+							elseif plan.on.moving and edge > 0.3 and toLand.Magnitude > far + 2 then
+								-- On something that slides away under me: with it, and to its edge.
+								Move.to(here + way * 6)
+								round.detail = "crossing the " .. plan.on.part.Name
+							elseif not clear and not sinking and (not waitSince or now - waitSince < 4) and edge < 3 then
+								waitSince = waitSince or now
+								waits += 1
+								Move.to(here)
+								round.detail = ("waiting for the %s before the jump to %s"):format(what, nextStep.to.part.Name)
+							else
+								if clear then
+									waitSince = nil
+								end
+								-- The run-up to something that moves has begun: no second thoughts at the edge.
+								if (onto.moving or plan.on.moving) and not plan.sure then
+									plan.sure = now + 0.45
+								end
+								if (edge <= 0.3 or plan.on.moving and toLand.Magnitude <= far + 2) and inReach then
+									-- At the edge, and it carries: go.
+									Move.to(here + way * 9)
+									local pace = part.AssemblyLinearVelocity
+									local along = Vector3.new(pace.X, 0, pace.Z):Dot(way)
+									if not Move.yours() and (along > walk * 0.45 or toLand.Magnitude < 5 or edge < 0.3) and Move.leap(human) then
+										jumps += 1
+										flight = { to = nextStep.to, land = nextStep.land, at = now, air = air, was = nextStep.to.part.Position }
+									end
+								elseif edge <= 0.3 and not plan.on.moving then
+									-- At the edge with too far to go: back from it, not over it.
+									Move.to(here - way * 1.5)
+								elseif toLeave.Magnitude < 3 or inReach then
+									Move.to(here + way * 6)
+								else
+									Move.to(Vector3.new(nextStep.leave.X, here.Y, nextStep.leave.Z))
+								end
+								round.detail = ("to %s: %.1f studs to the edge, %.1f to the landing (a jump carries %.1f), %d jumps left"):format(nextStep.to.part.Name, edge, toLand.Magnitude, far, #plan)
+							end
+						end
+					else
+						-- No chain of jumps right now. In a zone or on something steady: wait for one.
+						waits += 1
+						if lastTop and lastTop.part.Parent then
+							local rest = nearest(lastTop, here, 1)
+							if flat(rest - here).Magnitude > 1.5 then
+								Move.to(Vector3.new(rest.X, here.Y, rest.Z))
+							end
+						end
+						round.detail = ("no way over just now (%d tops up): waiting"):format(#tops)
+					end
+					-- Something low is about to sweep the place I am at: hop, and come down here.
+					if not flight and not hopTo then
+						for thing, danger in pairs(dangers.all) do
+							if danger.name ~= "spike" and thing.Parent and thing.Position.Y < feet + 3 and thing.Position.Y > feet - 2 then
+								local pace = part.AssemblyLinearVelocity
+								local hit = false
+								-- (A strip that lies still only matters while I am walking onto it, not once
+								-- it is behind me.)
+								local still = not danger.turn
+								local rest = flat(thing.CFrame:PointToWorldSpace(Vector3.new(
+									math.clamp(thing.CFrame:PointToObjectSpace(here).X, -thing.Size.X / 2, thing.Size.X / 2), 0,
+									math.clamp(thing.CFrame:PointToObjectSpace(here).Z, -thing.Size.Z / 2, thing.Size.Z / 2))) - here)
+								for _, ahead in ipairs({ 0.05, 0.12, 0.2 }) do
+									local place = Vector3.new(here.X + pace.X * (ahead + lag), here.Y, here.Z + pace.Z * (ahead + lag))
+									if still and rest.Magnitude > 0.5 and rest:Dot(Vector3.new(pace.X, 0, pace.Z)) < 1 then
+										break
+									end
+									if dangers.covers(thing, danger, place, still and 0 or ahead + lag, still and 0.7 or 1.1) then
+										hit = true
+										break
+									end
+								end
+								if hit and Move.leap(human) then
+									hops += 1
+									local on = plan and plan.on or lastTop
+									local place = here
+									if on and on.part.Parent then
+										local way2 = Vector3.new(pace.X, 0, pace.Z)
+										if still and way2.Magnitude <= 2 then
+											-- Standing on it: off it, towards where I want to go.
+											way2 = nextStep and flat(nextStep.leave - here) or flat(goal.touch.Position - here)
+										end
+										local over = here + (way2.Magnitude > 2 and way2.Unit * 3.4 or way2)
+										place = nearest(on, over, 1)
+									end
+									hopTo = { at = now, place = Vector3.new(place.X, here.Y, place.Z) }
+									Move.to(hopTo.place)
+									break
+								end
+							end
+						end
+					end
+				end
+				if here.Y < waterTop + 6 and lastDeath ~= human then
+					lastDeath = human
+					falls += 1
+					if flight then
+						fell[flight.to.part] = (fell[flight.to.part] or 0) + 1
+					end
+					log(("Backforth Dash: in the water at (%d, %d), doing: %s; %s"):format(here.X, here.Z, tostring(round.detail), flight and ("jumped %.2fs before for %s, landing (%d, %d), top then %.1f now %.1f"):format(now - flight.at, flight.to.part.Name, flight.land.X, flight.land.Z, flight.to.top, flight.to.part.Parent and flight.to.part.Position.Y or 0) or "no jump; last on the ground: " .. tostring(onGround)))
+					flight = nil
+				end
+				if not stuckSpot or (here - stuckSpot).Magnitude > 2 then
+					stuckSpot, stuckAt = here, now
+				elseif now - stuckAt > 5 and standing and not waitSince and not inZone(here, zones[1]) and not inZone(here, zones[2]) then
+					stuckAt, plan = now, nil
+					Move.jump()
+				end
+			else
+				flight, plan = nil, nil
+			end
+			runService.Heartbeat:Wait()
+		end
+		log(("Backforth Dash (%s): %d crossings, %d jumps, %d hops over dangers, %d falls, waited %d looks"):format(tostring(val("mapname", "")), crossings, jumps, hops, falls, waits))
+	end
+
+	-- Monster Melee. USER 22 Dec 03:01: "make a handler for monster melee too". A boss (`boss`, its
+	-- health an attribute, no Humanoid) and its creatures (`minions`, `eggs`) against everyone, with a
+	-- ray gun that hits at once wherever Mouse.Hit points (hold the left button). Two halves:
+	--  * Aim: the gun aim (right button held, as in every gun round) now knows these creatures; it
+	--    does not shoot for you.
+	--  * Moving: at 40 to 75 studs from the boss, off every place something is about to land
+	--    (`bolts`, `CrystalBomb`, falling platforms by their `Shadow`, pools and webs), and hopping
+	--    what runs along the ground (`buster`, `Wave`, `Saw`). Your own movement keys win.
+	EM.handlers["Monster Melee"] = function(round)
+		local model = round.model
+		local LANDS = { bolt = 9, CrystalBomb = 14, missile = 11, spitPool = 8, Spiderweb = 8, IceStalag = 10, Flame = 8, AtkCrystal = 9, NodeLevl = 7, NodeDiag = 7 }
+		local RUNS = { buster = true, Wave = true, Saw = true }
+		local folders = { "bolts", "pillars", "Projectiles", "minions", "eggs" }
+		local things = EM.makeDangers({
+			reach = 160,
+			each = function(add)
+				for _, name in ipairs(folders) do
+					local folder = model:FindFirstChild(name)
+					for _, thing in ipairs(folder and folder:GetChildren() or {}) do
+						if thing:IsA("BasePart") and (LANDS[thing.Name] or RUNS[thing.Name]) then
+							add(thing)
+						end
+						local shadow = name == "pillars" and thing:FindFirstChild("Shadow")
+						if shadow and shadow:IsA("BasePart") then
+							add(shadow, "Shadow")
+						end
+					end
+				end
+				for _, thing in ipairs(model:GetChildren()) do
+					-- (The originals are kept far below the floor.)
+					if thing:IsA("BasePart") and (LANDS[thing.Name] or RUNS[thing.Name]) and thing.Position.Y > -40 then
+						add(thing)
+					end
+				end
+			end,
+		})
+		local walls = RaycastParams.new()
+		walls.FilterType = Enum.RaycastFilterType.Include
+		walls.FilterDescendantsInstances = { model:FindFirstChild("Map") or model }
+		walls.RespectCanCollide = true
+		local goal, goalAt, hops, moves, hits, watched, lastHealth, spin = nil, 0, 0, 0, 0, nil, nil, 1
+		while round.live() do
+			local part, human = root(), humanoid()
+			local now = os.clock()
+			if part and human then
+				local here = part.Position
+				things.look(now)
+				if human ~= watched then
+					watched, lastHealth = human, human.Health
+				end
+				if human.Health < lastHealth - 1 then
+					hits += 1
+					local close = {}
+					for _, near in ipairs(workspace:GetPartBoundsInRadius(here, 16)) do
+						if near:IsDescendantOf(model) and not near:FindFirstAncestor("Map") and #close < 8 then
+							table.insert(close, near.Parent.Name .. "/" .. near.Name)
+						end
+					end
+					log(("Monster Melee: hit, %d -> %d at (%d, %d), %s; near: %s"):format(lastHealth, human.Health, here.X, here.Z, tostring(round.detail), table.concat(close, ", ")))
+				end
+				lastHealth = human.Health
+				local boss = model:FindFirstChild("boss")
+				local bossPart = boss and (boss:FindFirstChild("RootPart", true) or boss:FindFirstChild("HumanoidRootPart", true) or boss.PrimaryPart or boss:FindFirstChildWhichIsA("BasePart", true))
+				local alive = boss and (tonumber(boss:GetAttribute("Health")) or 1) > 0
+				-- Where things land, and when.
+				local spots, runs = {}, {}
+				for thing, danger in pairs(things.all) do
+					if thing.Parent then
+						local at, vel = thing.Position, danger.vel
+						if danger.name == "Shadow" then
+							table.insert(spots, { at = at, r = thing.Size.X / 2 + 3.5, w = 3 })
+						elseif RUNS[danger.name] then
+							table.insert(runs, { at = at, vel = Vector3.new(vel.X, 0, vel.Z), size = math.max(thing.Size.X, thing.Size.Z) / 2, thing = thing, danger = danger })
+						else
+							local ground = at
+							if vel.Y < -8 and at.Y > here.Y then
+								ground = at + vel * math.min((at.Y - here.Y + 3) / -vel.Y, 2)
+							end
+							if at.Y < here.Y + 60 or vel.Y < -8 then
+								table.insert(spots, { at = ground, r = LANDS[danger.name] or 8, w = 2 })
+							end
+						end
+					end
+				end
+				for _, name in ipairs({ "minions" }) do
+					local folder = model:FindFirstChild(name)
+					for _, creature in ipairs(folder and folder:GetChildren() or {}) do
+						local body = creature:IsA("Model") and (creature:FindFirstChild("HumanoidRootPart") or creature.PrimaryPart)
+						if body then
+							table.insert(spots, { at = body.Position, r = 15, w = 1 })
+						end
+					end
+				end
+				local function price(place)
+					local sum = 0
+					for _, spot in ipairs(spots) do
+						local inside = spot.r + 2 - flat(place - spot.at).Magnitude
+						if inside > 0 then
+							sum += spot.w * (6 + inside)
+						end
+					end
+					for _, run in ipairs(runs) do
+						-- the strip it will pass over in the next second
+						local along = run.vel.Magnitude
+						local to = flat(place - run.at)
+						if along > 5 then
+							local ahead = to:Dot(run.vel.Unit)
+							local aside = (to - run.vel.Unit * ahead).Magnitude
+							if ahead > -2 and ahead < along and aside < run.size + 3 then
+								sum += 5
+							end
+						elseif to.Magnitude < run.size + 5 then
+							sum += 6
+						end
+					end
+					if bossPart and alive then
+						local gap = flat(place - bossPart.Position).Magnitude
+						sum += math.max(0, 40 - gap) * 0.35 + math.max(0, gap - 75) * 0.05
+					end
+					return sum
+				end
+				local herePrice = price(here)
+				if not goal or now - goalAt > 0.35 or price(goal) > 4 then
+					local best, bestPrice = here, herePrice - 0.2
+					local around = bossPart and flat(here - bossPart.Position) or Vector3.xAxis
+					local side = around.Magnitude > 1 and Vector3.new(-around.Unit.Z, 0, around.Unit.X) * spin or Vector3.xAxis
+					for step = 0, 15 do
+						local angle = step / 16 * math.pi * 2
+						local way = Vector3.new(math.cos(angle), 0, math.sin(angle))
+						for _, reach in ipairs({ 9, 18 }) do
+							local place = here + way * reach
+							local cost = price(place) + price(here + way * reach / 2) * 0.5 - math.max(way:Dot(side), 0) * 0.6
+							if cost < bestPrice and Move.ground(place, 9) and not workspace:Raycast(here, way * (reach + 2), walls) then
+								best, bestPrice = place, cost
+							end
+						end
+					end
+					if best == here then
+						spin = -spin -- nothing better this way round: circle the other way
+					elseif not goal or flat(best - goal).Magnitude > 4 then
+						moves += 1
+					end
+					goal, goalAt = best, now
+				end
+				if flat(goal - here).Magnitude > 1.2 then
+					Move.to(Vector3.new(goal.X, here.Y, goal.Z))
+				end
+				-- Along the ground at me: hop.
+				local lag = math.clamp(localPlayer:GetNetworkPing() * 2, 0.03, 0.2)
+				if human.FloorMaterial ~= Enum.Material.Air then
+					for _, run in ipairs(runs) do
+						if run.vel.Magnitude > 5 and run.thing.Position.Y < here.Y + 2 then
+							for _, ahead in ipairs({ 0.05, 0.13, 0.2 }) do
+								local mine = here + part.AssemblyLinearVelocity * (ahead + lag)
+								if things.covers(run.thing, run.danger, Vector3.new(mine.X, here.Y, mine.Z), ahead + lag, 2) then
+									if Move.leap(human) then
+										hops += 1
+									end
+									break
+								end
+							end
+						end
+					end
+				end
+				local health = boss and tonumber(boss:GetAttribute("Health"))
+				round.detail = ("%s%d places to stay off, %d things running, %s"):format(health and ("boss health %d, "):format(health) or "", #spots, #runs, round.aim or "hold the right button to aim at the nearest creature")
+			end
+			task.wait(0.03)
+		end
+		log(("Monster Melee (%s): hit %d times, moved off %d times, %d hops"):format(tostring(val("mapname", "?")), hits, moves, hops))
+	end
+
 	-- Copying another player's way exactly (em-185 for The Crusher, shared since em-187). opts:
 	-- finished(place), solid (raycast filter), goal() -> place, tail(above) -> text, wait(seconds,
 	-- above) -> keep waiting behind a guide who stands still?, hold(here, to, above) -> name of
@@ -19444,7 +20215,7 @@ local create, statusLabel, panel, nextOrder, makePage, rowBase, rowLabel, headin
 				return true
 			end
 			local name = tool.Name:lower()
-			for _, word in ipairs({ "gun", "blaster", "launcher", "rifle", "pistol", "ray", "laser", "cannon", "flintlock", "musket", "shooter", "slingshot" }) do
+			for _, word in ipairs({ "gun", "blaster", "launcher", "rifle", "pistol", "ray", "laser", "cannon", "flintlock", "musket", "shooter", "slingshot", "phaser", "tl 333" }) do
 				if name:find(word, 1, true) then
 					return true
 				end
@@ -19577,9 +20348,60 @@ local create, statusLabel, panel, nextOrder, makePage, rowBase, rowLabel, headin
 				end
 			end
 		end))
+		local aimParts = setmetatable({}, { __mode = "k" })
 		---Everyone (or everything) that is mine to shoot this round.
 		local function enemies(round)
 			local list = {}
+			-- em-188. Monster Melee: players are all on one side, the boss has no Humanoid (its health
+			-- is an attribute) and is one big model: aim at its largest part that a shot can meet.
+			local monster = round.model and round.model:FindFirstChild("boss")
+			-- USER 22 Dec 03:07: "make sure the aim helper doesn't aimbot other players during it". So in
+			-- this round players are never on the list, not even before the boss is there.
+			if round.name == "Monster Melee" or (monster and monster:GetAttribute("Health") ~= nil) then
+				local function biggest(thing)
+					if thing:IsA("BasePart") then
+						return thing
+					end
+					local kept = aimParts[thing]
+					if kept and kept.part.Parent and os.clock() - kept.at < 2 then
+						return kept.part
+					end
+					local best, bestSize
+					for _, piece in ipairs(thing:GetDescendants()) do
+						if piece:IsA("BasePart") and piece.Transparency < 0.9 and piece.CanQuery then
+							local size = piece.Size.X * piece.Size.Y * piece.Size.Z
+							if not bestSize or size > bestSize then
+								best, bestSize = piece, size
+							end
+						end
+					end
+					if best then
+						aimParts[thing] = { part = best, at = os.clock() }
+					end
+					return best
+				end
+				local function addThing(thing, health)
+					local piece = (tonumber(health) or 0) > 0 and biggest(thing)
+					if piece then
+						table.insert(list, { body = thing, part = piece, name = thing.Name })
+					end
+				end
+				if monster then
+					addThing(monster, monster:GetAttribute("Health"))
+				end
+				for _, name in ipairs({ "minions", "eggs" }) do
+					local folder = round.model and round.model:FindFirstChild(name)
+					for _, thing in ipairs(folder and folder:GetChildren() or {}) do
+						local life = thing:FindFirstChildOfClass("Humanoid")
+						addThing(thing, thing:GetAttribute("Health") or (life and life.Health))
+					end
+				end
+				local weapon = round.model and round.model:FindFirstChild("weapon")
+				if weapon and weapon:GetAttribute("Active") then
+					addThing(weapon, weapon:GetAttribute("Health"))
+				end
+				return list
+			end
 			local myTeam = tostring(mine("team", "nteam"))
 			local boss = tostring(val("controller", ""))
 			-- em-150. USER, after Laser Tag: "it's not aimbotting everyone? it aimbots some people
