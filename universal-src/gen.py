@@ -11,6 +11,7 @@ TOGGLES = [
  ("UHideSelf","Hide my character","Character",False),("UNoAccessories","Hide my accessories","Character",False),("UNoAnim","Stop my animations","Character",False),("UAnimSpeedOn","Animation speed","Character",False),("UNoRagdoll","No ragdoll","Character",False),
  ("UXray","X-ray","World",False),("UNoParticles","No particles","World",False),("UNoTextures","No textures","World",False),("UNoShadows","No shadows","World",False),("UNoEffects","No screen effects","World",False),("UClickDelete","Click delete","World",False),
  ("UEspTouch","Touch trigger ESP","World",False),("UEspPrompt","Prompt ESP","World",False),("UEspClick","Click detector ESP","World",False),("UEspTool","Tool ESP","World",False),
+ ("UWheelExtra","Extra emotes beside the wheel","Emotes",True),
  ("UFps","Show FPS","Server",False),("UPing","Show ping","Server",False),("UFpsCapOn","FPS cap","Server",False),("UHideGui","Hide the game's GUI","Server",False),("UAntiAfk","Anti-AFK","Server",True),("UOffOnDeath","Movement off on death","Server",False),
 ]
 VALUES = {
@@ -18,6 +19,7 @@ VALUES = {
  "UEspRange":2000,"UEspObjRange":500,"UCrosshairSize":8,"UFov":90,"UZoom":2000,"UFreecamSpeed":60,"USens":1,"USelfAlpha":1,"UAnimSpeed":1,"URoll":0,
  "UFlickKey":"None","UFlickTurn":100,"UFlickColor":"5d79be","UFlickTolerance":10,
  "UDeleteKey":"LeftAlt","UFpsCap":240,"UWaypoints":"{}","UPanicKey":"End","MenuSet":"Game","UBinds":"{}","UBindsRev":1,"UMoveRev":1,
+ "UEmoteAuto":True,"UEmoteCols":3,"UEmoteTile":72,"UEmoteSide":"Right","UEmoteNames":True,"UEmoteList":"[]","UEmoteFavs":"[]","UEmoteKeys":"{}",
 }
 DEFAULT_BINDS = {}
 SESSION_OFF = ["UFly","UFreecam","UFollow","UAirWalk","UFloat","USpin","UClickDelete","UHideGui"]
